@@ -91,6 +91,7 @@ class _Harness:
         self.suppress = AsyncMock()
         self.resume = AsyncMock()
         self.guard = AsyncMock(return_value="stable")     # the teardown guard (playback_continuity.wait_stable)
+        self.after = AsyncMock(return_value="kept")       # watches the player once the sound is back on the phone
         self.router = AppAudioRouter(
             self.broadcasters,
             self.bus,
@@ -102,6 +103,7 @@ class _Harness:
             resume_legacy=self.resume,
             sync_offset_getter=self._sync_getter,
             teardown_guard=lambda package: self.guard(package),
+            after_teardown=lambda package: self.after(package),
         )
 
     async def _sync_getter(self):
@@ -882,4 +884,28 @@ async def test_a_guard_that_fails_never_keeps_the_sound_from_going_back_to_the_p
     await h.open("w1", "com.a")
     h.guard.side_effect = RuntimeError("daemon went away")
     await h.close("w1")
+    assert h.daemon.calls[-1] == ("com.a", "phone")
+
+
+async def test_the_player_is_watched_after_the_sound_goes_back_to_the_phone_and_only_then():
+    h = _Harness()
+    await h.per_app()
+    await h.open("w1", "com.a")                                    # pc: a capture STARTS — nothing to watch
+    await asyncio.sleep(0)
+    h.after.assert_not_awaited()
+    await h.router.set_prefs("com.a", route="phone")               # the capture ends: its AudioTrack dies, the player may pause itself
+    for _ in range(10):
+        await asyncio.sleep(0)
+    h.after.assert_awaited_once_with("com.a")
+    assert h.daemon.calls[-1] == ("com.a", "phone")
+
+
+async def test_a_failed_route_change_or_a_failing_watch_never_blocks_the_router():
+    h = _Harness()
+    await h.per_app()
+    await h.open("w1", "com.a")
+    h.after.side_effect = RuntimeError("daemon went away")
+    await h.router.set_prefs("com.a", route="phone")               # the watch raises in the background: nothing propagates
+    for _ in range(10):
+        await asyncio.sleep(0)
     assert h.daemon.calls[-1] == ("com.a", "phone")

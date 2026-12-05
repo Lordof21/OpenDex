@@ -514,6 +514,11 @@ class WindowManager:
         while the app's player is in the middle of a track change (playback_continuity.PlaybackContinuity.wait_stable)."""
         return await self._handoff.playback.wait_stable(package)
 
+    async def resume_playback_after_route(self, package: str) -> str:
+        """The sound is back on the phone: an app whose player paused itself because its audio capture ended is played again
+        (playback_continuity.PlaybackContinuity.resume_after_route_change)."""
+        return await self._handoff.playback.resume_after_route_change(package)
+
     @property
     def active_window_count(self) -> int:
         return len(self._sessions)

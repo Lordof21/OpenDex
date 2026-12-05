@@ -515,3 +515,97 @@ async def test_a_stopped_session_of_another_track_is_started_without_the_old_sec
     assert await pc.restore(snap) == "resumed"
     assert ("action", "play", PKG) in daemon.calls
     assert not [c for c in daemon.calls if c[0] == "seek"]
+
+
+# ---- the player that pauses itself when its audio capture ends is played again ---------------------------------------------
+# Field report 2026-11-16 (YouTube Music): "→ phone" at 22:44:49.5, PAUSED at 22:44:50.3; again 22:46:45.8 → 22:46:46.5 and 22:50:23.8 →
+# 22:50:24.4 (position kept every time). The user heard the music stop on every switch back to the phone.
+
+
+async def _seen_playing(daemon, **kw):
+    pc = _pc(daemon, **kw)
+    assert await pc.wait_stable(PKG) == "stable"
+    return pc
+
+
+async def test_a_player_that_paused_itself_after_the_route_change_is_played_again():
+    daemon = _Daemon([[_track("PLAYING", 64_000, "A")]])
+    pc = await _seen_playing(daemon)
+    daemon.script = [[_track("PAUSED", 64_700, "A")]]                      # the route was taken apart; the app paused itself
+    daemon.on_play = lambda: daemon.script.__setitem__(0, [_track("PLAYING", 64_800, "A")])
+    assert await pc.resume_after_route_change(PKG, watch_s=2.0, pause_confirm_s=0.05) == "resumed"
+    assert ("action", "play", PKG) in daemon.calls
+    assert not [c for c in daemon.calls if c[0] == "seek"]                 # the app kept its position
+
+
+async def test_a_rebuild_that_pauses_and_plays_by_itself_is_left_alone():
+    daemon = _Daemon([[_track("PLAYING", 64_000, "A")]])
+    pc = await _seen_playing(daemon)
+    daemon.script = [[_track("PAUSED", 64_500, "A")], [_track("PLAYING", 64_600, "A")]]
+    assert await pc.resume_after_route_change(PKG, watch_s=1.0, pause_confirm_s=0.5, steady_s=0.05) == "kept"
+    assert not daemon.calls
+
+
+async def test_a_player_that_kept_playing_is_not_touched():
+    daemon = _Daemon([[_track("PLAYING", 64_000, "A")]])
+    pc = await _seen_playing(daemon)
+    assert await pc.resume_after_route_change(PKG, watch_s=1.0, steady_s=0.05) == "kept"
+    assert not daemon.calls
+
+
+async def test_nothing_is_played_that_was_not_playing_before_the_route_change():
+    daemon = _Daemon([[_track("PAUSED", 64_000, "A")]])
+    pc = _pc(daemon)
+    assert await pc.wait_stable(PKG) == "idle"                             # the user had paused it: nothing remembered
+    assert await pc.resume_after_route_change(PKG, watch_s=0.5, pause_confirm_s=0.01) == "idle"
+    assert not daemon.calls
+    assert await PlaybackContinuity(lambda: None).resume_after_route_change(PKG) == "idle"
+
+
+async def test_the_watch_is_for_one_route_change_only():
+    daemon = _Daemon([[_track("PLAYING", 64_000, "A")]])
+    pc = await _seen_playing(daemon)
+    assert await pc.resume_after_route_change(PKG, watch_s=0.2, steady_s=0.05) == "kept"
+    assert await pc.resume_after_route_change(PKG, watch_s=0.2, pause_confirm_s=0.01) == "idle"   # a later pause is the user's
+
+
+async def test_a_refused_play_or_a_session_that_does_not_start_is_given_up_quietly():
+    refused = _Daemon([[_track("PLAYING", 64_000, "A")]], play_ok=False)
+    pc = await _seen_playing(refused)
+    refused.script = [[_track("PAUSED", 64_700, "A")]]
+    assert await pc.resume_after_route_change(PKG, watch_s=1.0, pause_confirm_s=0.01) == "gave_up"
+
+    stuck = _Daemon([[_track("PLAYING", 64_000, "A")]])
+    pc2 = await _seen_playing(stuck)
+    stuck.script = [[_track("PAUSED", 64_700, "A")]]                        # play is accepted, the player stays paused
+    assert await pc2.resume_after_route_change(PKG, watch_s=1.0, pause_confirm_s=0.01) == "gave_up"
+
+
+async def test_a_session_that_vanished_after_the_route_change_is_brought_back_with_the_play_key():
+    daemon = _ShellDaemon([[_track("PLAYING", 64_000, "A")]])
+    pc = await _seen_playing(daemon)
+    _lost(daemon)
+    daemon.on_key = lambda: daemon.script.__setitem__(0, [_track("PLAYING", 64_900, "A")])
+    assert await pc.resume_after_route_change(PKG, watch_s=2.0) == "resumed"
+    assert "input keyevent 126" in daemon.shell
+
+
+async def test_a_play_that_lands_while_the_output_is_still_muted_is_sent_again():
+    # A Bluetooth headset on two devices: Android mutes the output while the link re-attaches; a PLAY sent too early is paused again.
+    daemon = _Daemon([[_track("PLAYING", 64_000, "A")]])
+    pc = await _seen_playing(daemon)
+    daemon.script = [[_track("PAUSED", 64_700, "A")]]
+    plays: list[int] = []
+
+    def on_play():
+        plays.append(1)
+        if len(plays) >= 2:                                                # the second one lands after the mute has passed
+            daemon.script = [_track_list("PLAYING", 64_900)]
+
+    daemon.on_play = on_play
+    assert await pc.resume_after_route_change(PKG, watch_s=3.0, pause_confirm_s=0.05, steady_s=0.05) == "resumed"
+    assert len(plays) == 2
+
+
+def _track_list(state: str, position: int) -> list[dict]:
+    return [_track(state, position, "A")]

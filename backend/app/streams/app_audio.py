@@ -163,6 +163,7 @@ class AppAudioRouter:
         resume_legacy: Callable[[], Awaitable[None]],
         sync_offset_getter: Callable[[], Awaitable[int]] | None = None,
         teardown_guard: Callable[[str], Awaitable[Any]] | None = None,
+        after_teardown: Callable[[str], Awaitable[Any]] | None = None,
     ) -> None:
         self._broadcasters = broadcasters
         self._events = events
@@ -176,6 +177,9 @@ class AppAudioRouter:
         # Awaited (bounded by the guard itself) before a live capture is taken apart: ending it kills the app's AudioTrack, which the
         # app rebuilds — a player caught in a track change can stop for good (playback_continuity.wait_stable).
         self._teardown_guard = teardown_guard
+        # Started (in the background, never awaited here) once the sound is back on the phone: the app's rebuilt player may have
+        # PAUSED itself (YouTube Music does, ~0.7 s after the capture ends) — playback_continuity.resume_after_route_change.
+        self._after_teardown = after_teardown
         self._pc_output_ms: int = self.DEFAULT_PC_OUTPUT_MS
         self._link_ms: float | None = None                 # one-way link latency, from the daemon ping
         self._late_extra_ms = 0                            # jitter margin earned from late chunks the page reported
@@ -445,7 +449,8 @@ class AppAudioRouter:
         if daemon is None or not daemon.is_connected:
             self._set_error(state, "daemon_not_connected", target)
             return
-        if target == "phone" and state.stream_id is not None and self._teardown_guard is not None:
+        tearing_down = target == "phone" and state.stream_id is not None
+        if tearing_down and self._teardown_guard is not None:
             # The app's sound is about to go back to the phone's own output: its capture ends and its AudioTrack is invalidated.
             # Not while its player is mid-way through a track change (a guard that fails or answers late must never block this).
             with contextlib.suppress(Exception):
@@ -481,6 +486,18 @@ class AppAudioRouter:
         log.info("🔊 [AppAudio] %s → %s (stream=%s%s)", state.package, target, state.stream_id,
                  f", ortak gecikme {state.target_ms} ms (telefon {state.phone_ms} ms)" if state.synced
                  else (", telefon kopyası eşlenemedi" if align is not None else ""))
+        if tearing_down and self._after_teardown is not None:
+            self._spawn_after_teardown(state.package)
+
+    def _spawn_after_teardown(self, package: str) -> None:
+        """The app's capture just ended: its player gets a few seconds' watch (it may pause itself) without holding the route lock."""
+        async def _run() -> None:
+            with contextlib.suppress(Exception):
+                await self._after_teardown(package)
+
+        task = asyncio.create_task(_run(), name="app-audio-after-teardown")
+        self._timers.add(task)
+        task.add_done_callback(self._timers.discard)
 
     # ------------------------------------------------------------------ "İkisi": phone and PC heard together
 

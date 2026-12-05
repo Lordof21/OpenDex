@@ -156,6 +156,7 @@ class PlaybackContinuity:
         self._safe_after_ms = safe_after_ms        # … a track must have played this long
         self._safe_before_end_ms = safe_before_end_ms   # … and must not end within this
         self._lost_after_s = lost_after_s          # a session missing this long after a move is LOST (see `_recover_lost`)
+        self._playing_before_route: dict[str, PlaybackSnapshot] = {}   # `wait_stable` saw it PLAYING → `resume_after_route_change`
 
     async def _media(self) -> dict[str, Any] | None:
         daemon = self._daemon_getter()
@@ -194,12 +195,71 @@ class PlaybackContinuity:
             position = int(session.get("position") or 0)
             duration = session.get("duration")
             duration = int(duration) if isinstance(duration, (int, float)) and not isinstance(duration, bool) and duration > 0 else None
+            self._playing_before_route[package] = PlaybackSnapshot(
+                package=package, position_ms=position, taken_at=time.monotonic(), title=_title(session))
             if position >= self._safe_after_ms and (duration is None or duration - position >= self._safe_before_end_ms):
                 return "stable"
             if time.monotonic() >= deadline:
                 log.info("▶ [PlaybackContinuity] %s: parça geçişi sürüyor (konum %.1f sn) — ses rotası yine de değiştirilecek",
                          package, position / 1000)
                 return "timeout"
+            await asyncio.sleep(self._poll_s)
+
+    async def resume_after_route_change(self, package: str | None, *, watch_s: float = 9.0, pause_confirm_s: float = 1.0,
+                                        steady_s: float = 2.5, max_plays: int = 3) -> str:
+        """The audio route was taken apart (PC → phone: the capture ended and the app's AudioTrack died) after `wait_stable` saw the
+        app PLAYING. YouTube Music pauses itself ~0.7 s later (field report 2026-11-16, three times in a row: PAUSED 0.7–0.8 s after
+        "→ phone", position kept; the phone's audio log shows "player muted: streamVolume portVolume" 30 ms before each pause — with
+        a Bluetooth headset that is on two devices (laptop + phone) the headset's A2DP link re-attaches to the phone when the laptop
+        stops playing and Android mutes the output meanwhile; without Bluetooth the switch is too short to matter). For `watch_s`
+        the session is watched: PAUSED/STOPPED for `pause_confirm_s` (a rebuild that pauses and plays by itself is left alone, and
+        the mute has mostly passed) → PLAY (absolute, never a toggle), again if it pauses again (at most `max_plays`); the session
+        gone for `lost_after_s` → the media key (`_recover_lost`); PLAYING for `steady_s` → done. A pause the user makes inside this
+        window is the one thing this cannot tell apart, hence the bounded window.
+        'idle' (it was not playing / feature off) | 'kept' | 'resumed' | 'gave_up'."""
+        snapshot = self._playing_before_route.pop(package, None) if package else None
+        if not self._enabled or snapshot is None:
+            return "idle"
+        daemon = self._daemon_getter()
+        if daemon is None or not getattr(daemon, "is_connected", False):
+            return "idle"
+        start = time.monotonic()
+        deadline = start + watch_s
+        paused_since = missing_since = playing_since = None
+        plays = 0
+        while True:
+            now = time.monotonic()
+            session = _session_of(await self._media(), package)
+            state = _state(session)
+            if session is None:
+                paused_since = playing_since = None
+                missing_since = missing_since if missing_since is not None else now
+                if now - missing_since >= self._lost_after_s:
+                    return await self._recover_lost(daemon, snapshot, lost_at=missing_since)
+            elif state in _STOPPED_STATES:
+                missing_since = playing_since = None
+                paused_since = paused_since if paused_since is not None else now
+                if now - paused_since >= pause_confirm_s:
+                    if plays >= max_plays:
+                        log.info("▶ [PlaybackContinuity] %s: %d kez oynatıldı, yine duraklıyor — bırakıldı", package, plays)
+                        return "gave_up"
+                    plays += 1
+                    paused_since = None            # the next verdict is on what this PLAY did
+                    if not await daemon.send_media_action("play", package):
+                        log.info("▶ [PlaybackContinuity] %s: ses rotası değişince duraklamıştı, oynat reddedildi", package)
+                        return "gave_up"
+                    log.info("▶ [PlaybackContinuity] %s: ses rotası değişince kendini duraklattı — oynat gönderildi (%d)", package, plays)
+            elif _is_playing(session):
+                missing_since = paused_since = None
+                playing_since = playing_since if playing_since is not None else now
+                if now - playing_since >= steady_s:
+                    return "resumed" if plays else "kept"
+            else:                                  # BUFFERING / CONNECTING: not a verdict either way
+                missing_since = paused_since = playing_since = None
+            if now >= deadline:
+                if plays and _is_playing(session):
+                    return "resumed"
+                return "gave_up" if plays else "kept"
             await asyncio.sleep(self._poll_s)
 
     async def capture_page(self, package: str | None) -> PlaybackSnapshot | None:
