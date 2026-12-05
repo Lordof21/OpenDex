@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import urllib.request
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -101,6 +102,10 @@ async def inspect_app_runtime(
 
 
 _NOT_A_BROWSER_SOCKET = ("webview_devtools_remote", "stetho_")   # a WebView's per-process socket / stetho: an app's, not a browser's
+# Chromium's own names end in `devtools_remote`; a browser that exposes its WebView's socket under its own prefix adds the process id
+# (Mi Browser: `globalbrowser_webview_devtools_remote_32004` — a full DevTools endpoint, /json/version says Android-Package
+# com.mi.globalbrowser). Whose it is is decided by asking it (`_socket_owner`), never by the name.
+_DEVTOOLS_SOCKET_NAME = re.compile(r"devtools_remote(_\d+)?$", re.IGNORECASE)
 _MAX_SOCKET_CANDIDATES = 6
 # (serial, socket, inode) -> the package its /json/version reported (None: it did not answer). The inode changes when the browser
 # restarts, so a stale answer is never reused for a new process.
@@ -116,7 +121,7 @@ def _candidate_cdp_sockets(unix_table: str, package: str) -> list[tuple[str, str
     others: list[tuple[str, str]] = []
     for line in unix_table.splitlines():
         parts = line.strip().split()
-        if not parts or not parts[-1].startswith("@") or not parts[-1].lower().endswith("devtools_remote"):
+        if not parts or not parts[-1].startswith("@") or not _DEVTOOLS_SOCKET_NAME.search(parts[-1]):
             continue
         name = parts[-1][1:]
         inode = parts[6] if len(parts) >= 8 else ""

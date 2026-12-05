@@ -128,3 +128,34 @@ async def test_a_sockets_owner_is_asked_once_per_process(monkeypatch):
     restarted = await web_inspector._socket_owner(object(), "SER", "Terrace_devtools_remote", "99999999")   # a new process: asked again
     assert first == second == restarted == "com.sec.android.app.sbrowser" and len(calls) == 2
     web_inspector._owner_cache.clear()
+
+
+# The phone of 2026-11-16: Mi Browser's DevTools socket carries the process id (`<prefix>_webview_devtools_remote_<pid>`) and is a full
+# CDP endpoint (/json/version: Android-Package com.mi.globalbrowser, the open tabs listed). The name used to end the candidate filter.
+_MI_TABLE = """\
+0000000000000000: 00000002 00000000 00010000 0001 01 149820766 @chrome_devtools_remote
+0000000000000000: 00000002 00000000 00010000 0001 01 110156426 @stetho_com.google.android.apps.messaging_devtools_remote
+0000000000000000: 00000002 00000000 00010000 0001 01 151506884 @globalbrowser_webview_devtools_remote_32004
+0000000000000000: 00000002 00000000 00010000 0001 01 30001111 @webview_devtools_remote_4242
+"""
+
+
+def test_a_browsers_webview_style_socket_with_a_process_id_is_a_candidate():
+    names = [n for n, _ in _candidate_cdp_sockets(_MI_TABLE, "com.mi.globalbrowser")]
+    assert "globalbrowser_webview_devtools_remote_32004" in names
+    assert "webview_devtools_remote_4242" not in names and not any(n.startswith("stetho_") for n in names)
+
+
+@pytest.mark.asyncio
+async def test_mi_browser_is_found_through_the_socket_that_says_it_is_mi_browser(monkeypatch):
+    class _Mi:
+        async def shell(self, command, serial=None, timeout_s=None):
+            return _MI_TABLE if "/proc/net/unix" in command else ""
+
+    _owners(monkeypatch, {"chrome_devtools_remote": "com.android.chrome",
+                          "globalbrowser_webview_devtools_remote_32004": "com.mi.globalbrowser"})
+    profile = await inspect_app_runtime(_Mi(), "SER", "com.mi.globalbrowser")
+    assert profile.is_browser_cdp is True and profile.cdp_socket == "globalbrowser_webview_devtools_remote_32004"
+    # still isolated: another app never gets it
+    other = await inspect_app_runtime(_Mi(), "SER", "com.miui.gallery")
+    assert other.is_browser_cdp is False and other.cdp_socket is None
