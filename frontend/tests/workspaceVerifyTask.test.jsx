@@ -7,8 +7,12 @@ import { cleanup, fireEvent, render } from '@testing-library/react';
 vi.mock('../src/media/videoDecoder.js', () => ({
   WindowVideoDecoder: class { connect() {} destroy() {} },
 }));
+const touchCalls = vi.hoisted(() => []);
 vi.mock('../src/input/touchInject.js', () => ({
-  WindowTouchSocket: class { connect() { return this; } destroy() {} down() {} move() {} up() {} scroll() {} sendClipboard() {} },
+  WindowTouchSocket: class {
+    connect() { return this; } destroy() {} down() { touchCalls.push('down'); } move() { touchCalls.push('move'); }
+    up() { touchCalls.push('up'); } scroll() {} sendClipboard() {}
+  },
   mapClickToDeviceCoords: () => ({ x: 0, y: 0 }),
   computeScrollFromWheelDelta: () => ({ hscroll: 0, vscroll: 0 }),
 }));
@@ -88,6 +92,69 @@ describe('göreve basınca doğrulama', () => {
 
     expect(posted()).toHaveLength(1);
     expect(posted()[0][1]).toEqual({ window_id: 'ust' });
+  });
+
+  it('içeriğe basış da başlığa basmak gibi görevi odağa ve çerçeve sırasının önüne alır', async () => {
+    const canvas = mount([task('alt', [0, 0, 1000, 800]), task('ust', [500, 300, 1500, 1000])]);
+    fireEvent.pointerDown(canvas, { button: 0, pointerId: 1, clientX: 100, clientY: 100 }); // VD (200, 200): yalnız 'alt'
+    await vi.advanceTimersByTimeAsync(0);
+
+    const eco = useWindowStore.getState().windows[0];
+    expect(eco.focusedTaskId).toBe('alt');
+    expect(eco.tasks.map((t) => t.windowId)).toEqual(['ust', 'alt']);
+  });
+
+  // Önceki testlerde bırakılmamış basışların pencere dinleyicileri sonraki testin pointerup'ını da yakalar: önce onları boşalt.
+  const flushLeakedGestures = async () => {
+    window.dispatchEvent(new Event('pointerup'));
+    await vi.advanceTimersByTimeAsync(300);
+    touchCalls.length = 0;
+  };
+
+  it('odağı değiştiren basışta dokunma, öne alma bitene kadar bekler; bırakılırsa down → up sırası korunur', async () => {
+    await flushLeakedGestures();
+    let finish;
+    api.post.mockImplementation((url) => (url === '/api/windows/workspace/verify-task'
+      ? new Promise((resolve) => { finish = () => resolve({ ok: true, status: 'ok', bounds: null }); })
+      : Promise.resolve({})));
+    const canvas = mount([task('alt', [0, 0, 1000, 800]), task('ust', [500, 300, 1500, 1000])]);
+    fireEvent.pointerDown(canvas, { button: 0, pointerId: 1, clientX: 100, clientY: 100 });   // yalnız 'alt': odak değişir
+    fireEvent.pointerUp(canvas, { pointerId: 1, clientX: 100, clientY: 100 });
+    await vi.advanceTimersByTimeAsync(10);
+    expect(touchCalls).toEqual([]);                  // öne alma sürüyor: dokunma henüz gitmedi
+
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(touchCalls).toEqual(['down', 'up']);
+  });
+
+  it('öne alma çok uzarsa dokunma 250 ms sonra yine de gider; odak aynıysa hiç beklemez', async () => {
+    await flushLeakedGestures();
+    api.post.mockImplementation(() => new Promise(() => {}));   // hiç dönmeyen istek
+    const canvas = mount([task('alt', [0, 0, 1000, 800]), task('ust', [500, 300, 1500, 1000])]);
+    fireEvent.pointerDown(canvas, { button: 0, pointerId: 1, clientX: 100, clientY: 100 });
+    await vi.advanceTimersByTimeAsync(100);
+    expect(touchCalls).toEqual([]);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(touchCalls).toEqual(['down']);
+
+    touchCalls.length = 0;
+    fireEvent.pointerUp(canvas, { pointerId: 1, clientX: 100, clientY: 100 });
+    fireEvent.pointerDown(canvas, { button: 0, pointerId: 1, clientX: 100, clientY: 100 });   // artık odaktaki: bekleme yok
+    expect(touchCalls).toEqual(['up', 'down']);
+  });
+
+  it('A → B → A bir saniye içinde bile her geçiş backend\'e gider (öne alma kısıtlamaya takılmaz)', async () => {
+    const canvas = mount([task('a', [0, 0, 400, 300]), task('b', [800, 0, 1200, 300])]);
+    const press = async (x) => {
+      fireEvent.pointerDown(canvas, { button: 0, pointerId: 1, clientX: x, clientY: 50 });
+      fireEvent.pointerUp(canvas, { pointerId: 1, clientX: x, clientY: 50 });
+      await vi.advanceTimersByTimeAsync(50);
+    };
+    await press(100);   // a
+    await press(500);   // b
+    await press(100);   // a again, well inside a's interval
+    expect(posted().map(([, body]) => body.window_id)).toEqual(['a', 'b', 'a']);
   });
 
   it('görevlerin dışına basış istek üretmez', async () => {

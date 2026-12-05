@@ -451,7 +451,7 @@ async def verify_workspace_task(body: VerifyWorkspaceTaskRequest, ctx: AppContex
     """Kullanıcı bir Workspace görevine bastı: gerçek görev defterle (serbest kip, görünür, kutusu) karşılaştırılır; telefon
     ya da OEM katmanı onu kendiliğinden küçülttüyse (yukarı kaydırma → yüzen top, boşta kalma) yerine konur.
     status: ok | healed | failed | unknown | absent."""
-    check = await ctx.window_manager.verify_workspace_task(body.window_id)
+    check = await ctx.window_manager.verify_workspace_task(body.window_id, bring_to_front_if_healthy=True)
     return {
         "ok": check.status in ("ok", "healed"), "status": check.status, "reason": check.reason,
         "bounds": list(check.bounds) if check.bounds else None,

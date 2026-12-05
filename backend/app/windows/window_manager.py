@@ -1433,12 +1433,14 @@ class WindowManager:
                 self._sync_task_state(window_id)
             return effective
 
-    async def verify_workspace_task(self, window_id: str) -> MemberCheck:
-        """The user pressed on a Workspace member: the real task is checked against the ledger and put back if the OS
-        collapsed it (EcoWorkspaceManager.verify_member). A short-lived hold on the global lock like every display change;
-        a healthy task costs one daemon read."""
+    async def verify_workspace_task(self, window_id: str, *, bring_to_front_if_healthy: bool = False) -> MemberCheck:
+        """The real task is checked against the ledger and put back if the OS collapsed it
+        (EcoWorkspaceManager.verify_member). A short-lived hold on the global lock like every display change; a healthy
+        task costs one daemon read — plus one cheap front-reorder when ``bring_to_front_if_healthy`` (an explicit user
+        press: the API endpoint). The automatic arrival re-check (`_arrival_guard`) leaves it False — it must never raise
+        a just-arrived task back over whatever the user opened on top of it since."""
         async with self._lock:
-            check = await self._eco_workspace.verify_member(window_id)
+            check = await self._eco_workspace.verify_member(window_id, bring_to_front_if_healthy=bring_to_front_if_healthy)
             if check.status == "healed":
                 self._sync_task_state(window_id)
             return check

@@ -22,6 +22,7 @@ import { t as tt } from '../../i18n/index.js';
 /** Aynı görev için iki doğrulama isteği arasındaki en kısa süre (her basışta istek gitmesin). */
 export const VERIFY_MIN_INTERVAL_MS = 1000;
 const verifyState = new Map(); // taskWindowId -> { at, inflight }
+let lastVerifiedTaskId = null;
 const openingWorkspaceInFlight = new Map(); // packageName -> Promise<windowId>
 
 export function createWorkspaceSlice(set, get) {
@@ -328,7 +329,11 @@ export function createWorkspaceSlice(set, get) {
       if (!task || task.handoffToPhone) return null;
       const now = Date.now();
       const prior = verifyState.get(taskWindowId);
-      if (prior && (prior.inflight || now - prior.at < VERIFY_MIN_INTERVAL_MS)) return null;
+      // A press on ANOTHER task than the last one is a z-order change (the backend raises the pressed task in Android's own
+      // stack): the per-task interval must not swallow it (A → B → A within a second left A under B).
+      const switched = lastVerifiedTaskId !== taskWindowId;
+      lastVerifiedTaskId = taskWindowId;
+      if (prior && (prior.inflight || (!switched && now - prior.at < VERIFY_MIN_INTERVAL_MS))) return null;
       verifyState.set(taskWindowId, { at: now, inflight: true });
       try {
         const res = await api.post('/api/windows/workspace/verify-task', { window_id: taskWindowId });

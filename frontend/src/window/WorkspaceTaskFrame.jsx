@@ -6,7 +6,7 @@ import { useSystemStore } from '../state/systemStore.js';
 import { useLiveSettings } from '../settings/liveSettings.js';
 import { cn } from '../lib/utils.js';
 import { computeWorkspaceViewport } from './WorkspaceCanvas.jsx';
-import { calculateWorkspaceTaskDpi, applySubpixelRule, resolveTaskDensity } from './windowMath.js';
+import { calculateWorkspaceTaskDpi, applySubpixelRule, resolveTaskDensity, occlusionClipPath } from './windowMath.js';
 import {
   openWorkspaceTaskPip,
   closeWorkspaceTaskPip,
@@ -20,6 +20,8 @@ import KeymapperOverlay from '../keymapper/KeymapperOverlay.jsx';
 import { layoutKey, useKeymapStore } from '../keymapper/keymapStore.js';
 import { headerDensityFor } from './workspaceTask/taskMetrics.js';
 import { t as tt } from '../i18n/index.js';
+import { setTaskHeaderOpen, useContainerHeaderWins } from './workspaceHeaderArbiter.js';
+import { REVEAL_HOLD_MS, useFastEdgeIntent } from './pip/useFastEdgeReveal.js';
 
 const MIN_TASK_W = 100;
 const MIN_TASK_H = 80;
@@ -53,6 +55,7 @@ export default function WorkspaceTaskFrame({
   frameH,
   isFocused,
   onFocus,
+  occluders,
 }) {
   const frameRef = useRef(null);
   const dragRef = useRef(null);
@@ -94,7 +97,18 @@ export default function WorkspaceTaskFrame({
     };
   }, []);
 
-  const isHeaderVisible = isHeaderHovered || isDragging || isResizing || hub !== null;
+  // Başlık NİYETE bağlıdır (VD penceresiyle aynı kural, useFastEdgeReveal.js): imleç görevin üst kenarına HIZLICA çıkınca açılır; yavaşça
+  // yaklaşılırsa açılmaz — orada uygulamanın kendi çubuğu/düğmesi olabilir (eskiden üst 24 px'lik şerit görünmez bir kalkandı, hem
+  // başlığı açıyor hem uygulamaya tıklamayı yutuyordu). Açılınca en az REVEAL_HOLD_MS açık kalır; imleç başlığa girerse kalır.
+  // (Algılayıcı aşağıda, açık/kapalı durumu tanımlandıktan sonra.)
+
+  const containerWins = useContainerHeaderWins();
+  const isHeaderVisible = (!containerWins && (isHeaderHovered || isDragging || isResizing)) || hub !== null;
+  // The Workspace window's own hover header yields to an open task header (workspaceHeaderArbiter.js).
+  useEffect(() => {
+    setTaskHeaderOpen(task.windowId, isHeaderVisible);
+    return () => setTaskHeaderOpen(task.windowId, false);
+  }, [task.windowId, isHeaderVisible]);
 
   // Use the normalized viewport from WorkspaceCanvas (letterbox offsets + uniform scale)
   const vp = viewport || computeWorkspaceViewport(frameW, frameH, vdW || deviceW, vdH || deviceH);
@@ -102,12 +116,35 @@ export default function WorkspaceTaskFrame({
 
   const [left, top, right, bottom] = task.bounds || [80, 40, 1600, 960];
 
+  // A task whose top edge another task covers must not open a header from under it: only the visible edge counts.
+  const topEdgeCovered = (occluders || []).some(([ol, ot, or, ob]) => (
+    ot <= top + 24 / (scale || 1) && ob >= top && ol < right && or > left
+  ));
+  useFastEdgeIntent({
+    enabled: !isHeaderVisible && !containerWins && !topEdgeCovered,
+    containerRef: frameRef,
+    onIntent: () => {
+      handleMouseEnterHeader();
+      hideTimerRef.current = setTimeout(() => setIsHeaderHovered(false), REVEAL_HOLD_MS);   // başlığa girilirse mouseenter bu sayacı iptal eder
+    },
+  });
+
   // Subpixel Yuvarlama Kuralı (Plan §1.2): Ofsetlerde floor, boyutlarda round
   const { x: boxLeft, y: boxTop, w: boxW, h: boxH } = applySubpixelRule(
     offsetX + left * scale,
     offsetY + top * scale,
     Math.max(80, (right - left) * scale),
     Math.max(60, (bottom - top) * scale)
+  );
+
+  // The frame is a transparent layer over the video: where a task in front covers it, its border and shadow would still be drawn over
+  // the front window's picture. Those places are cut out of this frame (windowMath.occlusionClipPath).
+  const clipPath = occlusionClipPath(
+    boxW,
+    boxH,
+    (occluders || []).map(([ol, ot, or, ob]) => [
+      offsetX + ol * scale - boxLeft, offsetY + ot * scale - boxTop, offsetX + or * scale - boxLeft, offsetY + ob * scale - boxTop,
+    ]),
   );
 
   // Determine if task is currently spanning almost the entire workspace
@@ -350,6 +387,7 @@ export default function WorkspaceTaskFrame({
           : 'z-10 shadow-window opacity-[0.98] hover:opacity-100'
       )}
       initial={false}
+      style={clipPath ? { clipPath } : undefined}
       animate={{
         left: boxLeft,
         top: boxTop,
@@ -370,13 +408,6 @@ export default function WorkspaceTaskFrame({
             ? 'border-primary/80 ring-1 ring-ring/30'
             : 'border-frame-border hover:border-frame-border/90'
         )}
-      />
-
-      {/* ─── Top Hover Trigger Zone ─── */}
-      <div
-        onMouseEnter={handleMouseEnterHeader}
-        onMouseLeave={handleMouseLeaveHeader}
-        className="absolute top-0 left-0 right-0 h-6 z-30 pointer-events-auto cursor-default"
       />
 
       {/* ─── Subtle Top Pill Handle Indicator (Visible when Header is Hidden) ─── */}

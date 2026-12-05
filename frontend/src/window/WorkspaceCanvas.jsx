@@ -14,13 +14,15 @@ import { handleKeymapperInput, releaseKeymapperInput } from '../keymapper/keymap
 import { hasLayout, layoutKey, useKeymapStore } from '../keymapper/keymapStore.js';
 import { useMouseLook } from '../keymapper/useMouseLook.js';
 import MouseLookBadge from '../keymapper/MouseLookBadge.jsx';
-import { workspaceTaskAt } from './windowMath.js';
+import { workspaceTaskAt, workspaceTasksAbove } from './windowMath.js';
 import WorkspaceTaskFrame from './WorkspaceTaskFrame.jsx';
 import { logger } from '../lib/logger.js';
 import { setWindowThumbnail } from '../state/windowThumbnailCache.js';
 import { t as tt } from '../i18n/index.js';
 
 const NO_NODES = Object.freeze([]);
+// Odağı değiştiren basışta dokunmanın, öne almanın Android'de bitmesini en çok bu kadar beklemesi (ölçülen öne alma ~70-120 ms).
+const RAISE_WAIT_MS = 250;
 
 export function computeWorkspaceViewport(containerW, containerH, vdW, vdH) {
   const cw = Math.max(1, containerW || 960);
@@ -337,7 +339,9 @@ export default function WorkspaceCanvas({ win }) {
     try {
       if (e?.pointerId) canvasRef.current?.releasePointerCapture(e.pointerId);
     } catch {}
-    touchRef.current?.up(p.x, p.y);
+    // Öne alma beklenirken bırakıldıysa: dokunma bekleyenin ardından, down → up sırasıyla gider.
+    if (g.ready && !g.started) g.ready.then(() => touchRef.current?.up(p.x, p.y));
+    else touchRef.current?.up(p.x, p.y);
   };
 
   // Hover (Ctrl basılıyken fare üstte): odaktaki görevin tuş düzeni (oyun kipi) ya da düzenleyici varsa kapalı.
@@ -351,6 +355,7 @@ export default function WorkspaceCanvas({ win }) {
     // kullanılmama) backend yerine koyar; sağlam görev için tek okuma, görev başına en çok saniyede bir.
     const canvasRect = canvasRef.current?.getBoundingClientRect();
     let pressedTask = null;
+    let raised = null;
     if (canvasRect && viewport.scale > 0) {
       const pressed = workspaceTaskAt(
         useWindowStore.getState().windows.find((w) => w.isEcoWorkspace)?.tasks,
@@ -358,15 +363,32 @@ export default function WorkspaceCanvas({ win }) {
         (e.clientY - canvasRect.top) / viewport.scale,
       );
       pressedTask = pressed || null;
-      if (pressed) useWindowStore.getState().verifyWorkspaceTask(pressed.windowId);
+      if (pressed) {
+        const store = useWindowStore.getState();
+        // Başlığa basmak gibi: basılan görev odağa ve çerçeve sırasının önüne geçer (yoksa arkadaki görevin çerçevesi ön planda
+        // kalırdı); backend de onu Android'in gerçek yığınında öne alır (verifyWorkspaceTask).
+        const focusChanged = store.windows.find((w) => w.isEcoWorkspace)?.focusedTaskId !== pressed.windowId;
+        if (focusChanged) store.focusWorkspaceTask(pressed.windowId);
+        const verifying = store.verifyWorkspaceTask(pressed.windowId);
+        // Odağı DEĞİŞTİREN basışta dokunma, öne alma Android'de tamamlanana kadar bekler (en çok RAISE_WAIT_MS): başlığa basmak
+        // cihaza hiç dokunma göndermez, içeriğe basış ise dokunmayı hâlâ ARKADAKİ pencereye gönderirken öne alma yarışırdı.
+        if (focusChanged) raised = Promise.race([verifying, new Promise((resolve) => setTimeout(resolve, RAISE_WAIT_MS))]);
+      }
     }
     // Fareyle bakış açıkken ODAKTAKİ görevde tıklama dokunma değildir (ilk tıklama fareyi yakalar; yakalıyken sol tık düzendeki
     // tuşa gider). Fare zaten yakalıysa konum anlamsızdır. Başka göreve ya da boşluğa tıklama normal çalışır (odak değişir).
     if ((mouseLook.status === 'locked' || (pressedTask && pressedTask.windowId === focusedTaskId)) && mouseLook.claimPointer(e)) return;
     try { canvasRef.current?.setPointerCapture(e.pointerId); } catch {}
     const p = toStreamCoords(e.clientX, e.clientY);
-    gestureRef.current = { startClient: { x: e.clientX, y: e.clientY }, last: e, moved: false };
-    touchRef.current?.down(p.x, p.y);
+    const g = { startClient: { x: e.clientX, y: e.clientY }, last: e, moved: false, started: false, ready: null };
+    gestureRef.current = g;
+    g.sendDown = () => {
+      if (g.started) return;
+      g.started = true;
+      touchRef.current?.down(p.x, p.y);
+    };
+    if (raised) g.ready = raised.then(g.sendDown);   // basış bırakılırsa endGesture aynı sırayı korur (down → up)
+    else g.sendDown();
 
     const ownerWin = canvasRef.current?.ownerDocument?.defaultView || window;
     const onGlobalUp = (ev) => {
@@ -399,6 +421,7 @@ export default function WorkspaceCanvas({ win }) {
     if (!g.moved && Math.hypot(dx, dy) < DRAG_MIN_PX) return;
     g.moved = true;
     g.last = e;
+    if (!g.started) return;   // dokunma henüz gitmedi (öne alma bekleniyor): down'dan önce move gönderilmez
     const p = toStreamCoords(e.clientX, e.clientY);
     touchRef.current?.move(p.x, p.y);
   };
@@ -476,6 +499,7 @@ export default function WorkspaceCanvas({ win }) {
         return (
           <WorkspaceTaskFrame
             key={task.windowId}
+            occluders={workspaceTasksAbove(win.tasks, win.focusedTaskId, task.windowId).map((t) => t.bounds).filter(Array.isArray)}
             task={task}
             viewport={viewport}
             vdW={viewport.vdW}

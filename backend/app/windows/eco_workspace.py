@@ -1188,11 +1188,17 @@ class EcoWorkspaceManager:
             return server.sockets.video_meta.width, server.sockets.video_meta.height
         return 0, 0
 
-    async def verify_member(self, window_id: str) -> MemberCheck:
-        """The user pressed on this member: is the real task what the ledger says (freeform, visible, its box)? If the OS
-        collapsed it meanwhile (swipe-up to a floating ball, idle auto-collapse — nothing on the PC side ever told us), it is
-        put back: freeform + its box in ONE transaction, brought to the front, and the frame gets the box Android settled on.
-        Never changes a healthy task, never raises."""
+    async def verify_member(self, window_id: str, *, bring_to_front_if_healthy: bool = False) -> MemberCheck:
+        """Is the real task what the ledger says (freeform, visible, its box)? If the OS collapsed it meanwhile (swipe-up
+        to a floating ball, idle auto-collapse — nothing on the PC side ever told us), it is put back: freeform + its box
+        in ONE transaction, brought to the front, and the frame gets the box Android settled on. A healthy task is never
+        resized or rebuilt, never raises.
+
+        ``bring_to_front_if_healthy``: True only for an explicit user press (`WindowManager.verify_workspace_task` from
+        the API) — every Workspace member shares ONE real virtual display, so raising a HEALTHY-but-occluded one still
+        needs a (cheap, non-destructive) front-reorder, same as the phone's own "tap to front". False for the automatic
+        arrival re-check (`_arrival_guard`): a task that just joined must never be yanked back in front of whatever the
+        user opened on top of it a moment later."""
         task = self._tasks.get(window_id)
         serial = self._serial_getter()
         if task is None or task.parked or not serial or not self._display_id:
@@ -1232,6 +1238,19 @@ class EcoWorkspaceManager:
             reason = collapse_reason(state, android_box, self._display_id)
             if reason is None:
                 on_workspace = state.found and state.display_id in (None, str(self._display_id))
+                if on_workspace and bring_to_front_if_healthy:
+                    # The member is healthy (freeform, right box, right display) — but all Workspace members share ONE
+                    # real virtual display, so a tap that only reorders OUR frames (WorkspaceCanvas) never changes which
+                    # app Android itself draws on top where two tasks' boxes overlap: the captured video still shows
+                    # whichever task Android's own stack had in front. A WCT reorder (no relaunch, no state loss — same
+                    # call the collapse-heal above already uses) puts the tapped task where the phone's own "tap to
+                    # front" puts it, cheap enough to send on every press. Only the id-based raise: bring_task_to_front's
+                    # fallback is an `am start`, a new intent some apps answer by going back to their home page — never
+                    # worth risking on every press, so without the daemon nothing is sent.
+                    daemon = self._daemon_client_getter()
+                    if daemon is not None and hasattr(daemon, "reorder_task"):
+                        with contextlib.suppress(Exception):
+                            await daemon.reorder_task(task.task_id, front=True)
                 return MemberCheck("ok" if on_workspace else "unknown")
             wlog.warning(
                 "🩹 [WS-GUARD] %s (task=%s) Workspace'te bozulmuş: %s — mod=%s bounds=%s display=%s görünür=%s; geri yerleştiriliyor",

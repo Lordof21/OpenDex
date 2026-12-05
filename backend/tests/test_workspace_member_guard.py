@@ -5,7 +5,10 @@ Nothing on the PC side ever hears of it — no event carries a task's bounds —
 keeps describing a window that no longer exists. What must hold:
 
   * only a POSITIVELY read divergence counts (mode no longer freeform, task not visible, box reduced to a sliver);
-  * a healthy member costs one read and no command; a window the user merely moved/resized is not "collapsed";
+  * a healthy member costs one read and a (cheap, non-destructive) front-reorder — every Workspace member shares ONE
+    real virtual display, so pressing one that is merely occluded by another overlapping member must still raise it in
+    Android's own stack, or the shared video keeps showing whichever task was already on top; a window the user merely
+    moved/resized is not "collapsed", and this reorder never mutates its bounds or mode;
   * a collapsed one is set back freeform + its box in one step, brought to the front, and the frame gets the box Android
     settled on; a task on another display or an unreadable state is never touched.
 """
@@ -87,15 +90,33 @@ def _reads(*states):
     return patch.object(eco_module, "read_task_windowing", read)
 
 
-async def test_a_healthy_member_costs_one_read_and_no_command(manager):
+async def test_a_healthy_member_is_reordered_to_the_front_but_never_rebuilt(manager):
+    """A press on a healthy member still raises it in Android's real stack (the shared VD has only one), but never
+    through `_make_freeform` (bounds/mode) — that path is reserved for an actually collapsed member."""
     window_id, eco, _ = await _member(manager)
     display = eco.display_id
+    daemon = AsyncMock()
+    eco._daemon_client_getter = lambda: daemon
     with _reads(_state(display=display)), patch("app.device.android_shell.bring_to_front", AsyncMock()) as front:
-        check = await manager.verify_workspace_task(window_id)
+        check = await manager.verify_workspace_task(window_id, bring_to_front_if_healthy=True)
 
     assert check.status == "ok" and check.reason is None
     eco._make_freeform.assert_not_awaited()
+    daemon.reorder_task.assert_awaited_once_with("task-com.app.a", front=True)
+    front.assert_not_awaited()   # never a new intent just for a press
+
+
+async def test_a_press_without_the_daemon_sends_no_intent_and_the_automatic_check_never_raises(manager):
+    window_id, eco, _ = await _member(manager)
+    display = eco.display_id
+    daemon = AsyncMock()
+    with _reads(_state(display=display)), patch("app.device.android_shell.bring_to_front", AsyncMock()) as front:
+        await manager.verify_workspace_task(window_id, bring_to_front_if_healthy=True)   # fixture has no daemon
+        eco._daemon_client_getter = lambda: daemon
+        await manager.verify_workspace_task(window_id)                                   # the automatic re-check
+
     front.assert_not_awaited()
+    daemon.reorder_task.assert_not_awaited()
 
 
 async def test_a_ledger_box_bigger_than_the_workspace_is_never_healed_towards(manager):
@@ -271,7 +292,8 @@ async def test_the_endpoint_reports_the_check_and_ok_means_ok_or_healed(manager)
 
     from app.api.v1.endpoints.windows import VerifyWorkspaceTaskRequest, verify_workspace_task
 
-    async def answer(window_id):
+    async def answer(window_id, *, bring_to_front_if_healthy=False):
+        assert bring_to_front_if_healthy is True   # the endpoint always presses, never the automatic re-check
         return {"w-ok": MemberCheck("ok"), "w-healed": MemberCheck("healed", "görünmez", BOX), "w-failed": MemberCheck("failed", "görünmez")}[window_id]
 
     ctx = SimpleNamespace(window_manager=SimpleNamespace(verify_workspace_task=answer))

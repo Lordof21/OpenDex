@@ -27,6 +27,9 @@ import { markPipClosed, markPipOpen } from './pip/pipRegistry.js';
 import { REVEAL_HOLD_MS, useFastEdgeIntent } from './pip/useFastEdgeReveal.js';
 import { useHeaderHoverFailsafe } from './useHeaderHoverFailsafe.js';
 import {
+  EDGE_DWELL_MS, EDGE_DWELL_PX, setContainerHeaderWins, useAnyTaskHeaderOpen, useContainerHeaderWins,
+} from './workspaceHeaderArbiter.js';
+import {
   TASKBAR_H,
   awaitingFrameBox,
   clampDragY,
@@ -706,8 +709,56 @@ export const WindowFrame = forwardRef(function WindowFrame({ win, settings }, fo
 
   // Üst kenardan açılan başlık NİYETE bağlıdır: imleç üst kenara HIZLICA çıkınca açılır; yavaşça yaklaşılırsa açılmaz (orada uygulamanın
   // kendi çubuğu olabilir). Açılınca imleç başlığa girmezse kısa bir süre sonra kapanır.
+  // Inside a Workspace the most specific header wins: while a freeform task's header is open this window's own stays shut, and an
+  // open one closes (workspaceHeaderArbiter.js) — a task at the top edge used to open both from one sweep of the cursor.
+  const taskHeaderOpen = useAnyTaskHeaderOpen() && Boolean(win.isEcoWorkspace);
+  const containerWins = useContainerHeaderWins();
+  useEffect(() => {
+    if (!taskHeaderOpen || !isHeaderHovered || containerWins) return;
+    if (headerTimerRef.current) clearTimeout(headerTimerRef.current);
+    headerTimerRef.current = null;
+    setIsHeaderHovered(false);
+  }, [taskHeaderOpen, isHeaderHovered, containerWins]);
+  // A task maximized in the Workspace covers its top edge, so the header above could never be reached: the cursor RESTING on the top edge
+  // for EDGE_DWELL_MS opens it and the task headers give way until it closes again (workspaceHeaderArbiter.js).
+  const openHeaderRef = useRef(handleHeaderMouseEnter);
+  openHeaderRef.current = handleHeaderMouseEnter;
+  useEffect(() => {
+    const el = frameRef.current;
+    if (!el || !win.isEcoWorkspace || !shouldAutoHideHeader || isHeaderHovered || isResizing || isDragging) return undefined;
+    let timer = null;
+    const clear = () => {
+      if (timer !== null) clearTimeout(timer);
+      timer = null;
+    };
+    const onMove = (event) => {
+      const rect = el.getBoundingClientRect();
+      const atEdge = event.clientY >= rect.top && event.clientY - rect.top <= EDGE_DWELL_PX
+        && event.clientX >= rect.left && event.clientX <= rect.right;
+      if (!atEdge) return clear();
+      if (timer === null) {
+        timer = setTimeout(() => {
+          timer = null;
+          setContainerHeaderWins(true);
+          openHeaderRef.current();
+        }, EDGE_DWELL_MS);
+      }
+    };
+    el.addEventListener('pointermove', onMove);
+    el.addEventListener('pointerleave', clear);
+    el.addEventListener('pointerdown', clear);
+    return () => {
+      clear();
+      el.removeEventListener('pointermove', onMove);
+      el.removeEventListener('pointerleave', clear);
+      el.removeEventListener('pointerdown', clear);
+    };
+  }, [win.isEcoWorkspace, shouldAutoHideHeader, isHeaderHovered, isResizing, isDragging]);
+  useEffect(() => {
+    if (win.isEcoWorkspace && !isHeaderHovered) setContainerHeaderWins(false);
+  }, [win.isEcoWorkspace, isHeaderHovered]);
   useFastEdgeIntent({
-    enabled: shouldAutoHideHeader && !isHeaderHovered && !isResizing && !isDragging,
+    enabled: shouldAutoHideHeader && !isHeaderHovered && !isResizing && !isDragging && !taskHeaderOpen,
     containerRef: frameRef,
     onIntent: () => {
       handleHeaderMouseEnter();
