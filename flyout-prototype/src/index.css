@@ -1,0 +1,346 @@
+@import '@fontsource-variable/manrope';
+@import '@fontsource/instrument-serif';
+@import '@fontsource/ibm-plex-mono/500.css';
+@import '@fontsource/ibm-plex-mono/600.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Belirteçler: frontend/src/index.css'ten birebir (yalnız panelin kullandıkları) + panelin iki yüzeyi. */
+:root {
+  color-scheme: light;
+  --background: oklch(0.97 0.006 80);
+  --foreground: oklch(0.18 0.012 65);
+  --card: oklch(0.985 0.003 80);
+  --card-foreground: oklch(0.18 0.012 65);
+  --popover: oklch(0.985 0.003 80);
+  --popover-foreground: oklch(0.18 0.012 65);
+  --primary: oklch(0.25 0.018 64);
+  --primary-foreground: oklch(0.98 0.004 80);
+  --secondary: oklch(0.9 0.018 74);
+  --secondary-foreground: oklch(0.24 0.014 65);
+  --muted: oklch(0.925 0.009 77);
+  --muted-foreground: oklch(0.49 0.014 69);
+  --accent: oklch(0.88 0.028 59);
+  --accent-foreground: oklch(0.2 0.015 60);
+  --destructive: oklch(0.58 0.2 27);
+  --destructive-foreground: oklch(0.98 0.004 80);
+  --warning: oklch(0.72 0.15 75);
+  --warning-foreground: oklch(0.22 0.014 65);
+  --warning-text: oklch(0.5 0.12 66); /* amber YAZI: açık zeminde ≥ 4.5:1 */
+  --scrim: oklch(0.14 0.01 62 / 0.82);
+  --scrim-foreground: oklch(0.95 0.006 82);
+  --status-active: oklch(0.62 0.14 151);
+  --border: oklch(0.84 0.012 73);
+  --ring: oklch(0.48 0.07 52);
+  --workspace: oklch(0.915 0.01 73);
+  --frame: oklch(0.945 0.008 74);
+  --frame-border: oklch(0.74 0.013 70);
+
+  /* Panel: zemin %92 opak + Acrylic (F2), iç kartlar bir ton koyu. */
+  --flyout: oklch(0.985 0.003 80);
+  --flyout-card: oklch(0.958 0.007 78);
+  --flyout-shadow: 0 32px 64px -12px oklch(0.2 0.02 60 / 0.28), 0 8px 20px -6px oklch(0.2 0.02 60 / 0.14);
+
+  /* Windows sahnesi (prototipin "masaüstü"sü, ürünün parçası değil) */
+  --win-taskbar: rgb(243 243 243 / 0.82);
+  --win-taskbar-border: rgb(0 0 0 / 0.08);
+  --win-fg: #1b1b1b;
+  --win-hover: rgb(0 0 0 / 0.05);
+  --win-press: rgb(0 0 0 / 0.08);
+}
+
+.dark {
+  color-scheme: dark;
+  --background: oklch(0.19 0.009 68);
+  --foreground: oklch(0.95 0.006 82);
+  --card: oklch(0.235 0.01 68);
+  --card-foreground: oklch(0.95 0.006 82);
+  --popover: oklch(0.235 0.01 68);
+  --popover-foreground: oklch(0.95 0.006 82);
+  --primary: oklch(0.93 0.008 80);
+  --primary-foreground: oklch(0.21 0.012 66);
+  --secondary: oklch(0.3 0.013 68);
+  --secondary-foreground: oklch(0.94 0.006 82);
+  --muted: oklch(0.27 0.011 68);
+  --muted-foreground: oklch(0.72 0.012 76);
+  --accent: oklch(0.34 0.019 62);
+  --accent-foreground: oklch(0.96 0.005 82);
+  --warning: oklch(0.8 0.14 80);
+  --warning-foreground: oklch(0.2 0.015 60);
+  --warning-text: oklch(0.83 0.13 80);
+  --status-active: oklch(0.72 0.15 152);
+  --border: oklch(0.36 0.012 70);
+  --ring: oklch(0.72 0.06 58);
+  --workspace: oklch(0.155 0.009 68);
+  --frame: oklch(0.26 0.011 70);
+  --frame-border: oklch(0.38 0.012 70);
+
+  --flyout: oklch(0.235 0.01 68);
+  --flyout-card: oklch(0.275 0.011 68);
+  --flyout-shadow: 0 32px 64px -12px oklch(0 0 0 / 0.6), 0 8px 20px -6px oklch(0 0 0 / 0.4);
+
+  --win-taskbar: rgb(32 32 32 / 0.84);
+  --win-taskbar-border: rgb(255 255 255 / 0.08);
+  --win-fg: #f3f3f3;
+  --win-hover: rgb(255 255 255 / 0.06);
+  --win-press: rgb(255 255 255 / 0.1);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    margin: 0;
+    overflow: hidden;
+    font-family: 'Manrope Variable', 'Manrope', ui-sans-serif, system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    font-feature-settings: 'cv11';
+  }
+  button {
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+@layer components {
+  /* Panelin kendi kaydırma çubuğu: ince, yalnız üstüne gelince belirgin. */
+  /* Sistem kaydırma çubuğu gizli: yerine yüzen ince çubuk (ui/ScrollArea.jsx). İçerik iki yandan birebir simetrik kalır. */
+  .fly-scroll {
+    scrollbar-width: none;
+  }
+  .fly-scroll::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* Yapışkan başlık: dururken zeminsiz (panelle aynı ton); altından içerik geçince zemin + ince alt çizgi. */
+  /* Bulanıklaştırma (backdrop-filter) YOK: kaydırırken her kare yeniden bulanıklaştırmak kaydırmayı ağırlaştırıyordu. */
+  .fly-sticky[data-stuck='true'] {
+    background: color-mix(in oklab, var(--flyout) 97%, transparent);
+    box-shadow: 0 1px 0 color-mix(in oklab, var(--border) 80%, transparent);
+  }
+
+  /* Yüzen kaydırma çubuğu: yalnız opacity geçer (konum transform'u geçişsiz yazılır). */
+  .fly-thumb {
+    opacity: 0;
+    transition: opacity 200ms ease-out;
+  }
+  .fly-thumb[data-hot='true'] {
+    opacity: 0.3;
+  }
+  .fly-thumb[data-visible='true'],
+  .fly-thumb:hover {
+    opacity: 0.55;
+  }
+
+  /* Klavye odağı: her yerde aynı halka (fare tıklamasında görünmez). */
+  .fly-focus:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  .fly-focus-inset:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+  }
+
+  .section-label {
+    @apply text-[10px] font-bold uppercase leading-3 tracking-[0.06em] text-muted-foreground;
+  }
+
+  /* Sürgü: doğal <input type="range"> (klavye/ekran okuyucu bedava), görünüm OpenDeX mikseriyle aynı aile. */
+  .fly-range {
+    --val: 50%;
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 20px;
+    background: transparent;
+    cursor: pointer;
+  }
+  .fly-range::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: 999px;
+    background: linear-gradient(
+      to right,
+      var(--range-fill, var(--primary)) var(--val),
+      color-mix(in oklab, var(--muted-foreground) 26%, transparent) var(--val)
+    );
+  }
+  .fly-range::-moz-range-track {
+    height: 4px;
+    border-radius: 999px;
+    background: color-mix(in oklab, var(--muted-foreground) 26%, transparent);
+  }
+  .fly-range::-moz-range-progress {
+    height: 4px;
+    border-radius: 999px;
+    background: var(--range-fill, var(--primary));
+  }
+  .fly-range::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 16px;
+    height: 16px;
+    margin-top: -6px;
+    border-radius: 999px;
+    background: var(--card);
+    box-shadow:
+      0 0 0 1px color-mix(in oklab, var(--foreground) 20%, transparent),
+      0 1px 3px rgb(0 0 0 / 0.22);
+    transition: transform 120ms ease-out;
+  }
+  .fly-range::-moz-range-thumb {
+    width: 16px;
+    height: 16px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--card);
+    box-shadow:
+      0 0 0 1px color-mix(in oklab, var(--foreground) 20%, transparent),
+      0 1px 3px rgb(0 0 0 / 0.22);
+  }
+  .fly-range:active::-webkit-slider-thumb {
+    transform: scale(1.12);
+  }
+  .fly-range:focus-visible {
+    outline: none;
+  }
+  .fly-range:focus-visible::-webkit-slider-thumb {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  .fly-range:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+}
+
+/* Windows "Karşıtlık temaları": cam ve gölge kapanır, sistem renkleri kalır. */
+@media (forced-colors: active) {
+  .fly-surface {
+    backdrop-filter: none !important;
+    box-shadow: none !important;
+    border: 1px solid CanvasText !important;
+  }
+}
+
+/* ── Medya — frontend/src/index.css "Medya merkezi Afiş" bloğundan BİREBİR (yalnız transform/opacity canlanır) ──────────
+   --media-ink: çalan şeyin vurgu rengi (kapaktan); --media-surface: zemin = popover + kapak renginin %9'u. */
+@property --media-accent {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: transparent;
+}
+:root {
+  --media-ink: var(--primary);
+  --media-glow: color-mix(in oklab, var(--foreground) 14%, transparent);
+}
+:root,
+.media-scope {
+  --media-ink-soft: color-mix(in oklab, var(--media-ink) 28%, transparent);
+  --media-ink-faint: color-mix(in oklab, var(--media-ink) 12%, transparent);
+}
+.media-scope {
+  --media-accent: var(--primary);
+  transition: --media-accent 360ms ease;
+}
+.media-scope[data-accent='on'] {
+  --media-ink: var(--media-accent);
+  --media-glow: color-mix(in oklab, var(--media-accent) 55%, transparent);
+}
+.media-eq-bar {
+  transform-origin: bottom;
+  transform: scaleY(0.3);
+  animation: media-eq 0.9s ease-in-out infinite;
+}
+.media-eq[data-playing='false'] .media-eq-bar {
+  animation: none;
+  transform: scaleY(0.3);
+}
+@keyframes media-eq {
+  0%,
+  100% {
+    transform: scaleY(0.3);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+.media-scope {
+  --media-surface: color-mix(in oklab, var(--media-ink) 9%, var(--popover));
+  --media-on-ink: var(--primary-foreground);
+}
+.media-scope[data-accent='on'] {
+  --media-on-ink: var(--scrim-foreground);
+}
+.media-poster-fade {
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--scrim) 38%, transparent) 0%,
+    transparent 22%,
+    transparent 78%,
+    color-mix(in oklab, var(--media-surface) 55%, transparent) 92%,
+    var(--media-surface) 100%
+  );
+}
+.media-kenburns {
+  transform-origin: 50% 50%;
+  animation: media-kenburns 26s ease-in-out infinite alternate;
+  animation-play-state: paused;
+  will-change: transform;
+}
+.media-kenburns[data-running='true'] {
+  animation-play-state: running;
+}
+@keyframes media-kenburns {
+  from {
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+  to {
+    transform: scale(1.03) translate3d(0, 0, 0);
+  }
+}
+/* "Diğer akışlar" satırı: üzerine gelince ad 4 px yükselir, alt satır yukarı kayıp söner, yerine konum kaydırıcısı gelir.
+   Giriş gecikmeli (70/110 ms — fare satırların üstünden geçerken titremesin), çıkış anında; klavye odağında ve sürüklerken açık. */
+.media-row-title,
+.media-row-sub,
+.media-row-scrub {
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 160ms ease-out;
+}
+.media-row-scrub {
+  opacity: 0;
+  transform: translateY(6px);
+  pointer-events: none;
+}
+@media (hover: hover) {
+  .media-row:is(:hover, :has(:focus-visible), :has([data-dragging])) .media-row-title {
+    transform: translateY(-4px);
+    transition-delay: 70ms;
+  }
+  .media-row:is(:hover, :has(:focus-visible), :has([data-dragging])) .media-row-sub {
+    opacity: 0;
+    transform: translateY(-6px);
+    transition-delay: 70ms;
+  }
+  .media-row:is(:hover, :has(:focus-visible), :has([data-dragging])) .media-row-scrub {
+    opacity: 1;
+    transform: translateY(0);
+    pointer-events: auto;
+    transition-delay: 110ms;
+  }
+}
+.media-glyph-path {
+  transition: d 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .media-glyph-path,
+  .media-kenburns,
+  .media-eq-bar {
+    transition: none;
+    animation: none;
+  }
+}
