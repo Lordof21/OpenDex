@@ -30,7 +30,7 @@ const mount = async () => {
   render(<ThemeProvider><Desktop /></ThemeProvider>);
   await act(async () => { await new Promise((r) => setTimeout(r, 450)); });   // yükleme iskeleti en az bu kadar görünür
 };
-const BUILTINS = ['com.opendex.settings', 'com.opendex.screen_mirror', 'com.opendex.files'];
+const BUILTINS = ['com.opendex.settings', 'com.opendex.screen_mirror', 'com.opendex.files', 'com.opendex.updates'];
 // A real saved layout always mentions OpenDeX's own icons (hidden ones included): persistLayout writes every app of the list.
 const placed = (n) => Array.from({ length: n }, (_, i) => ({ package: `com.test.app${i + 1}`, position: i + 1, hidden: false }));
 const hiddenRest = (from) => [...BUILTINS, ...APPS.slice(from).map((a) => a.package)].map((p) => ({ package: p, position: 999, hidden: true }));
@@ -116,9 +116,18 @@ describe('restoreMissingBuiltins', () => {
     expect(restoreMissingBuiltins(layout, saved)).toBe(layout);
   });
 
+  it('Güncellemeler uygulamasından ÖNCE kaydedilmiş bir düzen, yeni simgeyi (yalnız onu) kendiliğinden kazanır', () => {
+    const layout = { 0: 'com.opendex.settings', 17: 'com.opendex.screen_mirror', 34: 'com.opendex.files' };
+    const saved = ['com.opendex.settings', 'com.opendex.screen_mirror', 'com.opendex.files'].map((package_name) => ({ package: package_name }));
+    const next = restoreMissingBuiltins(layout, saved);
+    expect(Object.values(next).filter((p) => p === 'com.opendex.updates')).toHaveLength(1);
+    expect(Object.keys(next)).toHaveLength(4);
+    expect(next[0]).toBe('com.opendex.settings');
+  });
+
   it('varsayılan hücre doluysa ilk boş hücreyi alır', () => {
     const next = restoreMissingBuiltins({ 0: 'com.test.app1' }, [{ package: 'com.test.app1' }]);
-    expect(Object.values(next).filter((p) => p.startsWith('com.opendex.'))).toHaveLength(3);
+    expect(Object.values(next).filter((p) => p.startsWith('com.opendex.'))).toHaveLength(4);
     expect(next[0]).toBe('com.test.app1');
     expect(next[1]).toBe('com.opendex.settings');   // cell 0 is taken: first free cell
   });

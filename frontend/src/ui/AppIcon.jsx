@@ -7,6 +7,8 @@ import filesArt from '../assets/icons/files.png';
 import settingsArt from '../assets/icons/settings.png';
 import mirrorArt from '../assets/icons/mirror.png';
 import workspaceArt from '../assets/icons/workspace.png';
+import { useUpdatesStore } from '../updates/updatesStore.js';
+import { hasUpdateBadge } from '../updates/updatesModel.js';
 
 /**
  * OpenDeX'in kendi uygulamalarının ikonları (Dosyalar, Ayarlar, Telefon Yansıtma, Çalışma Alanı): kare, tam taşan resimler
@@ -21,6 +23,30 @@ function ArtIcon({ src, size, className = '', name }) {
       data-app-icon={name}
     >
       <img src={src} alt="" draggable={false} className="absolute inset-0 h-full w-full object-cover pointer-events-none" />
+    </div>
+  );
+}
+
+/**
+ * Güncellemeler simgesi: yuvarlak oklar + aşağı ok, mavi-indigo zemin (resim dosyası yok — çizgi `currentColor`dan gelir).
+ * Yeni sürüm varsa (ve atlanmadıysa) sağ üstte küçük bir nokta: masaüstü, başlatıcı ve görev çubuğunda aynı yerden çıkar.
+ */
+function UpdatesIcon({ size, className = '' }) {
+  const badge = useUpdatesStore((s) => hasUpdateBadge(s.snap));
+  return (
+    <div
+      className={`app-icon relative flex shrink-0 items-center justify-center rounded-[22%] border border-foreground/10 shadow-sm select-none text-image-foreground ${className}`}
+      style={{ ...size, background: 'linear-gradient(135deg, hsl(212 82% 54%), hsl(238 66% 46%))' }}
+      data-app-icon="updates"
+    >
+      <svg viewBox="0 0 24 24" width="60%" height="60%" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M20 12a8 8 0 0 1-13.7 5.6" />
+        <path d="M4 12a8 8 0 0 1 13.7-5.6" />
+        <path d="M17.7 3.2v3.2h-3.2" />
+        <path d="M6.3 20.8v-3.2h3.2" />
+        <path d="M12 8.6v5.8M9.6 12.2 12 14.6l2.4-2.4" />
+      </svg>
+      {badge && <span data-testid="updates-badge" className="absolute -right-0.5 -top-0.5 size-[28%] min-h-2 min-w-2 rounded-full bg-destructive ring-2 ring-background" />}
     </div>
   );
 }
@@ -117,6 +143,10 @@ export default function AppIcon({
 
   if (targetPkg === 'com.opendex.files') {
     return <ArtIcon src={filesArt} size={sizeStyle} className={className} name="files" />;
+  }
+
+  if (targetPkg === 'com.opendex.updates') {
+    return <UpdatesIcon size={sizeStyle} className={className} />;
   }
 
   if (isMirrorPackage(targetPkg)) {

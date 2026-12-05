@@ -47,6 +47,8 @@ async def put_settings(body: ProjectSettings, ctx: AppContextDep):
         body = body.model_copy(update={"enable_audio": True, "audio_codec": "raw"})
 
     await settings_db.save_project_settings(body)
+    if (body.update_check_enabled, body.update_channel) != (previous.update_check_enabled, previous.update_channel):
+        ctx.updates.settings_changed()      # the update schedule looks at its switches again now
 
     serial = ctx.serial or (await ctx.ensure_device())
     if body.enable_audio and body.audio_output_mode in ("pc", "both"):

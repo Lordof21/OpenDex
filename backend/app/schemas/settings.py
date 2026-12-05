@@ -82,6 +82,11 @@ class ProjectSettings(BaseModel):
     # OpenDeX'in telefonda değiştirdiği genel ayarlar (device/phone_footprint.py): iz kimliği → "auto" (OpenDeX yönetsin,
     # varsayılan) | "system" (dokunma; OpenDeX'in yazdığı değer silinir, telefon kendi varsayılanına döner). Eksik kimlik "auto".
     phone_footprint: dict[str, Literal["auto", "system"]] = Field(default_factory=dict)
+    # Yeni sürüm denetimi (app/updates/): açıkken OpenDeX GitHub'dan yalnız sürüm numarasını sorar (açılıştan ~30 sn sonra, sonra
+    # günde bir). Kapalıyken yalnız kullanıcının "Şimdi denetle" dediği an sorar. Kanal: "stable" yalnız kararlı sürümler,
+    # "beta" ön-sürümleri de gösterir.
+    update_check_enabled: bool = True
+    update_channel: Literal["stable", "beta"] = "stable"
     # Uygulamayı telefona aktarırken görevin pencereleme kipi. "fullscreen" (varsayılan, önerilen):
     # telefonun ekranını tamamen kaplar. "freeform" (deneysel): ekranın ~%80'inde ortalı serbest pencere; üretici
     # freeform ölçeği telefonda da uygulanabildiğinden görev küçük görünebilir.

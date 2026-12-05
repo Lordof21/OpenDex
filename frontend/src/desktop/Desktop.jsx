@@ -95,6 +95,7 @@ const CURATED_ESSENTIAL_CATEGORIES = [
   { key: 'settings_opendex', test: (pkg) => pkg === 'com.opendex.settings' },
   { key: 'screen_mirror', test: (pkg) => pkg === 'com.opendex.screen_mirror' },
   { key: 'files_opendex', test: (pkg) => pkg === 'com.opendex.files' },
+  { key: 'updates_opendex', test: (pkg) => pkg === 'com.opendex.updates' },
 
   // 2. Android Daily Drivers (at most 1 per category, Windows / DeX style)
   { key: 'browser', test: (pkg, name) => /chrome|browser|sbrowser|firefox|opera|edge|internet|tarayıcı/i.test(`${pkg} ${name}`) },
@@ -116,6 +117,7 @@ const DEFAULT_FALLBACK_APPS = [
   { package: 'com.opendex.settings', display_name: t('common.opendex_ayarlari'), isBuiltin: true },
   { package: 'com.opendex.screen_mirror', display_name: t('common.telefon_ekranini_yansit'), isBuiltin: true },
   { package: 'com.opendex.files', display_name: t('common.dosyalar'), isBuiltin: true },
+  { package: 'com.opendex.updates', display_name: t('common.guncellemeler'), isBuiltin: true },
   { package: 'com.android.chrome', display_name: 'Chrome' },
   { package: 'com.sec.android.app.myfiles', display_name: t('desktop.dosyalarim') },
   { package: 'com.sec.android.gallery3d', display_name: t('common.galeri') },

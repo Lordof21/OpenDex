@@ -1,7 +1,7 @@
 // Gelişmiş & Teşhis (denetleyici, günlük kopyalama, ayrıntılı izleme, encoder kapasite testi, sistem bilgisi) ve Hakkında.
 
-import React, { useState } from 'react';
-import { Activity, Check, ChevronRight, Code2, Cpu, Info, Loader2, Stethoscope } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Activity, Check, ChevronRight, Code2, Cpu, Info, Loader2, RefreshCw, Stethoscope } from 'lucide-react';
 import Button from '../../ui/Button.jsx';
 import { api } from '../../lib/api.js';
 import { logger } from '../../lib/logger.js';
@@ -9,10 +9,12 @@ import { copyDiagnosticsReport } from '../../lib/diagnosticsReport.js';
 import { cn } from '../../lib/utils.js';
 import { Chip, Group, Page, ToggleRow, useSettingsUi } from '../controls.jsx';
 import { SECTIONS, settingItem } from '../settingsModel.js';
+import { useUpdatesStore, openUpdatesApp } from '../../updates/updatesStore.js';
+import { hasUpdateBadge, installKindLabel } from '../../updates/updatesModel.js';
 import { t } from '../../i18n/index.js';
 
 const SYSTEM_ROWS = [
-  { label: t('settings.opendex_surumu'), value: 'v4.2', hint: 'Engine v4.2' },
+  { id: 'version', label: t('settings.opendex_surumu'), value: '—' },       // gerçek sürüm: Güncellemeler mağazasından (arka uç)
   { label: t('settings.scrcpy_core'), value: 'v4.1' },
   { label: t('settings.a_v_senkronizasyon_saati'), value: 'PTS Monotonic Sync' },
   { label: t('settings.ses_aktarim_protokolu'), value: '48kHz PCM Dual Playback' },
@@ -52,6 +54,7 @@ function ActionCard({ item, icon: Icon, children }) {
 
 export function AdvancedSection({ ctl }) {
   const { pushToast } = ctl;
+  const appVersion = useUpdatesStore((s) => s.snap?.current);
   // Yalnız bu oturumda tutulan (backend'e yazılmayan) anahtarlar.
   const [inspector, setInspector] = useState(false);
   const [testState, setTestState] = useState('idle');
@@ -170,7 +173,7 @@ export function AdvancedSection({ ctl }) {
             <div key={row.label} className="flex items-center justify-between gap-3 px-3.5 py-2.5">
               <span className="text-[11.5px] font-medium">{row.label}</span>
               <span className="flex min-w-0 items-center gap-1.5">
-                <span className="truncate font-mono text-[11px] font-semibold tabular-nums text-foreground">{row.value}</span>
+                <span className="truncate font-mono text-[11px] font-semibold tabular-nums text-foreground">{row.id === 'version' && appVersion ? `v${appVersion}` : row.value}</span>
                 {row.hint && <Chip>{row.hint}</Chip>}
               </span>
             </div>
@@ -204,10 +207,41 @@ const DIRECT_REPLY_BLOCKS = [
   },
 ];
 
+/** Kurulu sürüm + yeni sürüm var mı + Güncellemeler uygulamasına kapı (OpenDeX yalnızca bilgilendirir). */
+function VersionCard() {
+  const { flashId } = useSettingsUi();
+  const snap = useUpdatesStore((s) => s.snap);
+  const loaded = useUpdatesStore((s) => s.loaded);
+  useEffect(() => { if (!loaded) useUpdatesStore.getState().load(); }, [loaded]);
+  const available = hasUpdateBadge(snap);
+  const status = !snap || snap.status === 'unknown'
+    ? { tone: 'muted', label: t('updates.about_unknown') }
+    : available ? { tone: 'primary', label: t('updates.about_available', { version: snap.latest.version }) }
+      : { tone: 'success', label: t('updates.about_uptodate') };
+  return (
+    <section data-setting-id="updates" className={cn('rounded-xl border border-border/70 bg-muted/30 p-4 transition-colors', flashId === 'updates' && 'settings-flash')}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0">
+          <h3 className="text-[13px] font-semibold">{settingItem('updates').title}</h3>
+          <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11.5px] text-muted-foreground">
+            <span className="font-mono font-semibold tabular-nums text-foreground" data-testid="about-version">{snap?.current ? `v${snap.current}` : '—'}</span>
+            {snap?.install?.kind && <Chip>{installKindLabel(snap.install.kind)}</Chip>}
+            <Chip tone={status.tone}>{status.label}</Chip>
+          </p>
+        </div>
+        <Button size="sm" variant={available ? 'default' : 'outline'} startIcon={<RefreshCw className="size-3.5" aria-hidden="true" />} onClick={openUpdatesApp}>
+          {t('updates.about_open')}
+        </Button>
+      </div>
+    </section>
+  );
+}
+
 export function AboutSection() {
   const { flashId } = useSettingsUi();
   return (
     <Page icon={Info} title={SECTIONS.about.label} subtitle={SECTIONS.about.subtitle}>
+      <VersionCard />
       <section data-setting-id="architecture" className={cn('rounded-xl border border-border/70 bg-muted/30 p-4 transition-colors', flashId === 'architecture' && 'settings-flash')}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-[13px] font-semibold">{settingItem('architecture').title}</h3>

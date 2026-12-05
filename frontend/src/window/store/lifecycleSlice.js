@@ -30,6 +30,7 @@ import { createEcoWorkspaceContainer, maybeWarnSmallAppWindow } from './helpers.
 import { closeTracker } from './closeTracker.js';
 import { isFrontendOnlyWindow } from '../frontendOnly.js';
 import { FILES_DEFAULT_SIZE, buildFilesWindow, isFilesPackage, isFilesWindow, nextFilesId } from '../filesWindow.js';
+import { UPDATES_DEFAULT_SIZE, UPDATES_PACKAGE, buildUpdatesWindow, isUpdatesPackage, isUpdatesWindow } from '../updatesWindow.js';
 import { isMirrorPackage } from '../mirrorPackage.js';
 import { resolveAppDisplayName } from '../../desktop/appRegistry.js';
 import { clearWindowThumbnail } from '../../state/windowThumbnailCache.js';
@@ -98,10 +99,38 @@ export function createLifecycleSlice(set, get) {
       return id;
     },
 
+    /**
+     * Güncellemeler penceresi (yalnız ön yüz, TEK örnek): açıksa öne getirilir / küçültülmüşse geri yüklenir. Konum/boyut hatırlanır.
+     * OpenDeX yalnızca bilgilendirir — pencere yeni sürüm var mı gösterir, indirme/kurulum yapmaz.
+     */
+    openUpdatesWindow() {
+      const existing = get().windows.find(isUpdatesWindow);
+      if (existing) {
+        if (existing.minimized) get().restoreWindow(existing.id);
+        else get().focusWindow(existing.id);
+        return existing.id;
+      }
+      const saved = getSavedAppGeometry(UPDATES_PACKAGE);
+      const viewport = appViewportBox();
+      const z = get().nextZ + 1;
+      let id = null;
+      set((s) => {
+        const cascade = cascadePosition(s.windows.length);
+        const w = Math.min(saved?.w ?? UPDATES_DEFAULT_SIZE.w, Math.max(360, viewport.w - 24));
+        const h = Math.min(saved?.h ?? UPDATES_DEFAULT_SIZE.h, Math.max(420, viewport.h - 24));
+        const box = { x: saved?.x ?? cascade.x, y: saved?.y ?? cascade.y, w, h };
+        const win = buildUpdatesWindow({ zIndex: z, box, maximized: Boolean(saved?.maximized) });
+        id = win.id;
+        return { nextZ: z, windows: [...s.windows.map((x) => ({ ...x, focused: false })), win] };
+      });
+      return id;
+    },
+
     async openWindow(app, options = {}) {
       // Uygulama çekmecesinin "sık kullanılanlar"ı: her açma isteği (masaüstü simgesi, çekmece, bildirim …) kullanım sayılır.
       useLauncherStore.getState().recordLaunch(app?.package);
       if (isFilesPackage(app.package)) return get().openFilesWindow(options);
+      if (isUpdatesPackage(app.package)) return get().openUpdatesWindow();
       const existing = get().windows.find((w) => w.package === app.package);
       if (existing) {
         if (existing.handoffToPhone) {

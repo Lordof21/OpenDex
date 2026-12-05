@@ -17,6 +17,7 @@ import WorkspaceCanvas from './WorkspaceCanvas.jsx';
 import WorkspaceCropCanvas from './WorkspaceCropCanvas.jsx';
 import { isCropWindow } from './cropWindow.js';
 import { isFilesWindow } from './filesWindow.js';
+import { isUpdatesWindow } from './updatesWindow.js';
 import ResizeHandle, { chromeFor } from './ResizeHandle.jsx';
 import HubPanel from './titlebar/HubPanel.jsx';
 import { useOsWindowController } from './titlebar/useOsWindowController.js';
@@ -52,6 +53,7 @@ import { t } from '../i18n/index.js';
 
 // Dosya yöneticisi ayrı parça olarak yüklenir: açılışta paketin boyutunu şişirmez, ilk Dosyalar penceresinde gelir.
 const FilesApp = lazy(() => import('../files/FilesApp.jsx'));
+const UpdatesApp = lazy(() => import('../updates/UpdatesApp.jsx'));
 
 const SMOOTH_CONTRACT_SPRING = {
   type: 'spring',
@@ -539,7 +541,7 @@ export const WindowFrame = forwardRef(function WindowFrame({ win, settings }, fo
     fullscreen: win.fullscreen,
     pinned: win.pinned,
     focused: win.focused,
-    raisedWhenFocused: isFilesWindow(win),
+    raisedWhenFocused: isFilesWindow(win) || isUpdatesWindow(win),
   });
 
   const trans = win.pendingResizeTransition;
@@ -724,6 +726,13 @@ export const WindowFrame = forwardRef(function WindowFrame({ win, settings }, fo
       return (
         <Suspense fallback={<div className="h-full w-full bg-background" />}>
           <FilesApp win={win} />
+        </Suspense>
+      );
+    }
+    if (isUpdatesWindow(win)) {
+      return (
+        <Suspense fallback={<div className="h-full w-full bg-background" />}>
+          <UpdatesApp win={win} />
         </Suspense>
       );
     }

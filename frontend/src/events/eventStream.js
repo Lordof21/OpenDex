@@ -13,6 +13,7 @@ import { useAudioFocusStore } from '../state/audioFocusStore.js';
 import { useConnectivityStore } from '../state/connectivityStore.js';
 import { useDeviceLoadStore } from '../telemetry/deviceLoadStore.js';
 import { useDeviceHubStore } from '../devices/deviceHubStore.js';
+import { useUpdatesStore } from '../updates/updatesStore.js';
 import { logger } from '../lib/logger.js';
 import { t } from '../i18n/index.js';
 
@@ -194,6 +195,10 @@ export function handleEvent(event) {
     // The phone's "several apps play at once" flag: the backend reads / sets it and pushes the snapshot (state/audioFocusStore.js).
     case 'multi_audio_focus_update':
       useAudioFocusStore.getState().onUpdate(event.payload || {});
+      break;
+    // A newer OpenDeX than the one running (backend app/updates/, announced once per version): one toast + the icon's dot.
+    case 'update_available':
+      useUpdatesStore.getState().onAvailable(event.payload || {});
       break;
     case 'device_lost':
       // Windows stay open (frozen frames) — supervisor contract.

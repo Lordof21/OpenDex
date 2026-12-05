@@ -19,6 +19,7 @@ export const SYSTEM_APP_PKGS = new Set([
   'com.google.android.contacts',
   'com.opendex.settings',
   'com.opendex.files',
+  'com.opendex.updates',
   'settings',
   'files',
   'cloud',

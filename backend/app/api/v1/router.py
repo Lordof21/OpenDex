@@ -17,6 +17,7 @@ from .endpoints import (
     settings,
     system,
     telemetry,
+    updates,
     windows,
 )
 
@@ -35,3 +36,4 @@ api_router.include_router(diagnostics.router, tags=["diagnostics"])
 api_router.include_router(system.router, tags=["system"])
 api_router.include_router(telemetry.router, tags=["telemetry"])
 api_router.include_router(fs.router, tags=["fs"])
+api_router.include_router(updates.router, tags=["updates"])

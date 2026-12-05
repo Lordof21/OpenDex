@@ -151,7 +151,7 @@ TRACE_CATEGORIES: dict[str, tuple[str, ...]] = {
     "pairing": ("app.wireless",),
     "api": ("app.api",),
     "apps": ("app.apps",),
-    "core": ("app.events", "app.storage", "app.lifecycle"),
+    "core": ("app.events", "app.storage", "app.lifecycle", "app.updates"),
     "client": ("app.client",),
     "daemon_raw": (),  # yalnızca _DaemonMediaFilter'ı kapatır (DIAG/RPC gürültüsü de görünsün)
     "all": ("app",),

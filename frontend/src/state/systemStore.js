@@ -273,7 +273,8 @@ export const useSystemStore = create((set, get) => ({
   /**
    * Orta üst sistem mesajı. `options.tone` ('success' | 'warning' | 'error' | 'info') ve `options.title` isteğe bağlı:
    * verilmezse ton mesajdan çıkarılır (notifications/notificationVisuals.classifyToast). Aynı metin art arda gelirse
-   * yenisi eklenmez, eskisinin süresi tazelenir (ör. "Bağlantı kuruluyor..." iki kez).
+   * yenisi eklenmez, eskisinin süresi tazelenir (ör. "Bağlantı kuruluyor..." iki kez). `options.onClick`: dokununca (kapanmadan
+   * önce) çalışır — ör. "yeni sürüm" bildirimi Güncellemeler'i açar.
    */
   pushToast(message, options = {}) {
     const existing = get().toasts.find((t) => t.message === message);
@@ -282,7 +283,7 @@ export const useSystemStore = create((set, get) => ({
     const timer = setTimeout(() => {
       set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
     }, options.durationMs ?? 5200);
-    const entry = { id, message, tone: options.tone, title: options.title, timer };
+    const entry = { id, message, tone: options.tone, title: options.title, timer, onClick: options.onClick };
     set((s) => ({
       toasts: existing ? s.toasts.map((t) => (t.id === id ? entry : t)) : [...s.toasts, entry],
     }));

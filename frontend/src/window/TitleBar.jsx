@@ -22,6 +22,7 @@ import HandoffMenu from './titlebar/HandoffMenu.jsx';
 import { useLongPress } from '../ui/useLongPress.js';
 import { WindowControl } from '../ui/IconButton.jsx';
 import { isFilesWindow } from './filesWindow.js';
+import { isUpdatesWindow } from './updatesWindow.js';
 import { iconPackageOf } from './workspacePackage.js';
 import AppIcon from '../ui/AppIcon.jsx';
 import { cn } from '../lib/utils.js';
@@ -120,7 +121,7 @@ export default function TitleBar({
 
   const isMaximized = Boolean(win.maximized);
   // Dosyalar penceresi bir telefon uygulaması değildir: Android Geri, pencere sesi ve "telefona aktar" anlamsızdır.
-  const isFiles = isFilesWindow(win);
+  const isFiles = isFilesWindow(win) || isUpdatesWindow(win);   // OpenDeX'in kendi araçları: telefon uygulaması değil
   // A real Android app + its own stream (not the Workspace container, Files/crop windows or the phone mirror): the only windows
   // that can have a web page to reload.
   const hasAppSession = !win.isEcoWorkspace && !isFrontendOnlyWindow(win) && !isMirrorPackage(win.package);

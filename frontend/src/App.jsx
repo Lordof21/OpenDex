@@ -10,6 +10,8 @@ import Taskbar from './taskbar/Taskbar.jsx';
 import DexQuickPanelHost from './taskbar/DexQuickPanelHost.jsx';
 import SettingsPanel from './settings/SettingsPanel.jsx';
 import ConnectDialog from './devices/ConnectDialog.jsx';
+import UpdateAvailableDialog from './updates/UpdateAvailableDialog.jsx';
+import { useUpdatesStore } from './updates/updatesStore.js';
 import { useDeviceHubStore } from './devices/deviceHubStore.js';
 import Toasts from './ui/Toasts.jsx';
 import NoticeDialog from './ui/NoticeDialog.jsx';
@@ -73,6 +75,8 @@ export default function App() {
       },
     );
     installFilesEvents();                                       // fs_transfer / fs_changed → aktarım ve klasör durumu
+    // Yeni sürüm: son bilinen sonuç (simge noktası) + "güncellendi" bildirimi. Yalnız ana pencerede (PiP'ler bu satıra gelmeden döner).
+    useUpdatesStore.getState().load().then(() => useUpdatesStore.getState().announceUpdated());
     connectEventStream();
     useWindowStore.getState().syncWindowsWithBackend();
 
@@ -222,6 +226,7 @@ export default function App() {
 
           {/* Global Dialogs & Modals */}
           <ConnectDialog open={showConnect} onClose={dismissConnect} />
+          <UpdateAvailableDialog />
 
           <SettingsPanel />
           <Toasts />

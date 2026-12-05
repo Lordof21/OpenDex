@@ -79,7 +79,7 @@ export default function Toasts() {
         )}
         {toasts.slice(-3).map((t) => {
           const { tone, text, title } = classifyToast(t.message, { tone: t.tone, title: t.title });
-          return renderIsland({ key: t.id, tone, title, text, onClick: () => dismiss?.(t.id), reduced });
+          return renderIsland({ key: t.id, tone, title, text, onClick: () => { dismiss?.(t.id); t.onClick?.(); }, reduced });
         })}
       </AnimatePresence>
     </div>

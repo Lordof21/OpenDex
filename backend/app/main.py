@@ -36,6 +36,8 @@ from .lifecycle import register_server, watch_parent
 from .device import daemon_auth
 from .device.adb import Adb, AdbError
 from .device.adb_setup import AdbSetup
+from .updates.service import UpdateService
+from .version import APP_VERSION
 from .device.capability_probe import CapabilityProbe
 from .device.connection_supervisor import ConnectionSupervisor
 from .device.device_daemon_client import HEALTH_CHECK_ATTEMPTS, HEALTH_CHECK_INTERVAL_S
@@ -257,6 +259,11 @@ class AppContext:
         self.startup = StartupState(publish=self._on_startup_step)
         # Which adb this computer runs — found at start, or installed / picked from the boot screen (device/adb_setup.py).
         self.adb_setup = AdbSetup(self.adb, settings, configured=settings.ADB_PATH, on_change=self._on_adb_change)
+        # Is there a newer OpenDeX? (informs only — app/updates/; started in the lifespan, stopped in shutdown)
+        self.updates = UpdateService(
+            settings, emit=self.event_bus.emit,
+            get_project_settings=settings_db.get_project_settings,
+        )
         self.display_power = DisplayPowerController(
             self.adb, lambda: self.serial, lambda: self.daemon_client, self.event_bus
         )
@@ -1111,6 +1118,7 @@ class AppContext:
         await _safe_step(self.supervisor.stop(), "supervisor.stop", timeout=1.0)
         await _safe_step(self.notifications.stop(), "notifications.stop", timeout=1.2)
         await _safe_step(self.adb_setup.shutdown(), "adb_setup.shutdown", timeout=1.0)
+        await _safe_step(self.updates.stop(), "updates.stop", timeout=1.0)
         log.info("OpenDeX backend shutdown complete.")
 
 
@@ -1138,6 +1146,7 @@ async def lifespan(app: FastAPI):
     # calls adb connect itself, just tracks which known devices are reachable
     # via Wireless Debugging so Device Center can offer a one-click hint.
     await ctx.mdns.start_persistent_connect_listener()
+    ctx.updates.start()
     parent_watch = asyncio.create_task(watch_parent(), name="parent-watch")
     try:
         yield {"ctx": ctx}
@@ -1174,7 +1183,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     docs = settings.API_DOCS
     app = FastAPI(
-        title="OpenDeX Backend", version="0.9.3", lifespan=lifespan,
+        title="OpenDeX Backend", version=APP_VERSION, lifespan=lifespan,
         docs_url="/docs" if docs else None, redoc_url=None, openapi_url="/openapi.json" if docs else None,
     )
     # ONE live context object; routes and websockets read app.state.ctx so

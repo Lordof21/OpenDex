@@ -108,6 +108,8 @@ EventType = Literal[
     "migration_started",             # {window_id, new_serial}
     "migration_completed",           # {window_id, new_serial}
     "migration_failed",              # {window_id, new_serial}
+    # --- Update check ---
+    "update_available",              # {version, security} — a newer OpenDeX than the one running (announced once per version)
     # --- File manager ---
     "fs_transfer",                   # a transfer job's snapshot — TransferJob.snapshot(): state, progress, conflict, errors…
     "fs_changed",                    # {provider, device, path} — a folder's content changed; open listings refresh

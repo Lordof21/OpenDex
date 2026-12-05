@@ -273,6 +273,12 @@ export const SETTING_ITEMS = {
     description: t('settings.surum_cekirdek_bilesenler_ve'),
     keywords: [t('settings.surum'), 'scrcpy', 'versiyon', 'engine', 'protokol'],
   },
+  updates: {
+    section: 'about',
+    title: t('updates.about_title'),
+    description: t('updates.about_desc'),
+    keywords: [t('settings.surum'), 'güncelleme', 'update', 'github', 'yeni sürüm', 'version', 'sürüm'],
+  },
   architecture: {
     section: 'about',
     title: t('settings.acik_kaynak_sistem_mimarisi'),

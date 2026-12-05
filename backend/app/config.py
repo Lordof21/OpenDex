@@ -49,6 +49,10 @@ BACKEND_ROOT = resolve_backend_root(
     file=__file__,
 )
 
+# True in a shipped build (Nuitka / PyInstaller), False when run from the source tree. The developer-only update overrides
+# (UPDATE_API_BASE, UPDATE_FAKE_CURRENT) are ignored in a shipped build.
+IS_PACKAGED = "__compiled__" in globals() or bool(getattr(sys, "frozen", False))
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="OPENDEX_", env_file=".env", extra="ignore")
@@ -249,6 +253,23 @@ class Settings(BaseSettings):
     # --- Storage (single-file SQLite) ---
     # The SQLite file that holds the project settings and window layouts.
     DB_PATH: Path = Path.home() / ".opendex" / "settings.db"
+
+    # --- Update check (app/updates/) ---
+    # OPENDEX_UPDATE_CHECK=0 switches the whole feature off — no automatic and no manual check, nothing leaves this computer
+    # (for offline or managed installs). Otherwise the user's own switch (Ayarlar › Güncellemeler) decides about the automatic one.
+    UPDATE_CHECK: bool = True
+    # The GitHub repository whose releases are read ("owner/name").
+    UPDATE_REPO: str = "Lordof21/OpenDex"
+    # Developer only (ignored in a shipped build): another API root, e.g. http://127.0.0.1:9000 with a fake GitHub that answers
+    # 403 / 500 / a bad body, to see every error screen of the Güncellemeler app without waiting for GitHub to misbehave.
+    UPDATE_API_BASE: str = "https://api.github.com"
+    # Developer only (ignored in a shipped build): pretend this version is installed (e.g. 0.9.0) to see the "new version" screen
+    # against the real releases.
+    UPDATE_FAKE_CURRENT: str = ""
+    # What the checker remembers between runs (last answer, ETag, skipped version, "privacy notice answered").
+    UPDATE_STATE_FILE: Path = Path.home() / ".opendex" / "update-state.json"
+    UPDATE_FIRST_DELAY_S: float = 30.0    # the first automatic look after start-up (the boot is never slowed down by it)
+    UPDATE_INTERVAL_S: float = 86400.0    # then once a day while the app stays open
 
     # --- Helper APK (reserved) ---
     # Reserved: the package name of the optional on-device helper APK (nothing reads it yet).

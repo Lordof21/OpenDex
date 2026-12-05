@@ -20,6 +20,10 @@ os.environ.setdefault("OPENDEX_API_TOKEN", TEST_API_TOKEN)
 # "auto" would pick the patched scrcpy-server once vendor/ has it and change every spawned command line; the suite
 # stays on today's behaviour, and the flavor tests (test_opendex_server.py) ask for what they test explicitly.
 os.environ.setdefault("OPENDEX_SCRCPY_SERVER_FLAVOR", "upstream")
+# The suite never asks GitHub for releases (the update checker has its own tests with a fake transport) and never writes the
+# developer's ~/.opendex/update-state.json.
+os.environ.setdefault("OPENDEX_UPDATE_CHECK", "0")
+os.environ.setdefault("OPENDEX_UPDATE_STATE_FILE", str(Path(tempfile.mkdtemp(prefix="opendex-tests-upd-")) / "update-state.json"))
 # create_app() creates the daemon key file on first use; the suite must not leave one in the developer's home.
 os.environ.setdefault(
     "OPENDEX_DAEMON_TOKEN_FILE", str(Path(tempfile.mkdtemp(prefix="opendex-tests-")) / "daemon-token")

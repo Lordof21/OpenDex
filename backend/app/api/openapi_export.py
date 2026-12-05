@@ -23,7 +23,7 @@ from fastapi.routing import APIRoute
 
 from .deps import get_active_serial
 from .v1.endpoints import (
-    adb_setup, apps, audio, devices, diagnostics, fs, input, notifications, pairing, settings, system, telemetry, windows,
+    adb_setup, apps, audio, devices, diagnostics, fs, input, notifications, pairing, settings, system, telemetry, updates, windows,
 )
 
 # The endpoint routers api/v1/router.py mounts. Their `routes` are plain APIRoute objects whatever the FastAPI version
@@ -31,7 +31,7 @@ from .v1.endpoints import (
 # schema cannot show (the bound-device guard) are read from these. tests/test_openapi_snapshot.py pins that the list is complete.
 ENDPOINT_ROUTERS: tuple[APIRouter, ...] = tuple(
     module.router
-    for module in (devices, adb_setup, pairing, apps, windows, settings, audio, input, notifications, diagnostics, system, telemetry, fs)
+    for module in (devices, adb_setup, pairing, apps, windows, settings, audio, input, notifications, diagnostics, system, telemetry, fs, updates)
 )
 
 PUBLIC_PREFIX = "/api/v1"
