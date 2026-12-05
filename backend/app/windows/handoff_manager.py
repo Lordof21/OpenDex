@@ -364,21 +364,27 @@ class HandoffManager:
     _LANDING_CONFIG = 0x1000 | 0x0400
     _MOVE_CONFIG = 0x0008 | 0x4000
 
+    async def _task_config_changes(self, task_id: str | int | None) -> int | None:
+        """The task's top activity's raw `ActivityInfo.configChanges` bitmask, read fresh through the daemon. None: no
+        task, no daemon, an older jar, or an unreadable answer — never guessed."""
+        daemon = self._daemon_client_getter() if callable(self._daemon_client_getter) else None
+        if not task_id or daemon is None or not hasattr(daemon, "task_density_info"):
+            return None
+        try:
+            info = await daemon.task_density_info(task_id)
+        except Exception:  # noqa: BLE001 — unreadable
+            return None
+        changes = info.get("config_changes") if isinstance(info, dict) else None
+        return changes if isinstance(changes, int) and not isinstance(changes, bool) else None
+
     async def _rebuilt_on_landing_and_move(self, pkg: str, task_id: str | int | None) -> bool:
         """True when the app's top activity handles neither the pre-landing's changes nor the move's: Android would recreate
         it twice ~1 s apart, and an app still restoring its page after the first comes back on its home page after the
         second (log 2026-10-30, com.ntech.app: relaunch 0x1400 then 0x2804008; reclaim's single relaunch 0x2805408 kept the
         page). Without a pre-landing the move's one relaunch carries the density too. Unknown (no daemon, older jar,
         unreadable) → False: the pre-landing stays."""
-        daemon = self._daemon_client_getter() if callable(self._daemon_client_getter) else None
-        if not task_id or daemon is None or not hasattr(daemon, "task_density_info"):
-            return False
-        try:
-            info = await daemon.task_density_info(task_id)
-        except Exception:  # noqa: BLE001 — unreadable: the pre-landing stays
-            return False
-        changes = info.get("config_changes") if isinstance(info, dict) else None
-        if not isinstance(changes, int) or isinstance(changes, bool):
+        changes = await self._task_config_changes(task_id)
+        if changes is None:
             return False
         twice = (changes & self._LANDING_CONFIG) != self._LANDING_CONFIG and (changes & self._MOVE_CONFIG) != self._MOVE_CONFIG
         if twice:
@@ -388,6 +394,15 @@ class HandoffManager:
                 pkg, changes,
             )
         return twice
+
+    async def predict_seamless_handoff(self, task_id: str | int | None) -> bool | None:
+        """True: the app's top activity declares `configChanges` covering BOTH touchscreen and colorMode — the only two
+        bits a PC→phone move can never pre-settle (no pre-landing reaches them; see `_MOVE_CONFIG`,
+        docs/design/HANDOFF.md §6), so the move will not recreate it. False: it is missing one or both, Android will
+        recreate it on the move (state may be lost). None: unknown — a task not found yet, no daemon, or an unreadable
+        answer; callers show nothing rather than guess."""
+        changes = await self._task_config_changes(task_id)
+        return None if changes is None else (changes & self._MOVE_CONFIG) == self._MOVE_CONFIG
 
     async def _land_size(
         self, session: "WindowSession", phone_size: tuple[int, int], phys_dpi: int, wlog: logging.Logger,

@@ -2,7 +2,8 @@
 // live meter. Reads/writes audioMixerStore only.
 
 import React from 'react';
-import { Smartphone, Volume2, VolumeX } from 'lucide-react';
+import { Volume2, VolumeX } from 'lucide-react';
+import { PhoneSoundIcon } from '../ui/icons/WindowIcons.jsx';
 import AppIcon from '../ui/AppIcon.jsx';
 import { LevelMeter, RouteSelector, audioErrorText } from '../ui/audioRouting.jsx';
 import { effectiveRoute, useAudioMixerStore } from '../state/audioMixerStore.js';
@@ -36,7 +37,7 @@ export default function AppMixerRow({ app, label }) {
       </div>
       {phoneNote ? (
         <p className="mt-1.5 flex items-center gap-1.5 pl-7 text-[10px] text-muted-foreground">
-          <Smartphone className="size-3" />
+          <PhoneSoundIcon className="size-3" />
           {phoneNote}
         </p>
       ) : (

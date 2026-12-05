@@ -25,6 +25,7 @@ import { isFilesWindow } from './filesWindow.js';
 import { isUpdatesWindow } from './updatesWindow.js';
 import { iconPackageOf } from './workspacePackage.js';
 import AppIcon from '../ui/AppIcon.jsx';
+import { PcReturnIcon } from '../ui/icons/WindowIcons.jsx';
 import { cn } from '../lib/utils.js';
 import { t } from '../i18n/index.js';
 
@@ -120,6 +121,9 @@ export default function TitleBar({
   });
 
   const isMaximized = Boolean(win.maximized);
+  // Uygulama telefondayken ("telefonda — geri al" kaplaması açık) aynı düğme GERİ ALIR: kendi ikonu, kendi adı; tıklama yeniden
+  // aktarmaz (eskiden telefon ikonu değişmiyor ve ikinci tıklama aktarım komutunu bir daha gönderiyordu).
+  const onPhone = Boolean(win.handoffToPhone);
   // Dosyalar penceresi bir telefon uygulaması değildir: Android Geri, pencere sesi ve "telefona aktar" anlamsızdır.
   const isFiles = isFilesWindow(win) || isUpdatesWindow(win);   // OpenDeX'in kendi araçları: telefon uygulaması değil
   // A real Android app + its own stream (not the Workspace container, Files/crop windows or the phone mirror): the only windows
@@ -197,10 +201,43 @@ export default function TitleBar({
         {/* Chromium-based app: reload the foreground tab (appears only when the window really has a page; the Hub has it too). */}
         {density === 'full' && <ReloadPageButton windowId={win.id} enabled={hasAppSession} />}
 
-        {/* Transfer to Phone (a narrow DeX header drops it: a right-click on the header still offers it) */}
-        {!isFiles && (density !== 'narrow' || isPip) && (
-          <WindowControl label={t('common.telefona_aktar')} aria-haspopup="menu" aria-expanded={Boolean(handoffMenuAnchor)} {...handoffPress}>
+        {/* Transfer to Phone (a narrow DeX header drops it: a right-click on the header still offers it). A quiet dot on
+            the icon, once the prediction is known (handoff_manager.HandoffManager.predict_seamless_handoff): green =
+            this window's app handles both bits a move can never pre-settle and will not restart; amber = it may. The
+            tooltip carries the same information in words — the dot alone is never the only cue. */}
+        {!isFiles && (density !== 'narrow' || isPip) && onPhone && (
+          <WindowControl
+            label={t('window.pc_ye_geri_al')}
+            className="text-warning hover:text-warning"
+            data-testid="titlebar-take-back"
+            onClick={() => useWindowStore.getState().reclaimWindow(win.sourceTaskId || win.id)}
+          >
+            <PcReturnIcon className="size-4" />
+          </WindowControl>
+        )}
+        {!isFiles && (density !== 'narrow' || isPip) && !onPhone && (
+          <WindowControl
+            label={
+              win.seamlessHandoff === true
+                ? t('window.telefona_kesintisiz_gecer')
+                : win.seamlessHandoff === false
+                  ? t('window.telefona_yeniden_acilabilir')
+                  : t('common.telefona_aktar')
+            }
+            aria-haspopup="menu"
+            aria-expanded={Boolean(handoffMenuAnchor)}
+            {...handoffPress}
+          >
             <Smartphone className="size-4" />
+            {win.seamlessHandoff != null && (
+              <span
+                className={cn(
+                  'absolute right-0.5 top-0.5 size-1.5 rounded-full ring-1 ring-frame',
+                  win.seamlessHandoff ? 'bg-status-active' : 'bg-warning',
+                )}
+                aria-hidden="true"
+              />
+            )}
           </WindowControl>
         )}
 

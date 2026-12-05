@@ -394,6 +394,7 @@ export function createLifecycleSlice(set, get) {
                 frozen: bw.frozen ?? w.frozen,
                 minimized: bw.minimized ?? w.minimized,
                 handoffToPhone: bw.handoff_to_phone ?? w.handoffToPhone,
+                seamlessHandoff: bw.seamless_handoff ?? w.seamlessHandoff ?? null,
                 fps: bw.fps ?? w.fps,
                 stealthPhase: bw.stealth_phase ?? w.stealthPhase,
                 display_id: bw.display_id || w.display_id,
@@ -522,6 +523,7 @@ export function createLifecycleSlice(set, get) {
               appLockSince: s.appLockMap[bw.package]?.since || s.appLockMap[bw.window_id]?.since || 0,
               appLockDynamic: Boolean(s.appLockMap[bw.package]?.dynamic || s.appLockMap[bw.window_id]?.dynamic),
               handoffToPhone: Boolean(bw.handoff_to_phone),
+              seamlessHandoff: bw.seamless_handoff ?? null,
               handoffMessage: '',
               stealthPhase: Boolean(bw.stealth_phase),
             };

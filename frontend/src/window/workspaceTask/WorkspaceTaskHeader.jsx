@@ -9,7 +9,8 @@
 // Geri kalan her şey (DPI, PiP, DeX'te pencere, masaüstüne çıkar …) hub'dadır — başlık dokuz düğmeyle dolmaz.
 
 import React, { useCallback, useState } from 'react';
-import { ChevronLeft, Copy, Settings2, Smartphone, Square, ArrowDownToLine, X } from 'lucide-react';
+import { ChevronLeft, Copy, Settings2, Smartphone, Square, X } from 'lucide-react';
+import { PcReturnIcon } from '../../ui/icons/WindowIcons.jsx';
 import { WindowControl } from '../../ui/IconButton.jsx';
 import AppIcon from '../../ui/AppIcon.jsx';
 import { useLongPress } from '../../ui/useLongPress.js';
@@ -91,7 +92,7 @@ export default function WorkspaceTaskHeader({
               aria-expanded={parked ? undefined : Boolean(handoffAnchor)}
               {...phonePress}
             >
-              {parked ? <ArrowDownToLine className="size-3.5 text-warning" /> : <Smartphone className="size-3.5" />}
+              {parked ? <PcReturnIcon className="size-3.5 text-warning" /> : <Smartphone className="size-3.5" />}
             </WindowControl>
           )}
 

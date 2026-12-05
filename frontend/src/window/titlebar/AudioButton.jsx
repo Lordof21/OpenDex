@@ -2,7 +2,8 @@
 // PC. Right-click: level + output route. Same store as the mixer — two views of one state, never two states.
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Smartphone, Volume2, VolumeX } from 'lucide-react';
+import { Volume2, VolumeX } from 'lucide-react';
+import { PhoneSoundIcon } from '../../ui/icons/WindowIcons.jsx';
 import { effectiveRoute, selectAppForWindow, useAudioMixerStore } from '../../state/audioMixerStore.js';
 import { RouteSelector, audioErrorText } from '../../ui/audioRouting.jsx';
 import { MixerRow } from '../../taskbar/MixerRow.jsx';
@@ -35,7 +36,7 @@ export default function AudioButton({ windowId, compact = false }) {
 
   const route = effectiveRoute(app);
   const onPhone = route === 'phone';
-  const Icon = onPhone ? Smartphone : app.muted ? VolumeX : Volume2;
+  const Icon = onPhone ? PhoneSoundIcon : app.muted ? VolumeX : Volume2;
   const label = onPhone ? t('window.ses_telefonda_ses_ayarlari') : app.muted ? t('common.sesi_ac') : t('window.sessize_al');
   const errorText = audioErrorText(app.error);
 
@@ -83,7 +84,7 @@ export default function AudioButton({ windowId, compact = false }) {
           />
           {onPhone ? (
             <p className="mt-2 flex items-center gap-1.5 text-[10px] text-muted-foreground">
-              <Smartphone className="size-3" />
+              <PhoneSoundIcon className="size-3" />
               {app.on_phone ? 'Uygulama telefona devredildi; sesi telefonda.' : t('window.bu_uygulamanin_sesi_telefonda_caliyor')}
             </p>
           ) : (

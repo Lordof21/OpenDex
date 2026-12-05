@@ -372,6 +372,31 @@ async def test_the_prelanding_stays_when_the_app_is_recreated_at_most_once(mock_
     set_density.assert_awaited_once()
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("info,expected", [
+    ({"ok": True, "config_changes": 0x40005ffb}, True),    # Chrome: handles touchscreen + colorMode — the move is seamless
+    ({"ok": True, "config_changes": 0x1db0}, False),       # handles density + size, NOT the move's two bits
+    ({"ok": True, "config_changes": 0x4008}, True),        # handles exactly touchscreen + colorMode, nothing more
+    ({"ok": True}, None),                                  # older jar: no config_changes field at all
+    (None, None),                                          # daemon call failed outright
+])
+async def test_predict_seamless_handoff_reads_exactly_the_move_bits(mock_adb, events, settings, info, expected):
+    """The window-header icon's prediction: touchscreen (0x8) + colorMode (0x4000) are the only bits a PC→phone move can
+    never pre-settle (docs/design/HANDOFF.md §6) — everything else (density/size/the two HyperOS-only bits) is noise for
+    this specific question."""
+    handoff, _session, _density, _log, _phases, _patches = _prelanding_rig(mock_adb, events, settings)
+    handoff._daemon_client_getter().task_density_info = AsyncMock(return_value=info)
+
+    assert await handoff.predict_seamless_handoff("888") is expected
+
+
+@pytest.mark.asyncio
+async def test_predict_seamless_handoff_is_unknown_without_a_task(mock_adb, events, settings):
+    handoff, _session, _density, _log, _phases, _patches = _prelanding_rig(mock_adb, events, settings)
+
+    assert await handoff.predict_seamless_handoff(None) is None
+
+
 # ---------------------------------------------------------------- ön-iniş: telefonun CANLI yoğunluğu
 @pytest.mark.asyncio
 async def test_prelanding_uses_the_phones_live_density_including_the_users_smallest_width(mock_adb, events, settings):

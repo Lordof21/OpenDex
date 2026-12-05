@@ -869,6 +869,12 @@ class WindowManager:
         wlog.info("window opened for %s (%dx%d, target=%dx%d)", package, session.stream_w, session.stream_h, display_w, display_h)
         load_markers.record("window_open", package=package, detail=f"{session.stream_w}×{session.stream_h} @ {chosen_dpi} DPI")
 
+        if not is_mirror and self._serial:
+            spawn_background(
+                self._fill_seamless_handoff_prediction(window_id, package, disp_id_str),
+                name=f"seamless-predict-{window_id}",
+            )
+
         # Zero-Blink Task Migration, AppLock Coordinator & 2-Stage Stealth DPI Manager
         # (window_lifecycle_coordinator.py) — fire-and-forget background task.
         if not is_mirror and self._serial:
@@ -899,6 +905,45 @@ class WindowManager:
 
         # 7. display_w/h in the response — frontend coordinate mapping needs it.
         return session.handle(stealth_phase=is_stealth_active)
+
+    async def _fill_seamless_handoff_prediction(self, window_id: str, package: str, disp_id: str) -> None:
+        """Best-effort, fire-and-forget: once the window's own task exists on its display, asks HandoffManager whether a
+        future PC→phone move would recreate its top activity (handoff_manager.HandoffManager.predict_seamless_handoff)
+        and fills `WindowState.seamless_handoff` so the frontend can show it before the user ever hands the window off.
+        The app is launched by the window's own server a moment AFTER the open returns, so the task is waited for (a few
+        polls), and read a second time later: the first activity on screen is often a splash with other `configChanges`
+        than the app's main one. Never blocks the open; gives up silently (the icon stays hidden)."""
+        from app.device.deep_navigator import find_task_id_for_package
+
+        def alive() -> "WindowSession | None":
+            session = self._sessions.get(window_id)
+            return session if session is not None and not session.closing else None
+
+        try:
+            task_id = None
+            for _ in range(self.SEAMLESS_PREDICT_POLLS):
+                await asyncio.sleep(self.SEAMLESS_PREDICT_POLL_S)
+                if alive() is None:
+                    return
+                task_id = await find_task_id_for_package(self._adb, package, display_id=disp_id, serial=self._serial)
+                if task_id:
+                    break
+            if not task_id:
+                return
+            for delay in (0.0, self.SEAMLESS_PREDICT_RECHECK_S):
+                await asyncio.sleep(delay)
+                session = alive()
+                if session is None:
+                    return
+                seamless = await self._handoff.predict_seamless_handoff(task_id)
+                if seamless is not None:
+                    session.state.seamless_handoff = seamless
+        except Exception:  # noqa: BLE001 — a missing prediction just leaves the icon hidden
+            pass
+
+    SEAMLESS_PREDICT_POLLS = 8
+    SEAMLESS_PREDICT_POLL_S = 1.5
+    SEAMLESS_PREDICT_RECHECK_S = 6.0
 
     # ------------------------------------------------------------------ close
 

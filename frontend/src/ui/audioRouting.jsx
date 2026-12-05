@@ -1,7 +1,8 @@
 // Per-app audio routing UI shared by the mixer rows and the title-bar popover.
 
 import React, { useEffect, useRef } from 'react';
-import { Headphones, Monitor, Smartphone } from 'lucide-react';
+import { Headphones, Monitor } from 'lucide-react';
+import { PhoneSoundIcon } from './icons/WindowIcons.jsx';
 import { appAudioMixer } from '../media/appAudioMixer.js';
 import { cn } from '../lib/utils.js';
 import { SegmentedControl } from './SegmentedControl.jsx';
@@ -11,7 +12,7 @@ import { t } from '../i18n/index.js';
 // page) is built from this list, so the same choice is never named two ways. `value` is the wire name (backend `pc` =
 // DeX): Telefon = only the phone plays it · DeX = only DeX · İkisi = both, aligned to the same instant.
 export const ROUTE_OPTIONS = [
-  { value: 'phone', label: t('common.telefon'), icon: Smartphone, detail: t('ui.yalniz_telefonda') },
+  { value: 'phone', label: t('common.telefon'), icon: PhoneSoundIcon, detail: t('ui.yalniz_telefonda') },
   { value: 'pc', label: 'DeX', icon: Monitor, detail: t('ui.yalniz_dex_te_bilgisayar') },
   { value: 'both', label: t('common.ikisi'), icon: Headphones, detail: t('ui.dex_te_ve_telefonda_ayni_anda') },
 ];

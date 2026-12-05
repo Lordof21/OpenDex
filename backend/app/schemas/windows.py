@@ -44,6 +44,10 @@ class WindowState(BaseModel):
     task_density: int | None = None
     # "auto" (OpenDeX hesaplar) | "manual" (kullanıcı sabitledi) — bkz. eco_workspace.WorkspaceTask.density_mode
     task_density_mode: Literal["auto", "manual"] | None = None
+    # True: telefona taşıma bu uygulamayı yeniden kurmaz (configChanges touchscreen+colorMode'u kapsıyor). False: taşıma
+    # yeniden kurar. None: henüz bilinmiyor (görev kimliği bulunana kadar arka planda hesaplanır) — bkz.
+    # handoff_manager.HandoffManager.predict_seamless_handoff.
+    seamless_handoff: bool | None = None
 
     @computed_field  # type: ignore[prop-decorator]
     @property

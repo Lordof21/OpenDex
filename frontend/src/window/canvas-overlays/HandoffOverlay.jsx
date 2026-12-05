@@ -1,9 +1,10 @@
 // "Uygulama telefonda çalışıyor" katmanı. Pencere boş kalmaz: nerede olduğunu (telefon), ne yapabileceğini (geri al / çalışma
 // alanına al / kapat) söyler. Birincil eylem — geri almak — her boyutta görünür; ikincil eylemler küçük pencerede düşer.
 import React from 'react';
-import { ArrowDownToLine, Layers, Smartphone, X } from 'lucide-react';
+import { Layers, Smartphone, X } from 'lucide-react';
 import Button from '../../ui/Button.jsx';
 import AppIcon from '../../ui/AppIcon.jsx';
+import { PcReturnIcon } from '../../ui/icons/WindowIcons.jsx';
 import { t } from '../../i18n/index.js';
 import { resolveAppDisplayName } from '../../desktop/appRegistry.js';
 import { useWindowStore } from '../windowStore.js';
@@ -47,7 +48,7 @@ function Body({ winId, pkg, title }) {
       </div>
 
       <OverlayActions>
-        <Button size={primarySize} loading={reclaiming} onClick={reclaim} startIcon={<ArrowDownToLine className="size-3.5" />} autoFocus>
+        <Button size={primarySize} loading={reclaiming} onClick={reclaim} startIcon={<PcReturnIcon className="size-3.5" />} autoFocus>
           {reclaiming ? t('window.masaustune_aktariliyor') : t('window.pc_ye_geri_al')}
         </Button>
         {size !== 'xs' && (
