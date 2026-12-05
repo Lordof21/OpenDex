@@ -90,6 +90,6 @@ Ayrıntılar: **[docs/INSTALL.md](docs/INSTALL.md)** (İngilizce). Kaynaktan ça
 
 [Sorun giderme](docs/TROUBLESHOOTING.md) · [SSS](docs/FAQ.md) · [Mimari](docs/ARCHITECTURE.md) · [API](docs/API.md) · [Güvenlik modeli](docs/SECURITY_MODEL.md) · [Yol haritası](docs/ROADMAP.md) · [Değişiklik günlüğü](CHANGELOG.md) · [Katkı](CONTRIBUTING.md)
 
-Yalnızca yerel: hesap, bulut, telemetri yok. Backend yerel bir HTTP/WebSocket API'dir; arayüz onun bir istemcisidir ([API](docs/API.md)).
+Yalnızca yerel: hesap, bulut, telemetri yok. İnternetten tek sorduğu şey yeni sürüm olup olmadığıdır (GitHub'a yalnızca sürüm numarası; kapatılabilir; hiçbir güncellemeyi kendiliğinden indirmez ya da kurmaz). Backend yerel bir HTTP/WebSocket API'dir; arayüz onun bir istemcisidir ([API](docs/API.md)).
 
 Lisans: [GPL-3.0-or-later](LICENSE); üçüncü taraf bileşenler: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

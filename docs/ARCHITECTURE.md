@@ -118,6 +118,7 @@ the Device Center or the connect dialog — a cable still plugged in does not br
 | `fs/` | the **file manager**: PC and phone providers behind one contract, a transfer engine (copy/move between any two places), `adb sync` client, previews, thumbnails, trash |
 | `telemetry/` | per-app CPU, per-window stream rates, the *Phone Load* monitor and its plain-language findings, a meter of what OpenDeX asks of the phone |
 | `wireless/` | mDNS discovery and QR / code pairing |
+| `updates/` | the new-version check: one HTTPS call to GitHub's release list, the table of ways it can fail (`github.py`), the schedule, cache and skipped version (`service.py`). It only informs — nothing is downloaded or installed |
 | `apps/` | the phone's app list and icons |
 | `storage/` | SQLite (settings, layouts, saved devices) and private-file helper |
 | `schemas/` | Pydantic models; `identifiers.py` is the input-validation boundary for anything that reaches a shell |
@@ -131,7 +132,7 @@ Wiring is explicit: `AppContext` (in `main.py`) owns the long-lived services and
 `desktop/` (wallpaper, icons, launcher) · `window/` (window frames, the video canvas, the Workspace canvas, window store) · `taskbar/`
 (taskbar and every panel: quick settings, audio mixer, media center, battery, devices) · `files/` (the file manager) · `media/` (decode
 pipeline, audio players, sync calibration) · `settings/` · `notifications/` · `telemetry/` (Phone Load) · `wireless/` (pairing) ·
-`startup/` (boot screen) · `state/` (Zustand stores) · `events/` (the `/ws/events` client) · `lib/` (API client, token, logger) · `ui/`
+`startup/` (boot screen) · `updates/` (the Updates app) · `state/` (Zustand stores) · `events/` (the `/ws/events` client) · `lib/` (API client, token, logger) · `ui/`
 (design-system parts). The frontend↔backend contract is pinned by `frontend/tests/apiContract.test.js` (paths) and
 `frontend/tests/fixtures/` (event and input message shapes).
 

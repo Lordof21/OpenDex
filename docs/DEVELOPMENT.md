@@ -7,13 +7,13 @@ How to get the code running, where things live, and the conventions a change is 
 
 ```text
 backend/        Python 3.11+ — FastAPI app, the part that talks to adb / scrcpy / the phone helper
-  app/            api/ device/ windows/ streams/ input/ fs/ telemetry/ wireless/ apps/ storage/ schemas/
+  app/            api/ device/ windows/ streams/ input/ fs/ telemetry/ wireless/ updates/ apps/ storage/ schemas/
   java/           the on-phone helper ("daemon", opendex-tools.jar) — Java sources, build script, JVM tests
   scrcpy/         the four patches OpenDeX applies to scrcpy-server v4.1, and the script that builds it
   vendor/         what the backend pushes to the phone: scrcpy-server (upstream + patched), opendex-tools.jar
   tests/          pytest — the backend's contract and behaviour
 frontend/       React 18 + Vite + Tailwind + Zustand — the desktop UI
-  src/            desktop/ window/ taskbar/ files/ media/ settings/ notifications/ telemetry/ wireless/ state/ ui/ …
+  src/            desktop/ window/ taskbar/ files/ updates/ media/ settings/ notifications/ telemetry/ wireless/ state/ ui/ …
   src-tauri/      Tauri 2 shell (Rust): one native window, tray, the backend as a sidecar
   tests/          Vitest (jsdom)
 docs/           this documentation — hand-written pages plus generated ones (see below)

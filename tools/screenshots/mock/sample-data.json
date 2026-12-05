@@ -34,6 +34,9 @@
     "remember_devices": true,
     "usb_stability_guard": true,
     "phone_footprint": {},
+    "adb_tcpip_auto_close": true,
+    "update_check_enabled": true,
+    "update_channel": "stable",
     "phone_handoff_windowing": "fullscreen",
     "app_closed_behavior": "close"
   },
@@ -66,6 +69,7 @@
       ],
       "task_density": null,
       "task_density_mode": null,
+      "seamless_handoff": null,
       "locus": "desktop"
     },
     {
@@ -96,6 +100,7 @@
       ],
       "task_density": null,
       "task_density_mode": null,
+      "seamless_handoff": null,
       "locus": "desktop"
     },
     {
@@ -126,6 +131,7 @@
       ],
       "task_density": null,
       "task_density_mode": null,
+      "seamless_handoff": null,
       "locus": "desktop"
     }
   ],
@@ -163,6 +169,7 @@
       ],
       "task_density": 320,
       "task_density_mode": "auto",
+      "seamless_handoff": null,
       "locus": "workspace"
     },
     {
@@ -198,6 +205,7 @@
       ],
       "task_density": 320,
       "task_density_mode": "auto",
+      "seamless_handoff": null,
       "locus": "workspace"
     }
   ],

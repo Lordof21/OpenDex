@@ -74,8 +74,15 @@ its own virtual display. [README → Features](../README.md#features) shows what
 | Logs | `logs/` next to the backend (rotating, 10 MB × 5; at start, files older than 7 days are deleted and the folder is trimmed to 150 MB) — `OPENDEX_LOG_DIR` moves them |
 | On the phone | `/data/local/tmp/opendex-tools.jar`, `/data/local/tmp/opendex-scrcpy-server.jar`, `/data/local/tmp/opendex-daemon.log` (and a small `opendex-screen-blanked` marker while the panel is switched off by OpenDeX) — nothing else; remove them with `adb shell rm` if you ever want a clean phone |
 
-Everything is local. OpenDeX makes **no** network calls of its own: no telemetry, no update check, no accounts. (Your computer
+Everything is local, with two things that reach the internet and only on your say-so: the **new-version check** (below) and the boot screen's one-click
+adb install (Google's platform-tools, only when you press it). No telemetry, no accounts. (Your computer
 talks to your phone over `adb`; the UI talks to the backend on `127.0.0.1:8710`.)
+
+### New-version check
+
+OpenDeX can tell you when a newer version is out — **it only informs; it never downloads or installs an update**. The first time you start a version that has the check, nothing is asked first: about 30 seconds after start-up and then once a day, the backend asks GitHub's release list (`api.github.com`, over HTTPS) for the newest versions. What is sent: the app name and its version number in the `User-Agent` (plus your IP address, as with any web request) — nothing about you, your phone or how you use OpenDeX. What comes back is shown in the **Updates** app (desktop icon, or *Settings › About*): what is new, a link to the release page. When a check (that reached GitHub) finds a newer version, a dialog says so once per launch and asks whether to remind you again: *Remind me* (asks again the next time you open OpenDeX), *Don't remind* (that version is skipped; a newer one still asks) or *Details* (opens Updates). A dot on the Updates icon stays while a new version is out.
+
+Switch it off in *Updates → Settings*, or for the whole installation with `OPENDEX_UPDATE_CHECK=0` (nothing then leaves the computer; see [CONFIGURATION.md](CONFIGURATION.md#update-check)). With it off, *Check now* still asks, when you press it. Offline, or when GitHub misbehaves, the app says what happened (no internet, GitHub unreachable, a TLS problem, the rate limit…) and keeps showing the last answer it knew. The check is stored in `~/.opendex/update-state.json` (last answer, ETag, skipped version).
 
 ## Uninstall
 

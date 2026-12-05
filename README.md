@@ -90,7 +90,7 @@ Details and per-Android-version notes: **[docs/INSTALL.md](docs/INSTALL.md)**. F
 
 [Troubleshooting](docs/TROUBLESHOOTING.md) · [FAQ](docs/FAQ.md) · [Architecture](docs/ARCHITECTURE.md) · [API](docs/API.md) · [Security model](docs/SECURITY_MODEL.md) · [Roadmap](docs/ROADMAP.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
-Local only: no accounts, no cloud, no telemetry. The backend is a local HTTP/WebSocket API — the UI is one client of it ([API](docs/API.md)).
+Local only: no accounts, no cloud, no telemetry. The one thing it asks the internet is whether a newer version exists (GitHub, the version number only; switchable; it never downloads or installs an update). The backend is a local HTTP/WebSocket API — the UI is one client of it ([API](docs/API.md)).
 
 [GPL-3.0-or-later](LICENSE). Builds on [scrcpy](https://github.com/Genymobile/scrcpy) (Apache-2.0) and other open-source components — [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 "Android" is a trademark of Google LLC; OpenDeX is not affiliated with or endorsed by Google, Samsung or Genymobile.

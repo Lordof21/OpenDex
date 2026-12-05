@@ -1698,6 +1698,34 @@
         }
       }
     },
+    "/api/v1/pairing/network-assessment": {
+      "get": {
+        "tags": [
+          "pairing"
+        ],
+        "summary": "Get Network Assessment",
+        "description": "Is the network the PC and the phone are on one where the password-less `adb tcpip 5555` mode is a bad idea? The\ninterface asks this BEFORE switching to Wi-Fi (devices/wifiSafety). Looks at who hosts the network, how many other devices\nare on it and what Windows / the radio say about it; returns a verdict with reason CODES the UI words. Never fails: what\ncannot be read comes back as an honest `unmeasured` caution.",
+        "operationId": "get_network_assessment_api_v1_pairing_network_assessment_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetworkAssessment"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForeignOrigin"
+          }
+        }
+      }
+    },
     "/api/v1/pairing/pair-code": {
       "post": {
         "tags": [
@@ -6411,6 +6439,200 @@
           }
         }
       }
+    },
+    "/api/v1/updates": {
+      "get": {
+        "tags": [
+          "updates"
+        ],
+        "summary": "Get Updates",
+        "description": "{current, install: {kind: msi|portable|dev, location}, phase: idle|checking, status: unknown|uptodate|available,\nlatest, newer[], current_release, recent[] (each {version, tag, name, published_at, prerelease, security, notes_md, html_url,\nsize}), skipped_version, latest_skipped, last_checked_at, last_ok_at, next_check_at, error: {code, detail, retry_at, at}|null,\nauto_check, channel, policy_disabled, updated_from, dev_fake_current, releases_url}. In memory — nothing is asked\nof GitHub here. `error` never erases the last good answer.",
+        "operationId": "get_updates_api_v1_updates_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Get Updates Api V1 Updates Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForeignOrigin"
+          }
+        }
+      }
+    },
+    "/api/v1/updates/check": {
+      "post": {
+        "tags": [
+          "updates"
+        ],
+        "summary": "Check Updates",
+        "description": "\"Şimdi denetle\": asks GitHub for the release list (≤ ~30 s) and returns the snapshot. Works when the automatic check is\noff; refused (`error.code` = disabled_by_policy) only when OPENDEX_UPDATE_CHECK=0. Within 5 s of the last attempt the answer\ncomes from memory.",
+        "operationId": "check_updates_api_v1_updates_check_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Check Updates Api V1 Updates Check Post"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForeignOrigin"
+          },
+          "411": {
+            "$ref": "#/components/responses/LengthRequired"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          }
+        }
+      }
+    },
+    "/api/v1/updates/skip": {
+      "post": {
+        "tags": [
+          "updates"
+        ],
+        "summary": "Skip Update",
+        "description": "\"Hatırlatma\": that version is no longer announced (a newer one still is). \"Hatırlat\" is simply not calling this: the new-version\ndialog asks again at the next launch.",
+        "operationId": "skip_update_api_v1_updates_skip_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SkipRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Skip Update Api V1 Updates Skip Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForeignOrigin"
+          },
+          "411": {
+            "$ref": "#/components/responses/LengthRequired"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          }
+        }
+      }
+    },
+    "/api/v1/updates/unskip": {
+      "post": {
+        "tags": [
+          "updates"
+        ],
+        "summary": "Unskip Update",
+        "description": "Takes the skip back.",
+        "operationId": "unskip_update_api_v1_updates_unskip_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Unskip Update Api V1 Updates Unskip Post"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForeignOrigin"
+          },
+          "411": {
+            "$ref": "#/components/responses/LengthRequired"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          }
+        }
+      }
+    },
+    "/api/v1/updates/acknowledge": {
+      "post": {
+        "tags": [
+          "updates"
+        ],
+        "summary": "Acknowledge Update",
+        "description": "The \"güncellendi\" toast was shown: `updated_from` goes back to null.",
+        "operationId": "acknowledge_update_api_v1_updates_acknowledge_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Acknowledge Update Api V1 Updates Acknowledge Post"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForeignOrigin"
+          },
+          "411": {
+            "$ref": "#/components/responses/LengthRequired"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -7601,6 +7823,86 @@
         "title": "MultiAudioFocusPatch",
         "description": "PUT /api/audio/multi-focus: the user's answer. True = \"yes, for this session\" (applied now, read back, undone when the\nlast window closes); False = \"turn it off\" (the phone's previous value is restored). \"Always\" is the setting\n`multi_audio_focus_policy`, not a field here."
       },
+      "NetworkAssessment": {
+        "properties": {
+          "level": {
+            "type": "string",
+            "enum": [
+              "safe",
+              "caution",
+              "danger"
+            ],
+            "title": "Level"
+          },
+          "host": {
+            "type": "string",
+            "enum": [
+              "phone",
+              "pc",
+              "router",
+              "unknown"
+            ],
+            "title": "Host",
+            "default": "unknown"
+          },
+          "ssid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ssid"
+          },
+          "others": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Others"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reasons"
+          },
+          "pairing_supported": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pairing Supported"
+          },
+          "fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fingerprint"
+          }
+        },
+        "type": "object",
+        "required": [
+          "level"
+        ],
+        "title": "NetworkAssessment"
+      },
       "OpenNotificationRequest": {
         "properties": {
           "package": {
@@ -7980,6 +8282,25 @@
             },
             "type": "object",
             "title": "Phone Footprint"
+          },
+          "adb_tcpip_auto_close": {
+            "type": "boolean",
+            "title": "Adb Tcpip Auto Close",
+            "default": true
+          },
+          "update_check_enabled": {
+            "type": "boolean",
+            "title": "Update Check Enabled",
+            "default": true
+          },
+          "update_channel": {
+            "type": "string",
+            "enum": [
+              "stable",
+              "beta"
+            ],
+            "title": "Update Channel",
+            "default": "stable"
           },
           "phone_handoff_windowing": {
             "type": "string",
@@ -8406,6 +8727,21 @@
           "density"
         ],
         "title": "SetWorkspaceTaskDensityRequest"
+      },
+      "SkipRequest": {
+        "properties": {
+          "version": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "title": "SkipRequest"
       },
       "TouchRequest": {
         "properties": {
@@ -9001,6 +9337,17 @@
               }
             ],
             "title": "Task Density Mode"
+          },
+          "seamless_handoff": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seamless Handoff"
           },
           "locus": {
             "type": "string",

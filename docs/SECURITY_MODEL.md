@@ -119,7 +119,7 @@ OpenDeX does **not** touch the phone's gesture/navigation settings and does not 
 | `logs/` | rotating logs (10 MB × 5; files older than 7 days are deleted at start, the folder is kept under 150 MB): package names, window ids, adb command *categories*, errors. Notification **text is not logged** (only its length). Review before sharing a log publicly. |
 | memory only | notification contents, previewed file bytes, thumbnails |
 
-No account, no cloud, no analytics, no crash reporter, no update check.
+No account, no cloud, no analytics, no crash reporter. The one thing OpenDeX asks the internet on its own is the **new-version check**: an HTTPS request to `api.github.com` for the repository's release list, carrying only `User-Agent: OpenDeX/<version>`. It is on by default (nothing is asked first; this page, INSTALL.md and the Updates app say so), can be switched off in the Updates app and for good with `OPENDEX_UPDATE_CHECK=0`, uses the system certificate store and proxy settings, accepts redirects only to the same host, and caps the answer at 2 MB. **OpenDeX never downloads, installs or runs an update**: the answer is shown as text (release notes are drawn by a small Markdown subset that produces no HTML and opens only `https://` links, in the user's own browser). The other outbound request is the boot screen's adb install (see above), which the user starts by hand.
 
 ## Known limits and non-goals
 

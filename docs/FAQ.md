@@ -15,7 +15,7 @@ looks for the Android SDK in Windows locations — [ROADMAP.md](ROADMAP.md).
 
 **Which languages does the interface speak?** Twenty: Turkish (the source language, because the project began in Turkish), English and 18 more — chosen in the taskbar → *Hidden icons* → **Language** (the app reloads). Every language except Turkish is machine-translated and has not been reviewed by native speakers, and some error sentences from the backend are still Turkish. To fix or add a language: [TRANSLATING.md](TRANSLATING.md). The code, the API and these docs are English.
 
-**Is it safe? Does it phone home?** It makes no network connection of its own and has no accounts or telemetry. The local API is protected by an Origin/Host guard and a bearer
+**Is it safe? Does it phone home?** It has no accounts or telemetry. The only connection it makes on its own is the new-version check: it asks GitHub's release list for the version number (nothing else is sent), shows you what is new and never downloads or installs anything. It is on by default and can be switched off in *Updates*, or for good with `OPENDEX_UPDATE_CHECK=0`. (The boot screen's one-click adb install downloads Google's platform-tools, only when you press it.) The local API is protected by an Origin/Host guard and a bearer
 token — [SECURITY_MODEL.md](SECURITY_MODEL.md). Anyone with `adb` access to your phone controls it, with or without OpenDeX.
 
 **Can I use my banking app?** Apps that mark their window *secure* (most banking and DRM apps) draw black in any screen mirror, OpenDeX included — that is Android, not a bug.

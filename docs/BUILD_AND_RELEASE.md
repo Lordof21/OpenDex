@@ -90,8 +90,8 @@ The `docker-compose.yml` stack (API + nginx UI) is for exercising the API and UI
 There is no automated release workflow yet. The manual checklist, in order:
 
 1. `main` is green: backend `pytest` + `ruff`, frontend `vitest` + `vite build`, `python scripts/docgen.py --check`.
-2. Update [CHANGELOG.md](../CHANGELOG.md); bump the version in `backend/pyproject.toml`, `frontend/package.json`, `frontend/src-tauri/Cargo.toml`
-   and `tauri.conf.json`, plus the `version=` of the `FastAPI(...)` call in `create_app()` (`backend/app/main.py`) — they are kept equal by hand today.
+2. Update [CHANGELOG.md](../CHANGELOG.md); bump the version in `backend/app/version.py` (the reference the app compares with GitHub), `backend/pyproject.toml`, `frontend/package.json` (+ lock), `frontend/src-tauri/Cargo.toml` (+ lock)
+   and `tauri.conf.json` — kept equal by hand, but `backend/tests/test_version_sync.py` fails when one is forgotten (the Updates app compares the running version with GitHub's newest release, so a stale number would offer the version already installed). The release notes on GitHub are read by that app: keep the headings **New / Faster / Fixed / Other** (it folds them into sections), the SHA-256 block and licence line last (it files them under "Technical details"), and add `<!-- opendex:security -->` to a release that fixes a security problem (the app then says so). Tags are `vX.Y.Z`; mark a beta as a *pre-release* (stable users never see it).
 3. On a Windows machine with the Android SDK, Rust, Nuitka and a C compiler: `python scripts/build_release.py`.
 4. **Run the result on a phone.** Open the app, check that the backend started (the boot screen says so), that the helper's health check passes,
    and walk the relevant parts of [DEVICE_CHECKLIST.md](DEVICE_CHECKLIST.md). Right-click → *Inspect* (or F12) should open the WebView inspector.

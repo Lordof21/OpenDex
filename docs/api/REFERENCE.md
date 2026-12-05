@@ -2,7 +2,7 @@
 
 # API reference
 
-All 137 operations of the public OpenAPI document ([`openapi.json`](openapi.json), OpenAPI 3.1.0), grouped by tag. Conventions that apply to every operation — authentication, the Origin/Host guard, limits, error shapes — are in [API.md](../API.md); the WebSocket channels and the event types are there too.
+All 143 operations of the public OpenAPI document ([`openapi.json`](openapi.json), OpenAPI 3.1.0), grouped by tag. Conventions that apply to every operation — authentication, the Origin/Host guard, limits, error shapes — are in [API.md](../API.md); the WebSocket channels and the event types are there too.
 
 Paths are relative to `http://127.0.0.1:8710/api/v1` (every operation is also served under `/api`, unversioned). **Auth** `token` = needs the API token; **Device** = answers `409` while no phone is bound.
 
@@ -11,7 +11,7 @@ Paths are relative to `http://127.0.0.1:8710/api/v1` (every operation is also se
 | [general](#general) | 2 |
 | [devices](#devices) | 32 |
 | [adb](#adb) | 5 |
-| [pairing](#pairing) | 4 |
+| [pairing](#pairing) | 5 |
 | [apps](#apps) | 4 |
 | [windows](#windows) | 23 |
 | [settings](#settings) | 4 |
@@ -22,6 +22,7 @@ Paths are relative to `http://127.0.0.1:8710/api/v1` (every operation is also se
 | [telemetry](#telemetry) | 2 |
 | [fs](#fs) | 29 |
 | [system](#system) | 1 |
+| [updates](#updates) | 5 |
 
 The same few refusals apply to many operations; they are named once here and abbreviated in each operation's *Responses* line:
 
@@ -538,6 +539,7 @@ Wireless debugging: QR pairing, mDNS discovery, connect by IP.
 | `POST` | `/pairing/qr` | Generates a secure QR payload and spawns an mDNS TLS pairing listener. | token |  |
 | `POST` | `/pairing/manual` | mDNS güvenlik ağı — hotspot multicast'i güvenilmez olduğunda elle IP:port. | token |  |
 | `GET` | `/pairing/detected-ip` | Detects the phone's IP directly from an attached device or Windows gateway. | token |  |
+| `GET` | `/pairing/network-assessment` | Is the network the PC and the phone are on one where the password-less `adb tcpip 5555` mode is a bad idea?… | token |  |
 | `POST` | `/pairing/pair-code` | mDNS bağımsız eşleştirme — QR akışı `_adb-tls-pairing._tcp` yayınını hiç almadığında (güvenlik duvarı/VPN/h… | token |  |
 
 ### `POST /pairing/qr`
@@ -566,6 +568,17 @@ mDNS güvenlik ağı — hotspot multicast'i güvenilmez olduğunda elle IP:port
 ### `GET /pairing/detected-ip`
 
 Detects the phone's IP directly from an attached device or Windows gateway.
+
+*token required*
+
+**Responses:** `200` Successful Response · `401` token missing/wrong · `403` foreign Origin/Host
+
+### `GET /pairing/network-assessment`
+
+Is the network the PC and the phone are on one where the password-less `adb tcpip 5555` mode is a bad idea? The
+interface asks this BEFORE switching to Wi-Fi (devices/wifiSafety). Looks at who hosts the network, how many other devices
+are on it and what Windows / the radio say about it; returns a verdict with reason CODES the UI words. Never fails: what
+cannot be read comes back as an honest `unmeasured` caution.
 
 *token required*
 
@@ -1081,6 +1094,9 @@ Updates settings and applies live quality/audio reconfigurations.
 | `remember_devices` | boolean | no | default `true` |
 | `usb_stability_guard` | boolean | no | default `true` |
 | `phone_footprint` | object | no |  |
+| `adb_tcpip_auto_close` | boolean | no | default `true` |
+| `update_check_enabled` | boolean | no | default `true` |
+| `update_channel` | `"stable"` \| `"beta"` | no | default `"stable"` |
 | `phone_handoff_windowing` | `"fullscreen"` \| `"freeform"` | no | default `"fullscreen"` |
 | `app_closed_behavior` | `"close"` \| `"badge"` | no | default `"close"` |
 
@@ -2046,3 +2062,68 @@ process exits. 409 when this process was not started by the backend's own runner
 *token required*
 
 **Responses:** `202` Successful Response · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
+
+## updates
+
+
+
+| Method | Path | Summary | Auth | Device |
+|---|---|---|---|---|
+| `GET` | `/updates` | {current, install: {kind: msi\|portable\|dev, location}, phase: idle\|checking, status: unknown\|uptodate\|… | token |  |
+| `POST` | `/updates/check` | "Şimdi denetle": asks GitHub for the release list (≤ ~30 s) and returns the snapshot. Works when the automa… | token |  |
+| `POST` | `/updates/skip` | "Hatırlatma": that version is no longer announced (a newer one still is). "Hatırlat" is simply not calling… | token |  |
+| `POST` | `/updates/unskip` | Takes the skip back. | token |  |
+| `POST` | `/updates/acknowledge` | The "güncellendi" toast was shown: `updated_from` goes back to null. | token |  |
+
+### `GET /updates`
+
+{current, install: {kind: msi|portable|dev, location}, phase: idle|checking, status: unknown|uptodate|available,
+latest, newer[], current_release, recent[] (each {version, tag, name, published_at, prerelease, security, notes_md, html_url,
+size}), skipped_version, latest_skipped, last_checked_at, last_ok_at, next_check_at, error: {code, detail, retry_at, at}|null,
+auto_check, channel, policy_disabled, updated_from, dev_fake_current, releases_url}. In memory — nothing is asked
+of GitHub here. `error` never erases the last good answer.
+
+*token required*
+
+**Responses:** `200` Successful Response · `401` token missing/wrong · `403` foreign Origin/Host
+
+### `POST /updates/check`
+
+"Şimdi denetle": asks GitHub for the release list (≤ ~30 s) and returns the snapshot. Works when the automatic check is
+off; refused (`error.code` = disabled_by_policy) only when OPENDEX_UPDATE_CHECK=0. Within 5 s of the last attempt the answer
+comes from memory.
+
+*token required*
+
+**Responses:** `200` Successful Response · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
+
+### `POST /updates/skip`
+
+"Hatırlatma": that version is no longer announced (a newer one still is). "Hatırlat" is simply not calling this: the new-version
+dialog asks again at the next launch.
+
+*token required*
+
+**Request body** (JSON, `SkipRequest`)
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `version` | string (1–64 chars) | yes |  |
+
+**Responses:** `200` Successful Response · `422` Validation Error · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
+
+### `POST /updates/unskip`
+
+Takes the skip back.
+
+*token required*
+
+**Responses:** `200` Successful Response · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
+
+### `POST /updates/acknowledge`
+
+The "güncellendi" toast was shown: `updated_from` goes back to null.
+
+*token required*
+
+**Responses:** `200` Successful Response · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large

@@ -4,7 +4,7 @@
 
 Every tunable of the backend is an environment variable with the prefix `OPENDEX_` (a `.env` file next to where the backend starts is read too). Nothing is hard-coded at call sites. Values are validated at start-up; an invalid value stops the backend with a message instead of running half-configured.
 
-88 settings, generated from [`backend/app/config.py`](../backend/app/config.py) — the comment above each setting there is the description below.
+95 settings, generated from [`backend/app/config.py`](../backend/app/config.py) — the comment above each setting there is the description below.
 
 
 ## ADB / scrcpy
@@ -119,6 +119,18 @@ Every tunable of the backend is an environment variable with the prefix `OPENDEX
 | Variable | Type | Default | Description |
 |---|---|---|---|
 | `OPENDEX_DB_PATH` | `Path` | `~\.opendex\settings.db` | The SQLite file that holds the project settings and window layouts. |
+
+## Update check
+
+| Variable | Type | Default | Description |
+|---|---|---|---|
+| `OPENDEX_UPDATE_CHECK` | `bool` | `true` | OPENDEX_UPDATE_CHECK=0 switches the whole feature off — no automatic and no manual check, nothing leaves this computer (for offline or managed installs). Otherwise the user's own switch (Ayarlar › Güncellemeler) decides about the automatic one. |
+| `OPENDEX_UPDATE_REPO` | `str` | `Lordof21/OpenDex` | The GitHub repository whose releases are read ("owner/name"). |
+| `OPENDEX_UPDATE_API_BASE` | `str` | `https://api.github.com` | Developer only (ignored in a shipped build): another API root, e.g. http://127.0.0.1:9000 with a fake GitHub that answers 403 / 500 / a bad body, to see every error screen of the Güncellemeler app without waiting for GitHub to misbehave. |
+| `OPENDEX_UPDATE_FAKE_CURRENT` | `str` | `""` | Developer only (ignored in a shipped build): pretend this version is installed (e.g. 0.9.0) to see the "new version" screen against the real releases. |
+| `OPENDEX_UPDATE_STATE_FILE` | `Path` | `~\.opendex\update-state.json` | What the checker remembers between runs (last answer, ETag, skipped version, "privacy notice answered"). |
+| `OPENDEX_UPDATE_FIRST_DELAY_S` | `float` | `30.0` | the first automatic look after start-up (the boot is never slowed down by it) |
+| `OPENDEX_UPDATE_INTERVAL_S` | `float` | `86400.0` | then once a day while the app stays open |
 
 ## Helper APK
 
