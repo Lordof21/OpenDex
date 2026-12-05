@@ -1,6 +1,7 @@
 """Wireless pairing, QR generation, and mDNS discovery endpoints."""
 from __future__ import annotations
 
+import contextlib
 import logging
 import time
 
@@ -8,6 +9,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from app.api.deps import AppContextDep
+from app.device.network_assessment import NetworkAssessment, assess_network
 from app.device.network_utils import get_windows_gateway_ip
 from app.schemas import DeviceInfo, DeviceState, HostName
 from app.wireless.qr_pairing import QrPayload, generate_pairing_qr
@@ -70,6 +72,20 @@ async def get_detected_ip(ctx: AppContextDep):
         pass
     gw = await get_windows_gateway_ip()
     return {"ip": gw}
+
+
+@router.get("/pairing/network-assessment", response_model=NetworkAssessment)
+async def get_network_assessment(ctx: AppContextDep):
+    """Is the network the PC and the phone are on one where the password-less `adb tcpip 5555` mode is a bad idea? The
+    interface asks this BEFORE switching to Wi-Fi (devices/wifiSafety). Looks at who hosts the network, how many other devices
+    are on it and what Windows / the radio say about it; returns a verdict with reason CODES the UI words. Never fails: what
+    cannot be read comes back as an honest `unmeasured` caution."""
+    phone_ips: list[str] = []
+    if ctx.serial:
+        with contextlib.suppress(Exception):
+            phone_ips = await ctx.device_manager.get_device_wifi_ips(ctx.serial)
+    profile = getattr(ctx.window_manager, "_profile", None)
+    return await assess_network(phone_ips, getattr(profile, "android_api", None))
 
 
 @router.post("/pairing/pair-code")

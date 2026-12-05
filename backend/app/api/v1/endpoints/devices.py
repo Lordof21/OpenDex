@@ -98,7 +98,9 @@ async def disconnect_device(ctx: AppContextDep):
     if ctx.serial is None:
         raise HTTPException(status_code=409, detail="Bağlı cihaz yok.")
     await ctx.unbind_device(disconnect_adb=True)
-    return {"ok": True}
+    # `tcpip_closed`: the password-less 5555 port was closed with the session (the UI says so; the phone then needs the cable or a
+    # pairing code for its next wireless session).
+    return {"ok": True, "tcpip_closed": bool(ctx.tcpip_closed_on_unbind)}
 
 
 @router.post("/device/tcpip")

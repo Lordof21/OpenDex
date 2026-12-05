@@ -91,7 +91,7 @@ describe('what the user can do', () => {
 
   it('nothing switches while the session is busy', () => {
     const { active: a } = groupDevices({ devices: [active(USB), WIFI], session: { phase: 'binding' } });
-    expect(linkChoices(a).wifi).toEqual({ available: false, reason: 'busy' });
+    expect(linkChoices(a).wifi).toEqual({ available: false, reason: 'busy', opens5555: false });
   });
 
   it('the context menu offers what applies, with separators only between groups', () => {

@@ -17,6 +17,7 @@ import { useSystemStore } from '../src/state/systemStore.js';
 import { useWindowStore } from '../src/window/windowStore.js';
 import { resetDeviceHubStore, useDeviceHubStore } from '../src/devices/deviceHubStore.js';
 import { groupDevices } from '../src/devices/deviceModel.js';
+import { useWifiSafetyStore } from '../src/devices/wifiSafety/wifiSafetyStore.js';
 import { applyDeviceState } from '../src/wireless/deviceState.js';
 import { DeviceCenter } from '../src/taskbar/DeviceCenter.jsx';
 import ConnectDialog from '../src/devices/ConnectDialog.jsx';
@@ -53,9 +54,14 @@ const groupsNow = () => groupDevices({
 beforeEach(() => {
   vi.clearAllMocks();
   resetDeviceHubStore();
+  // The 5555 safety dialog (devices/wifiSafety, tested in wifiSafety.test.jsx) is answered "continue" here: these tests are about the hub.
+  useWifiSafetyStore.setState({ decide: vi.fn().mockResolvedValue('continue') });
   // `seq` keeps growing across tests: deviceState drops a state older than the last one applied (its own guard).
   known = [KNOWN_A1, KNOWN_TAB];
-  api.get.mockImplementation((path) => Promise.resolve(path === '/api/devices/known' ? known : path === '/api/pairing/detected-ip' ? { ip: null } : null));
+  api.get.mockImplementation((path) => Promise.resolve(
+    path === '/api/devices/known' ? known
+      : path === '/api/pairing/detected-ip' ? { ip: null } : null,
+  ));
   api.post.mockResolvedValue({ ok: true });
   api.patch.mockImplementation((_p, body) => Promise.resolve({ ...KNOWN_A1, ...body }));
   api.delete.mockResolvedValue({ ok: true });

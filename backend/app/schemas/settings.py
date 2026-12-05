@@ -82,6 +82,10 @@ class ProjectSettings(BaseModel):
     # OpenDeX'in telefonda değiştirdiği genel ayarlar (device/phone_footprint.py): iz kimliği → "auto" (OpenDeX yönetsin,
     # varsayılan) | "system" (dokunma; OpenDeX'in yazdığı değer silinir, telefon kendi varsayılanına döner). Eksik kimlik "auto".
     phone_footprint: dict[str, Literal["auto", "system"]] = Field(default_factory=dict)
+    # `adb tcpip 5555` şifresiz bir kapı açar (aynı ağdaki herkes bağlanmayı deneyebilir). Açıkken OpenDeX bu kapıyı, KENDİ açtığı
+    # her durumda, oturum bitince kapatır: "Bağlantıyı kes", uygulamadan çıkış ya da (USB'ye geçilmiş bir oturumun ardından) bir
+    # sonraki açılış — `adb usb` ile. Kapalıysa 5555 telefonda açık kalır (eşleştirme koduyla bağlanan oturumlara dokunulmaz).
+    adb_tcpip_auto_close: bool = True
     # Yeni sürüm denetimi (app/updates/): açıkken OpenDeX GitHub'dan yalnız sürüm numarasını sorar (açılıştan ~30 sn sonra, sonra
     # günde bir). Kapalıyken yalnız kullanıcının "Şimdi denetle" dediği an sorar. Kanal: "stable" yalnız kararlı sürümler,
     # "beta" ön-sürümleri de gösterir.

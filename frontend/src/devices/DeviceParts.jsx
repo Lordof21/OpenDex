@@ -94,7 +94,9 @@ export function LinkSwitcher({ choices, pending, onPick, className }) {
         const { available, reason } = choices[link];
         const going = pending === link;
         const Icon = link === LINK_WIFI ? Wifi : Usb;
-        const tip = !selected && !available && reason ? REASON_TEXT[reason]?.() : undefined;
+        const tip = !selected && !available && reason
+          ? REASON_TEXT[reason]?.()
+          : !selected && available && link === LINK_WIFI && choices[link].opens5555 ? t('wifisafety.tooltip_5555') : undefined;
         return (
           <button
             key={link}

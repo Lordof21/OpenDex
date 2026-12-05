@@ -203,3 +203,67 @@ async def test_windows_are_parked_on_the_phone_and_rebuilt_on_the_new_transport(
     assert moves[-1] == ("42", "9", WIFI)  # the app back on its new virtual display, over Wi-Fi
     assert not state.frozen and not wm._handoff.paused
     wm._reconfigure.migrate_session_transport.assert_not_awaited()  # rebuilt, not "live-migrated" from a dead server
+
+
+# ---------------------------------------------------------------- the password-less port is closed after use
+# `adb tcpip` opens a port that asks for no password. It is closed with `adb usb` when the session ends (disconnect, exit, the start of
+# the next bind) — only when the user's setting says so, only the plain-TCP port, never a pairing-code (TLS) session.
+def _closing(monkeypatch, *, setting=True, tcp_port="5555", serial=WIFI):
+    from app import main as main_module
+
+    ctx = _ctx(tcp_port=tcp_port)
+    ctx.serial = serial
+    ctx.adb.usb = AsyncMock(side_effect=lambda *a, **k: ctx.order.append("usb"))
+    settings = MagicMock(adb_tcpip_auto_close=setting)
+    monkeypatch.setattr(main_module.settings_db, "get_project_settings", AsyncMock(return_value=settings))
+    return ctx
+
+
+@pytest.mark.asyncio
+async def test_the_port_is_closed_over_the_wifi_link_it_was_used_through(monkeypatch):
+    ctx = _closing(monkeypatch)
+    assert await ctx.close_tcpip(WIFI, reason="user_disconnect") is True
+    ctx.adb.usb.assert_awaited_once_with(serial=WIFI)
+
+
+@pytest.mark.asyncio
+async def test_the_setting_switches_it_off(monkeypatch):
+    ctx = _closing(monkeypatch, setting=False)
+    assert await ctx.close_tcpip(WIFI, reason="user_disconnect") is False
+    ctx.adb.usb.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("prop", ["-1", "0", "", "abc"])
+async def test_nothing_is_closed_when_no_port_is_open(monkeypatch, prop):
+    ctx = _closing(monkeypatch, tcp_port=prop)
+    assert await ctx.close_tcpip("USB", reason="bind") is False
+    ctx.adb.usb.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_a_link_on_another_port_than_the_open_one_is_left_alone(monkeypatch):
+    ctx = _closing(monkeypatch, tcp_port="5555", serial="192.168.1.34:37123")          # a wireless-debugging (TLS) session
+    assert await ctx.close_tcpip("192.168.1.34:37123", reason="user_disconnect") is False
+    ctx.adb.usb.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_a_failing_restart_or_unreadable_setting_never_raises(monkeypatch):
+    ctx = _closing(monkeypatch)
+    ctx.adb.usb = AsyncMock(side_effect=AdbError(["usb"], 1, "error: closed"))         # the transport dies with the restart
+    assert await ctx.close_tcpip(WIFI, reason="shutdown") is True
+    from app import main as main_module
+    monkeypatch.setattr(main_module.settings_db, "get_project_settings", AsyncMock(side_effect=RuntimeError("no db")))
+    assert await ctx.close_tcpip(WIFI, reason="shutdown") is False
+
+
+@pytest.mark.asyncio
+async def test_a_usb_bind_that_finds_the_port_open_closes_it_and_waits_for_the_phone(monkeypatch):
+    ctx = _closing(monkeypatch, tcp_port="5555", serial="USB")
+    await ctx._close_stale_tcpip_on_bind("USB")
+    ctx.adb.usb.assert_awaited_once_with(serial="USB")
+    ctx.device_manager.list_devices.assert_awaited()                                    # adbd came back before the bind goes on
+    ctx.adb.usb.reset_mock()
+    await ctx._close_stale_tcpip_on_bind(WIFI)                                          # a Wi-Fi bind is not this path
+    ctx.adb.usb.assert_not_awaited()

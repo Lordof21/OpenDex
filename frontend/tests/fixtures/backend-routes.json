@@ -41,6 +41,7 @@
   "GET /api/media/status",
   "GET /api/notifications",
   "GET /api/pairing/detected-ip",
+  "GET /api/pairing/network-assessment",
   "GET /api/settings",
   "GET /api/startup",
   "GET /api/telemetry",

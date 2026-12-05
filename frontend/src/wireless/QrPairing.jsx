@@ -22,6 +22,9 @@ import { api } from '../lib/api.js';
 import { useSystemStore } from '../state/systemStore.js';
 import { cn } from '../lib/utils.js';
 import { isWirelessLink } from './connectionStatus.js';
+import { useDeviceHubStore } from '../devices/deviceHubStore.js';
+import { useWifiSafetyStore } from '../devices/wifiSafety/wifiSafetyStore.js';
+import { isPlainTcpPort } from '../devices/wifiSafety/wifiSafetyModel.js';
 import { t } from '../i18n/index.js';
 
 // ── Themed QR Skeleton ────────────────────────────────────────────────────────
@@ -88,9 +91,19 @@ export function ManualIpEntry({ initialIp = '' }) {
     }
   }, [ip]);
 
+  // Ağ incelemesi önceden ısıtılır: tıklama anında bekleme olmasın (wifiSafety/).
+  useEffect(() => { useWifiSafetyStore.getState().warm(); }, []);
+
   const switchTcpip = async () => {
     setTcpipBusy(true);
     try {
+      // 5555 şifresizdir: kullanıcı her seferinde karar verir (eşleştirme koduna geç · devam · vazgeç).
+      const decision = await useWifiSafetyStore.getState().decide();
+      if (decision === 'pair') {
+        useDeviceHubStore.getState().openConnectDialog('add', 'code');
+        return;
+      }
+      if (decision !== 'continue') return;
       const res = await api.post('/api/device/tcpip?port=5555');
       pushToast(res?.message || t('wireless.tcp_5555_modu_aktif'));
       setPort('5555');
@@ -105,6 +118,15 @@ export function ManualIpEntry({ initialIp = '' }) {
     e.preventDefault();
     setBusy(true);
     try {
+      // ip:5555 de şifresiz kapıdır: ağ incelenir, karar penceresi her seferinde çıkar (eşleştirme kodunun TLS kapısı için çıkmaz).
+      if (isPlainTcpPort(port, useDeviceHubStore.getState().port)) {
+        const decision = await useWifiSafetyStore.getState().decide();
+        if (decision === 'pair') {
+          useDeviceHubStore.getState().openConnectDialog('add', 'code');
+          return;
+        }
+        if (decision !== 'continue') return;
+      }
       await api.post('/api/pairing/manual', { ip, port: Number(port) });
       pushToast(t('wireless.baglanti_kuruluyor'));
     } catch (err) {
@@ -129,6 +151,7 @@ export function ManualIpEntry({ initialIp = '' }) {
           type="button"
           onClick={switchTcpip}
           disabled={tcpipBusy || !usbSession}
+          data-tooltip={t('wifisafety.tooltip_5555')}
           className="flex items-center justify-center gap-2 w-full h-9 px-4 rounded-md bg-primary text-primary-foreground text-[11px] font-semibold transition-colors hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
         >
           {tcpipBusy ? (
@@ -406,6 +429,9 @@ export function PairingCodeEntry() {
 // "Cihaz bağla" penceresinin (devices/ConnectDialog.jsx) sağ sütunu. Kendi kabuğu yoktur: pencere başlığı ve kapanış dışarıda.
 export default function PairingMethods({ className }) {
   const [activeTab, setActiveTab] = useState('qr');
+  // The Wi-Fi safety dialog sends people here ("connect with a pairing code"): show that method.
+  const requestedTab = useDeviceHubStore((s) => s.pairingTab);
+  useEffect(() => { if (requestedTab?.id) setActiveTab(requestedTab.id); }, [requestedTab]);
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -455,7 +481,7 @@ export default function PairingMethods({ className }) {
   const TABS = [
     { id: 'qr',   label: t('wireless.qr_kod'),       desc: t('wireless.kamerayla_tara'),       icon: QrCode },
     { id: 'code', label: t('wireless.6_haneli_kod_2'),  desc: t('wireless.pin_kod_ile'),        icon: Hash },
-    { id: 'ip',   label: t('wireless.5555_usb_2'),    desc: t('wireless.tek_tikla_kablosuz'),   icon: Zap },
+    { id: 'ip',   label: t('wireless.5555_usb_2'),    desc: t('wireless.tek_tikla_kablosuz'),   icon: Zap, tip: t('wifisafety.tooltip_5555') },
   ];
 
   return (
@@ -472,6 +498,7 @@ export default function PairingMethods({ className }) {
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
                   aria-pressed={active}
+                  data-tooltip={tab.tip}
                   className={cn(
                     'flex flex-col items-start gap-0.5 p-2.5 rounded-md border text-left transition-colors cursor-pointer',
                     active

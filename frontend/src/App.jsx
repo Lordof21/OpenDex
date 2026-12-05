@@ -10,6 +10,7 @@ import Taskbar from './taskbar/Taskbar.jsx';
 import DexQuickPanelHost from './taskbar/DexQuickPanelHost.jsx';
 import SettingsPanel from './settings/SettingsPanel.jsx';
 import ConnectDialog from './devices/ConnectDialog.jsx';
+import WifiSafetyDialog from './devices/wifiSafety/WifiSafetyDialog.jsx';
 import UpdateAvailableDialog from './updates/UpdateAvailableDialog.jsx';
 import { useUpdatesStore } from './updates/updatesStore.js';
 import { useDeviceHubStore } from './devices/deviceHubStore.js';
@@ -226,6 +227,7 @@ export default function App() {
 
           {/* Global Dialogs & Modals */}
           <ConnectDialog open={showConnect} onClose={dismissConnect} />
+          <WifiSafetyDialog />
           <UpdateAvailableDialog />
 
           <SettingsPanel />

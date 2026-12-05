@@ -237,6 +237,12 @@ export const SETTING_ITEMS = {
     description: t('settings.baglanan_cihazlar_kayitli_cihazlar'),
     keywords: [t('settings.kayitli_cihaz'), t('settings.paylasilan_bilgisayar'), 'gizlilik', t('settings.tek_tik'), t('settings.baglan')],
   },
+  tcpipAutoClose: {
+    section: 'power',
+    title: t('wifisafety.autoclose_title'),
+    description: t('wifisafety.autoclose_desc'),
+    keywords: ['5555', 'tcpip', 'adb', 'wifi', 'kablosuz', 'wireless', 'güvenlik', 'security', 'şifresiz', 'port', 'kapat', 'close'],
+  },
   usbStability: {
     section: 'power',
     title: t('settings.ekran_kilidi_baglantiyi_kesmesin'),

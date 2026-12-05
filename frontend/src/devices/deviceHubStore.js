@@ -9,6 +9,8 @@ import { create } from 'zustand';
 import { api } from '../lib/api.js';
 import { useSystemStore } from '../state/systemStore.js';
 import { LINK_USB, LINK_WIFI, connectRoute } from './deviceModel.js';
+import { resetWifiSafety, useWifiSafetyStore } from './wifiSafety/wifiSafetyStore.js';
+import { isPlainTcpPort } from './wifiSafety/wifiSafetyModel.js';
 import { t } from '../i18n/index.js';
 
 export const KNOWN_POLL_MS = 8000;
@@ -60,7 +62,8 @@ export const useDeviceHubStore = create((set, get) => {
     clearNote(key);
     try {
       await work();
-      if (success) toast(success, 'success');
+      const text = typeof success === 'function' ? success() : success;
+      if (text) toast(text, 'success');
       return true;
     } catch (err) {
       const text = errorText(err, failure);
@@ -72,6 +75,27 @@ export const useDeviceHubStore = create((set, get) => {
     }
   };
 
+  /**
+   * 5555 (düz `adb tcpip`, şifresiz) ile bağlanmadan önce ağ incelenir ve karar penceresi gösterilir — her seferinde (wifiSafety/).
+   * true: devam; false: vazgeçildi ya da eşleştirme koduna geçildi (o pencere açıldı). Satır, inceleme sürerken "kontrol ediliyor" der.
+   */
+  const confirmPlainTcp = async (key, action) => {
+    set({ busy: { key, action } });
+    note(key, 'info', t('wifisafety.checking'));
+    const looked = () => {   // the look is over: no more "checking" and the row is free (a dialog, if any, is modal)
+      clearNote(key);
+      if (get().busy?.key === key && get().busy.action === action) set({ busy: null });
+    };
+    let decision = 'cancel';
+    try {
+      decision = await useWifiSafetyStore.getState().decide({ onChecked: looked });
+    } finally {
+      looked();
+    }
+    if (decision === 'pair') get().openConnectDialog('add', 'code');
+    return decision === 'continue';
+  };
+
   return {
     known: [],
     knownLoaded: false,
@@ -79,6 +103,7 @@ export const useDeviceHubStore = create((set, get) => {
     notes: {}, // key → { tone, text }
     port: readPort(),
     dialog: { open: false, reason: null }, // reason: 'disconnected' | 'add' | 'first-run'
+    pairingTab: null, // { id, n } — a request (from the Wi-Fi safety dialog) for the window to show one pairing method
 
     setPort(value) {
       const port = String(value || '').replace(/\D/g, '').slice(0, 5);
@@ -115,8 +140,9 @@ export const useDeviceHubStore = create((set, get) => {
       };
     },
 
-    openConnectDialog(reason = 'add') {
-      set({ dialog: { open: true, reason } });
+    // `tab`: the pairing method the window should show ('qr' | 'code' | 'ip'); null leaves the user's own choice alone.
+    openConnectDialog(reason = 'add', tab = null) {
+      set({ dialog: { open: true, reason }, ...(tab ? { pairingTab: { id: tab, n: (get().pairingTab?.n ?? 0) + 1 } } : {}) });
     },
     closeConnectDialog() {
       if (get().dialog.open) set({ dialog: { open: false, reason: null } });
@@ -128,6 +154,14 @@ export const useDeviceHubStore = create((set, get) => {
       if (!route) {
         note(group.key, 'info', group.known?.last_transport === 'usb' ? t('devices.note_plug_usb') : t('devices.note_no_route'));
         return false;
+      }
+      // Kayıtlı bir 5555 (eşleştirme koduyla bağlanmamış) cihaza ya da açık bir ip:5555 hattına bağlanmak da şifresiz kapıdan geçer.
+      const plainTcp = route.kind === 'known'
+        ? !group.known?.wireless_debugging_paired
+        : route.transport === LINK_WIFI && isPlainTcpPort(String(route.serial).split(':').pop(), get().port);
+      if (plainTcp) {
+        if (get().busy) return false;
+        if (!(await confirmPlainTcp(group.key, 'connect'))) return false;
       }
       const ok = await run(group.key, 'connect', async () => {
         if (route.kind === 'bind') await api.post('/api/device/bind', { serial: route.serial });
@@ -159,6 +193,10 @@ export const useDeviceHubStore = create((set, get) => {
         note(group.key, 'error', t('devices.error_port'));
         return false;
       }
+      // `adb tcpip` opens the phone to EVERY host on the network, no password: the network is looked at first and the user decides
+      // (wifiSafety/) — every time, whatever the network.
+      if (get().busy) return false;
+      if (!(await confirmPlainTcp(group.key, 'switch-wifi'))) return false;
       return run(group.key, 'switch-wifi', () => api.post(`/api/device/tcpip?port=${encodeURIComponent(port)}`), {
         success: t('devices.toast_on_wifi_unplug'),
         failure: t('devices.error_switch_wifi'),
@@ -167,8 +205,12 @@ export const useDeviceHubStore = create((set, get) => {
 
     /** Oturumu bitir; backend otomatik bağlanmayı duraklatır ve "Cihaz bağla" penceresi kayıtlılarla açılır. */
     async disconnect(group) {
-      const ok = await run(group?.key || 'active', 'disconnect', () => api.post('/api/device/disconnect'), {
-        success: t('devices.toast_disconnected', { name: group?.name || t('common.android_cihazi') }),
+      let portClosed = false;   // the backend closed the password-less 5555 port with the session (setting: adb_tcpip_auto_close)
+      const ok = await run(group?.key || 'active', 'disconnect', async () => {
+        const res = await api.post('/api/device/disconnect');
+        portClosed = res?.tcpip_closed === true;
+      }, {
+        success: () => t('devices.toast_disconnected', { name: group?.name || t('common.android_cihazi') }) + (portClosed ? ` ${t('wifisafety.toast_port_closed')}` : ''),
         failure: t('devices.error_disconnect'),
       });
       if (ok) {
@@ -217,10 +259,11 @@ export const useDeviceHubStore = create((set, get) => {
 
 /** Yalnız testler için: zamanlayıcıları ve sayaçları sıfırlar. */
 export function resetDeviceHubStore() {
+  resetWifiSafety();
   noteTimers.forEach((id) => clearTimeout(id));
   noteTimers.clear();
   clearInterval(pollTimer);
   pollTimer = null;
   watchers = 0;
-  useDeviceHubStore.setState({ known: [], knownLoaded: false, busy: null, notes: {}, port: DEFAULT_TCP_PORT, dialog: { open: false, reason: null } });
+  useDeviceHubStore.setState({ known: [], knownLoaded: false, busy: null, notes: {}, port: DEFAULT_TCP_PORT, dialog: { open: false, reason: null }, pairingTab: null });
 }

@@ -3,6 +3,7 @@
 import { useEffect, useMemo } from 'react';
 import { useSystemStore } from '../state/systemStore.js';
 import { useDeviceHubStore } from './deviceHubStore.js';
+import { useWifiSafetyStore } from './wifiSafety/wifiSafetyStore.js';
 import { groupDevices } from './deviceModel.js';
 import { t } from '../i18n/index.js';
 
@@ -26,4 +27,6 @@ export function useDevices() {
 /** Bir yüzey (panel, pencere) açıkken kayıtlı cihazları tazeler ve kapanınca bırakır. */
 export function useWatchKnownDevices() {
   useEffect(() => useDeviceHubStore.getState().watchKnown(), []);
+  // A device surface is open: look at the network now, so "switch to Wi-Fi" has its answer ready when it is pressed (wifiSafety/).
+  useEffect(() => { useWifiSafetyStore.getState().warm(); }, []);
 }

@@ -157,7 +157,8 @@ export function linkChoices(group) {
   return {
     current,
     [LINK_USB]: current === LINK_USB ? { available: true, reason: null } : { available: !busy && !usbReason, reason: busy ? 'busy' : usbReason },
-    [LINK_WIFI]: current === LINK_WIFI ? { available: true, reason: null } : { available: !busy, reason: busy ? 'busy' : null },
+    // `opens5555`: with no Wi-Fi link open yet the switch runs `adb tcpip` — the password-less mode the interface warns about.
+    [LINK_WIFI]: current === LINK_WIFI ? { available: true, reason: null } : { available: !busy, reason: busy ? 'busy' : null, opens5555: group.wifiLink?.state !== 'device' },
   };
 }
 

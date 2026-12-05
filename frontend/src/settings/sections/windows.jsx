@@ -217,6 +217,9 @@ export function PowerSection({ ctl }) {
       <Group title={t('settings.baglanti_kararliligi')}>
         <ToggleRow item="usbStability" icon={ShieldCheck} checked={v.usbStability} onToggle={() => a.toggle('usb_stability_guard', v.usbStability)} />
       </Group>
+      <Group title={t('wifisafety.autoclose_group')}>
+        <ToggleRow item="tcpipAutoClose" icon={ShieldCheck} checked={v.tcpipAutoClose} onToggle={() => a.toggle('adb_tcpip_auto_close', v.tcpipAutoClose)} />
+      </Group>
       <Group title={t('settings.cihaz_hafizasi')}>
         <ToggleRow
           item="rememberDevices"

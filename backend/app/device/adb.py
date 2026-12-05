@@ -114,7 +114,7 @@ _DEVICE_GONE = re.compile(
 # two seconds for one open request. The device-list push (DeviceManager) clears it the moment the phone's state changes.
 DEVICE_GONE_HOLD_S = 2.0
 # Commands that are about the adb server / connections themselves, never gated.
-_UNGATED = frozenset({"devices", "connect", "disconnect", "pair", "reconnect", "kill-server", "start-server", "tcpip", "mdns", "version"})
+_UNGATED = frozenset({"devices", "connect", "disconnect", "pair", "reconnect", "kill-server", "start-server", "tcpip", "usb", "mdns", "version"})
 
 
 def _tcp_spec(local: int | str) -> str:
@@ -425,4 +425,11 @@ class Adb:
     async def tcpip(self, port: int = 5555, serial: str | None = None) -> str:
         out = await self.run("tcpip", str(port), serial=serial)
         log.info("[ADB Wireless] tcpip %d (serial=%s) -> %s", port, serial or "default", out.strip())
+        return out
+
+    async def usb(self, serial: str | None = None) -> str:
+        """`adb usb`: adbd stops listening on TCP (the password-less port `adb tcpip` opened) and restarts in USB mode. Over a Wi-Fi
+        link this ends that link — the answer is "restarting in USB mode" and then the transport is gone."""
+        out = await self.run("usb", serial=serial, timeout_s=8.0)
+        log.info("[ADB Wireless] usb (serial=%s) -> %s", serial or "default", out.strip())
         return out
