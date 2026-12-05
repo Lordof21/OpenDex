@@ -50,6 +50,9 @@ Geliştirirken buraya satır ekle; çeviri turundan sonra sil. (`npm run i18n:to
 
 | Anahtar(lar) | Nerede (dosya / ekran) | Not |
 |---|---|---|
+| wifisafety.* (38 anahtar) | devices/wifiSafety/WifiSafetyDialog.jsx, wireless/QrPairing.jsx ("5555" kartı), settings (Güç › Kablosuz 5555 kapısı: autoclose_*), cihaz kesme bildirimi (toast_port_closed) | 5555 öncesi ağ güvenliği penceresi (her seferinde çıkar; "bu ağı bir daha sorma" anahtarları kaldırıldı) ve "kullandıktan sonra 5555'i kapat" ayarı; tr+en yazıldı, diğer 18 dil İngilizce yer tutucu. Güvenlik metni: çeviri sonrası anlam kaymasına dikkat (ör. "5555 şifresizdir", "yine de devam") |
+| window.telefona_kesintisiz_gecer, window.telefona_yeniden_acilabilir | TitleBar.jsx — "Telefona aktar" düğmesinin ipucu/rozeti | Handoff tahmini (configChanges touchscreen+colorMode) — bkz. HANDOFF_YAPILANDIRMA_ARASTIRMASI.md |
+| updates.* (87 anahtar) + common.guncellemeler | updates/ (UpdatesApp, ReleaseNotes, UpdateNoticeDialog, updatesModel hata metinleri), settings/sections/system.jsx (Hakkında › Sürüm ve güncellemeler: about_*), yeni sürüm penceresi (dialog_*), güncellendi bildirimi (toast_updated) | Güncellemeler uygulaması; tr+en yazıldı, diğer 18 dil İngilizce yer tutucu. Dikkat: "OpenDeX hiçbir şeyi kendiliğinden indirmez ya da kurmaz" (dialog_body, auto_desc); "Hatırlat / Hatırlatma" (dialog_remind / dialog_skip) birbirine karışmasın: biri bir sonraki açılışta yine sorar, öbürü bu sürümü atlar ve hata ipuçları (err_*_hint) anlam kaymasın; `{{when}}` saat (14:32) ya da "az önce/5 dk önce" gelir, `err_rate_limited_soon` bir cümle sonunda durur; `OPENDEX_UPDATE_CHECK=0` ve `MSI` çevrilmez |
 
 ## Metni değişenler (çeviri eskidi, otomatik bulunamaz)
 
