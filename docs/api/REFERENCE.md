@@ -2,26 +2,27 @@
 
 # API reference
 
-All 141 operations of the public OpenAPI document ([`openapi.json`](openapi.json), OpenAPI 3.1.0), grouped by tag. Conventions that apply to every operation — authentication, the Origin/Host guard, limits, error shapes — are in [API.md](../API.md); the WebSocket channels and the event types are there too.
+All 151 operations of the public OpenAPI document ([`openapi.json`](openapi.json), OpenAPI 3.1.0), grouped by tag. Conventions that apply to every operation — authentication, the Origin/Host guard, limits, error shapes — are in [API.md](../API.md); the WebSocket channels and the event types are there too.
 
 Paths are relative to `http://127.0.0.1:8710/api/v1` (every operation is also served under `/api`, unversioned). **Auth** `token` = needs the API token; **Device** = answers `409` while no phone is bound.
 
 | Group | Operations |
 |---|---|
 | [general](#general) | 3 |
-| [devices](#devices) | 32 |
+| [devices](#devices) | 34 |
 | [adb](#adb) | 5 |
 | [pairing](#pairing) | 5 |
-| [apps](#apps) | 4 |
-| [windows](#windows) | 23 |
+| [apps](#apps) | 5 |
+| [windows](#windows) | 24 |
 | [settings](#settings) | 4 |
 | [audio](#audio) | 8 |
+| [clipboard](#clipboard) | 4 |
 | [input](#input) | 5 |
 | [notifications](#notifications) | 10 |
-| [diagnostics](#diagnostics) | 5 |
+| [diagnostics](#diagnostics) | 6 |
 | [telemetry](#telemetry) | 2 |
 | [fs](#fs) | 29 |
-| [system](#system) | 1 |
+| [system](#system) | 2 |
 | [updates](#updates) | 5 |
 
 The same few refusals apply to many operations; they are named once here and abbreviated in each operation's *Responses* line:
@@ -85,6 +86,8 @@ The bound phone: connection state, battery and its diagnostics, volumes, quick t
 | `POST` | `/device/encoder-stress-test` | Opt-in, manually-triggered empirical measurement of how many concurrent virtual-display/encoder sessions th… | token |  |
 | `POST` | `/device/unlock` | Wakes the phone panel (through the display-power controller) and dismisses the keyguard. | token | yes |
 | `POST` | `/device/disconnect` | Ends the session (its windows close) and keeps it ended: automatic connecting pauses until the user picks a… | token |  |
+| `GET` | `/device/tcpip/exit-question` | Asked before "Bağlantıyı kes" and before quitting: must the user decide about the open 5555 port? | token |  |
+| `POST` | `/device/tcpip/exit-choice` | The user's answer for the disconnect or quit that follows; `remember` makes it the setting. | token |  |
 | `POST` | `/device/tcpip` | USB -> Wi-Fi (`adb tcpip`) with the open windows. `ok` only once the wireless link is VERIFIED and the sess… | token |  |
 | `POST` | `/device/bind` | Makes the given adb link (USB or Wi-Fi) the session — the user's pick in the Device Center. With no session… | token |  |
 | `GET` | `/devices/known` | Remembered devices for one-click reconnect (Cihaz Geçiş Planı §3), most recently seen first. ``discovered``… | token |  |
@@ -173,6 +176,29 @@ session's own Wi-Fi link is released from adb; a USB link stays listed, ready to
 *token required*
 
 **Responses:** `200` Successful Response · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
+
+### `GET /device/tcpip/exit-question`
+
+Asked before "Bağlantıyı kes" and before quitting: must the user decide about the open 5555 port?
+
+*token required*
+
+**Responses:** `200` Successful Response · `401` token missing/wrong · `403` foreign Origin/Host
+
+### `POST /device/tcpip/exit-choice`
+
+The user's answer for the disconnect or quit that follows; `remember` makes it the setting.
+
+*token required*
+
+**Request body** (JSON, `TcpipExitChoice`)
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `close` | boolean | yes |  |
+| `remember` | boolean | no | default `false` |
+
+**Responses:** `200` Successful Response · `422` Validation Error · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
 
 ### `POST /device/tcpip`
 
@@ -629,6 +655,7 @@ Installed apps of the phone (list, icons) and launching them.
 | `GET` | `/apps/icon-v2/{package}` | Retrieves high-resolution app icon bytes from the on-disk cache or extracts via ADB. | token |  |
 | `POST` | `/apps/icon-v2/{package}/refresh` | Forces re-extraction and cache update of an app icon. | token |  |
 | `POST` | `/apps/refresh` | Refreshes installed app registry against device state. | token |  |
+| `POST` | `/apps/install` | Installs a dropped APK (or .apks/.xapk/.apkm bundle). A refusal the user can lift leaves the file in the ph… | token |  |
 
 ### `GET /apps`
 
@@ -674,6 +701,21 @@ Refreshes installed app registry against device state.
 
 **Responses:** `200` Successful Response · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
 
+### `POST /apps/install`
+
+Installs a dropped APK (or .apks/.xapk/.apkm bundle). A refusal the user can lift leaves the file in the phone's
+Download/OpenDeX instead (`phone_path`).
+
+*token required*
+
+**Request body** (JSON, `InstallRequest`)
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `path` | string (1–4096 chars) | yes |  |
+
+**Responses:** `200` Successful Response · `422` Validation Error · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
+
 ## windows
 
 Mirror windows: one phone app per virtual display — open, close, resize, density, Workspace (freeform) tasks, hand-off to the phone, video/keyframe control.
@@ -703,6 +745,7 @@ Mirror windows: one phone app per virtual display — open, close, resize, densi
 | `POST` | `/windows/workspace/close-task` | Bir Eco Workspace görevini kapatır (paylaşımlı VD, başka üye varsa ayakta kalır). | token |  |
 | `POST` | `/windows/workspace/verify-task` | Kullanıcı bir Workspace görevine bastı: gerçek görev defterle (serbest kip, görünür, kutusu) karşılaştırılı… | token |  |
 | `POST` | `/windows/workspace/task-density` | Eco Workspace'teki bir görevin DPI yoğunluğunu ayarlar (AOSP WindowContainerTransaction). | token |  |
+| `POST` | `/windows/share` | A file dropped on an app window: sent to the phone and handed to that app with Android's share sheet target. | token |  |
 
 ### `GET /windows`
 
@@ -737,7 +780,7 @@ Updates display mode (maximized or windowed).
 
 *token required*
 
-**Request body** (JSON, `ModeRequest`)
+**Request body** (JSON, `app__api__v1__endpoints__windows__ModeRequest`)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -1051,6 +1094,21 @@ Eco Workspace'teki bir görevin DPI yoğunluğunu ayarlar (AOSP WindowContainerT
 
 **Responses:** `200` Successful Response · `422` Validation Error · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
 
+### `POST /windows/share`
+
+A file dropped on an app window: sent to the phone and handed to that app with Android's share sheet target.
+
+*token required*
+
+**Request body** (JSON, `ShareRequest`)
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `window_id` | string (1–64 chars) | yes |  |
+| `path` | string (1–4096 chars) | yes |  |
+
+**Responses:** `200` Successful Response · `422` Validation Error · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
+
 ## settings
 
 Project settings (persisted) and window layouts.
@@ -1112,7 +1170,10 @@ Updates settings and applies live quality/audio reconfigurations.
 | `remember_devices` | boolean | no | default `true` |
 | `usb_stability_guard` | boolean | no | default `true` |
 | `phone_footprint` | object | no |  |
-| `adb_tcpip_auto_close` | boolean | no | default `true` |
+| `adb_tcpip_on_exit` | `"ask"` \| `"close"` \| `"keep"` | no | default `"ask"` |
+| `pause_when_locked` | boolean | no | default `true` |
+| `panic_hotkey` | `"off"` \| `"ctrl_alt_shift_h"` \| `"ctrl_shift_f12"` | no | default `"ctrl_alt_shift_h"` |
+| `clipboard_mode` | `"manual"` \| `"auto"` | no | default `"manual"` |
 | `update_check_enabled` | boolean | no | default `true` |
 | `update_channel` | `"stable"` \| `"beta"` | no | default `"stable"` |
 | `phone_handoff_windowing` | `"fullscreen"` \| `"freeform"` | no | default `"fullscreen"` |
@@ -1262,6 +1323,55 @@ Saves the package's preference (device-independent) and applies it to its open w
 | `standalone` | boolean (nullable) | no |  |
 
 **Responses:** `200` Successful Response · `422` Validation Error · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
+
+## clipboard
+
+Clipboard between the PC and the phone: the mode and the two one-off transfers.
+
+| Method | Path | Summary | Auth | Device |
+|---|---|---|---|---|
+| `GET` | `/clipboard` | Clipboard State | token |  |
+| `PUT` | `/clipboard/mode` | Set Mode | token |  |
+| `POST` | `/clipboard/send` | PC → phone. | token |  |
+| `POST` | `/clipboard/fetch` | Phone → PC. | token |  |
+
+### `GET /clipboard`
+
+Clipboard State
+
+*token required*
+
+**Responses:** `200` Successful Response · `401` token missing/wrong · `403` foreign Origin/Host
+
+### `PUT /clipboard/mode`
+
+Set Mode
+
+*token required*
+
+**Request body** (JSON, `app__api__v1__endpoints__clipboard__ModeRequest`)
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `mode` | `"manual"` \| `"auto"` | yes |  |
+
+**Responses:** `200` Successful Response · `422` Validation Error · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
+
+### `POST /clipboard/send`
+
+PC → phone.
+
+*token required*
+
+**Responses:** `200` Successful Response · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
+
+### `POST /clipboard/fetch`
+
+Phone → PC.
+
+*token required*
+
+**Responses:** `200` Successful Response · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
 
 ## input
 
@@ -1503,6 +1613,7 @@ Environment and capability checks, logs, encoder tests.
 | `POST` | `/diagnostics/client-log` | Tarayıcı olaylarını backend dosya loguna yazar: 'butona bastım → istek gitti → cevap geldi' tek zaman çizel… | token |  |
 | `GET` | `/diagnostics/log-tail` | Güncel log dosyasının son satırları — 'Logları kopyala' bunu tarayıcı logu ile birleştirir. | token |  |
 | `GET` | `/diagnostics/streams` | Yayın sağlığı: pencere başına kuyruk derinliği ve zincir-koruma sayaçları (resync/skip_ahead). Sayaçlar art… | token |  |
+| `GET` | `/diagnostics/checks` | "Why doesn't it work?": read-only checks and the facts a bug report asks for (no serial, address or name). | token |  |
 
 ### `GET /diagnostics/log-level`
 
@@ -1556,6 +1667,14 @@ Güncel log dosyasının son satırları — 'Logları kopyala' bunu tarayıcı 
 
 Yayın sağlığı: pencere başına kuyruk derinliği ve zincir-koruma sayaçları (resync/skip_ahead).
 Sayaçlar artıyorsa istemci gerçekten yetişemiyor demektir — bozuk resim dönemlerinin kanıtı.
+
+*token required*
+
+**Responses:** `200` Successful Response · `401` token missing/wrong · `403` foreign Origin/Host
+
+### `GET /diagnostics/checks`
+
+"Why doesn't it work?": read-only checks and the facts a bug report asks for (no serial, address or name).
 
 *token required*
 
@@ -2044,7 +2163,23 @@ however it got its script — cannot widen what the file manager may read.
 
 | Method | Path | Summary | Auth | Device |
 |---|---|---|---|---|
+| `POST` | `/system/away` | Nobody is at the PC (locked, asleep, privacy mode): the windows' pictures pause; false brings them back. Th… | token |  |
 | `POST` | `/system/shutdown` | Ends the backend gracefully — the desktop shell's "quit": windows close and the phone's servers stop before… | token |  |
+
+### `POST /system/away`
+
+Nobody is at the PC (locked, asleep, privacy mode): the windows' pictures pause; false brings them back. The shell
+knows when; the interface tells the backend and, on start, always says false.
+
+*token required*
+
+**Request body** (JSON, `AwayState`)
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `away` | boolean | yes |  |
+
+**Responses:** `200` Successful Response · `422` Validation Error · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
 
 ### `POST /system/shutdown`
 

@@ -314,6 +314,84 @@
         }
       }
     },
+    "/api/v1/device/tcpip/exit-question": {
+      "get": {
+        "tags": [
+          "devices"
+        ],
+        "summary": "Tcpip Exit Question",
+        "description": "Asked before \"Bağlantıyı kes\" and before quitting: must the user decide about the open 5555 port?",
+        "operationId": "tcpip_exit_question_api_v1_device_tcpip_exit_question_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForeignOrigin"
+          }
+        }
+      }
+    },
+    "/api/v1/device/tcpip/exit-choice": {
+      "post": {
+        "tags": [
+          "devices"
+        ],
+        "summary": "Tcpip Exit Choice",
+        "description": "The user's answer for the disconnect or quit that follows; `remember` makes it the setting.",
+        "operationId": "tcpip_exit_choice_api_v1_device_tcpip_exit_choice_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TcpipExitChoice"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForeignOrigin"
+          },
+          "411": {
+            "$ref": "#/components/responses/LengthRequired"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          }
+        }
+      }
+    },
     "/api/v1/device/tcpip": {
       "post": {
         "tags": [
@@ -2019,6 +2097,60 @@
         }
       }
     },
+    "/api/v1/apps/install": {
+      "post": {
+        "tags": [
+          "apps"
+        ],
+        "summary": "Install Apk",
+        "description": "Installs a dropped APK (or .apks/.xapk/.apkm bundle). A refusal the user can lift leaves the file in the phone's\nDownload/OpenDeX instead (`phone_path`).",
+        "operationId": "install_apk_api_v1_apps_install_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstallRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstallOutcome"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForeignOrigin"
+          },
+          "411": {
+            "$ref": "#/components/responses/LengthRequired"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          }
+        }
+      }
+    },
     "/api/v1/windows": {
       "get": {
         "tags": [
@@ -2117,7 +2249,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ModeRequest"
+                "$ref": "#/components/schemas/app__api__v1__endpoints__windows__ModeRequest"
               }
             }
           },
@@ -3167,6 +3299,60 @@
             "content": {
               "application/json": {
                 "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForeignOrigin"
+          },
+          "411": {
+            "$ref": "#/components/responses/LengthRequired"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          }
+        }
+      }
+    },
+    "/api/v1/windows/share": {
+      "post": {
+        "tags": [
+          "windows"
+        ],
+        "summary": "Share File",
+        "description": "A file dropped on an app window: sent to the phone and handed to that app with Android's share sheet target.",
+        "operationId": "share_file_api_v1_windows_share_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareOutcome"
+                }
               }
             }
           },
@@ -4603,6 +4789,88 @@
           },
           "403": {
             "$ref": "#/components/responses/ForeignOrigin"
+          }
+        }
+      }
+    },
+    "/api/v1/diagnostics/checks": {
+      "get": {
+        "tags": [
+          "diagnostics",
+          "diagnostics"
+        ],
+        "summary": "Setup Checks Endpoint",
+        "description": "\"Why doesn't it work?\": read-only checks and the facts a bug report asks for (no serial, address or name).",
+        "operationId": "setup_checks_endpoint_api_v1_diagnostics_checks_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupChecks"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForeignOrigin"
+          }
+        }
+      }
+    },
+    "/api/v1/system/away": {
+      "post": {
+        "tags": [
+          "system",
+          "system"
+        ],
+        "summary": "Set Away",
+        "description": "Nobody is at the PC (locked, asleep, privacy mode): the windows' pictures pause; false brings them back. The shell\nknows when; the interface tells the backend and, on start, always says false.",
+        "operationId": "set_away_api_v1_system_away_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AwayState"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForeignOrigin"
+          },
+          "411": {
+            "$ref": "#/components/responses/LengthRequired"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
           }
         }
       }
@@ -6595,6 +6863,154 @@
           }
         }
       }
+    },
+    "/api/v1/clipboard": {
+      "get": {
+        "tags": [
+          "clipboard"
+        ],
+        "summary": "Clipboard State",
+        "operationId": "clipboard_state_api_v1_clipboard_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClipboardState"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForeignOrigin"
+          }
+        }
+      }
+    },
+    "/api/v1/clipboard/mode": {
+      "put": {
+        "tags": [
+          "clipboard"
+        ],
+        "summary": "Set Mode",
+        "operationId": "set_mode_api_v1_clipboard_mode_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/app__api__v1__endpoints__clipboard__ModeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClipboardState"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForeignOrigin"
+          },
+          "411": {
+            "$ref": "#/components/responses/LengthRequired"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          }
+        }
+      }
+    },
+    "/api/v1/clipboard/send": {
+      "post": {
+        "tags": [
+          "clipboard"
+        ],
+        "summary": "Send",
+        "description": "PC → phone.",
+        "operationId": "send_api_v1_clipboard_send_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClipboardLast"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForeignOrigin"
+          },
+          "411": {
+            "$ref": "#/components/responses/LengthRequired"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          }
+        }
+      }
+    },
+    "/api/v1/clipboard/fetch": {
+      "post": {
+        "tags": [
+          "clipboard"
+        ],
+        "summary": "Fetch",
+        "description": "Phone → PC.",
+        "operationId": "fetch_api_v1_clipboard_fetch_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClipboardLast"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForeignOrigin"
+          },
+          "411": {
+            "$ref": "#/components/responses/LengthRequired"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -6764,6 +7180,19 @@
         "title": "AudioSyncReport",
         "description": "PUT /api/audio/sync: what the DeX page measures about its own audio — both optional, the page sends what changed."
       },
+      "AwayState": {
+        "properties": {
+          "away": {
+            "type": "boolean",
+            "title": "Away"
+          }
+        },
+        "type": "object",
+        "required": [
+          "away"
+        ],
+        "title": "AwayState"
+      },
       "BindDeviceRequest": {
         "properties": {
           "serial": {
@@ -6859,6 +7288,69 @@
           "event"
         ],
         "title": "ClientLogEntry"
+      },
+      "ClipboardLast": {
+        "properties": {
+          "direction": {
+            "type": "string",
+            "enum": [
+              "to_phone",
+              "to_pc"
+            ],
+            "title": "Direction"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "text",
+              "image"
+            ],
+            "title": "Kind"
+          },
+          "at": {
+            "type": "number",
+            "title": "At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "direction",
+          "kind",
+          "at"
+        ],
+        "title": "ClipboardLast"
+      },
+      "ClipboardState": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "auto"
+            ],
+            "title": "Mode"
+          },
+          "supported": {
+            "type": "boolean",
+            "title": "Supported"
+          },
+          "last": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClipboardLast"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "mode",
+          "supported"
+        ],
+        "title": "ClipboardState"
       },
       "CloseWindowRequest": {
         "properties": {
@@ -7405,6 +7897,61 @@
         ],
         "title": "HandoffWindowRequest"
       },
+      "InstallOutcome": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "phone_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone Path"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "code"
+        ],
+        "title": "InstallOutcome"
+      },
+      "InstallRequest": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Path"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "title": "InstallRequest"
+      },
       "InvokeActionRequest": {
         "properties": {
           "id": {
@@ -7748,28 +8295,6 @@
           "name"
         ],
         "title": "MkdirRequest"
-      },
-      "ModeRequest": {
-        "properties": {
-          "window_id": {
-            "type": "string",
-            "title": "Window Id"
-          },
-          "mode": {
-            "type": "string",
-            "enum": [
-              "maximized",
-              "windowed"
-            ],
-            "title": "Mode"
-          }
-        },
-        "type": "object",
-        "required": [
-          "window_id",
-          "mode"
-        ],
-        "title": "ModeRequest"
       },
       "MultiAudioFocusPatch": {
         "properties": {
@@ -8234,10 +8759,39 @@
             "type": "object",
             "title": "Phone Footprint"
           },
-          "adb_tcpip_auto_close": {
+          "adb_tcpip_on_exit": {
+            "type": "string",
+            "enum": [
+              "ask",
+              "close",
+              "keep"
+            ],
+            "title": "Adb Tcpip On Exit",
+            "default": "ask"
+          },
+          "pause_when_locked": {
             "type": "boolean",
-            "title": "Adb Tcpip Auto Close",
+            "title": "Pause When Locked",
             "default": true
+          },
+          "panic_hotkey": {
+            "type": "string",
+            "enum": [
+              "off",
+              "ctrl_alt_shift_h",
+              "ctrl_shift_f12"
+            ],
+            "title": "Panic Hotkey",
+            "default": "ctrl_alt_shift_h"
+          },
+          "clipboard_mode": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "auto"
+            ],
+            "title": "Clipboard Mode",
+            "default": "manual"
           },
           "update_check_enabled": {
             "type": "boolean",
@@ -8688,6 +9242,133 @@
         ],
         "title": "SetWorkspaceTaskDensityRequest"
       },
+      "SetupCheck": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "warn",
+              "fail"
+            ],
+            "title": "State"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "state"
+        ],
+        "title": "SetupCheck"
+      },
+      "SetupChecks": {
+        "properties": {
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/SetupCheck"
+            },
+            "type": "array",
+            "title": "Checks"
+          },
+          "report": {
+            "$ref": "#/components/schemas/SetupReport"
+          }
+        },
+        "type": "object",
+        "required": [
+          "checks",
+          "report"
+        ],
+        "title": "SetupChecks"
+      },
+      "SetupReport": {
+        "properties": {
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "system": {
+            "type": "string",
+            "title": "System"
+          },
+          "phone": {
+            "type": "string",
+            "title": "Phone"
+          },
+          "link": {
+            "type": "string",
+            "title": "Link"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "system",
+          "phone",
+          "link"
+        ],
+        "title": "SetupReport"
+      },
+      "ShareOutcome": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "phone_path": {
+            "type": "string",
+            "title": "Phone Path"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "code",
+          "phone_path"
+        ],
+        "title": "ShareOutcome"
+      },
+      "ShareRequest": {
+        "properties": {
+          "window_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Window Id"
+          },
+          "path": {
+            "type": "string",
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Path"
+          }
+        },
+        "type": "object",
+        "required": [
+          "window_id",
+          "path"
+        ],
+        "title": "ShareRequest"
+      },
       "SkipRequest": {
         "properties": {
           "version": {
@@ -8702,6 +9383,24 @@
           "version"
         ],
         "title": "SkipRequest"
+      },
+      "TcpipExitChoice": {
+        "properties": {
+          "close": {
+            "type": "boolean",
+            "title": "Close"
+          },
+          "remember": {
+            "type": "boolean",
+            "title": "Remember",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "close"
+        ],
+        "title": "TcpipExitChoice"
       },
       "TouchRequest": {
         "properties": {
@@ -9330,6 +10029,45 @@
           "locus"
         ],
         "title": "WindowState"
+      },
+      "app__api__v1__endpoints__clipboard__ModeRequest": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "auto"
+            ],
+            "title": "Mode"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mode"
+        ],
+        "title": "ModeRequest"
+      },
+      "app__api__v1__endpoints__windows__ModeRequest": {
+        "properties": {
+          "window_id": {
+            "type": "string",
+            "title": "Window Id"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "maximized",
+              "windowed"
+            ],
+            "title": "Mode"
+          }
+        },
+        "type": "object",
+        "required": [
+          "window_id",
+          "mode"
+        ],
+        "title": "ModeRequest"
       }
     },
     "securitySchemes": {
@@ -9436,6 +10174,10 @@
     {
       "name": "audio",
       "description": "Per-app audio routing (Phone / DeX / Both), the cross-device sync and its calibration."
+    },
+    {
+      "name": "clipboard",
+      "description": "Clipboard between the PC and the phone: the mode and the two one-off transfers."
     },
     {
       "name": "input",

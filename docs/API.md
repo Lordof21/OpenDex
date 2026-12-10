@@ -324,6 +324,8 @@ refused with `bad_request`. Unknown commands are ignored.
 | **File manager** | |
 | `fs_transfer` | a transfer job's snapshot — TransferJob.snapshot(): state, progress, conflict, errors… |
 | `fs_changed` | {provider, device, path} — a folder's content changed; open listings refresh |
+| **Clipboard** | |
+| `clipboard_synced` | {direction: "to_phone"\|"to_pc", kind: "text"\|"image"} — never the content |
 <!-- END GENERATED: events -->
 
 The payload column is a sketch taken from the comments next to each name in
