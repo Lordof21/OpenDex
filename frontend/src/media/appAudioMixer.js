@@ -562,6 +562,26 @@ export class AppAudioMixer {
     this.channels.get(windowId)?.setMuted(m);
   }
 
+  /**
+   * The window's own sound as a MediaStream track (for a recording), at the level it is heard; null when this page does not
+   * play it. `stop` lets it go again.
+   */
+  tap(windowId) {
+    const channel = this.channels.get(windowId);
+    if (!channel || !this.ctx?.createMediaStreamDestination) return null;
+    const out = this.ctx.createMediaStreamDestination();
+    channel.gain.connect(out);
+    const release = this.holdAwake();           // a silent stretch must not suspend the context under the recording
+    this.resume();
+    return {
+      track: out.stream.getAudioTracks()[0],
+      stop: () => {
+        try { channel.gain.disconnect(out); } catch { /* the channel is gone */ }
+        release();
+      },
+    };
+  }
+
   _masterTarget() {
     return this.masterMuted ? 0 : this.masterVolume;
   }

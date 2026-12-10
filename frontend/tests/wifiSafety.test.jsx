@@ -226,6 +226,19 @@ describe('dialog — the three ways out', () => {
     fireEvent.click(screen.getByRole('button', { name: /Vazgeç/ }));
     await decision;
   });
+
+  it('fits inside compact windows (flyout) and scrolls instead of clipping at the top', async () => {
+    const { decision } = await open(DANGER);
+    const card = screen.getByRole('dialog');
+    const overlay = card.parentElement;
+    expect(overlay.className).toContain('overflow-y-auto');
+    expect(overlay.className).toContain('items-start');
+    expect(overlay.className).not.toContain('items-center');
+    expect(card.className).toContain('max-h-full');
+    expect(card.firstElementChild.className).toContain('overflow-y-auto');
+    fireEvent.click(screen.getByRole('button', { name: /Vazgeç/ }));
+    await decision;
+  });
 });
 
 describe('the device hub switch to Wi-Fi', () => {

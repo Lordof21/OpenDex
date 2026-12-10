@@ -29,7 +29,8 @@ export default function WifiSafetyDialog() {
       open={Boolean(dialog)}
       onClose={() => answer('cancel')}
       label={t('wifisafety.dialog_label')}
-      className="max-w-[460px] overflow-hidden"
+      overlayClassName="p-3 sm:p-4"
+      className="flex max-h-full max-w-[460px] flex-col overflow-hidden"
     >
       {dialog && <Body assessment={dialog.assessment} answer={answer} />}
     </Dialog>
@@ -58,8 +59,8 @@ function Body({ assessment, answer }) {
   );
 
   return (
-    <div className="flex flex-col">
-      <header className="flex items-start gap-3 px-5 pb-3 pt-5">
+    <div className="dex-scroll flex min-h-0 flex-1 flex-col overflow-y-auto">
+      <header className="flex shrink-0 items-start gap-3 px-4 pb-3 pt-4 sm:px-5 sm:pt-5">
         <span
           className={cn(
             'grid size-10 shrink-0 place-items-center rounded-[12px] ring-1',
@@ -77,7 +78,7 @@ function Body({ assessment, answer }) {
         </div>
       </header>
 
-      <section className="px-5 pb-3" aria-label={t('wifisafety.seen_title')}>
+      <section className="shrink-0 px-4 pb-3 sm:px-5" aria-label={t('wifisafety.seen_title')}>
         <h3 className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{t('wifisafety.seen_title')}</h3>
         <ul className="flex flex-col gap-1 rounded-[12px] border border-border/70 bg-muted/30 p-2">
           {evidenceRows(assessment).map((row) => {
@@ -99,7 +100,7 @@ function Body({ assessment, answer }) {
         </div>
       </section>
 
-      <div className="flex flex-col gap-2 border-t border-border/60 bg-muted/20 px-5 py-4">
+      <div className="flex shrink-0 flex-col gap-2 border-t border-border/60 bg-muted/20 px-4 py-3.5 sm:px-5 sm:py-4">
         {safe ? (
           <>
             <Button

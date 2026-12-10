@@ -1,0 +1,35 @@
+// The wire between the tray panel and the main window (both are separate webviews; Tauri events are the only link).
+
+/** main → panel: { windows, desktopVisible } */
+export const STATE_EVENT = 'opendex:desktop-state';
+/** panel → main: "send me the state" (on load and whenever the panel is shown). */
+export const HELLO_EVENT = 'opendex:panel-hello';
+/** panel → main: { type, ...arguments } — see desktopHost.js `runCommand`. */
+export const COMMAND_EVENT = 'opendex:desktop-command';
+
+/** Window-store actions the panel may run in the main window (DexSettings calls them as if they were local). */
+export const MIRRORED_ACTIONS = Object.freeze([
+  'setWindowFitMode',
+  'setHeaderMode',
+  'setWindowDpiPolicy',
+  'setWindowPrelanding',
+  'applyDynamicResolutionToOpenWindows',
+  'closeWindow',
+  'handoffWindowToPhone',
+  'reclaimWindow',
+  'focusWindow',                 // the window tab's picker: focus follows in both places
+]);
+
+/** Shell → main window: the desktop was hidden to the tray. */
+export const DESKTOP_HIDDEN_EVENT = 'opendex://desktop-hidden';
+/** Shell → main window: shown again, with what to open (`'settings'` or null). */
+export const DESKTOP_SHOW_EVENT = 'opendex://desktop-show';
+/** The shell asks the main window before quitting (tray, panel, X with quit-on-close): desktop.rs. */
+export const QUIT_REQUEST_EVENT = 'opendex://quit-requested';
+/** Shell → panel: the desktop came on screen (true) or left it (false). */
+export const DESKTOP_VISIBLE_EVENT = 'opendex://desktop-visible';
+/** Shell → panel: it came on screen (true) or left it (false). */
+export const PANEL_VISIBILITY_EVENT = 'opendex://flyout-visibility';
+
+/** localStorage: "closing the window quits" (default: it stays in the tray). */
+export const QUIT_ON_CLOSE_KEY = 'opendex-quit-on-close';

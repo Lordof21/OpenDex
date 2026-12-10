@@ -8,7 +8,7 @@
 import React, { forwardRef, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
-import { ArrowUpRight, Eye, EyeOff, LayoutGrid, List, RefreshCw, Search, Star, StarOff, X } from 'lucide-react';
+import { AppWindow, ArrowUpRight, Eye, EyeOff, LayoutGrid, List, MonitorDown, RefreshCw, Search, Star, StarOff, X } from 'lucide-react';
 import { Z_INDEX } from '../ui/zIndex.js';
 import { DURATION_ENTER, DURATION_EXIT, easeInExit, easeOutEnter } from '../ui/motion.js';
 import { pushEscapeHandler } from '../lib/escapeStack.js';
@@ -16,6 +16,7 @@ import { useSystemStore } from '../state/systemStore.js';
 import { cn } from '../lib/utils.js';
 import { t } from '../i18n/index.js';
 import { LauncherMenu } from './launcher/LauncherMenu.jsx';
+import { canLink, createShortcut } from '../links/appLinks.js';
 import { LauncherRail } from './launcher/LauncherRail.jsx';
 import { LauncherSections, LetterIndex } from './launcher/LauncherSections.jsx';
 import { optionDomId, optionKey } from './launcher/LauncherTile.jsx';
@@ -184,6 +185,8 @@ export const AppLauncher = forwardRef(function AppLauncher({
       { id: 'open', label: t('launcher.m_ac'), icon: ArrowUpRight, onSelect: () => handleOpen(app) },
       { id: 'fav', label: isFav ? t('launcher.m_fav_cikar') : t('launcher.m_fav_ekle'), icon: isFav ? StarOff : Star, onSelect: () => toggleFavorite(app) },
       { id: 'hide', label: isHidden ? t('launcher.m_goster') : t('launcher.m_gizle'), icon: isHidden ? Eye : EyeOff, onSelect: () => toggleHidden(app) },
+      canLink(app.package) && { id: 'desktop', label: t('links.add_to_desktop'), icon: MonitorDown, onSelect: () => createShortcut(app, 'desktop') },
+      canLink(app.package) && { id: 'start', label: t('links.add_to_start'), icon: AppWindow, onSelect: () => createShortcut(app, 'start') },
       openSet.has(id) && onCloseApp && { id: 'close', label: t('launcher.m_kapat'), icon: X, danger: true, onSelect: () => onCloseApp(app) },
     ].filter(Boolean);
   };

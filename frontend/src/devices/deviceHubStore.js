@@ -9,6 +9,7 @@ import { create } from 'zustand';
 import { api } from '../lib/api.js';
 import { useSystemStore } from '../state/systemStore.js';
 import { LINK_USB, LINK_WIFI, connectRoute } from './deviceModel.js';
+import { usePortExitStore } from './wifiSafety/portExitStore.js';
 import { resetWifiSafety, useWifiSafetyStore } from './wifiSafety/wifiSafetyStore.js';
 import { isPlainTcpPort } from './wifiSafety/wifiSafetyModel.js';
 import { t } from '../i18n/index.js';
@@ -205,7 +206,8 @@ export const useDeviceHubStore = create((set, get) => {
 
     /** Oturumu bitir; backend otomatik bağlanmayı duraklatır ve "Cihaz bağla" penceresi kayıtlılarla açılır. */
     async disconnect(group) {
-      let portClosed = false;   // the backend closed the password-less 5555 port with the session (setting: adb_tcpip_auto_close)
+      if (!(await usePortExitStore.getState().ask())) return false;   // the 5555 port: the user decides, or gives up
+      let portClosed = false;   // the backend closed the password-less 5555 port with the session (setting: adb_tcpip_on_exit)
       const ok = await run(group?.key || 'active', 'disconnect', async () => {
         const res = await api.post('/api/device/disconnect');
         portClosed = res?.tcpip_closed === true;

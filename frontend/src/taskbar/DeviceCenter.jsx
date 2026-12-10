@@ -5,7 +5,8 @@
 //   Bağlı cihaz yoksa: neden (siz kestiniz / henüz bağlanmadı) ve "Cihaz bağla" penceresine giden tek düğme.
 //
 // Eylemler devices/deviceHubStore.js'te; fiziksel cihaz modeli devices/deviceModel.js'te. Ölçülemeyen değer "—" olur.
-import React, { forwardRef, useEffect, useState } from 'react';
+import React, { useContext, forwardRef, useEffect, useState } from 'react';
+import { EmbeddedPanel } from './PanelShell.jsx';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   Activity,
@@ -100,6 +101,7 @@ export function DeviceTrayButton({ open, onOpen, className }) {
 }
 
 export const DeviceCenter = forwardRef(function DeviceCenter(motionProps, ref) {
+  const embedded = useContext(EmbeddedPanel);
   useWatchKnownDevices();
   const devices = useDevices();
   const openConnectDialog = useDeviceHubStore((s) => s.openConnectDialog);
@@ -138,7 +140,9 @@ export const DeviceCenter = forwardRef(function DeviceCenter(motionProps, ref) {
         aria-label={t('taskbar.cihaz_merkezi')}
         data-taskbar-portal="true"
         style={{ zIndex: Z_INDEX.flyout }}
-        className="absolute bottom-[calc(100%+16px)] right-4 z-flyout flex max-h-[min(640px,calc(100vh-82px))] w-[min(368px,calc(100vw-32px))] flex-col overflow-hidden rounded-2xl border border-taskbar-border bg-popover text-popover-foreground shadow-2xl sm:right-24 sm:bg-popover/95 sm:backdrop-blur-xl"
+        className={embedded
+          ? 'flex h-full w-full flex-col overflow-hidden'
+          : 'absolute bottom-[calc(100%+16px)] right-4 z-flyout flex max-h-[min(640px,calc(100vh-82px))] w-[min(368px,calc(100vw-32px))] flex-col overflow-hidden rounded-2xl border border-taskbar-border bg-popover text-popover-foreground shadow-2xl sm:right-24 sm:bg-popover/95 sm:backdrop-blur-xl'}
       >
         <header className="flex shrink-0 items-center gap-2 border-b border-border/60 px-3.5 py-2.5">
           <span className="min-w-0 flex-1">
@@ -148,6 +152,7 @@ export const DeviceCenter = forwardRef(function DeviceCenter(motionProps, ref) {
           <IconButton
             label={t('taskbar.cihazlari_yeniden_tara')}
             size="sm"
+            tooltipPosition="bottom"
             tooltipAlign="end"
             onClick={rescan}
             className="rounded-[8px]"
@@ -157,6 +162,7 @@ export const DeviceCenter = forwardRef(function DeviceCenter(motionProps, ref) {
           <IconButton
             label={t('devices.add_device')}
             size="sm"
+            tooltipPosition="bottom"
             tooltipAlign="end"
             onClick={() => openConnectDialog('add')}
             className="rounded-[8px]"

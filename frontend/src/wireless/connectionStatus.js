@@ -35,7 +35,14 @@ export function sessionRunsOverWifi(devices, phoneIp) {
 
 export function formatDeviceLabel(status) {
   if (!status?.connected || !status.device) return t('common.cihaz_bagli_degil');
-  const name = (status.device.model || status.device.serial).replaceAll('_', ' ');
-  const transport = status.device.transport === 'wireless' ? t('wireless.kablosuz') : 'USB';
-  return `${name} · ${transport}`;
+  const { name, link } = deviceNameAndLink(status.device);
+  return `${name} · ${link}`;
+}
+
+/** A device as its two parts, for surfaces that show them on separate lines (the tray panel). */
+export function deviceNameAndLink(device) {
+  return {
+    name: (device.model || device.serial).replaceAll('_', ' '),
+    link: device.transport === 'wireless' ? t('wireless.kablosuz') : 'USB',
+  };
 }

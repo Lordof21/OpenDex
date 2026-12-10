@@ -7,6 +7,10 @@
 // - Aynı anda açık panellerin hepsi aynı değeri gösterir (DeX paneli ⟷ Ayarlar penceresi).
 import { useEffect, useSyncExternalStore } from 'react';
 import { getSettings, saveSettings, subscribeSettings } from './settingsApi.js';
+import { emitShell, listenShell } from '../lib/tauriShell.js';
+
+// The tray panel is a second webview with its own copy of this module: a save in one is read again in the other.
+const SAVED_EVENT = 'opendex:settings-saved';
 
 let server = null; // son bilinen sunucu ayarı
 let pending = []; // [{ patch }] kayıt sırasındaki iyimser yamalar (sıralı)
@@ -26,6 +30,7 @@ function publish() {
 function bridge() {
   if (bridged) return;
   bridged = true;
+  listenShell(SAVED_EVENT, () => refreshSettings());
   subscribeSettings((saved) => {
     if (!isSettingsObject(saved)) return;
     server = saved;
@@ -62,6 +67,7 @@ export function updateSettings(patch) {
       pending = pending.filter((p) => p !== entry);
       server = isSettingsObject(saved) ? saved : { ...server, ...patch };
       publish();
+      emitShell(SAVED_EVENT);
       return saved;
     },
     (err) => {

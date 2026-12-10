@@ -3,6 +3,7 @@
 //  ≥ lg  kapak + (başlık / canlı ekolayzer + sanatçı / kaydırıcı) + oynat denetimi
 //  ≥ md  kapak + denetim; ilerleme kartın alt kenarında ince bir çizgi (tıklanmaz, yalnız gösterir)
 //  ≥ 430 yalnız kapak (dokununca medya merkezi açılır)
+// Bu basamaklar GÖRÜNTÜ ALANI genişliğine bağlıdır; `wide` (tepsi paneli, 376 px) hepsini kaldırır: satır boyu, başlık ve denetimlerle.
 // Çoklu medyada kapağın köşesinde oturum sayısı görünür. Vurgu rengi kapaktan gelir (ui/media/mediaAccent.js);
 // kart `overflow-visible` olduğundan kaydırıcının süre balonu görev çubuğunun üstüne taşabilir, arka plan ayrı kırpılır.
 
@@ -25,6 +26,7 @@ export function MediaWidget({
   onToggle,
   onStep,
   onSeek,
+  wide = false,
 }) {
   const artUrl = media ? getAlbumArtUrl(media.art) : null;
   const accent = useArtAccent(artUrl);
@@ -40,7 +42,8 @@ export function MediaWidget({
       role="group"
       aria-label={t('taskbar.medya_oynatici')}
       className={cn(
-        'media-scope group/media relative hidden h-11 select-none items-center gap-1 self-center justify-self-start rounded-[14px] border pl-1 pr-1.5 shadow-sm transition-colors duration-200 min-[430px]:flex',
+        'media-scope group/media relative h-11 select-none items-center gap-1 rounded-[14px] border pl-1 pr-1.5 shadow-sm transition-colors duration-200',
+        wide ? 'flex w-full' : 'hidden self-center justify-self-start min-[430px]:flex',
         active ? 'border-[var(--media-ink-soft)]' : 'border-taskbar-border/50 hover:border-taskbar-border/80',
       )}
       data-accent={accent ? 'on' : undefined}
@@ -59,7 +62,7 @@ export function MediaWidget({
         )}
         <span className="absolute inset-0 bg-taskbar/55" />
         <span className="absolute inset-0 bg-[radial-gradient(120px_60px_at_18px_50%,var(--media-ink-faint),transparent)]" />
-        <span className="absolute inset-x-0 bottom-0 h-[2px] bg-taskbar-foreground/10 lg:hidden">
+        <span className="absolute inset-x-0 bottom-0 h-[2px] bg-taskbar-foreground/10 lg:hidden" hidden={wide}>
           <span className="block h-full bg-[var(--media-ink)] transition-[width] duration-[250ms] ease-linear" style={{ width: `${clock.percent}%` }} />
         </span>
       </span>
@@ -92,16 +95,16 @@ export function MediaWidget({
         )}
       </button>
 
-      <span className="relative z-10 hidden min-w-0 flex-col items-start gap-[2px] lg:flex">
+      <span className={cn('relative z-10 min-w-0 flex-col items-start gap-[2px]', wide ? 'flex flex-1' : 'hidden lg:flex')}>
         <button
           type="button"
-          className="flex min-w-0 cursor-pointer flex-col items-start rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className={cn('flex min-w-0 cursor-pointer flex-col items-start rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring', wide && 'w-full')}
           onClick={onOpen}
           aria-label={openLabel}
           title={`${title} — ${artist}`}
         >
-          <span className="max-w-[152px] truncate text-[11px] font-semibold leading-[13px] text-taskbar-foreground">{title}</span>
-          <span className="flex max-w-[152px] items-center gap-1 text-[9px] font-medium leading-[11px] text-muted-foreground">
+          <span className={cn('truncate text-[11px] font-semibold leading-[13px] text-taskbar-foreground', wide ? 'max-w-full' : 'max-w-[152px]')}>{title}</span>
+          <span className={cn('flex items-center gap-1 text-[9px] font-medium leading-[11px] text-muted-foreground', wide ? 'max-w-full' : 'max-w-[152px]')}>
             {playing && <Equalizer playing bars={3} className="h-2 shrink-0" />}
             <span className="truncate">{artist}</span>
           </span>
@@ -109,7 +112,7 @@ export function MediaWidget({
         <Scrubber
           size="sm"
           tone="taskbar"
-          className="w-[152px]"
+          className={wide ? 'w-full' : 'w-[152px]'}
           label={t('taskbar.title_parca_konumu', { title })}
           percent={clock.percent}
           positionMs={clock.positionMs}
@@ -119,7 +122,7 @@ export function MediaWidget({
         />
       </span>
 
-      <TransportControls playing={playing} onToggle={onToggle} onStep={onStep} className="max-md:hidden" />
+      <TransportControls playing={playing} onToggle={onToggle} onStep={onStep} className={wide ? undefined : 'max-md:hidden'} />
     </div>
   );
 }

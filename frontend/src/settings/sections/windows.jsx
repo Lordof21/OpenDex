@@ -22,12 +22,18 @@ import {
   Sparkles,
   Sun,
   Zap,
+  EyeOff,
+  ClipboardList,
 } from 'lucide-react';
 import Button from '../../ui/Button.jsx';
+import { openSetup } from '../../setup/SetupDialog.jsx';
 import { Callout, ChoiceGroup, Group, Page, PrecisionSlider, SliderField, ToggleRow } from '../controls.jsx';
 import { MOUSE_SENSITIVITY_RANGE, useKeymapStore } from '../../keymapper/keymapStore.js';
 import {
   APP_CLOSED_OPTIONS,
+  CLIPBOARD_OPTIONS,
+  PANIC_HOTKEY_OPTIONS,
+  TCPIP_EXIT_OPTIONS,
   WINDOW_CLOSE_OPTIONS,
   GPU_OPTIONS,
   HANDOFF_OPTIONS,
@@ -221,8 +227,17 @@ export function PowerSection({ ctl }) {
       <Group title={t('settings.baglanti_kararliligi')}>
         <ToggleRow item="usbStability" icon={ShieldCheck} checked={v.usbStability} onToggle={() => a.toggle('usb_stability_guard', v.usbStability)} />
       </Group>
-      <Group title={t('wifisafety.autoclose_group')}>
-        <ToggleRow item="tcpipAutoClose" icon={ShieldCheck} checked={v.tcpipAutoClose} onToggle={() => a.toggle('adb_tcpip_auto_close', v.tcpipAutoClose)} />
+      <Group title={t('presence.group')}>
+        <ToggleRow item="pauseWhenLocked" icon={Lock} checked={v.pauseWhenLocked} onToggle={() => a.toggle('pause_when_locked', v.pauseWhenLocked)} />
+      </Group>
+      <ChoiceGroup item="clipboardMode" icon={ClipboardList} options={CLIPBOARD_OPTIONS} value={v.clipboardMode} onChange={a.setClipboardMode} columns={2} />
+      <ChoiceGroup item="panicHotkey" icon={EyeOff} options={PANIC_HOTKEY_OPTIONS} value={v.panicHotkey} onChange={a.setPanicHotkey} columns={3} />
+      <ChoiceGroup item="tcpipOnExit" icon={ShieldCheck} options={TCPIP_EXIT_OPTIONS} value={v.tcpipOnExit} onChange={a.setTcpipOnExit} columns={3} />
+      <Group title={t('setup.title')}>
+        <div className="flex items-center justify-between gap-3 px-3.5 py-3">
+          <p className="text-[11.5px] leading-[16px] text-muted-foreground">{t('setup.settings_desc')}</p>
+          <Button variant="outline" size="sm" onClick={openSetup}>{t('setup.open')}</Button>
+        </div>
       </Group>
       <Group title={t('settings.cihaz_hafizasi')}>
         <ToggleRow

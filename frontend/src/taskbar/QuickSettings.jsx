@@ -1,5 +1,6 @@
 import React, { useEffect, forwardRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import ClipboardRow from '../clipboard/ClipboardRow.jsx';
 import {
   AlarmClock,
   BatteryCharging,
@@ -274,6 +275,7 @@ export const QuickSettings = forwardRef(function QuickSettings({
                 onClick={() => setView('mixer')}
               />
               <OutputSelector value={output} onChange={handleOutputChange} isDefault={perAppSupported} />
+              <ClipboardRow />
               <QuickNavRow
                 icon={BatteryCharging}
                 title={tt('taskbar.pil_durumu_teshis')}

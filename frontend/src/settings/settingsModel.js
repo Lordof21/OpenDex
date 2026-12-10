@@ -243,11 +243,29 @@ export const SETTING_ITEMS = {
     description: t('settings.baglanan_cihazlar_kayitli_cihazlar'),
     keywords: [t('settings.kayitli_cihaz'), t('settings.paylasilan_bilgisayar'), 'gizlilik', t('settings.tek_tik'), t('settings.baglan')],
   },
-  tcpipAutoClose: {
+  tcpipOnExit: {
     section: 'power',
-    title: t('wifisafety.autoclose_title'),
-    description: t('wifisafety.autoclose_desc'),
+    title: t('wifisafety.onexit_title'),
+    description: t('wifisafety.onexit_desc'),
     keywords: ['5555', 'tcpip', 'adb', 'wifi', 'kablosuz', 'wireless', 'güvenlik', 'security', 'şifresiz', 'port', 'kapat', 'close'],
+  },
+  clipboardMode: {
+    section: 'power',
+    title: t('clipboard.title'),
+    description: t('clipboard.setting_desc'),
+    keywords: ['pano', 'clipboard', 'kopyala', 'yapistir', 'copy', 'paste', 'telefon'],
+  },
+  pauseWhenLocked: {
+    section: 'power',
+    title: t('presence.lock_title'),
+    description: t('presence.lock_desc'),
+    keywords: ['kilit', 'uyku', 'lock', 'sleep', 'win+l', 'gizlilik', 'privacy', 'ses', 'duraklat'],
+  },
+  panicHotkey: {
+    section: 'power',
+    title: t('presence.hotkey_title'),
+    description: t('presence.hotkey_desc'),
+    keywords: ['panik', 'panic', 'gizle', 'hide', 'gizlilik', 'privacy', 'kisayol', 'hotkey'],
   },
   usbStability: {
     section: 'power',
@@ -518,6 +536,26 @@ export const WINDOW_CLOSE_OPTIONS = [
   { value: 'close', label: t('common.uygulama_kapansin'), description: t('settings.x_kapansin_aciklama') },
 ];
 
+/** The clipboard between the PC and the phone (backend `clipboard_mode`). */
+export const CLIPBOARD_OPTIONS = [
+  { value: 'manual', label: t('clipboard.manual'), description: t('clipboard.manual_hint'), tag: t('common.varsayilan') },
+  { value: 'auto', label: t('clipboard.auto'), description: t('clipboard.auto_hint') },
+];
+
+/** The key that hides OpenDeX from anywhere (src-tauri/presence.rs). */
+export const PANIC_HOTKEY_OPTIONS = [
+  { value: 'ctrl_alt_shift_h', label: 'Ctrl + Alt + Shift + H', description: t('presence.hotkey_default_hint'), tag: t('common.varsayilan') },
+  { value: 'ctrl_shift_f12', label: 'Ctrl + Shift + F12', description: t('presence.hotkey_f12_hint') },
+  { value: 'off', label: t('presence.hotkey_off'), description: t('presence.hotkey_off_hint') },
+];
+
+/** The password-less 5555 port when leaving (backend `adb_tcpip_on_exit`). */
+export const TCPIP_EXIT_OPTIONS = [
+  { value: 'ask', label: t('wifisafety.onexit_ask'), description: t('wifisafety.onexit_ask_hint'), tag: t('common.varsayilan') },
+  { value: 'close', label: t('wifisafety.onexit_close'), description: t('wifisafety.onexit_close_hint') },
+  { value: 'keep', label: t('wifisafety.onexit_keep'), description: t('wifisafety.onexit_keep_hint') },
+];
+
 /** Masaüstü arayüzünü çizen ekran kartı (gpu.rs): değerler `lib/gpuPreference.js` GPU_MODES ile aynı. */
 export const GPU_OPTIONS = [
   { value: 'auto', label: t('settings.windows_a_birak'), description: t('settings.genellikle_islemcideki_tumlesik_gpu_az_pil'), tag: t('common.varsayilan') },
@@ -553,6 +591,9 @@ export const SETTING_OPTIONS = {
   handoffPrelanding: PRELANDING_OPTIONS,
   appClosed: APP_CLOSED_OPTIONS,
   windowClose: WINDOW_CLOSE_OPTIONS,
+  tcpipOnExit: TCPIP_EXIT_OPTIONS,
+  panicHotkey: PANIC_HOTKEY_OPTIONS,
+  clipboardMode: CLIPBOARD_OPTIONS,
   theme: THEME_OPTIONS,
   gpuPreference: GPU_OPTIONS,
 };

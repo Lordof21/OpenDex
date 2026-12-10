@@ -25,6 +25,15 @@ export function ThemeProvider({ children }) {
     document.documentElement.classList.toggle('dark', theme === 'dark');
   }, [theme]);
 
+  // The other webview (main window ⇄ tray panel) changed it.
+  useEffect(() => {
+    const onStorage = (event) => {
+      if (event.key === STORAGE_KEY) setTheme(readSavedTheme());
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
   const toggleTheme = () => {
     setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
   };

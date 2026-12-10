@@ -7,6 +7,7 @@ import { create } from 'zustand';
 import { api } from '../lib/api.js';
 import { logger } from '../lib/logger.js';
 import { appAudioMixer } from '../media/appAudioMixer.js';
+import { isFlyoutWebview } from '../lib/tauriShell.js';
 import { deviceClock } from '../media/deviceClock.js';
 
 const VOLUME_PERSIST_MS = 250;
@@ -110,7 +111,8 @@ export const useAudioMixerStore = create((set, get) => ({
   _syncEngine() {
     const { supported, apps } = get();
     const wanted = new Map();
-    if (supported) {
+    // The tray panel shows the mixer but never plays: the main window already does.
+    if (supported && !isFlyoutWebview()) {
       for (const app of Object.values(apps)) {
         // The phone plays this app itself (no capture is running): there is nothing to receive, and the channel — kept open —
         // would hold the PC's output stream, so a dual-device headset would stay on the laptop instead of going to the phone.

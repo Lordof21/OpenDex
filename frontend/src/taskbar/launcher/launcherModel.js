@@ -60,15 +60,27 @@ export function bumpUsage(entry, now = Date.now()) {
 
 const WORD_SPLIT = /[\s/&().:'’‑×_-]+/;
 
+/** Can `token` be cut into the starts of consecutive words? "hm" → [h]esap [m]akinesi, "ytm" → [yt] [m]usic. */
+function spellsWordStarts(words, token, from = 0) {
+  if (!token) return true;
+  if (from >= words.length) return false;
+  for (let length = Math.min(words[from].length, token.length); length >= 1; length -= 1) {
+    if (words[from].startsWith(token.slice(0, length)) && spellsWordStarts(words, token.slice(length), from + 1)) return true;
+  }
+  return false;
+}
+
 function fieldScore(text, token) {
   if (text.startsWith(token)) return 100;
-  if (text.split(WORD_SPLIT).some((word) => word.startsWith(token))) return 80;
+  const words = text.split(WORD_SPLIT);
+  if (words.some((word) => word.startsWith(token))) return 80;
+  if (token.length > 1 && words.length > 1 && spellsWordStarts(words, token)) return 60;
   if (text.includes(token)) return 50;
   return 0;
 }
 
 /**
- * Ad / paket için sözcük puanı: ad başı 100 > sözcük başı 80 > ad içinde 50 > paket adında 20. Her sözcük eşleşmeli (VE);
+ * Ad / paket için sözcük puanı: ad başı 100 > sözcük başı 80 > baş harfler 60 > ad içinde 50 > paket adında 20. Her sözcük eşleşmeli (VE);
  * puan sözcüklerin ortalaması. Eşleşme yoksa 0. Türkçe duyarlı katlama (`fold`): "instagram" ⇢ "Instagram", "cozunurluk" ⇢ "Çözünürlük".
  */
 export function matchScore(app, tokens) {

@@ -12,6 +12,18 @@ if (new URLSearchParams(window.location.search).has('pipghost')) {
   import('./window/pip/PipGhostApp.jsx').then(({ default: PipGhostApp }) => {
     createRoot(document.getElementById('root')).render(<PipGhostApp />);
   });
+} else if (new URLSearchParams(window.location.search).has('flyout')) {
+  // The tray quick panel: its own small page, without the desktop, the video decoders or the keymapper.
+  initLanguage()
+    .catch(() => {})
+    .then(() => import('./flyout/FlyoutApp.jsx'))
+    .then(({ default: FlyoutApp }) => {
+      createRoot(document.getElementById('root')).render(
+        <ThemeProvider>
+          <FlyoutApp />
+        </ThemeProvider>,
+      );
+    });
 } else {
   // Uygulama, dil yüklendikten SONRA içe aktarılır: modül düzeyindeki `t()` çağrıları da doğru dili görür (i18n/index.js).
   initLanguage()

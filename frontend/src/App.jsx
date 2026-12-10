@@ -11,6 +11,7 @@ import DexQuickPanelHost from './taskbar/DexQuickPanelHost.jsx';
 import SettingsPanel from './settings/SettingsPanel.jsx';
 import ConnectDialog from './devices/ConnectDialog.jsx';
 import WifiSafetyDialog from './devices/wifiSafety/WifiSafetyDialog.jsx';
+import PortExitDialog from './devices/wifiSafety/PortExitDialog.jsx';
 import UpdateAvailableDialog from './updates/UpdateAvailableDialog.jsx';
 import { useUpdatesStore } from './updates/updatesStore.js';
 import { useDeviceHubStore } from './devices/deviceHubStore.js';
@@ -30,6 +31,11 @@ import { sessionAudioPlayer } from './media/audioPlayer.js';
 import { isLegacyAudioMode, useAudioMixerStore } from './state/audioMixerStore.js';
 
 import BootSplash from './startup/BootSplash.jsx';
+import { useDesktopHost } from './flyout/desktopHost.js';
+import { useAway } from './presence/away.js';
+import { useAppDrop } from './drops/appDrop.js';
+import DropHint from './drops/DropHint.jsx';
+import SetupDialog from './setup/SetupDialog.jsx';
 import WallpaperLayer from './desktop/wallpaper/WallpaperLayer.jsx';
 import SharpenFilters from './window/SharpenFilters.jsx';
 import { useWallpaper, useWallpaperSlideshow } from './desktop/wallpaper/useWallpaper.js';
@@ -123,6 +129,10 @@ export default function App() {
   // Main window only: a PiP webview has its own (empty) store and would conclude that nothing is playing while it IS the video.
   const isMainWindow = !pipWinId && !workspacePipTaskId;
   useEffect(() => (isMainWindow ? installWebviewMemoryGovernor(useWindowStore) : undefined), [isMainWindow]);
+
+  useDesktopHost(isMainWindow && backendHealthy);      // the tray panel's windows and commands
+  useAway(isMainWindow && backendHealthy, settings?.panic_hotkey);   // lock, sleep, panic key
+  const dropOver = useAppDrop(isMainWindow && backendHealthy);        // APKs and files dragged from Explorer
 
   // The phone's "several apps at once" flag: a page that loaded after the phone was bound still learns its last reading; a phone
   // that is gone leaves nothing behind (the backend pushes every later change as multi_audio_focus_update).
@@ -228,6 +238,9 @@ export default function App() {
           {/* Global Dialogs & Modals */}
           <ConnectDialog open={showConnect} onClose={dismissConnect} />
           <WifiSafetyDialog />
+          <PortExitDialog />
+          <DropHint over={dropOver} />
+          <SetupDialog />
           <UpdateAvailableDialog />
 
           <SettingsPanel />

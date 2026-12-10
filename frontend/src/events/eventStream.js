@@ -15,6 +15,7 @@ import { useDeviceLoadStore } from '../telemetry/deviceLoadStore.js';
 import { useDeviceHubStore } from '../devices/deviceHubStore.js';
 import { useUpdatesStore } from '../updates/updatesStore.js';
 import { logger } from '../lib/logger.js';
+import { isFlyoutWebview } from '../lib/tauriShell.js';
 import { t } from '../i18n/index.js';
 
 const RECONNECT_DELAYS_MS = [1000, 2000, 5000];
@@ -95,10 +96,14 @@ function logFlowEvent(event) {
 // picked another phone — this one's windows close, the other's session follows with device_connected.
 const SESSION_ENDED_REASONS = new Set(['user_disconnect', 'switch_failed', 'device_switch']);
 
+// The tray panel only mirrors the main window's windows (flyout/desktopMirror.js): backend window events are for the page
+// that draws them, so there they do nothing.
+const MIRRORED_WINDOWS = new Proxy({ windows: [] }, { get: (target, key) => (key in target ? target[key] : () => {}) });
+
 export function handleEvent(event) {
   notifyEventListeners(event);
   logFlowEvent(event);
-  const windowStore = useWindowStore.getState();
+  const windowStore = isFlyoutWebview() ? MIRRORED_WINDOWS : useWindowStore.getState();
   const systemStore = useSystemStore.getState();
   const notificationStore = useNotificationStore.getState();
 
@@ -397,7 +402,7 @@ export function connectEventStream() {
   socket.onopen = () => {
     reconnectAttempt = 0;
     notifyEventListeners({ type: '__stream_open', payload: {} });
-    useWindowStore.getState().syncWindowsWithBackend();
+    if (!isFlyoutWebview()) useWindowStore.getState().syncWindowsWithBackend();
     syncDeviceState(); // device list + connection state missed while the stream was down
     const systemStore = useSystemStore.getState();
     systemStore.fetchBatteryInfo();

@@ -1,9 +1,15 @@
-import React, { forwardRef } from 'react';
+import React, { createContext, forwardRef, useContext } from 'react';
 import { motion } from 'framer-motion';
 import { cn } from '../lib/utils.js';
 import { Z_INDEX } from '../ui/zIndex.js';
 
+/** Inside a host that is already a panel (the tray flyout), a DeX panel is just its content filling the space. */
+export const EmbeddedPanel = createContext(false);
+
 export const PanelShell = forwardRef(function PanelShell({ children, className, style, ...motionProps }, ref) {
+  if (useContext(EmbeddedPanel)) {
+    return <section ref={ref} className={cn(className, 'static h-full max-h-full w-full overflow-hidden')}>{children}</section>;
+  }
   return (
     <motion.section
       ref={ref}

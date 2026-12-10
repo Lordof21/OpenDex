@@ -22,6 +22,7 @@ export const SHIPPED_CATEGORIES = new Set([
   'presence',    // the app was closed ON THE PHONE (window_app_closed / restored): proves the event reached this page
   'resizedpi',   // one line per resize release: which density went out and why (lock / held / ideal)
   'webview',     // WebView2 memory level changes (low when idle, normal on activity)
+  'pip',         // one line per PiP edge resize: how the drag ended and the sizes
 ]);
 
 const FLUSH_DELAY_MS = 1000;

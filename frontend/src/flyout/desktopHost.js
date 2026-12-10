@@ -1,0 +1,199 @@
+// The main window's side of the tray panel: publishes its windows and runs the panel's commands through the same store
+// actions a click on the desktop uses. Window logic lives only here.
+import { useEffect } from 'react';
+import { useSystemStore } from '../state/systemStore.js';
+import { useDeviceHubStore } from '../devices/deviceHubStore.js';
+import { usePortExitStore } from '../devices/wifiSafety/portExitStore.js';
+import { connectLaunches, dropWaiting, useLaunchStore } from '../links/launches.js';
+import { connectTaskbar } from '../links/taskbar.js';
+import { useWindowStore } from '../window/windowStore.js';
+import { isFrontendOnlyWindow } from '../window/frontendOnly.js';
+import { openOpenDexSettings } from '../settings/SettingsPanel.jsx';
+import { emitShell, invokeShell, listenShell } from '../lib/tauriShell.js';
+import { inTauri } from '../lib/isTauri.js';
+import { logger } from '../lib/logger.js';
+import {
+  COMMAND_EVENT,
+  DESKTOP_HIDDEN_EVENT,
+  DESKTOP_SHOW_EVENT,
+  HELLO_EVENT,
+  MIRRORED_ACTIONS,
+  QUIT_ON_CLOSE_KEY,
+  QUIT_REQUEST_EVENT,
+  STATE_EVENT,
+} from './protocol.js';
+
+const PUBLISH_DELAY_MS = 120;
+const osWindowLabel = (id) => `os-window-${id}`;     // window/titlebar/useOsWindowController.js
+
+/** The popped-out OS window of an app window, or null. */
+async function osWindowOf(id) {
+  const { WebviewWindow } = await import('@tauri-apps/api/webviewWindow');
+  return WebviewWindow.getByLabel(osWindowLabel(id));
+}
+
+const patchWindow = (id, patch) =>
+  useWindowStore.setState((s) => ({ windows: s.windows.map((w) => (w.id === id ? { ...w, ...patch } : w)) }));
+
+/** Brings an app window in front of the user: its own OS window, the desktop if it is on screen, else it pops out. */
+async function reveal(id) {
+  const own = await osWindowOf(id);
+  if (own) {
+    await own.unminimize();
+    await own.setFocus();
+    return;
+  }
+  const desktop = await invokeShell('desktop_visible');
+  if (desktop) await invokeShell('show_desktop');
+  else patchWindow(id, { popOutRequested: true });            // WindowFrame opens the OS window, centred
+  const win = useWindowStore.getState().windows.find((w) => w.id === id);
+  if (win?.minimized) await useWindowStore.getState().restoreWindow(id);
+  useWindowStore.getState().focusWindow(id);
+}
+
+export async function open(app, where) {
+  const store = () => useWindowStore.getState();
+  let win = store().windows.find((w) => w.package === app.package);
+  if (!win) {
+    await store().openWindow(app);
+    win = store().windows.find((w) => w.package === app.package);
+    if (!win) return;                                          // refused: the store already told why
+  }
+  if (where === 'phone') await store().handoffWindowToPhone(win.id);
+  else if (win.handoffToPhone) await store().reclaimWindow(win.id);
+  if (where !== 'phone') await reveal(win.id);
+}
+
+// Entering and leaving DeX move the windows between the desktop and their own OS windows. It is only a change of where the picture
+// is drawn: nothing is resized on the phone, the receiving window adapts (pipInitialSize, pip/adoptStream.js).
+let onDesktop = true;
+/** Windows minimised on leaving because they have no OS window of their own (the Workspace container): restored on entering. */
+const parked = new Set();
+
+/** Where the desktop's top-left corner is on the screen (CSS px), so a window can open where it was. */
+async function desktopOrigin() {
+  const { getCurrentWebviewWindow } = await import('@tauri-apps/api/webviewWindow');
+  const main = getCurrentWebviewWindow();
+  const [position, scale] = await Promise.all([main.innerPosition(), main.scaleFactor()]);
+  return { x: position.x / scale, y: position.y / scale };
+}
+
+async function leaveDesktop() {
+  onDesktop = false;
+  const origin = await desktopOrigin().catch(() => null);
+  for (const win of useWindowStore.getState().windows) {
+    // Minimised stays minimised, a window on the phone stays there, OpenDeX's own apps draw no phone picture.
+    if (win.minimized || win.handoffToPhone || isFrontendOnlyWindow(win) || (await osWindowOf(win.id))) continue;
+    if (win.isEcoWorkspace) {
+      parked.add(win.id);
+      await useWindowStore.getState().minimizeWindow(win.id);
+      continue;
+    }
+    const filled = win.maximized || win.fullscreen;   // its x / y are the box it restores to, not where it is
+    patchWindow(win.id, {
+      popOutRequested: origin ? { x: origin.x + (filled ? 0 : win.x), y: origin.y + (filled ? 0 : win.y), focus: false } : true,
+    });
+  }
+}
+
+async function enterDesktop() {
+  if (onDesktop) return;
+  onDesktop = true;
+  for (const win of useWindowStore.getState().windows) (await osWindowOf(win.id))?.close();
+  for (const id of parked) await useWindowStore.getState().restoreWindow(id);
+  parked.clear();
+}
+
+/** Quitting: the shell waits for this page, which first lets the user decide about the open 5555 port. */
+export async function answerQuit() {
+  await invokeShell('quit_ack');
+  let revealed = false;
+  const reveal = async () => {
+    if (await invokeShell('desktop_visible')) return;
+    revealed = true;
+    await invokeShell('reveal_for_question', { visible: true });
+  };
+  if (await usePortExitStore.getState().ask({ reveal })) return invokeShell('finish_quit');
+  await invokeShell('cancel_quit');
+  if (revealed) await invokeShell('reveal_for_question', { visible: false });
+  return undefined;
+}
+
+export async function runCommand(command) {
+  // Every case is async-safe: the caller only logs failures.
+  switch (command?.type) {
+    case 'open':
+      return open(command.app, command.where);
+    case 'reveal':
+      return reveal(command.id);
+    case 'dropWaiting':
+      return dropWaiting(command.package);
+    case 'enterDesktop':
+      return invokeShell('show_desktop');                      // the windows come back on DESKTOP_SHOW_EVENT, however it is shown
+    case 'pin': {
+      useWindowStore.getState().togglePinWindow(command.id);
+      const pinned = Boolean(useWindowStore.getState().windows.find((w) => w.id === command.id)?.pinned);
+      return (await osWindowOf(command.id))?.setAlwaysOnTop(pinned);
+    }
+    case 'openOnDesktop':                                       // OpenDeX's own apps (Files, Updates) live on the desktop
+      await invokeShell('show_desktop');
+      return useWindowStore.getState().openWindow({ package: command.package });
+    case 'connect':
+      await invokeShell('show_desktop');
+      return useDeviceHubStore.getState().openConnectDialog(command.mode);
+    case 'store': {
+      if (!MIRRORED_ACTIONS.includes(command.name)) return undefined;
+      return useWindowStore.getState()[command.name](...(command.args || []));
+    }
+    default:
+      return undefined;
+  }
+}
+
+export function useDesktopHost(ready) {
+  useEffect(() => {
+    if (!ready || !inTauri()) return undefined;
+    let timer = null;
+    const publish = () => {
+      timer = null;
+      // Plain data only: functions and element refs never cross the wire.
+      emitShell(STATE_EVENT, {
+        windows: JSON.parse(JSON.stringify(useWindowStore.getState().windows)),
+        launches: useLaunchStore.getState(),
+      });
+    };
+    const publishSoon = () => {
+      timer ??= setTimeout(publish, PUBLISH_DELAY_MS);
+    };
+    // Started from an app shortcut the desktop is hidden from the first moment: app windows then open on their own.
+    invokeShell('desktop_visible').then((visible) => {
+      if (visible === false) onDesktop = false;
+    });
+    const stops = [
+      connectLaunches(open),
+      connectTaskbar(),
+      useLaunchStore.subscribe(publishSoon),
+      useWindowStore.subscribe((state, previous) => {
+        if (state.windows !== previous.windows) publishSoon();
+      }),
+      listenShell(HELLO_EVENT, publishSoon),
+      listenShell(QUIT_REQUEST_EVENT, () => answerQuit().catch((err) => logger.warn('flyout', 'çıkış sorusu', err))),
+      listenShell(COMMAND_EVENT, (command) => {
+        runCommand(command)?.catch((err) => logger.warn('flyout', `komut başarısız: ${command?.type}`, err));
+      }),
+      listenShell(DESKTOP_HIDDEN_EVENT, () => leaveDesktop().catch((err) => logger.warn('flyout', 'pencereler ayrılamadı', err))),
+      listenShell(DESKTOP_SHOW_EVENT, (view) => {
+        enterDesktop().catch((err) => logger.warn('flyout', 'pencereler geri alınamadı', err));
+        if (view !== 'settings') return;
+        useSystemStore.getState().openSettings();
+        openOpenDexSettings();
+      }),
+    ];
+    invokeShell('set_quit_on_close', { value: localStorage.getItem(QUIT_ON_CLOSE_KEY) === '1' });
+    publishSoon();
+    return () => {
+      clearTimeout(timer);
+      stops.forEach((stop) => stop());
+    };
+  }, [ready]);
+}

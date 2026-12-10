@@ -38,7 +38,9 @@ export function applyDeviceState(state) {
     autoConnectPaused: Boolean(state?.auto_connect_paused),
     switching: Boolean(state?.switching),
   });
-  sys.setDeviceLabel(formatDeviceLabel(statusFromDevices(devices)));
+  const status = statusFromDevices(devices);
+  sys.setDeviceLabel(formatDeviceLabel(status));
+  sys.setActiveDevice(status.device);
 
   const next = connectionStateOf(state?.session);
   const previous = sys.connectionState;

@@ -36,7 +36,9 @@ import { CustomResolutionRow } from './CustomResolutionRow.jsx';
 import { customResolutionLabel } from '../window/customResolutions.js';
 import { customResolutionOf, SETTINGS_MAX_DPI, SETTINGS_MIN_DPI } from '../window/windowMath.js';
 import { SegmentedControl } from '../ui/SegmentedControl.jsx';
+import { UnderlineTabs } from '../ui/UnderlineTabs.jsx';
 import { SwitchRow } from '../ui/Switch.jsx';
+import ClipboardRow from '../clipboard/ClipboardRow.jsx';
 import { PanelHeader } from '../ui/Typography.jsx';
 import { cn } from '../lib/utils.js';
 import { useTheme } from '../state/ThemeContext.jsx';
@@ -703,6 +705,7 @@ export const DexSettings = forwardRef(function DexSettings({ onClose, ...motionP
 
         {/* ─── Tüm pencereler · Genel ─── */}
         <TabPane id="general" active={tab === 'general'}>
+          <ClipboardRow />
           <section className="overflow-hidden rounded-md border border-border/70 bg-muted/40">
             <div className="flex items-center justify-between gap-2 px-2.5 py-1.5">
               <span className="flex min-w-0 items-center gap-2">
@@ -903,17 +906,6 @@ const CODEC_SHORT = { auto: tt('common.oto'), h265: 'H.265', av1: 'AV1', h264: '
 
 function DexTabs({ tabs, active, onChange, windowIcon, windowName }) {
   const activeScope = tabs.find((t) => t.id === active)?.scope;
-  const onKeyDown = (event) => {
-    if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft' && event.key !== 'Home' && event.key !== 'End') return;
-    event.preventDefault();
-    const at = tabs.findIndex((t) => t.id === active);
-    const next = event.key === 'Home' ? 0
-      : event.key === 'End' ? tabs.length - 1
-      : (at + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
-    onChange(tabs[next].id);
-    event.currentTarget.querySelectorAll('[role="tab"]')[next]?.focus();
-  };
-
   return (
     <div className="shrink-0 border-b border-border/70 px-3">
       <div className="grid grid-cols-[2fr_3fr]">
@@ -925,40 +917,14 @@ function DexTabs({ tabs, active, onChange, windowIcon, windowName }) {
           hint={tt('taskbar.yeni_acilan_pencerelere_oturumun')}
         />
       </div>
-      <div role="tablist" aria-label={tt('taskbar.dex_ayar_bolumleri')} onKeyDown={onKeyDown} className="grid grid-cols-5">
-        {tabs.map((tab, index) => {
-          const selected = tab.id === active;
-          const Icon = tab.icon;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              id={`dex-tab-${tab.id}`}
-              aria-selected={selected}
-              aria-controls={`dex-pane-${tab.id}`}
-              tabIndex={selected ? 0 : -1}
-              onClick={() => onChange(tab.id)}
-              className={cn(
-                'relative flex h-8 cursor-pointer items-center justify-center gap-1 text-[10px] font-semibold outline-none transition-colors focus-visible:bg-accent/60',
-                selected ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
-                index === 2 && 'border-l border-border/70',
-              )}
-            >
-              <Icon className="size-3.5 shrink-0" strokeWidth={selected ? 2.2 : 1.8} />
-              <span>{tab.label}</span>
-              {selected && (
-                <motion.span
-                  layoutId="dex-tab-indicator"
-                  transition={{ type: 'spring', stiffness: 520, damping: 40 }}
-                  className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-primary"
-                  aria-hidden="true"
-                />
-              )}
-            </button>
-          );
-        })}
-      </div>
+      <UnderlineTabs
+        tabs={tabs}
+        active={active}
+        onChange={onChange}
+        idPrefix="dex"
+        label={tt('taskbar.dex_ayar_bolumleri')}
+        tabClassName={(index) => (index === 2 ? 'border-l border-border/70' : '')}
+      />
     </div>
   );
 }

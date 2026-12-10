@@ -54,6 +54,12 @@ function trimUsage(usage) {
 }
 
 export const useLauncherStore = create((set, get) => {
+  // Another webview (the tray panel) wrote the same preferences.
+  if (typeof window !== 'undefined') {
+    window.addEventListener('storage', (event) => {
+      if (event.key === LAUNCHER_STORAGE_KEY) set(load());
+    });
+  }
   const update = (patch) => {
     set(patch);
     persist(get());

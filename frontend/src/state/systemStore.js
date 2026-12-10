@@ -23,6 +23,7 @@ export const useSystemStore = create((set, get) => ({
   linkWeak: false, // connected, but the phone stopped answering while the video is silent (stalled link)
   deviceIdentity: null, // { android_id, transport }
   deviceLabel: null,
+  activeDevice: null,   // GET /api/devices row of the connected phone
   deviceProfile: null,
   // Single source of truth for the raw device list (pushed by `devices_changed`, wireless/deviceState.js) — the Device
   // Center and the connect dialog derive physical devices from it (devices/useDevices.js); nothing keeps its own copy.
@@ -63,6 +64,7 @@ export const useSystemStore = create((set, get) => ({
   setLinkWeak: (linkWeak) => set({ linkWeak }),
   setDeviceIdentity: (deviceIdentity) => set({ deviceIdentity }),
   setDeviceLabel: (deviceLabel) => set({ deviceLabel }),
+  setActiveDevice: (activeDevice) => set({ activeDevice }),
   // The profile also carries the phone panel metrics "Telefon ölçeği" computes with (windowMath keeps a copy so the
   // pure DPI functions need no store access).
   setDeviceProfile: (deviceProfile) => {
