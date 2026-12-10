@@ -36,11 +36,17 @@ function mergeWithBuiltins(remoteApps) {
   return [...BUILTIN_SYSTEM_APPS, ...(remoteApps || []).filter((a) => !builtinFor(a.package))];
 }
 
+let inFlight = null; // the desktop and the taskbar ask at the same moments: one request answers both
+
 export async function fetchAppList({ force = false } = {}) {
   if (cache && !force) return cache;
-  const remoteApps = await api.get('/api/apps');
-  cache = mergeWithBuiltins(remoteApps);
-  return cache;
+  inFlight ??= api.get('/api/apps')
+    .then((remoteApps) => {
+      cache = mergeWithBuiltins(remoteApps);
+      return cache;
+    })
+    .finally(() => { inFlight = null; });
+  return inFlight;
 }
 
 export async function refreshAppList() {

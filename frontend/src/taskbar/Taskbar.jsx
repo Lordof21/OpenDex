@@ -20,9 +20,9 @@ import {
 import { useWindowStore } from '../window/windowStore.js';
 import { useSystemStore } from '../state/systemStore.js';
 import { useNotificationStore } from '../state/notificationStore.js';
-import { useMediaPlaybackController } from '../state/useMediaPlaybackController.js';
-import { assembleMediaSessions, pickActiveSessionId } from '../state/mediaSessions.js';
+import { useMediaDeck } from '../state/useMediaDeck.js';
 import { DEFAULT_FALLBACK_APPS, fetchAppList, refreshAppList } from '../desktop/appRegistry.js';
+import { useDeviceData } from '../desktop/useDeviceData.js';
 import { cn } from '../lib/utils.js';
 
 import { DeviceCenter, DeviceTrayButton } from './DeviceCenter.jsx';
@@ -122,12 +122,8 @@ export default function Taskbar({ windowSize = { width: 1920, height: 1080 } }) 
   const clearAll = useNotificationStore((s) => s.clearAll);
   const fetchNotifications = useNotificationStore((s) => s.fetchNotifications);
 
-  const mediaController = useMediaPlaybackController();
-  const mediaStatus = useNotificationStore((s) => s.mediaStatus);
-  const mediaStatusByPkg = useNotificationStore((s) => s.mediaStatusByPkg);
-  // Telefonun son tam oturum listesi: biliniyorsa kartlar YALNIZ ondaki uygulamalar içindir. Kapanmış bir uygulamanın
-  // (YouTube) kartı bildirimden ya da eski bir kopyadan geri gelip canlı olanın (YouTube Music) yanında duramaz.
-  const liveSessionPkgs = useNotificationStore((s) => s.liveSessionPkgs);
+  const media = useMediaDeck();
+  const { sessions: allSessions, active: activeMedia, playing: isMediaPlaying } = media;
 
   const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS);
 
@@ -154,15 +150,16 @@ export default function Taskbar({ windowSize = { width: 1920, height: 1080 } }) 
   }, [realNotifications]);
 
   // Load app list from backend
-  useEffect(() => {
-    fetchAppList()
-      .then((remoteApps) => {
-        if (remoteApps && remoteApps.length > 0) {
-          setAppsRegistry(remoteApps);
-        }
-      })
-      .catch(() => {});
+  const loadApps = useCallback(async ({ force = false } = {}) => {
+    try {
+      const remoteApps = await fetchAppList({ force });
+      if (remoteApps?.length > 0) setAppsRegistry(remoteApps);
+      return true;
+    } catch {
+      return false;
+    }
   }, []);
+  useDeviceData(loadApps);
 
   const [previewApp, setPreviewApp] = useState(null);
   const [previewAnchorX, setPreviewAnchorX] = useState(null);
@@ -174,60 +171,6 @@ export default function Taskbar({ windowSize = { width: 1920, height: 1080 } }) 
   // Hardware states and Volume integration
   const isWifiOn = hardwareStates?.wifi !== false;
   const isBtOn = hardwareStates?.bluetooth !== false;
-  // Medya oturumları tek yerde birleştirilir (state/mediaSessions.js); görev çubuğu kartı ile medya merkezi AYNI listeyi okur.
-  const { sessions: allSessions, hasLiveMedia } = assembleMediaSessions({
-    mediaStatus,
-    mediaStatusByPkg,
-    notifications: realNotifications,
-    liveSessionPkgs,
-    controller: mediaController,
-  });
-
-  const [activeSessionId, setActiveSessionId] = useState(null);
-
-  // Stable selection: pick once, keep it, and only ever re-pick when the CURRENTLY selected session genuinely
-  // disappears from the list — never just because a poll reordered allSessions or notificationStore's own
-  // "who's primary" bookkeeping (mediaStatus.package) reassigned itself to a different package. (Regression this
-  // fixes: a second app starting playback used to yank the widget AND the panel over to it with no user action.)
-  const nextActiveSessionId = pickActiveSessionId(allSessions, activeSessionId);
-  useEffect(() => {
-    if (nextActiveSessionId !== activeSessionId) setActiveSessionId(nextActiveSessionId);
-  });
-
-  const activeMedia = allSessions.find((s) => s.id === activeSessionId) || null;
-
-  const isMediaPlaying = activeMedia
-    ? Boolean(activeMedia.is_playing)
-    : (hasLiveMedia ? Boolean(mediaStatus.is_playing) : false);
-
-  const handleMediaToggle = (sessionOrPkg = null) => {
-    const targetPkg = typeof sessionOrPkg === 'string'
-      ? sessionOrPkg
-      : (sessionOrPkg?.package || activeMedia?.package || mediaStatus?.package);
-    if (hasLiveMedia || targetPkg) {
-      mediaController.togglePlay(null, targetPkg);
-    }
-  };
-
-  const handleMediaStep = (delta, sessionOrPkg = null) => {
-    const targetPkg = typeof sessionOrPkg === 'string'
-      ? sessionOrPkg
-      : (sessionOrPkg?.package || activeMedia?.package || mediaStatus?.package);
-    if (hasLiveMedia || targetPkg) {
-      if (delta > 0) mediaController.nextTrack(null, targetPkg);
-      else mediaController.prevTrack(null, targetPkg);
-    }
-  };
-
-  // Konum yüzde olarak gelir; süresi bilinmeyen oturumda (canlı yayın) seek yoktur — uydurma bir süreye göre istek gitmez.
-  const handleMediaSeek = (id, percent) => {
-    const session = allSessions.find((s) => s.id === id) || activeMedia;
-    const targetPkg = session?.package || mediaStatus?.package;
-    const durMs = session?.durationMs > 0 ? session.durationMs : mediaController.durationMs;
-    if (!(durMs > 0)) return;
-    mediaController.handleScrubCommit(Math.round((percent / 100) * durMs), targetPkg);
-  };
-
   // Oturumun uygulamasına git: açıksa öne getir / küçültülmüşse geri yükle (zaten ön plandaysa dokunma — `launchApp`
   // etkin pencereyi küçültür, burada istenen bu değil); kapalıysa aç. Panel kapanır.
   const handleOpenMediaApp = (pkg) => {
@@ -236,14 +179,6 @@ export default function Taskbar({ windowSize = { width: 1920, height: 1080 } }) 
     if (frontmost) setSurface(null);
     else launchApp(pkg);
   };
-
-  // Çoklu medya: çalan her oturumu tek hamlede duraklat (yalnız canlı oturumlar; sendMediaAction listeden düşmüşü zaten reddeder).
-  const handleMediaPauseAll = () => {
-    allSessions
-      .filter((s) => s.is_playing && s.package)
-      .forEach((s) => useNotificationStore.getState().sendMediaAction('pause', s.package).catch(() => {}));
-  };
-
 
   // Pomodoro Focus Timer State
   const [focusMinutes, setFocusMinutes] = useState(35);
@@ -783,9 +718,9 @@ export default function Taskbar({ windowSize = { width: 1920, height: 1080 } }) 
             count={allSessions.length}
             active={surface === 'media'}
             onOpen={() => toggleSurface('media')}
-            onToggle={handleMediaToggle}
-            onStep={handleMediaStep}
-            onSeek={(val) => handleMediaSeek(activeMedia.id, val)}
+            onToggle={media.toggle}
+            onStep={media.step}
+            onSeek={(val) => media.seek(activeMedia.id, val)}
           />
         </div>
 
@@ -1063,20 +998,12 @@ export default function Taskbar({ windowSize = { width: 1920, height: 1080 } }) 
               sessions={allSessions}
               activeId={activeMedia?.id}
               playing={isMediaPlaying}
-              onSelect={(id) => {
-                // Promotes the shared primary (mediaStatus.package) too, not
-                // just this component's local selection — otherwise the
-                // taskbar widget and Control Center's NowPlayingCard (which
-                // read mediaStatus directly) would keep showing the OLD
-                // session while this panel switched to the new one.
-                useNotificationStore.getState().promoteMediaPrimary(id);
-                setActiveSessionId(id);
-              }}
-              onToggle={handleMediaToggle}
-              onStep={handleMediaStep}
-              onSeek={handleMediaSeek}
+              onSelect={media.select}
+              onToggle={media.toggle}
+              onStep={media.step}
+              onSeek={media.seek}
               onOpenApp={handleOpenMediaApp}
-              onPauseAll={handleMediaPauseAll}
+              onPauseAll={media.pauseAll}
             />
           )}
 

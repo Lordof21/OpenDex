@@ -42,6 +42,7 @@ import { useWallpaper } from './wallpaper/useWallpaper.js';
 import { useWallpaperStore } from './wallpaper/wallpaperStore.js';
 import { desktopStats } from './manageIcons.js';
 import { BUILTIN_SYSTEM_APPS, DEFAULT_FALLBACK_APPS, fetchAppList, refreshAppList } from './appRegistry.js';
+import { useDeviceData } from './useDeviceData.js';
 import { getAppLayout, saveAppLayout } from '../settings/settingsApi.js';
 import { useWindowStore } from '../window/windowStore.js';
 import { useSystemStore } from '../state/systemStore.js';
@@ -256,7 +257,6 @@ export default function Desktop() {
   // Stores & APIs
   const openWindow = useWindowStore((s) => s.openWindow);
   const pushToast = useSystemStore((s) => s.pushToast);
-  const connected = useSystemStore((s) => s.connectionState === 'connected');
   const deviceLabel = useSystemStore((s) => s.deviceLabel);
   const setLaunchpadOpen = useSystemStore((s) => s.setLaunchpadOpen);
   const openSettings = useSystemStore((s) => s.openSettings);
@@ -279,15 +279,13 @@ export default function Desktop() {
   }, [custom]);
 
   // Load app list and persisted layout
-  const loadRetriedRef = useRef(false);
-  // Resolves true when the list and the saved layout were read (the manual refresh reports a failure; the automatic loads retry once).
+  // Resolves true when the list and the saved layout were read (the manual refresh reports a failure; useDeviceData retries).
   const load = useCallback(async ({ force = false } = {}) => {
     setLoading(true);
     try {
       // An unreadable layout (no phone bound yet, backend still starting) must NOT look like "nothing saved": the desktop used to take
       // that for a first run, build the default layout and save it over the user's real one. A failure here goes to the retry below.
       const [list, savedLayout] = await Promise.all([fetchAppList({ force }), getAppLayout()]);
-      loadRetriedRef.current = false; // başarılı: sıradaki bağımsız bir hatada yeniden tek seferlik deneme hakkı yenilenir
       setApps(list);
       appsRef.current = list;
 
@@ -349,26 +347,13 @@ export default function Desktop() {
       return true;
     } catch (err) {
       console.warn('Desktop load error:', err);
-      // Telefon tam hazır olmadan (örn. ekran henüz kapalıyken) ilk istek düşebilir; bağlantı durumu WS
-      // seviyesinde hiç DEĞİŞMEDEN (tam bir kopma/yeniden bağlanma döngüsü olmadan) kendini toparlarsa bu
-      // TEK başarısız denemeden sonra uygulama çekmecesi kalıcı olarak boş kalırdı — bir kez yeniden denenir.
-      if (!loadRetriedRef.current) {
-        loadRetriedRef.current = true;
-        setTimeout(load, 2500);
-      }
       return false;
     } finally {
       setLoading(false);
     }
   }, []);
 
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  useEffect(() => {
-    if (connected) load();
-  }, [connected, load]);
+  useDeviceData(load);
 
   // Persist layout changes
   const persistLayout = useCallback(
