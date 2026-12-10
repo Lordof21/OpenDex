@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import {
+  Camera,
   ChevronLeft,
   Copy,
   Minus,
@@ -16,6 +17,8 @@ import { useOsWindowController } from './titlebar/useOsWindowController.js';
 import SnapLayoutMenu from './titlebar/SnapLayoutMenu.jsx';
 import AudioButton from './titlebar/AudioButton.jsx';
 import ReloadPageButton from './titlebar/ReloadPageButton.jsx';
+import { takeScreenshot } from './screenshot.js';
+import RecordButton from './titlebar/RecordButton.jsx';
 import { isFrontendOnlyWindow } from './frontendOnly.js';
 import { isMirrorPackage } from './mirrorPackage.js';
 import HandoffMenu from './titlebar/HandoffMenu.jsx';
@@ -200,6 +203,13 @@ export default function TitleBar({
 
         {/* Chromium-based app: reload the foreground tab (appears only when the window really has a page; the Hub has it too). */}
         {density === 'full' && <ReloadPageButton windowId={win.id} enabled={hasAppSession} />}
+
+        {density === 'full' && !isFiles && (
+          <WindowControl label={t('screenshot.take')} onClick={() => takeScreenshot(win.id, win.title)}>
+            <Camera className="size-4" />
+          </WindowControl>
+        )}
+        {!isFiles && <RecordButton winId={win.id} title={win.title} idle={density === 'full'} as={WindowControl} />}
 
         {/* Transfer to Phone (a narrow DeX header drops it: a right-click on the header still offers it). A quiet dot on
             the icon, once the prediction is known (handoff_manager.HandoffManager.predict_seamless_handoff): green =

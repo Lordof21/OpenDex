@@ -3,6 +3,8 @@
 // tanınan tuşlar burada uygulanır ve telefona hiçbir zaman iletilmez.
 
 import { useSystemStore } from '../../state/systemStore.js';
+import { takeScreenshot } from '../screenshot.js';
+import { toggleRecording } from '../recording.js';
 import { WM_ACTIONS, matchWmShortcut } from '../wmShortcuts.js';
 import { hasLayout, isGameMode, toggleLayoutFor } from '../../keymapper/keymapStore.js';
 import { t } from '../../i18n/index.js';
@@ -45,6 +47,20 @@ export function createShortcutsSlice(set, get) {
           if (enabled !== null) {
             useSystemStore.getState().pushToast?.(t(enabled ? 'window.tus_duzeni_acildi' : 'window.tus_duzeni_kapatildi'));
           }
+          return true;
+        }
+
+        case WM_ACTIONS.screenshot: {
+          domEvent.preventDefault();
+          const focused = focusedWindow();
+          if (focused) takeScreenshot(focused.id, focused.title);
+          return true;
+        }
+
+        case WM_ACTIONS.record: {
+          domEvent.preventDefault();
+          const focused = focusedWindow();
+          if (focused) toggleRecording(focused.id, focused.title);
           return true;
         }
 

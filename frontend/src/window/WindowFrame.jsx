@@ -24,6 +24,7 @@ import { useOsWindowController } from './titlebar/useOsWindowController.js';
 import { useWindowHub } from './titlebar/useWindowHub.js';
 import { usePipHost } from './pip/usePipHost.js';
 import { markPipClosed, markPipOpen } from './pip/pipRegistry.js';
+import { adoptReturnedStream } from './pip/adoptStream.js';
 import { REVEAL_HOLD_MS, useFastEdgeIntent } from './pip/useFastEdgeReveal.js';
 import { useHeaderHoverFailsafe } from './useHeaderHoverFailsafe.js';
 import {
@@ -41,7 +42,6 @@ import {
   isHeaderHidden,
   modeOf,
   policyArgs,
-  streamFitsTarget,
   targetDisplaySizeForMode,
   targetDisplaySizeForWindow,
   useWindowStore,
@@ -90,6 +90,15 @@ export const WindowFrame = forwardRef(function WindowFrame({ win, settings }, fo
   const pipLeavingRef = useRef(false);
   const markPipLeaving = useCallback(() => { pipLeavingRef.current = true; }, []);
   usePipHost({ win, pipWindow, onLeaving: markPipLeaving });
+  // "Open in its own window" asked from outside this frame (the tray panel, flyout/desktopHost.js). The value says where.
+  useEffect(() => {
+    const placement = win.popOutRequested;
+    if (!placement) return;
+    useWindowStore.setState((s) => ({ windows: s.windows.map((w) => (w.id === win.id ? { ...w, popOutRequested: false } : w)) }));
+    osWindowController.popOut(placement === true ? undefined : placement);
+  }, [win.popOutRequested]);
+  // Just back from its own OS window: the frame is being fitted to the picture, so no size is asked for meanwhile.
+  const returnedRef = useRef(false);
   const liveSettings = useLiveSettings();
   const [isTargetHighlighted, setIsTargetHighlighted] = useState(false);
   const [isResizing, setIsResizing] = useState(false);
@@ -205,36 +214,16 @@ export const WindowFrame = forwardRef(function WindowFrame({ win, settings }, fo
       if (isClosing) return;
       isClosing = true;
       logger.trace(`[OpenDeX:PiP 🪟] PiP window closing for win=${win.id}`);
+      const leaving = pipLeavingRef.current;
+      returnedRef.current = !leaving;
       setPipWindow(null);
-      if (pipLeavingRef.current) {
+      if (leaving) {
         pipLeavingRef.current = false;
         return;
       }
-      const store = useWindowStore.getState();
-      const currentWin = store.windows.find((w) => w.id === win.id);
-      if (!currentWin || currentWin.resolutionLocked) return;
-
-      let s = settings;
-      if (!s) {
-        try { s = await getSettings(); } catch {}
-      }
-      // Back on the desktop the window is sized exactly as the DeX window is drawn (its header mode decides the chrome — the old guess
-      // assumed a visible 44 px title bar and brought a hover-header window back a title bar too small).
-      const target = targetDisplaySizeForWindow(
-        currentWin,
-        { ...s, resolution_mode: s?.resolution_mode || 'dynamic_fix' },
-        { w: currentWin.w, h: currentWin.h },
-        { mode: modeOf(currentWin) },
-      );
-      if (!target) return;
-      // The PiP left the stream as it was (the usual case: it opened at the picture's own size and was not resized): nothing to change.
-      // The phone's own answer decides, not this world's store (the PiP's resizes never reached it).
-      try {
-        const live = await api.get('/api/windows');
-        const onPhone = Array.isArray(live) ? live.find((w) => w.window_id === win.id) : null;
-        if (onPhone && streamFitsTarget(target, onPhone.width, onPhone.height)) return;
-      } catch { /* no answer: ask for the size as before */ }
-      store.commitResize(win.id, target.w, target.h, target.dpi, { settings: s }).catch(() => {});
+      // Back on the desktop: the WINDOW adapts to the picture; nothing is asked of the phone (pip/adoptStream.js).
+      await adoptReturnedStream(win.id, settings);
+      setTimeout(() => { returnedRef.current = false; }, 500);
     };
 
     pipWindow.addEventListener?.('resize', onResize);
@@ -274,6 +263,7 @@ export const WindowFrame = forwardRef(function WindowFrame({ win, settings }, fo
       if (currentW === lastReportedW && currentH === lastReportedH) return;
       lastReportedW = currentW;
       lastReportedH = currentH;
+      if (returnedRef.current) return;
 
       const store = useWindowStore.getState();
       const currentWin = store.windows.find((w) => w.id === win.id);

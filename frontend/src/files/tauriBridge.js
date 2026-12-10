@@ -7,6 +7,7 @@
 import { fsApi } from './fsApi.js';
 import { t } from '../i18n/index.js';
 import { inTauri } from '../lib/isTauri.js';
+import { logger } from '../lib/logger.js';
 
 export { inTauri };
 
@@ -57,12 +58,16 @@ export async function addFolderViaShell(path) {
  */
 export async function listenExternalDrops(handler) {
   if (!inTauri()) return () => {};
-  const { getCurrentWebview } = await import('@tauri-apps/api/webview');
   const ratio = () => window.devicePixelRatio || 1;
-  const unlisten = await getCurrentWebview().onDragDropEvent((event) => {
-    const p = event.payload;
-    const type = p.type === 'enter' ? 'over' : p.type;                // enter/over aynı işlenir
-    handler({ type, x: (p.position?.x ?? 0) / ratio(), y: (p.position?.y ?? 0) / ratio(), paths: p.paths ?? [] });
-  });
-  return unlisten;
+  try {
+    const { getCurrentWebview } = await import('@tauri-apps/api/webview');
+    return await getCurrentWebview().onDragDropEvent((event) => {
+      const p = event.payload;
+      const type = p.type === 'enter' ? 'over' : p.type;              // enter/over aynı işlenir
+      handler({ type, x: (p.position?.x ?? 0) / ratio(), y: (p.position?.y ?? 0) / ratio(), paths: p.paths ?? [] });
+    });
+  } catch (err) {
+    logger.warn('shell', 'dosya bırakma dinlenemedi', err);           // kabuk olayları yoksa bırakma yok, sayfa çalışır
+    return () => {};
+  }
 }

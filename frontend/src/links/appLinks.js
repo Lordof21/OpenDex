@@ -1,0 +1,85 @@
+// A phone app as a Windows app, the page's side: renders the app's icon for the shell, writes shortcuts and gives a popped-out
+// window the app's identity (src-tauri/app_links.rs). Outside the desktop app everything here is a no-op.
+import { authedUrl } from '../lib/apiToken.js';
+import { inTauri } from '../lib/isTauri.js';
+import { logger } from '../lib/logger.js';
+import { useSystemStore } from '../state/systemStore.js';
+import { isMirrorPackage } from '../window/mirrorPackage.js';
+import { t } from '../i18n/index.js';
+
+export const ICON_SIZES = [16, 20, 24, 32, 40, 48, 64, 256];
+
+/** A real app on the phone: not one of OpenDeX's own windows, a mirror or a crop of a window. */
+export const isPhoneApp = (pkg) =>
+  typeof pkg === 'string' && /^[A-Za-z]\w*(\.\w+)+$/.test(pkg) && !pkg.startsWith('com.opendex.') && !isMirrorPackage(pkg);
+
+/** Can this page offer Windows shortcuts for an app? */
+export const canLink = (pkg) => inTauri() && isPhoneApp(pkg);
+
+async function shell(command, args) {
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke(command, args);
+}
+
+/** The app's icon at every size Windows asks for, as PNG bytes. */
+async function iconFrames(pkg) {
+  const res = await fetch(authedUrl(`/api/apps/icon-v2/${encodeURIComponent(pkg)}`));
+  if (!res.ok) throw new Error(`icon ${res.status}`);
+  const image = await createImageBitmap(await res.blob());
+  return Promise.all(ICON_SIZES.map(async (size) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const context = canvas.getContext('2d');
+    context.imageSmoothingQuality = 'high';
+    const scale = Math.min(size / image.width, size / image.height);
+    const [width, height] = [image.width * scale, image.height * scale];
+    context.drawImage(image, (size - width) / 2, (size - height) / 2, width, height);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+    return Array.from(new Uint8Array(await blob.arrayBuffer()));
+  }));
+}
+
+const saved = new Map(); // package → the promise of its icon file
+
+/** The icon file is written once per run; without it a shortcut simply shows the OpenDeX icon. */
+function ensureIcon(pkg) {
+  if (!saved.has(pkg)) {
+    saved.set(pkg, iconFrames(pkg)
+      .then((frames) => shell('save_app_icon', { package: pkg, frames }))
+      .catch((err) => {
+        saved.delete(pkg);
+        logger.warn('links', `${pkg} simgesi hazırlanamadı`, err);
+      }));
+  }
+  return saved.get(pkg);
+}
+
+const toast = (message, tone) => useSystemStore.getState().pushToast(message, { tone });
+
+/** "Add to the Windows desktop / Start menu": `place` is 'desktop' | 'start'. */
+export async function createShortcut(app, place) {
+  const pkg = app.package;
+  const name = app.display_name || pkg;
+  try {
+    await ensureIcon(pkg);
+    await shell('create_app_shortcut', { package: pkg, name, title: t('links.shortcut_title', { name }), place });
+    toast(t(place === 'desktop' ? 'links.added_desktop' : 'links.added_start', { name }), 'success');
+    return true;
+  } catch (err) {
+    logger.warn('links', 'kısayol yazılamadı', err);
+    toast(t('links.shortcut_failed', { name }), 'error');
+    return false;
+  }
+}
+
+/** The popped-out window of an app gets the app's own taskbar button and icon. */
+export async function identifyAppWindow(winId, pkg, name) {
+  if (!canLink(pkg)) return;
+  try {
+    await ensureIcon(pkg);
+    await shell('identify_app_window', { label: `os-window-${winId}`, package: pkg, name: name || pkg });
+  } catch (err) {
+    logger.warn('links', 'pencere kimliği verilemedi', err);
+  }
+}

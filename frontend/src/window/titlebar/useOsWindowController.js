@@ -6,8 +6,10 @@
 // currently owns the panel before falling back to the normal in-app window.
 
 import { useWindowStore, isHeaderHidden, pipInnerSizeFor } from '../windowStore.js';
+import { devicePixelRatioSafe, mirrorCanvasSize } from '../windowMath.js';
 import { getSettings } from '../../settings/settingsApi.js';
 import { logger } from '../../lib/logger.js';
+import { identifyAppWindow } from '../../links/appLinks.js';
 import { isTauriHost, sendPipCommand } from '../pip/pipBridge.js';
 
 /** Tauri PiP penceresinin kendisini kapatır (PiP'in içinden çağrılır). */
@@ -17,18 +19,28 @@ export function closeThisTauriWindow() {
     .catch(() => window.close());
 }
 
+/** The size of the frame the decoder last drew (the truth), else the size the window was opened or resized to. */
+function streamSizeOf(win) {
+  const canvas = document.querySelector(`canvas[data-window-id="${CSS.escape(win.id)}"]`);
+  // 300×150 is a canvas nothing has been drawn on yet.
+  return canvas && !(canvas.width === 300 && canvas.height === 150) && canvas.width > 0
+    ? { w: canvas.width, h: canvas.height }
+    : { w: win.deviceW, h: win.deviceH };
+}
+
 /**
- * Size of a new PiP window: its canvas is made EXACTLY as big as the picture the DeX window shows (measured canvas box), plus the PiP's
- * own chrome. The stream then fits the PiP as it is — nothing is asked of the phone when the window changes hands. Falls back to the
- * window's own size when the canvas was never measured, and never beyond the screen (a bigger window could not be placed anyway).
+ * Size of a new PiP window: its canvas shows the picture the DeX window shows, pixel for pixel (windowMath.mirrorCanvasSize), plus
+ * the PiP's own chrome — nothing is asked of the phone when the window changes hands. Falls back to the window's own size when
+ * neither the canvas nor the stream is known, and never beyond the screen (a bigger window could not be placed anyway).
  */
 export async function pipInitialSize(win) {
   const fallback = { w: win.w || 480, h: win.h || 780 };
-  if (!(win.canvasW > 0 && win.canvasH > 0)) return fallback;
+  const canvas = mirrorCanvasSize({ w: win.canvasW, h: win.canvasH }, streamSizeOf(win), devicePixelRatioSafe());
+  if (!canvas) return fallback;
   let settings = null;
   try { settings = await getSettings(); } catch { /* the global setting only decides whether the header overlays the picture */ }
   const headerOverlay = isHeaderHidden({ ...win, maximized: false, fullscreen: false }, settings);
-  const size = pipInnerSizeFor(win.canvasW, win.canvasH, { headerOverlay });
+  const size = pipInnerSizeFor(canvas.w, canvas.h, { headerOverlay });
   const screenW = window.screen?.availWidth || Infinity;
   const screenH = window.screen?.availHeight || Infinity;
   return { w: Math.min(size.w, screenW), h: Math.min(size.h, screenH) };
@@ -37,7 +49,8 @@ export async function pipInitialSize(win) {
 export function useOsWindowController({ win, pipWindow, setPipWindow }) {
   const { minimizeWindow, toggleMaximize, toggleFullscreen, closeWindow, togglePinWindow } = useWindowStore();
 
-  const setupOsWindow = async (isPinned) => {
+  /** `placement` ({ x, y, focus }): where a Tauri PiP opens (screen, CSS px) — default: centred and focused. */
+  const setupOsWindow = async (isPinned, placement) => {
     let newPip;
     const isTauri = isTauriHost();
 
@@ -69,9 +82,10 @@ export function useOsWindowController({ win, pipWindow, setPipWindow }) {
             // PipApp'in kendi başlığı + tutamaçlarıyla (window/pip/) gelir. Gölge ve Windows'un kenara yapıştırması korunur.
             decorations: false,
             shadow: true,
-            center: true,
+            ...(placement ? { x: placement.x, y: placement.y, focus: placement.focus !== false } : { center: true }),
           });
 
+          newPip.once('tauri://created', () => identifyAppWindow(win.id, win.package, win.title));
           newPip.once('tauri://destroyed', () => {
             setPipWindow(null);
           });
@@ -134,6 +148,11 @@ export function useOsWindowController({ win, pipWindow, setPipWindow }) {
       return;
     }
     await setupOsWindow(win.pinned);
+  };
+
+  /** Opens the window's own OS window (does nothing when it has one). */
+  const popOut = async (placement) => {
+    if (!pipWindow) await setupOsWindow(win.pinned, placement);
   };
 
   const handlePinToggle = async () => {
@@ -251,6 +270,7 @@ export function useOsWindowController({ win, pipWindow, setPipWindow }) {
 
   return {
     togglePip,
+    popOut,
     handlePinToggle,
     handleMinimize,
     handleMaximize,
