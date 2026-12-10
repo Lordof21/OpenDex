@@ -53,3 +53,14 @@ frontend/vite.config.js.timestamp-*.mjs
 
 # Nuitka coker ise yazdigi rapor (buyuk, uretilen)
 backend/nuitka-crash-report.xml
+view.md
+# Plan, rapor ve araştırma notları kök dizinde yerel kalır. Kökteki her yeni .md dışarıda kalır;
+# projenin kendi belgeleri aşağıda tek tek geri alınır.
+/*.md
+!/README.md
+!/README.tr.md
+!/CHANGELOG.md
+!/CONTRIBUTING.md
+!/CODE_OF_CONDUCT.md
+!/SECURITY.md
+!/THIRD_PARTY_NOTICES.md
