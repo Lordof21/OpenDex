@@ -1,8 +1,12 @@
 // The bearer token reaches every backend call: header on fetch, query parameter where a header is impossible
 // (<img>, WebSocket), one silent refresh after a 401.
+import { createHmac } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, ApiError, wsUrl } from '../src/lib/api.js';
-import { authedUrl, authHeaders, ensureApiToken, setApiToken } from '../src/lib/apiToken.js';
+import { authedUrl, authHeaders, ensureApiToken, isBackendUntrusted, setApiToken } from '../src/lib/apiToken.js';
+
+const invoke = vi.hoisted(() => vi.fn());
+vi.mock('@tauri-apps/api/core', () => ({ invoke }));
 
 const ok = (body = {}) => ({ ok: true, status: 200, json: async () => body });
 const unauthorized = () => ({ ok: false, status: 401, json: async () => ({ detail: 'API anahtarı gerekli.' }) });
@@ -86,5 +90,43 @@ describe('request timeout', () => {
   it('a request that answers in time is untouched by the timer', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(ok({ fine: true })));
     await expect(api.post('/api/windows/close', {}, { timeoutMs: 1000 })).resolves.toEqual({ fine: true });
+  });
+});
+
+describe('desktop shell: the token is only handed to a backend that already knows it', () => {
+  const TOKEN = 'desktop-secret-token';
+  const proofFor = (url, secret) => createHmac('sha256', secret).update(`opendex-backend:${new URL(url).searchParams.get('nonce')}`).digest('hex');
+  const listener = (secret) => vi.fn(async (url) => ok({ proof: proofFor(url, secret) }));
+  beforeEach(() => {
+    window.__TAURI_INTERNALS__ = {};
+    invoke.mockResolvedValue(TOKEN);
+  });
+  afterEach(() => {
+    delete window.__TAURI_INTERNALS__;
+  });
+
+  it('keeps it after a correct proof', async () => {
+    const fetchMock = listener(TOKEN);
+    vi.stubGlobal('fetch', fetchMock);
+    expect(await ensureApiToken()).toBe(TOKEN);
+    expect(isBackendUntrusted()).toBe(false);
+    expect(JSON.stringify(fetchMock.mock.calls)).not.toContain(TOKEN);   // the question carries no secret
+  });
+
+  it('sends nothing to a program that cannot prove it', async () => {
+    vi.stubGlobal('fetch', listener('somebody-elses-guess'));
+    expect(await ensureApiToken()).toBeNull();
+    expect(isBackendUntrusted()).toBe(true);
+    expect(authHeaders()).toEqual({});
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 404, json: async () => ({}) }));
+    expect(await ensureApiToken()).toBeNull();
+    expect(isBackendUntrusted()).toBe(true);
+  });
+
+  it('a backend that is not up yet is not called an impostor', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('failed to fetch')));
+    expect(await ensureApiToken()).toBeNull();
+    expect(isBackendUntrusted()).toBe(false);
   });
 });

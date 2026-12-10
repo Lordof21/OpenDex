@@ -4,13 +4,15 @@ These are the boot screen's calls (frontend/src/startup/AdbSetupPanel.jsx). The 
 runs; the rest is one-shot. Nothing here talks to the phone."""
 from __future__ import annotations
 
-from typing import Any
+import hmac
+from typing import Annotated, Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, Field
 
 from app.api.deps import AppContextDep
 from app.device.adb_setup import AdbSetupError
+from app.device.daemon_auth import load_or_create_token
 
 router = APIRouter()
 
@@ -47,9 +49,15 @@ async def cancel_adb_install(ctx: AppContextDep) -> dict[str, Any]:
 
 
 @router.post("/adb/locate")
-async def locate_adb(body: AdbLocateRequest, ctx: AppContextDep) -> dict[str, Any]:
-    """Uses the adb the user picked. 422 `detail` = `not_found` (no such file) | `not_adb` (not called adb[.exe]) | `broken`
+async def locate_adb(
+    body: AdbLocateRequest, ctx: AppContextDep, x_opendex_shell: Annotated[str | None, Header()] = None,
+) -> dict[str, Any]:
+    """Uses the adb the user picked. It RUNS the given file, so like widening the file manager it takes the shell token a page
+    never holds (403 without it). 422 `detail` = `not_found` (no such file) | `not_adb` (not called adb[.exe]) | `broken`
     (it does not run). On success the choice is remembered for the next start."""
+    expected = load_or_create_token(ctx.settings.FS_SHELL_TOKEN_FILE)   # not via ctx.fs: the file manager may be off
+    if not (x_opendex_shell and hmac.compare_digest(x_opendex_shell, expected)):
+        raise HTTPException(status_code=403, detail="shell_only")
     try:
         return await ctx.adb_setup.locate(body.path)
     except AdbSetupError as exc:

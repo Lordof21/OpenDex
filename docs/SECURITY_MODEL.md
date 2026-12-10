@@ -6,7 +6,7 @@ What OpenDeX trusts, what it defends against, how, and — equally important —
 ## The one-paragraph version
 
 OpenDeX is a **local** application. A backend on `127.0.0.1` drives your phone over `adb` and serves a UI to a native window on the same
-computer. It makes no outbound network connections of its own. The interesting question is therefore not "who on the internet" but
+computer. On its own it reaches out only to check GitHub for a newer version (and to fetch Google's adb when you ask it to). The interesting question is therefore not "who on the internet" but
 **"what else on this computer can reach that port"** — another web page open in your browser, or another program. Two independent locks
 answer those two: an **Origin/Host guard** for web pages and a **bearer token** for programs. Everything that executes on the phone is
 gated by a third, **mutual** authentication between the backend and the phone helper.

@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.device.adb_setup import AdbSetupError
+from app.device.daemon_auth import load_or_create_token
 from app.main import AppContext, create_app
 from app.startup_state import StartupState
 
@@ -102,7 +103,12 @@ def _client(tmp_path: Path):
     client = TestClient(create_app())                     # no `with`: the lifespan (device discovery …) is not started
     ctx = client.app.state.ctx
     ctx.adb_setup._settings = ctx.settings.model_copy(update={"ADB_CHOICE_FILE": tmp_path / "adb-path", "ADB_MANAGED_DIR": tmp_path / "pt"})
+    ctx.settings = ctx.settings.model_copy(update={"FS_SHELL_TOKEN_FILE": tmp_path / "shell-token"})
     return client, ctx
+
+
+def _shell(ctx):
+    return {"X-OpenDex-Shell": load_or_create_token(ctx.settings.FS_SHELL_TOKEN_FILE)}
 
 
 def test_get_adb_is_the_boot_screens_read_model(tmp_path):
@@ -124,7 +130,10 @@ def test_recheck_install_cancel_and_locate_call_the_service(tmp_path):
     assert client.post("/api/adb/recheck").json()["via"] == "inspect"
     assert client.post("/api/adb/install").json()["via"] == "install"
     assert client.post("/api/adb/install/cancel").json()["via"] == "cancel"
-    assert client.post("/api/adb/locate", json={"path": "C:\\tools\\adb.exe"}).json()["via"] == "locate"
+    assert client.post("/api/adb/locate", json={"path": "C:\\tools\\adb.exe"}).status_code == 403      # no proof of a native pick
+    ctx.adb_setup.locate.assert_not_awaited()
+    res = client.post("/api/adb/locate", json={"path": "C:\\tools\\adb.exe"}, headers=_shell(ctx))
+    assert res.json()["via"] == "locate"
     ctx.adb_setup.locate.assert_awaited_once_with("C:\\tools\\adb.exe")
 
 
@@ -132,7 +141,7 @@ def test_recheck_install_cancel_and_locate_call_the_service(tmp_path):
 def test_a_refused_pick_answers_422_with_the_reason_the_ui_words(tmp_path, code):
     client, ctx = _client(tmp_path)
     ctx.adb_setup.locate = AsyncMock(side_effect=AdbSetupError(code, "x"))
-    res = client.post("/api/adb/locate", json={"path": "C:\\x\\adb.exe"})
+    res = client.post("/api/adb/locate", json={"path": "C:\\x\\adb.exe"}, headers=_shell(ctx))
     assert (res.status_code, res.json()["detail"]) == (422, code)
 
 

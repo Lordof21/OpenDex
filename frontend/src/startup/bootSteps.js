@@ -18,6 +18,7 @@ function deviceName(snapshot) {
 function coreStep(core) {
   if (core === 'ok') return { status: 'done', detail: t('startup.yerel_api_hazir') };
   if (core === 'error') return { status: 'error', detail: t('startup.yanit_vermiyor') };
+  if (core === 'untrusted') return { status: 'error', detail: t('startup.arka_uc_dogrulanamadi') };
   return { status: 'active', detail: t('startup.baslatiliyor') };
 }
 
@@ -83,7 +84,7 @@ const LABELS = {
 const SETTLED = new Set(['done', 'warn', 'skipped']);
 
 /**
- * @param {'pending'|'ok'|'error'} core  /api/health sonucu
+ * @param {'pending'|'ok'|'error'|'untrusted'} core  /api/health sonucu ('untrusted': porttaki program kimliğini kanıtlayamadı)
  * @param {object|null} snapshot          /api/startup yanıtı (henüz yoksa null)
  * @returns {{steps, progress, headline, done, blocked}} `blocked`: bilgisayarda adb yok — kullanıcı kurana dek açılış ilerlemez
  */
@@ -103,6 +104,7 @@ export function bootSteps(core, snapshot) {
   const blocked = core === 'ok' && adbMissing(snapshot);
   let headline;
   if (core === 'error') headline = t('startup.arka_uc_servisine_ulasilamadi');
+  else if (core === 'untrusted') headline = parts.core.detail;
   else if (blocked) headline = t('startup.adb_gerekli');
   else if (done) headline = parts.device.status === 'skipped' ? t('startup.masaustu_hazir_telefon_bekleniyor') : t('startup.masaustu_hazir');
   else headline = current ? `${current.label}: ${current.detail}` : t('startup.baslatiliyor');

@@ -39,7 +39,7 @@ REPOSITORY_URL = "https://github.com/Lordof21/OpenDex"
 DEFAULT_SERVER = "http://127.0.0.1:8710"
 
 # Served without a token (api/auth.py EXEMPT_PATHS): liveness for the boot splash / Docker, and the opt-in token handout.
-PUBLIC_OPERATIONS = frozenset({f"{PUBLIC_PREFIX}/health", f"{PUBLIC_PREFIX}/auth/bootstrap"})
+PUBLIC_OPERATIONS = frozenset(f"{PUBLIC_PREFIX}{p}" for p in ("/health", "/auth/bootstrap", "/auth/challenge"))
 _BODY_METHODS = frozenset({"post", "put", "patch"})
 _HTTP_METHODS = frozenset({"get", "post", "put", "patch", "delete"})
 
@@ -54,7 +54,8 @@ Every `/api/*` request and every `/ws/*` handshake must present the API token â€
 * `Authorization: Bearer <token>` (preferred), or
 * a `token` query parameter â€” **only** on `GET` requests and WebSocket handshakes (browsers cannot set headers on those).
 
-A missing/wrong token is `401` (HTTP) or WebSocket close code `4401`, before any route runs. Only `GET /health` and, when
+A missing/wrong token is `401` (HTTP) or WebSocket close code `4401`, before any route runs. Only `GET /health`,
+`GET /auth/challenge` (a proof that the listener holds the token; ask it before sending the token) and, when
 `OPENDEX_TOKEN_BOOTSTRAP` is enabled, `GET /auth/bootstrap` are exempt.
 
 ### Browser protection

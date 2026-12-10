@@ -12,7 +12,7 @@ vi.mock('framer-motion', async () => {
   });
   return { motion, AnimatePresence: ({ children }) => React.createElement(React.Fragment, null, children), useReducedMotion: () => true };
 });
-vi.mock('../src/lib/apiToken.js', () => ({ BASE: 'http://localhost:8710', ensureApiToken: vi.fn().mockResolvedValue(undefined) }));
+vi.mock('../src/lib/apiToken.js', () => ({ BASE: 'http://localhost:8710', ensureApiToken: vi.fn().mockResolvedValue(undefined), isBackendUntrusted: vi.fn(() => false) }));
 vi.mock('../src/lib/api.js', () => ({ api: { get: vi.fn() } }));
 vi.mock('../src/startup/adbApi.js', () => ({
   adbApi: { get: vi.fn(), recheck: vi.fn(), install: vi.fn(), cancelInstall: vi.fn(), locate: vi.fn() },

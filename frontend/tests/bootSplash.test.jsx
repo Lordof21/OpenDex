@@ -3,12 +3,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 
-vi.mock('../src/lib/apiToken.js', () => ({ BASE: 'http://localhost:8710', ensureApiToken: vi.fn().mockResolvedValue(undefined) }));
+vi.mock('../src/lib/apiToken.js', () => ({ BASE: 'http://localhost:8710', ensureApiToken: vi.fn().mockResolvedValue(undefined), isBackendUntrusted: vi.fn(() => false) }));
 vi.mock('../src/lib/api.js', () => ({ api: { get: vi.fn() } }));
 
 import BootSplash from '../src/startup/BootSplash.jsx';
 import { bootSteps } from '../src/startup/bootSteps.js';
 import { api } from '../src/lib/api.js';
+import { isBackendUntrusted } from '../src/lib/apiToken.js';
 
 const snap = (over = {}) => ({
   device: 'searching', transport: null, model: null, daemon: 'idle', daemon_attempt: 0, daemon_attempts: 0,
@@ -94,6 +95,16 @@ describe('BootSplash — gerçek durumu yoklar', () => {
   const flush = async (ms = 0) => {
     await act(async () => { await vi.advanceTimersByTimeAsync(ms); });
   };
+
+  it('porttaki program kimliğini kanıtlayamazsa masaüstü açılmaz, nedeni söylenir', async () => {
+    vi.mocked(isBackendUntrusted).mockReturnValueOnce(true);
+    const onReady = vi.fn();
+    render(<BootSplash onReady={onReady} />);
+    await flush(30_000);
+    expect(screen.getByText(/8710 portunu OpenDeX olmayan bir program/)).toBeTruthy();
+    expect(api.get).not.toHaveBeenCalled();
+    expect(onReady).not.toHaveBeenCalled();
+  });
 
   it('daemon denemelerini canlı gösterir ve servisler hazır olunca masaüstüne geçer', async () => {
     api.get

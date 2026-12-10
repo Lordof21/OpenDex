@@ -27,13 +27,15 @@ static SHUTTING_DOWN: AtomicBool = AtomicBool::new(false);
 static EXITED: AtomicBool = AtomicBool::new(false);
 // Long enough for the backend's own cleanup (closing windows, stopping the phone's servers); then it is killed.
 const GRACEFUL_EXIT: Duration = Duration::from_secs(8);
+// Where the backend listens (backend/app/config.py HTTP_PORT, frontend/src/lib/apiToken.js).
+const BACKEND_ADDR: &str = "127.0.0.1:8710";
 
 pub fn init(app: &AppHandle) {
     app.manage(BackendProcess(Mutex::new(None)));
 }
 
 fn is_backend_alive() -> bool {
-    if let Ok(addr) = "127.0.0.1:8710".parse::<SocketAddr>() {
+    if let Ok(addr) = BACKEND_ADDR.parse::<SocketAddr>() {
         TcpStream::connect_timeout(&addr, Duration::from_millis(300)).is_ok()
     } else {
         false
@@ -144,7 +146,8 @@ pub fn shutdown_backend(app: &AppHandle) {
     if state.0.lock().unwrap().is_none() {
         return; // not ours: dev mode, or a backend that was already running
     }
-    if request_shutdown(app) {
+    // A sidecar that already ended may have left the port to another program: it must not be sent the token.
+    if !EXITED.load(Ordering::SeqCst) && request_shutdown(app) {
         let deadline = Instant::now() + GRACEFUL_EXIT;
         while !EXITED.load(Ordering::SeqCst) && Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(100));
@@ -166,7 +169,7 @@ fn request_shutdown(app: &AppHandle) -> bool {
     let Some(token) = api_token(app.clone()) else {
         return false;
     };
-    let Ok(addr) = "127.0.0.1:8710".parse::<SocketAddr>() else {
+    let Ok(addr) = BACKEND_ADDR.parse::<SocketAddr>() else {
         return false;
     };
     let Ok(mut stream) = TcpStream::connect_timeout(&addr, Duration::from_millis(500)) else {
@@ -175,7 +178,7 @@ fn request_shutdown(app: &AppHandle) -> bool {
     let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
     let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
     let request = format!(
-        "POST /api/system/shutdown HTTP/1.1\r\nHost: 127.0.0.1:8710\r\nAuthorization: Bearer {token}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        "POST /api/system/shutdown HTTP/1.1\r\nHost: {BACKEND_ADDR}\r\nAuthorization: Bearer {token}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
     );
     if stream.write_all(request.as_bytes()).is_err() {
         return false;

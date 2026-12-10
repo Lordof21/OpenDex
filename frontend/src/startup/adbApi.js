@@ -10,5 +10,9 @@ export const adbApi = {
   install: () => api.post('/api/adb/install'),
   cancelInstall: () => api.post('/api/adb/install/cancel'),
   /** Uses an adb the user picked. Rejects with `detail` = not_found | not_adb | broken (HTTP 422). */
-  locate: (path) => api.post('/api/adb/locate', { path }),
+  // The picked file gets run: the backend wants the shell token, the same proof of a native pick the file manager shows.
+  locate: async (path) => {
+    const { shellToken } = await import('../files/tauriBridge.js');
+    return api.post('/api/adb/locate', { path }, { headers: { 'X-OpenDex-Shell': await shellToken() } });
+  },
 };

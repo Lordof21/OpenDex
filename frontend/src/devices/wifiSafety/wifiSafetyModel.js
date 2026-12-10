@@ -5,7 +5,7 @@ import { t } from '../../i18n/index.js';
 
 /** Ağ okunamadığında (istek hata verdi / süre doldu): hiçbir zaman "güvenli" sayılmaz, dürüstçe "incelenemedi" denir. */
 export const UNMEASURED = Object.freeze({
-  level: 'caution', host: 'unknown', ssid: null, others: null, reasons: ['unmeasured'], pairing_supported: null, fingerprint: null,
+  level: 'caution', host: 'unknown', ssid: null, others: null, reasons: ['unmeasured'], pairing_supported: null,
 });
 
 const has = (assessment, reason) => Boolean(assessment?.reasons?.includes(reason));

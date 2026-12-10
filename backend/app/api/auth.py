@@ -9,7 +9,11 @@ only one that holds once the API is reachable from anywhere but this machine:
   * Every /api/* request and every /ws/* handshake must present it: `Authorization: Bearer <token>`, or — for
     WebSockets and GET requests only, because browsers cannot set headers on those — a `token` query parameter.
     Comparison is constant-time; a failure is 401 (HTTP) or close code 4401 (WebSocket) before any route runs.
-  * Exempt: GET /api/health (liveness for the boot splash and Docker) and, ONLY when OPENDEX_TOKEN_BOOTSTRAP is
+  * Before the desktop UI sends the token anywhere, the listener on the port has to prove it already knows it:
+    GET /api/auth/challenge returns HMAC(token, prefix + the caller's nonce), which reveals nothing about the token.
+    Another program (or another user) holding the port first gets no token.
+  * Exempt: GET /api/health (liveness for the boot splash and Docker), that challenge, and, ONLY when
+    OPENDEX_TOKEN_BOOTSTRAP is
     enabled, GET /api/auth/bootstrap, which hands the token to a browser page from one of the app's own origins
     (Origin header required — non-browser clients read the file instead). It exists for the nginx/Docker deployment
     where nothing else can give the page the token; the desktop build never turns it on.
@@ -24,10 +28,10 @@ import logging
 import secrets
 import time
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 from urllib.parse import parse_qs
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
@@ -44,7 +48,9 @@ WS_UNAUTHORIZED = 4401
 TokenSource = Literal["env", "file", "generated"]
 
 # Paths served without a token (both router prefixes).
-EXEMPT_PATHS = frozenset({"/api/health", "/api/v1/health", "/api/auth/bootstrap", "/api/v1/auth/bootstrap"})
+EXEMPT_PATHS = frozenset(f"{prefix}{path}" for prefix in ("/api", "/api/v1")
+                         for path in ("/health", "/auth/bootstrap", "/auth/challenge"))
+CHALLENGE_PREFIX = "opendex-backend:"   # the same string in frontend/src/lib/apiToken.js
 
 
 class RemoteBindRefused(RuntimeError):
@@ -189,6 +195,13 @@ router = APIRouter()
 async def health(request: Request):
     """Liveness only — no device state, no configuration, nothing an unauthenticated caller could use."""
     return {"ok": True, "version": request.app.version, "auth": "bearer"}
+
+
+@router.get("/auth/challenge")
+async def challenge(request: Request, nonce: Annotated[str, Query(pattern=r"^[0-9a-f]{32,128}$")]):
+    """Proof that this process holds the API token (see the module docstring); the token itself never leaves."""
+    proof = hmac.new(request.app.state.api_token.encode(), (CHALLENGE_PREFIX + nonce).encode(), "sha256").hexdigest()
+    return JSONResponse({"proof": proof}, headers={"Cache-Control": "no-store"})
 
 
 @router.get("/auth/bootstrap")

@@ -169,8 +169,8 @@ async def get_media_status(ctx, package: str | None, *, fresh: bool = False) -> 
         state = ctx.daemon_client.last_media_state
         if not package or state.get("package") == package:
             log.info(
-                "📻 [MediaStatus ⚡] Cache hit (daemon): title='%s' artist='%s' is_playing=%s pos=%s/%s pkg=%s",
-                state.get("title"), state.get("artist"), state.get("is_playing"),
+                "📻 [MediaStatus ⚡] Cache hit (daemon): title_len=%d artist_len=%d is_playing=%s pos=%s/%s pkg=%s",
+                len(str(state.get("title") or "")), len(str(state.get("artist") or "")), state.get("is_playing"),
                 state.get("position"), state.get("duration"), state.get("package"),
             )
             return state
@@ -178,10 +178,10 @@ async def get_media_status(ctx, package: str | None, *, fresh: bool = False) -> 
     try:
         _, parsed, raw = await _run_media_bridge(ctx, "get", package or "")
         if parsed is None:
-            raise ValueError(f"MediaBridge returned non-JSON output: {raw[:120]!r}")
+            raise ValueError(f"MediaBridge returned non-JSON output ({len(raw)} characters)")
         log.info(
-            "📻 [MediaStatus 🎧] CLI result: active=%s title='%s' is_playing=%s pos=%s/%s pkg=%s",
-            parsed.get("active"), parsed.get("title"), parsed.get("is_playing"),
+            "📻 [MediaStatus 🎧] CLI result: active=%s title_len=%d is_playing=%s pos=%s/%s pkg=%s",
+            parsed.get("active"), len(str(parsed.get("title") or "")), parsed.get("is_playing"),
             parsed.get("position"), parsed.get("duration"), parsed.get("package"),
         )
         return parsed

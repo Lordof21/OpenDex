@@ -1,5 +1,5 @@
 import { api } from '../lib/api.js';
-import { BASE, ensureApiToken } from '../lib/apiToken.js';
+import { BASE, ensureApiToken, isBackendUntrusted } from '../lib/apiToken.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -77,6 +77,10 @@ export default function BootSplash({ onReady }) {
         if (res.ok) {
           await ensureApiToken();
           if (!active) return;
+          if (isBackendUntrusted()) {
+            setStage({ core: 'untrusted', snapshot: null });
+            return;
+          }
           coreOkAt = Date.now();
           setStage({ core: 'ok', snapshot: null });
           pollStartup();
@@ -97,7 +101,8 @@ export default function BootSplash({ onReady }) {
   }, [run]);
 
   const { steps, progress: progressPercent, headline, blocked } = bootSteps(stage.core, stage.snapshot);
-  const failed = stage.core === 'error';
+  const untrusted = stage.core === 'untrusted';
+  const failed = stage.core === 'error' || untrusted;
   useEffect(() => { if (blocked) setSetupOpen(true); }, [blocked]);
 
   return (
@@ -351,7 +356,7 @@ export default function BootSplash({ onReady }) {
                 <div className="text-xs">
                   <p className="font-semibold text-foreground mb-0.5">{t('startup.baglanti_kurulamadi')}</p>
                   <p className="text-[10.5px] text-muted-foreground leading-relaxed">
-                    {t('startup.opendex_arka_uc_servisi_yanit')}
+                    {untrusted ? t('startup.portu_baska_program_tutuyor') : t('startup.opendex_arka_uc_servisi_yanit')}
                   </p>
                 </div>
               </div>

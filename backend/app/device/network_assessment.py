@@ -9,14 +9,12 @@ never sends copy, see docs/CEVIRI_MEMORY.md).
 
 What it touches: `route print` (subnets + gateway), one 1-byte UDP datagram to each host of the local /24 (so the OS
 resolves them and `arp -a` lists who answers — no port scan, nothing is read from them), `arp -a`, `netsh wlan show
-interfaces` and `Get-NetConnectionProfile`. Nothing about the other devices is kept: only a COUNT leaves this module,
-plus a hashed fingerprint of the network for the "this is my own network, stop asking" memory.
+interfaces` and `Get-NetConnectionProfile`. Nothing about the other devices is kept: only a COUNT leaves this module.
 """
 from __future__ import annotations
 
 import asyncio
 import contextlib
-import hashlib
 import ipaddress
 import logging
 import re
@@ -60,7 +58,6 @@ class NetworkAssessment(BaseModel):
     # Android 11+ has the pairing-code mode; None: the phone's version is not known.
     pairing_supported: bool | None = None
     # A hash of the network's identity; the UI's "this is my own network" memory is keyed by it. None: not known.
-    fingerprint: str | None = None
 
 
 @dataclass(frozen=True)
@@ -191,7 +188,7 @@ def parse_netsh_wlan(text: str) -> tuple[str | None, str | None, bool | None]:
 
 def classify(
     host: Host, others: int | None, *, public_profile: bool = False, open_wifi: bool = False,
-    pairing_supported: bool | None = None, ssid: str | None = None, fingerprint: str | None = None,
+    pairing_supported: bool | None = None, ssid: str | None = None,
 ) -> NetworkAssessment:
     own = host in ("phone", "pc")
     reasons: list[str] = []
@@ -218,20 +215,13 @@ def classify(
         level = "caution"
     return NetworkAssessment(
         level=level, host=host, ssid=ssid, others=others, reasons=reasons,
-        pairing_supported=pairing_supported, fingerprint=fingerprint,
+        pairing_supported=pairing_supported,
     )
 
 
 def unmeasured(pairing_supported: bool | None = None) -> NetworkAssessment:
     """Nothing could be read (not Windows, a tool failed, time ran out): never "safe" by default — caution, said honestly."""
     return NetworkAssessment(level="caution", reasons=[UNMEASURED], pairing_supported=pairing_supported)
-
-
-def fingerprint_of(ssid: str | None, iface: Iface | None, gateway_mac: str | None) -> str | None:
-    if iface is None:
-        return None
-    raw = f"{ssid or ''}|{iface.gateway or str(iface.network)}|{gateway_mac or ''}"
-    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
 
 
 # ---------------------------------------------------------------- the probes (the only part that touches the machine)
@@ -357,5 +347,4 @@ async def _assess(phone_ips: list[str], pairing: bool | None, probes: Probes) ->
         host, others,
         public_profile=category == 0, open_wifi=bool(open_wifi) and on_this_wifi,
         pairing_supported=pairing, ssid=ssid if on_this_wifi else None,
-        fingerprint=fingerprint_of(ssid if on_this_wifi else None, iface, gateway_mac),
     )

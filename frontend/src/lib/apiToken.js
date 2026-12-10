@@ -2,19 +2,23 @@
 //
 // Where it comes from, in order — never over plain HTTP in the desktop build:
 //   1. the build/dev define `__OPENDEX_DEV_TOKEN__` (vite.config.js reads ~/.opendex/api-token for `npm run dev`),
-//   2. the Tauri shell's `api_token` command (reads the same file the backend wrote, 0600),
+//   2. the Tauri shell's `api_token` command (reads the same file the backend wrote, 0600) — kept only after whoever
+//      listens on the port has proved it knows it too (another program holding 8710 gets nothing),
 //   3. GET /api/auth/bootstrap — only where the backend enables it (nginx/Docker UI), answered to our origins only.
 // This module is deliberately separate from api.js so components can build authenticated <img> and WebSocket URLs
 // while tests keep mocking api.js alone.
+
+import { inTauri } from './isTauri.js';
 
 export const BASE = 'http://127.0.0.1:8710';
 export const WS_BASE = 'ws://127.0.0.1:8710';
 
 let token = null;
 let pending = null;
+let untrusted = false;
 
-const isTauri = () =>
-  typeof window !== 'undefined' && !!(window.__TAURI__ || window.__TAURI_INTERNALS__ || window.__TAURI_IPC__);
+/** True once something answered on the backend's port and could not prove it is our backend. */
+export const isBackendUntrusted = () => untrusted;
 
 export function getApiToken() {
   return token;
@@ -23,6 +27,7 @@ export function getApiToken() {
 /** Tests and the boot sequence set it directly; null forgets it. */
 export function setApiToken(value) {
   token = value || null;
+  untrusted = false;
 }
 
 function fromBuild() {
@@ -31,11 +36,25 @@ function fromBuild() {
   return built || import.meta.env?.VITE_OPENDEX_API_TOKEN || null;
 }
 
+const hex = (bytes) => Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, '0')).join('');
+
+/** Challenge–response (backend/app/api/auth.py). A backend that is not up yet throws: not a verdict, asked again later. */
+async function backendKnows(secret) {
+  const nonce = hex(crypto.getRandomValues(new Uint8Array(32)));
+  const res = await fetch(`${BASE}/api/auth/challenge?nonce=${nonce}`);
+  const body = res.ok ? await res.json().catch(() => null) : null;
+  const text = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', text.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const expected = hex(await crypto.subtle.sign('HMAC', key, text.encode(`opendex-backend:${nonce}`)));
+  untrusted = body?.proof !== expected;
+  return !untrusted;
+}
+
 async function fromTauri() {
   try {
     const { invoke } = await import('@tauri-apps/api/core');
     const value = await invoke('api_token');
-    return typeof value === 'string' && value ? value : null;
+    return typeof value === 'string' && value && (await backendKnows(value)) ? value : null;
   } catch {
     return null;
   }
@@ -58,8 +77,9 @@ export async function ensureApiToken({ force = false } = {}) {
   if (pending) return pending;
   pending = (async () => {
     let found = fromBuild();
-    if (!found && isTauri()) found = await fromTauri();
-    if (!found && import.meta.env?.MODE !== 'test') found = await fromBootstrap();
+    // Never both: the desktop shell takes no key over HTTP, least of all from a listener that just failed the proof.
+    if (!found && inTauri()) found = await fromTauri();
+    else if (!found && import.meta.env?.MODE !== 'test') found = await fromBootstrap();
     if (found) token = found;
     return token;
   })().finally(() => {

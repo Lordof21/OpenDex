@@ -130,13 +130,8 @@ def test_the_verdict_table(kwargs, level, reasons):
     assert (verdict.level, verdict.reasons) == (level, reasons)
 
 
-def test_pairing_support_follows_the_android_version_and_the_fingerprint_hides_the_network():
+def test_pairing_support_follows_the_android_version():
     assert na.classify("router", 1, pairing_supported=False).pairing_supported is False
-    iface = na.parse_route_table(ROUTE)[0]
-    one = na.fingerprint_of("Home", iface, "aa:bb")
-    assert one == na.fingerprint_of("Home", iface, "aa:bb") and one != na.fingerprint_of("Cafe", iface, "aa:bb")
-    assert "Home" not in one and len(one) == 16
-    assert na.fingerprint_of("Home", None, None) is None
 
 
 # ---------------------------------------------------------------- the pipeline
@@ -146,7 +141,6 @@ async def test_a_phone_hotspot_with_nobody_else_on_it_is_safe():
     alone = "\n".join(line for line in ARP.splitlines() if "172.27.178.20 " not in line)
     verdict = await na.assess_network(PHONE, 35, probes=probes(arp=alone))
     assert (verdict.level, verdict.host, verdict.others, verdict.ssid, verdict.pairing_supported) == ("safe", "phone", 0, "POCO X7 Pro", True)
-    assert verdict.fingerprint and "POCO" not in verdict.fingerprint
 
 
 async def test_a_public_profile_on_a_shared_router_is_danger_but_never_on_the_users_own_hotspot():

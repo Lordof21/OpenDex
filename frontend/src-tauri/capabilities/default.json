@@ -28,15 +28,6 @@
     "core:window:allow-set-ignore-cursor-events",
     "core:event:default",
     "core:webview:default",
-    "core:webview:allow-create-webview-window",
-    {
-      "identifier": "shell:allow-execute",
-      "allow": [
-        {
-          "name": "binaries/opendex-backend",
-          "sidecar": true
-        }
-      ]
-    }
+    "core:webview:allow-create-webview-window"
   ]
 }

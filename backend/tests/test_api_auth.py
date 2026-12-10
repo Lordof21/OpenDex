@@ -1,4 +1,5 @@
 """The API token lock (app/api/auth.py) and transport hardening (app/api/hardening.py)."""
+import hmac
 import os
 import stat
 
@@ -43,6 +44,16 @@ def test_every_route_needs_the_token(anon, method, path):
     res = getattr(anon, method)(path)
     assert res.status_code == 401
     assert res.headers["www-authenticate"] == "Bearer"
+
+
+def test_the_challenge_proves_the_token_without_revealing_it(anon):
+    token = anon.app.state.api_token
+    nonce = "ab" * 16
+    for path in ("/api/auth/challenge", "/api/v1/auth/challenge"):
+        res = anon.get(path, params={"nonce": nonce})
+        assert res.status_code == 200 and token not in res.text
+        assert res.json()["proof"] == hmac.new(token.encode(), f"opendex-backend:{nonce}".encode(), "sha256").hexdigest()
+    assert anon.get("/api/auth/challenge", params={"nonce": "short"}).status_code == 422
 
 
 def test_a_wrong_token_is_refused(anon):
@@ -194,7 +205,7 @@ def test_an_uncaught_adb_error_is_a_503_with_a_readable_sentence(client, stderr,
     client.app.state.ctx.app_registry.list_launcher_apps = AsyncMock(side_effect=AdbError(["shell", "x"], 1, stderr))
     r = client.get("/api/apps")
     assert r.status_code == 503
-    assert r.json()["code"] == "adb_error" and expected in r.json()["detail"]
+    assert r.json()["code"].startswith("adb_") and expected in r.json()["detail"]
 
 
 # ------------------------------------------------------------------------------------- who knocked (rejection log)

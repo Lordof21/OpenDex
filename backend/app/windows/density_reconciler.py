@@ -522,7 +522,7 @@ class DensityReconciler:
         if await self._resolve_task(package, None):
             return "has_task"
         try:
-            await self._adb.shell(f"am kill {package}", serial=serial, timeout_s=2.0)
+            await self._adb.shell(f"am kill {shlex.quote(package)}", serial=serial, timeout_s=2.0)
         except Exception as exc:  # noqa: BLE001
             log.debug("[DENSITY] am kill başarısız (%s): %s", package, exc)
             return "kept"
