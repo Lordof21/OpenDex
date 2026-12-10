@@ -3,10 +3,18 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 class ProjectSettings(BaseModel):
+    @model_validator(mode="before")
+    @classmethod
+    def _from_the_old_close_switch(cls, data):
+        """`adb_tcpip_auto_close` was an on/off switch: off meant "leave the port open", on is now "ask"."""
+        if isinstance(data, dict) and data.get("adb_tcpip_auto_close") is False and "adb_tcpip_on_exit" not in data:
+            return {**data, "adb_tcpip_on_exit": "keep"}
+        return data
+
     dynamic_resolution_enabled: bool = True   # "Gerçek çözünürlük iste": açık varsayılan
     resolution_mode: Literal[
         "dynamic", "dynamic_fit", "dynamic_fix", "phone_scale",
@@ -82,10 +90,17 @@ class ProjectSettings(BaseModel):
     # OpenDeX'in telefonda değiştirdiği genel ayarlar (device/phone_footprint.py): iz kimliği → "auto" (OpenDeX yönetsin,
     # varsayılan) | "system" (dokunma; OpenDeX'in yazdığı değer silinir, telefon kendi varsayılanına döner). Eksik kimlik "auto".
     phone_footprint: dict[str, Literal["auto", "system"]] = Field(default_factory=dict)
-    # `adb tcpip 5555` şifresiz bir kapı açar (aynı ağdaki herkes bağlanmayı deneyebilir). Açıkken OpenDeX bu kapıyı, KENDİ açtığı
-    # her durumda, oturum bitince kapatır: "Bağlantıyı kes", uygulamadan çıkış ya da (USB'ye geçilmiş bir oturumun ardından) bir
-    # sonraki açılış — `adb usb` ile. Kapalıysa 5555 telefonda açık kalır (eşleştirme koduyla bağlanan oturumlara dokunulmaz).
-    adb_tcpip_auto_close: bool = True
+    # `adb tcpip 5555` şifresiz bir kapı açar (aynı ağdaki herkes bağlanmayı deneyebilir). OpenDeX'in KENDİ açtığı kapı oturum
+    # bitince ne olsun: "ask" (varsayılan) "Bağlantıyı kes"te ve uygulamadan çıkışta sorulur; soracak arayüz yoksa (arka uç
+    # tek başına kapanıyor, USB'ye geçiş sonrası artık kalmış kapı) kapatılır. "close" sormadan kapatır (`adb usb`).
+    # "keep" açık bırakır. Eşleştirme koduyla bağlanan oturumlara dokunulmaz.
+    adb_tcpip_on_exit: Literal["ask", "close", "keep"] = "ask"
+    # PC kilitlenince ya da uyuyunca: pencerelerin görüntüsü durur, PC'deki ses susar; açılınca kaldığı yerden sürer.
+    pause_when_locked: bool = True
+    # Panik tuşu (her yerden): OpenDeX pencerelerini gizler, sesi susturur, görüntüyü durdurur; yeniden basınca geri getirir.
+    panic_hotkey: Literal["off", "ctrl_alt_shift_h", "ctrl_shift_f12"] = "ctrl_alt_shift_h"
+    # Pano: "manual" yalnız düğmeye basınca okur ve yazar; "auto" iki tarafta en son kopyalananı ötekine geçirir.
+    clipboard_mode: Literal["manual", "auto"] = "manual"
     # Yeni sürüm denetimi (app/updates/): açıkken OpenDeX GitHub'dan yalnız sürüm numarasını sorar (açılıştan ~30 sn sonra, sonra
     # günde bir). Kapalıyken yalnız kullanıcının "Şimdi denetle" dediği an sorar. Kanal: "stable" yalnız kararlı sürümler,
     # "beta" ön-sürümleri de gösterir.

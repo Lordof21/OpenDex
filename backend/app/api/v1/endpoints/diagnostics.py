@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 
 from app import logging_config
 from app.api.deps import AppContextDep
+from app.device import setup_checks
 
 log = logging.getLogger(__name__)
 
@@ -95,3 +96,27 @@ async def get_stream_health(ctx: AppContextDep):
     """Yayın sağlığı: pencere başına kuyruk derinliği ve zincir-koruma sayaçları (resync/skip_ahead).
     Sayaçlar artıyorsa istemci gerçekten yetişemiyor demektir — bozuk resim dönemlerinin kanıtı."""
     return {"streams": ctx.broadcasters.stats()}
+
+
+class SetupCheck(BaseModel):
+    id: str
+    state: Literal["ok", "warn", "fail"]
+    value: str | None = None
+
+
+class SetupReport(BaseModel):
+    version: str
+    system: str
+    phone: str
+    link: str
+
+
+class SetupChecks(BaseModel):
+    checks: list[SetupCheck]
+    report: SetupReport
+
+
+@router.get("/checks", response_model=SetupChecks)
+async def setup_checks_endpoint(ctx: AppContextDep):
+    """"Why doesn't it work?": read-only checks and the facts a bug report asks for (no serial, address or name)."""
+    return await setup_checks.run(ctx)

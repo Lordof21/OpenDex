@@ -1652,6 +1652,10 @@ class WindowManager:
         async with self._lock:
             await self._budget.set_visibility(window_id, state)
 
+    async def set_away(self, away: bool) -> None:
+        """The PC is locked, asleep or in privacy mode (True), or the user is back (False)."""
+        await self._reconfigure.set_away(away)
+
     async def set_display_mode(self, window_id: str, mode: str) -> None:
         async with self._lock:
             await self._budget.set_display_mode(window_id, mode)

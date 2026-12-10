@@ -208,13 +208,14 @@ async def test_windows_are_parked_on_the_phone_and_rebuilt_on_the_new_transport(
 # ---------------------------------------------------------------- the password-less port is closed after use
 # `adb tcpip` opens a port that asks for no password. It is closed with `adb usb` when the session ends (disconnect, exit, the start of
 # the next bind) — only when the user's setting says so, only the plain-TCP port, never a pairing-code (TLS) session.
-def _closing(monkeypatch, *, setting=True, tcp_port="5555", serial=WIFI):
+def _closing(monkeypatch, *, setting="ask", choice=None, tcp_port="5555", serial=WIFI):
     from app import main as main_module
 
     ctx = _ctx(tcp_port=tcp_port)
     ctx.serial = serial
     ctx.adb.usb = AsyncMock(side_effect=lambda *a, **k: ctx.order.append("usb"))
-    settings = MagicMock(adb_tcpip_auto_close=setting)
+    ctx.tcpip_exit_choice = choice
+    settings = MagicMock(adb_tcpip_on_exit=setting)
     monkeypatch.setattr(main_module.settings_db, "get_project_settings", AsyncMock(return_value=settings))
     return ctx
 
@@ -227,10 +228,36 @@ async def test_the_port_is_closed_over_the_wifi_link_it_was_used_through(monkeyp
 
 
 @pytest.mark.asyncio
-async def test_the_setting_switches_it_off(monkeypatch):
-    ctx = _closing(monkeypatch, setting=False)
+async def test_the_setting_leaves_the_port_open(monkeypatch):
+    ctx = _closing(monkeypatch, setting="keep")
     assert await ctx.close_tcpip(WIFI, reason="user_disconnect") is False
     ctx.adb.usb.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("setting, choice, closed", [
+    ("ask", None, True), ("ask", False, False), ("keep", True, True), ("close", False, False),
+])
+async def test_the_users_answer_beats_the_setting(monkeypatch, setting, choice, closed):
+    ctx = _closing(monkeypatch, setting=setting, choice=choice)
+    assert await ctx.close_tcpip(WIFI, reason="shutdown") is closed
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("setting, tcp_port, port", [
+    ("ask", "5555", 5555), ("close", "5555", None), ("keep", "5555", None), ("ask", "-1", None),
+])
+async def test_the_user_is_asked_only_when_there_is_something_to_decide(monkeypatch, setting, tcp_port, port):
+    ctx = _closing(monkeypatch, setting=setting, tcp_port=tcp_port)
+    assert await ctx.tcpip_exit_question() == port
+
+
+def test_the_old_off_switch_keeps_the_port_open():
+    from app.schemas import ProjectSettings
+
+    assert ProjectSettings.model_validate({"adb_tcpip_auto_close": False}).adb_tcpip_on_exit == "keep"
+    assert ProjectSettings.model_validate({"adb_tcpip_auto_close": True}).adb_tcpip_on_exit == "ask"
+    assert ProjectSettings().adb_tcpip_on_exit == "ask"
 
 
 @pytest.mark.asyncio

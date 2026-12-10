@@ -125,6 +125,7 @@ TRACE_CATEGORIES: dict[str, tuple[str, ...]] = {
     "continuity": ("app.windows.app_presence",),
     "web": ("app.windows.cdp_refresher", "app.windows.web_inspector", "app.windows.web_reload"),
     "power": ("app.device.display_power", "app.device.phone_awake"),
+    "clipboard": ("app.clipboard.sync",),
     "supervisor": ("app.device.connection_supervisor",),
     "media": (
         "app.device.device_daemon_client",

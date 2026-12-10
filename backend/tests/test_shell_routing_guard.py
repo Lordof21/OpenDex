@@ -36,7 +36,7 @@ ADB_ONLY_ENTRY_POINTS = {
 # Used only by adb.py itself.
 LOW_LEVEL_ADB = {"_execute", "_build", "exec_out"}
 # First arguments of `Adb.run(...)` that talk to the adb server / transport and never to a shell on the phone.
-HOST_SIDE_RUN = {"devices", "get-state", "push", "forward", "connect", "pair", "disconnect", "tcpip"}
+HOST_SIDE_RUN = {"devices", "get-state", "push", "pull", "forward", "connect", "pair", "disconnect", "tcpip"}
 # First arguments that would execute something on the phone: those belong to Adb.shell / Adb.shell_bytes.
 DEVICE_SIDE_RUN = {"shell", "exec-out", "exec-in", "logcat", "bugreport", "install", "uninstall"}
 

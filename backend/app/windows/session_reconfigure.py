@@ -150,6 +150,24 @@ class SessionReconfigurer:
         # a single in-flight resize call.
         self._pending_resize_acks: dict[str, _PendingAck] = {}
         self._clock = time.monotonic
+        # Cleared while nobody is at the PC (set_away): the pumps stop reading, so the encoder on the phone stalls on its full
+        # socket. Nothing on the phone is stopped or restarted — the app and its virtual display stay as they are.
+        self._present = asyncio.Event()
+        self._present.set()
+
+    # ------------------------------------------------------------------ away
+
+    async def set_away(self, away: bool) -> None:
+        """Pauses every window's picture while nobody is at the PC, and brings it back with a fresh key frame."""
+        if away == (not self._present.is_set()):
+            return
+        if away:
+            self._present.clear()
+            return
+        self._present.set()
+        for window_id in list(self._sessions):
+            with contextlib.suppress(Exception):
+                self.request_keyframe(window_id, "away_end")
 
     # ------------------------------------------------------------------ video pump
 
@@ -199,6 +217,8 @@ class SessionReconfigurer:
             await broadcaster.broadcast(
                 chunk, is_key_frame=meta.is_key_frame, is_config=meta.is_config
             )
+            if not self._present.is_set():
+                await self._present.wait()                    # not reading is the pause
 
         async def _on_session(meta: SessionMeta) -> None:
             # Only MID-STREAM session packets ever reach here — the

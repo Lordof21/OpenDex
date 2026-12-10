@@ -52,6 +52,8 @@ from .fs.service import FsService
 from .schemas import AudioRoute, DeviceInfo, DeviceState, KnownDevice, ThermalLevel, default_route_for
 from .startup_state import StartupState
 from .storage import settings_db
+from .clipboard.phone import PhoneClipboard
+from .clipboard.sync import ClipboardSync
 from .device.multi_audio_focus import MultiAudioFocusService
 from .device.phone_awake import PhoneAwakeLease
 from .device.freeform_caption import FreeformCaptionLease
@@ -261,6 +263,13 @@ class AppContext:
         self.startup = StartupState(publish=self._on_startup_step)
         # Which adb this computer runs — found at start, or installed / picked from the boot screen (device/adb_setup.py).
         self.adb_setup = AdbSetup(self.adb, settings, configured=settings.ADB_PATH, on_change=self._on_adb_change)
+        # PC <-> phone clipboard (app/clipboard/): idle unless the user picked "auto" or presses a button.
+        self.clipboard_phone = PhoneClipboard(self.adb, lambda: self.daemon_client, lambda: self.serial)
+
+        async def _clipboard_mode() -> str:
+            return (await settings_db.get_project_settings()).clipboard_mode
+
+        self.clipboard = ClipboardSync(self.clipboard_phone, self.event_bus, _clipboard_mode)
         # Is there a newer OpenDeX? (informs only — app/updates/; started in the lifespan, stopped in shutdown)
         self.updates = UpdateService(
             settings, emit=self.event_bus.emit,
@@ -301,6 +310,8 @@ class AppContext:
         # keeps reporting the bound device then, so the frontend doesn't take the blip for an unplug.
         self._transport_switching = False
         self.tcpip_closed_on_unbind = False   # the last unbind closed the password-less 5555 port (the UI says so)
+        # The user's answer to "close the 5555 port?" for this leave (True close, False keep); None: the setting decides.
+        self.tcpip_exit_choice: bool | None = None
         # The user ended the session ("Bağlantıyı kes"): nothing binds a phone by itself (bootstrap, ensure_device) until the
         # user picks one — otherwise the cable still plugged in (or the Wi-Fi link) brought the session straight back.
         # Cleared by every explicit connect. In memory only: the next start of the app connects on its own again.
@@ -767,24 +778,42 @@ class AppContext:
             return int((await self.adb.shell("getprop service.adb.tcp.port", serial=serial, timeout_s=2.0)).strip())
         return None
 
+    async def _opendex_tcp_port(self, serial: str) -> int | None:
+        """The password-less port `adb tcpip` left open, as seen through `serial`; None when there is none, or when the link is
+        on another port (Android's own wireless debugging: pairing code, TLS — never touched)."""
+        port = await self._adb_tcp_port(serial)
+        if not port or port <= 0:
+            return None
+        if ":" in serial and serial.rpartition(":")[2] != str(port):
+            return None
+        return port
+
+    async def tcpip_exit_question(self) -> int | None:
+        """The port the user must be asked about before leaving, or None when there is nothing to ask."""
+        if self.serial is None:
+            return None
+        if (await settings_db.get_project_settings()).adb_tcpip_on_exit != "ask":
+            return None
+        return await self._opendex_tcp_port(self.serial)
+
     async def close_tcpip(self, serial: str, *, reason: str) -> bool:
         """Closes the password-less port `adb tcpip` opened on the phone (`adb usb`: adbd stops listening on TCP and restarts in USB
         mode) once nobody needs it any more — it asks for no password, so it is not left open for the next stranger on the network.
-        Only when the user's setting says so (`adb_tcpip_auto_close`, on by default) and only a plain-TCP port: a session over
-        Android's own wireless debugging (pairing code, TLS, a port that is not `service.adb.tcp.port`) has nothing like it and is
-        never touched. Best effort — never raises. True when the restart was sent.
+        The user's answer decides, then the setting (`adb_tcpip_on_exit`; "ask" with nobody to ask closes). Only a plain-TCP port.
+        Best effort — never raises. True when the restart was sent.
 
         Over a Wi-Fi link the restart ends that link (an error answer is the normal outcome); over USB the session's own
         scrcpy servers die with adbd, so callers use it only where no window is left (a session that ended, the backend's exit,
         the start of a new bind)."""
         try:
-            if not (await settings_db.get_project_settings()).adb_tcpip_auto_close:
+            choice = self.tcpip_exit_choice
+            if choice is None:
+                choice = (await settings_db.get_project_settings()).adb_tcpip_on_exit != "keep"
+            if not choice:
                 return False
-            port = await self._adb_tcp_port(serial)
-            if not port or port <= 0:
-                return False                                     # nothing open
-            if ":" in serial and serial.rpartition(":")[2] != str(port):
-                return False                                     # a link on another port is not the one `adb tcpip` opened
+            port = await self._opendex_tcp_port(serial)
+            if port is None:
+                return False
             try:
                 await self.adb.usb(serial=serial)
             except Exception as exc:                             # noqa: BLE001 — the transport dies with the restart
@@ -797,10 +826,14 @@ class AppContext:
 
     async def _close_stale_tcpip_on_bind(self, serial: str) -> None:
         """A USB bind finds the port still open (a session that ended without closing it: a crash, a kill, a switch back to the
-        cable): closed now, before any window exists to be disturbed by adbd's restart."""
+        cable): closed now, before any window exists to be disturbed by adbd's restart. A new session starts here, so the answer
+        given for the previous one is used up."""
         if is_wireless(serial):
+            self.tcpip_exit_choice = None
             return
-        if await self.close_tcpip(serial, reason="bind"):
+        closed = await self.close_tcpip(serial, reason="bind")
+        self.tcpip_exit_choice = None
+        if closed:
             await self._wait_for_device(serial, timeout_s=8.0)
 
     async def _wait_for_device(self, serial: str, timeout_s: float) -> bool:
@@ -1150,6 +1183,7 @@ class AppContext:
             await self._step("close_tcpip", self.close_tcpip(self.serial, reason="shutdown"), 8.0)
         await self._step("adb_setup.shutdown", self.adb_setup.shutdown(), 1.0)
         await self._step("updates.stop", self.updates.stop(), 1.0)
+        await self._step("clipboard.stop", self.clipboard.stop(), 1.0)
         log.info("OpenDeX backend shutdown complete.")
 
 
@@ -1178,6 +1212,7 @@ async def lifespan(app: FastAPI):
     # via Wireless Debugging so Device Center can offer a one-click hint.
     await ctx.mdns.start_persistent_connect_listener()
     ctx.updates.start()
+    ctx.clipboard.start()
     parent_watch = asyncio.create_task(watch_parent(), name="parent-watch")
     try:
         yield {"ctx": ctx}

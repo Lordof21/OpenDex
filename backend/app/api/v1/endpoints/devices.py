@@ -103,6 +103,29 @@ async def disconnect_device(ctx: AppContextDep):
     return {"ok": True, "tcpip_closed": bool(ctx.tcpip_closed_on_unbind)}
 
 
+@router.get("/device/tcpip/exit-question")
+async def tcpip_exit_question(ctx: AppContextDep):
+    """Asked before "Bağlantıyı kes" and before quitting: must the user decide about the open 5555 port?"""
+    port = await ctx.tcpip_exit_question()
+    return {"ask": port is not None, "port": port}
+
+
+class TcpipExitChoice(BaseModel):
+    close: bool
+    remember: bool = False
+
+
+@router.post("/device/tcpip/exit-choice")
+async def tcpip_exit_choice(ctx: AppContextDep, body: TcpipExitChoice):
+    """The user's answer for the disconnect or quit that follows; `remember` makes it the setting."""
+    ctx.tcpip_exit_choice = body.close
+    if body.remember:
+        settings = await settings_db.get_project_settings()
+        await settings_db.save_project_settings(
+            settings.model_copy(update={"adb_tcpip_on_exit": "close" if body.close else "keep"}))
+    return {"ok": True}
+
+
 @router.post("/device/tcpip")
 async def switch_device_tcpip(ctx: AppContextDep, port: int = 5555):
     """USB -> Wi-Fi (`adb tcpip`) with the open windows. `ok` only once the wireless link is VERIFIED and the session
@@ -195,6 +218,14 @@ async def connect_known_device(android_id: str, ctx: AppContextDep):
         return await ctx.connect_and_activate(ip, port)
     except Exception as exc:
         log.warning("[KnownDevices] reconnect to %s (%s:%s) failed: %s", android_id, ip, port, exc)
+        # Refused on a plain-TCP device: nothing listens there any more. OpenDeX closes that port itself (close_tcpip) and a
+        # phone restart does too; only the cable opens it again, so say that instead of adb's own sentence.
+        if not known.wireless_debugging_paired and any(word in str(exc).lower() for word in ("10061", "refused")):
+            raise ApiProblem(
+                502, "wireless_port_closed",
+                "Telefonun kablosuz bağlantı portu kapalı (güvenlik için OpenDeX kapanırken ya da telefon yeniden başlayınca "
+                "kapanır). Telefonu USB ile bir kez bağlayın.",
+            ) from exc
         raise ApiProblem(502, "connect_failed", f"Bağlantı başarısız: {exc}", reason=str(exc)) from exc
 
 

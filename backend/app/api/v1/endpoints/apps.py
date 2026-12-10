@@ -4,9 +4,10 @@ from __future__ import annotations
 import logging
 
 from fastapi import APIRouter, Path, Request, Response
+from pydantic import BaseModel, Field
 
 from app.api.deps import ApiProblem, AppContextDep, no_device
-from app.apps import icon_service
+from app.apps import dropped_files, icon_service
 from app.schemas import PACKAGE_PATTERN, AppInfo, RegistryDiff
 
 log = logging.getLogger(__name__)
@@ -75,3 +76,29 @@ async def refresh_apps(ctx: AppContextDep):
     if serial is None or ctx.android_id is None:
         raise no_device()
     return await ctx.app_registry.refresh_registry(serial, ctx.android_id)
+
+
+class InstallRequest(BaseModel):
+    path: str = Field(min_length=1, max_length=4096)       # a PC file the user dropped or picked (granted to the file manager)
+
+
+class InstallOutcome(BaseModel):
+    ok: bool
+    code: str
+    detail: str | None = None
+    phone_path: str | None = None
+
+
+@router.post("/apps/install", response_model=InstallOutcome)
+async def install_apk(ctx: AppContextDep, body: InstallRequest):
+    """Installs a dropped APK (or .apks/.xapk/.apkm bundle). A refusal the user can lift leaves the file in the phone's
+    Download/OpenDeX instead (`phone_path`)."""
+    serial = ctx.serial
+    if serial is None:
+        raise no_device("Bağlı cihaz yok.")
+    local = ctx.fs.local.canonical(body.path)
+    try:
+        result = await dropped_files.install(ctx.adb, serial, local)
+    except dropped_files.UnreadableFile:
+        raise ApiProblem(422, "unreadable_package", "Dosya okunamadı ya da bir uygulama paketi değil.")
+    return InstallOutcome(**result.__dict__)

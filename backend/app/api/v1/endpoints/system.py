@@ -2,11 +2,25 @@
 from __future__ import annotations
 
 from fastapi import APIRouter
+from pydantic import BaseModel
 
 from app import lifecycle
-from app.api.deps import ApiProblem
+from app.api.deps import ApiProblem, AppContextDep
 
 router = APIRouter(prefix="/system", tags=["system"])
+
+
+class AwayState(BaseModel):
+    away: bool
+
+
+@router.post("/away")
+async def set_away(ctx: AppContextDep, body: AwayState):
+    """Nobody is at the PC (locked, asleep, privacy mode): the windows' pictures pause; false brings them back. The shell
+    knows when; the interface tells the backend and, on start, always says false."""
+    if ctx.window_manager is not None:
+        await ctx.window_manager.set_away(body.away)
+    return {"ok": True}
 
 
 @router.post("/shutdown", status_code=202)

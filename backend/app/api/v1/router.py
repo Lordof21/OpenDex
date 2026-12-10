@@ -8,6 +8,7 @@ from .endpoints import (
     adb_setup,
     apps,
     audio,
+    clipboard,
     devices,
     diagnostics,
     fs,
@@ -37,3 +38,4 @@ api_router.include_router(system.router, tags=["system"])
 api_router.include_router(telemetry.router, tags=["telemetry"])
 api_router.include_router(fs.router, tags=["fs"])
 api_router.include_router(updates.router, tags=["updates"])
+api_router.include_router(clipboard.router)

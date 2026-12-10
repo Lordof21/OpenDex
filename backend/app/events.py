@@ -113,6 +113,8 @@ EventType = Literal[
     # --- File manager ---
     "fs_transfer",                   # a transfer job's snapshot — TransferJob.snapshot(): state, progress, conflict, errors…
     "fs_changed",                    # {provider, device, path} — a folder's content changed; open listings refresh
+    # --- Clipboard ---
+    "clipboard_synced",              # {direction: "to_phone"|"to_pc", kind: "text"|"image"} — never the content
 ]
 
 

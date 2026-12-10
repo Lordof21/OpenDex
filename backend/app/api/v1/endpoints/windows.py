@@ -9,6 +9,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from app.api.deps import ApiProblem, AppContextDep, no_device
+from app.apps import dropped_files
 from app.schemas import PackageName, VisibilityState, WindowHandle, WindowState
 from app.device.device_manager import DeviceNotBoundError
 from app.storage import settings_db
@@ -467,3 +468,30 @@ async def set_workspace_task_density(body: SetWorkspaceTaskDensityRequest, ctx: 
         log.warning("set_workspace_task_density failed for %s: %s", body.window_id, exc)
         raise ApiProblem(500, "dpi_failed", f"DPI ayarlama başarısız: {exc}", reason=str(exc)) from exc
 
+
+class ShareRequest(BaseModel):
+    window_id: str = Field(min_length=1, max_length=64)
+    path: str = Field(min_length=1, max_length=4096)       # a PC file the user dropped on the window
+
+
+class ShareOutcome(BaseModel):
+    ok: bool
+    code: str
+    phone_path: str
+
+
+@router.post("/windows/share", response_model=ShareOutcome)
+async def share_file(ctx: AppContextDep, body: ShareRequest):
+    """A file dropped on an app window: sent to the phone and handed to that app with Android's share sheet target."""
+    serial = ctx.serial
+    if serial is None:
+        raise no_device("Bağlı cihaz yok.")
+    session = ctx.window_manager.get_session(body.window_id)
+    if session is None:
+        raise ApiProblem(404, "window_not_found", "Pencere bulunamadı.")
+    display = "0" if session.state.handoff_to_phone else str(session.state.display_id or "")
+    if not display.isdigit():
+        raise ApiProblem(409, "window_not_ready", "Pencere henüz hazır değil.")
+    local = ctx.fs.local.canonical(body.path)
+    result = await dropped_files.share(ctx.adb, serial, local, session.state.package, display)
+    return ShareOutcome(**result.__dict__)

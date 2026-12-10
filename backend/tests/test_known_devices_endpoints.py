@@ -141,3 +141,19 @@ async def test_forget_known_device_removes_row():
     result = await ep.forget_known_device("abc")
     assert result == {"ok": True, "android_id": "abc"}
     assert await settings_db.get_known_device("abc") is None
+
+
+async def test_a_refused_plain_port_says_what_to_do():
+    await settings_db.upsert_known_device(
+        KnownDevice(android_id="abc", last_seen_at=1.0, last_transport="wireless",
+                    last_known_ip="192.168.1.50", last_known_port=5555)
+    )
+    ctx = _mock_ctx(live_endpoints=[])
+    ctx.connect_and_activate.side_effect = RuntimeError("cannot connect to 192.168.1.50:5555: refused (10061)")
+    with pytest.raises(HTTPException) as exc_info:
+        await ep.connect_known_device("abc", ctx)
+    assert exc_info.value.code == "wireless_port_closed"
+    ctx.connect_and_activate.side_effect = RuntimeError("timed out")
+    with pytest.raises(HTTPException) as exc_info:
+        await ep.connect_known_device("abc", ctx)
+    assert exc_info.value.code == "connect_failed"
