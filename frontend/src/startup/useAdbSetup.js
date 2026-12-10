@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { adbApi } from './adbApi.js';
 import { openExternal } from '../lib/openExternal.js';
+import { inTauri } from '../lib/isTauri.js';
 
 export const POLL_INSTALLING_MS = 250;   // an install runs: the bar follows it
 export const POLL_WAITING_MS = 4000;     // nothing happens: look for adb again now and then
@@ -12,9 +13,6 @@ export const MIN_RECHECK_MS = 700;       // "Tekrar ara" shows its answer-in-pro
 
 const BUSY_PHASES = new Set(['manifest', 'download', 'verify', 'extract']);
 export const isInstalling = (snap) => BUSY_PHASES.has(snap?.install?.phase);
-
-const inTauri = () =>
-  typeof window !== 'undefined' && Boolean(window.__TAURI__ || window.__TAURI_INTERNALS__ || window.__TAURI_IPC__);
 
 /** One bar for the whole install: the download is most of it, the checks after it are short but not zero. */
 export function installPercent(install) {

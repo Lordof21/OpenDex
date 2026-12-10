@@ -9,9 +9,9 @@ import { createPortal } from 'react-dom';
 import { motion, useReducedMotion } from 'framer-motion';
 import { Copy, Hash, Link2, Pencil, PlugZap, RotateCw, Trash2, Unplug, Usb, Wifi } from 'lucide-react';
 import { cn } from '../lib/utils.js';
-import { pushEscapeHandler } from '../lib/escapeStack.js';
+import { useDismiss } from '../lib/useDismiss.js';
 import { Z_INDEX } from '../ui/zIndex.js';
-import { isPoint, placeFloating } from '../ui/menuPosition.js';
+import { placeFloating } from '../ui/menuPosition.js';
 import { useWindowStore } from '../window/windowStore.js';
 import { useDeviceHubStore } from './deviceHubStore.js';
 import { deviceMenu } from './deviceModel.js';
@@ -179,23 +179,7 @@ function DeviceMenu({ group, anchor, onPick, onClose }) {
     setPos(placeFloating({ anchor, width: MENU_WIDTH, height: ref.current?.offsetHeight || 0, vw: window.innerWidth, vh: window.innerHeight }));
   }, [anchor, items.length]);
 
-  useEffect(() => {
-    const removeEscape = pushEscapeHandler(onClose);
-    const onDown = (event) => {
-      if (ref.current?.contains(event.target)) return;
-      if (!isPoint(anchor) && anchor?.contains?.(event.target)) return;
-      onClose();
-    };
-    document.addEventListener('pointerdown', onDown, true);
-    window.addEventListener('blur', onClose);
-    window.addEventListener('resize', onClose);
-    return () => {
-      removeEscape();
-      document.removeEventListener('pointerdown', onDown, true);
-      window.removeEventListener('blur', onClose);
-      window.removeEventListener('resize', onClose);
-    };
-  }, [anchor, onClose]);
+  useDismiss(onClose, { inside: [ref, anchor], closeOn: ['blur', 'resize'] });
 
   useEffect(() => {
     if (pos) ref.current?.querySelector('[role="menuitem"]:not([aria-disabled="true"])')?.focus({ preventScroll: true });

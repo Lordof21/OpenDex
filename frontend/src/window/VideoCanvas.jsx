@@ -20,6 +20,7 @@ import { useWheelKineticScroll } from './useWheelKineticScroll.js';
 import { useLiveSettings } from '../settings/liveSettings.js';
 import { hasLayout, isGameMode, layoutKey, useKeymapStore } from '../keymapper/keymapStore.js';
 import { handleKeymapperInput, releaseKeymapperInput } from '../keymapper/keymapperEngine.js';
+import { useReleaseWhenHidden } from './useReleaseWhenHidden.js';
 import KeymapperOverlay from '../keymapper/KeymapperOverlay.jsx';
 import MouseLookBadge from '../keymapper/MouseLookBadge.jsx';
 import { useMouseLook } from '../keymapper/useMouseLook.js';
@@ -452,22 +453,7 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
   };
   releaseAllRef.current = releaseAllInput;
 
-  // The matching `up`/`keyup` never arrives when the OS window loses focus or the tab is hidden: Android would keep a
-  // finger on the glass for ever (a game character that keeps walking) and the keymap would still think W is held.
-  useEffect(() => {
-    const view = canvasRef.current?.ownerDocument?.defaultView || window;
-    const doc = view.document;
-    const release = () => releaseAllRef.current();
-    const onVisibility = () => {
-      if (doc.hidden) release();
-    };
-    view.addEventListener('blur', release);
-    doc.addEventListener('visibilitychange', onVisibility);
-    return () => {
-      view.removeEventListener('blur', release);
-      doc.removeEventListener('visibilitychange', onVisibility);
-    };
-  }, []);
+  useReleaseWhenHidden(canvasRef, releaseAllInput);
 
   // Same for the app-level cases: another window took the focus, this one was frozen/minimized, or the key editor opened.
   const inputLive = Boolean(win.focused) && !win.frozen && !win.minimized && !editorBlocksInput;

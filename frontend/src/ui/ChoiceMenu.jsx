@@ -13,7 +13,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, useReducedMotion } from 'framer-motion';
 import { Check, Info } from 'lucide-react';
-import { pushEscapeHandler } from '../lib/escapeStack.js';
+import { useDismiss } from '../lib/useDismiss.js';
 import { Z_INDEX } from './zIndex.js';
 import { isPoint, placeFloating } from './menuPosition.js';
 import { cn } from '../lib/utils.js';
@@ -88,22 +88,7 @@ export function ChoiceMenu({ anchor, title, label, options, current, notice, onP
     }));
   }, [anchor]);
 
-  useEffect(() => {
-    const removeEscape = pushEscapeHandler(onClose);
-    const onDown = (event) => {
-      if (ref.current?.contains(event.target)) return;
-      onClose();
-    };
-    document.addEventListener('pointerdown', onDown, true);
-    window.addEventListener('blur', onClose);
-    window.addEventListener('resize', onClose);
-    return () => {
-      removeEscape();
-      document.removeEventListener('pointerdown', onDown, true);
-      window.removeEventListener('blur', onClose);
-      window.removeEventListener('resize', onClose);
-    };
-  }, [onClose]);
+  useDismiss(onClose, { inside: [ref], closeOn: ['blur', 'resize'] });
 
   useEffect(() => {
     const items = ref.current?.querySelectorAll('[role="menuitemradio"]');

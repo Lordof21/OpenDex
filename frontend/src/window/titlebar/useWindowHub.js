@@ -26,6 +26,7 @@ import { iconPackageOf } from '../workspacePackage.js';
 import { useSystemStore } from '../../state/systemStore.js';
 import { logger } from '../../lib/logger.js';
 import { t } from '../../i18n/index.js';
+import { pushEscapeHandler } from '../../lib/escapeStack.js';
 
 export function useWindowHub({
   win,
@@ -51,14 +52,11 @@ export function useWindowHub({
       if (!(target instanceof Node)) return;
       if (!hubPanelRef.current?.contains(target) && !hubButtonRef.current?.contains(target)) setHubOpen(false);
     };
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape') setHubOpen(false);
-    };
+    const removeEscape = pushEscapeHandler(() => setHubOpen(false));   // top-most layer first (lib/escapeStack.js)
     document.addEventListener('pointerdown', handleClickOutside);
-    document.addEventListener('keydown', handleKeyDown);
     return () => {
+      removeEscape();
       document.removeEventListener('pointerdown', handleClickOutside);
-      document.removeEventListener('keydown', handleKeyDown);
     };
   }, [hubOpen]);
 

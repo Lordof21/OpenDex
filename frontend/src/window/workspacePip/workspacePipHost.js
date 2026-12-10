@@ -15,9 +15,7 @@ import { isHeaderHidden } from '../windowModel.js';
 import { pipInnerSizeFor } from '../windowMath.js';
 import { getLiveSettings } from '../../settings/liveSettings.js';
 import { t } from '../../i18n/index.js';
-
-const isTauriHost = () =>
-  typeof window !== 'undefined' && !!(window.__TAURI__ || window.__TAURI_INTERNALS__ || window.__TAURI_IPC__);
+import { inTauri } from '../../lib/isTauri.js';
 
 const openPips = new Map(); // taskWindowId -> { kind, close }
 const listeners = new Set();
@@ -63,13 +61,13 @@ export async function openWorkspaceTaskPip(task) {
   // the header overlays the picture (same decision as every window: isHeaderHidden). When it fits, the task is not resized at all.
   const headerOverlay = isHeaderHidden({ headerMode: 'follow' }, getLiveSettings());
   // (A browser's Document PiP / popup carries its own frame and the view draws no header there: no chrome to add.)
-  const chromeBox = isTauriHost() ? pipInnerSizeFor(0, 0, { headerOverlay }) : { w: 0, h: 0 };
+  const chromeBox = inTauri() ? pipInnerSizeFor(0, 0, { headerOverlay }) : { w: 0, h: 0 };
   const size = computePipWindowSize(task.bounds, pixelScale(window.devicePixelRatio), {
     w: window.screen?.availWidth,
     h: window.screen?.availHeight,
   }, { chrome: { dw: chromeBox.w, dh: chromeBox.h } });
 
-  if (isTauriHost()) {
+  if (inTauri()) {
     try {
       const { WebviewWindow } = await import('@tauri-apps/api/webviewWindow');
       const win = new WebviewWindow(`ws-pip-${id}`, {

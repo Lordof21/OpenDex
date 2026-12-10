@@ -53,6 +53,7 @@ import { windowVariants } from '../ui/motion.js';
 import { windowStackZ } from '../ui/zIndex.js';
 import { logger } from '../lib/logger.js';
 import { t } from '../i18n/index.js';
+import { inTauri } from '../lib/isTauri.js';
 
 // Dosya yöneticisi ayrı parça olarak yüklenir: açılışta paketin boyutunu şişirmez, ilk Dosyalar penceresinde gelir.
 const FilesApp = lazy(() => import('../files/FilesApp.jsx'));
@@ -951,7 +952,7 @@ export const WindowFrame = forwardRef(function WindowFrame({ win, settings }, fo
   );
 
   if (pipWindow) {
-    if (window.__TAURI__ || window.__TAURI_INTERNALS__ || window.__TAURI_IPC__) {
+    if (inTauri()) {
       return null;
     }
     return createPortal(content, pipWindow.document.body);

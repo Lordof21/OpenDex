@@ -6,7 +6,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, useReducedMotion } from 'framer-motion';
-import { pushEscapeHandler } from '../../lib/escapeStack.js';
+import { useDismiss } from '../../lib/useDismiss.js';
 import { Z_INDEX } from '../../ui/zIndex.js';
 import { placeFloating } from '../../ui/menuPosition.js';
 import { cn } from '../../lib/utils.js';
@@ -25,21 +25,7 @@ export function LauncherMenu({ anchor, label, items, onClose }) {
     }));
   }, [anchor]);
 
-  useEffect(() => {
-    const removeEscape = pushEscapeHandler(onClose);
-    const onDown = (event) => {
-      if (!ref.current?.contains(event.target)) onClose();
-    };
-    document.addEventListener('pointerdown', onDown, true);
-    window.addEventListener('blur', onClose);
-    window.addEventListener('resize', onClose);
-    return () => {
-      removeEscape();
-      document.removeEventListener('pointerdown', onDown, true);
-      window.removeEventListener('blur', onClose);
-      window.removeEventListener('resize', onClose);
-    };
-  }, [onClose]);
+  useDismiss(onClose, { inside: [ref], closeOn: ['blur', 'resize'] });
 
   useEffect(() => {
     ref.current?.querySelector('[role="menuitem"]')?.focus?.({ preventScroll: true });

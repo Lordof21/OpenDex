@@ -11,6 +11,7 @@ import { useHoverInject } from '../input/hoverInject.js';
 import { useWindowStore } from './windowStore.js';
 import { useWheelKineticScroll } from './useWheelKineticScroll.js';
 import { handleKeymapperInput, releaseKeymapperInput } from '../keymapper/keymapperEngine.js';
+import { useReleaseWhenHidden } from './useReleaseWhenHidden.js';
 import { hasLayout, layoutKey, useKeymapStore } from '../keymapper/keymapStore.js';
 import { useMouseLook } from '../keymapper/useMouseLook.js';
 import MouseLookBadge from '../keymapper/MouseLookBadge.jsx';
@@ -343,6 +344,12 @@ export default function WorkspaceCanvas({ win }) {
     if (g.ready && !g.started) g.ready.then(() => touchRef.current?.up(p.x, p.y));
     else touchRef.current?.up(p.x, p.y);
   };
+
+  useReleaseWhenHidden(canvasRef, () => {
+    if (gestureRef.current) endGesture(null);
+    if (focusedTaskId) releaseKeymapperInput(focusedTaskId, touchRef.current);
+    touchRef.current?.releaseAll();
+  });
 
   // Hover (Ctrl basılıyken fare üstte): odaktaki görevin tuş düzeni (oyun kipi) ya da düzenleyici varsa kapalı.
   const hover = useHoverInject({ touchRef, enabled: !keymapEditing && keymapNodes.length === 0 });

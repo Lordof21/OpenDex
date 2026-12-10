@@ -22,7 +22,7 @@ import { useSystemStore } from '../state/systemStore.js';
 import { useNotificationStore } from '../state/notificationStore.js';
 import { useMediaPlaybackController } from '../state/useMediaPlaybackController.js';
 import { assembleMediaSessions, pickActiveSessionId } from '../state/mediaSessions.js';
-import { fetchAppList, refreshAppList, STATIC_APPS } from '../desktop/appRegistry.js';
+import { DEFAULT_FALLBACK_APPS, fetchAppList, refreshAppList } from '../desktop/appRegistry.js';
 import { cn } from '../lib/utils.js';
 
 import { DeviceCenter, DeviceTrayButton } from './DeviceCenter.jsx';
@@ -63,6 +63,7 @@ import { formatRelativeTime } from '../desktop/notifications/timeUtils.js';
 import { Z_INDEX } from '../ui/zIndex.js';
 import { t as tt } from '../i18n/index.js';
 import { activeLocale } from '../i18n/index.js';
+import { inTauri } from '../lib/isTauri.js';
 
 export const BUILTIN_TASKBAR_APPS = [];
 /** Görev çubuğundaki OpenDeX Ayarları girdisinin kimliği (`launchApp('opendex')` ile aynı). */
@@ -735,8 +736,7 @@ export default function Taskbar({ windowSize = { width: 1920, height: 1080 } }) 
   }, []);
 
   const toggleBrowserFullscreen = useCallback(async () => {
-    const isTauri = typeof window !== 'undefined' && Boolean(window.__TAURI__ || window.__TAURI_INTERNALS__ || window.__TAURI_IPC__);
-    if (isTauri) {
+    if (inTauri()) {
       try {
         const { getCurrentWindow } = await import('@tauri-apps/api/window');
         const cur = getCurrentWindow();
@@ -1040,7 +1040,7 @@ export default function Taskbar({ windowSize = { width: 1920, height: 1080 } }) 
             <AppLauncher
               key="launcher"
               {...panelMotion}
-              apps={appsRegistry && appsRegistry.length > 0 ? appsRegistry : STATIC_APPS}
+              apps={appsRegistry && appsRegistry.length > 0 ? appsRegistry : DEFAULT_FALLBACK_APPS}
               query={query}
               onQuery={setQuery}
               appsLoaded={appsRegistry.length > 0}

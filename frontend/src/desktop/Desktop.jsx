@@ -41,7 +41,7 @@ import WallpaperDialog from './wallpaper/WallpaperDialog.jsx';
 import { useWallpaper } from './wallpaper/useWallpaper.js';
 import { useWallpaperStore } from './wallpaper/wallpaperStore.js';
 import { desktopStats } from './manageIcons.js';
-import { BUILTIN_SYSTEM_APPS, fetchAppList, refreshAppList } from './appRegistry.js';
+import { BUILTIN_SYSTEM_APPS, DEFAULT_FALLBACK_APPS, fetchAppList, refreshAppList } from './appRegistry.js';
 import { getAppLayout, saveAppLayout } from '../settings/settingsApi.js';
 import { useWindowStore } from '../window/windowStore.js';
 import { useSystemStore } from '../state/systemStore.js';
@@ -91,13 +91,7 @@ const ICON_BOX_PX = 48;
 export const scaleMargin = (factor) => Math.max(0, ((factor || 1) - 1) * (ICON_BOX_PX / 2));
 
 const CURATED_ESSENTIAL_CATEGORIES = [
-  // 1. OpenDeX System Tools
-  { key: 'settings_opendex', test: (pkg) => pkg === 'com.opendex.settings' },
-  { key: 'screen_mirror', test: (pkg) => pkg === 'com.opendex.screen_mirror' },
-  { key: 'files_opendex', test: (pkg) => pkg === 'com.opendex.files' },
-  { key: 'updates_opendex', test: (pkg) => pkg === 'com.opendex.updates' },
-
-  // 2. Android Daily Drivers (at most 1 per category, Windows / DeX style)
+  // OpenDeX's own icons are placed first by buildDefaultSlots; these are the Android daily drivers.
   { key: 'browser', test: (pkg, name) => /chrome|browser|sbrowser|firefox|opera|edge|internet|tarayıcı/i.test(`${pkg} ${name}`) },
   { key: 'files', test: (pkg, name) => /files|filemanager|documentsui|myfiles|dosyalar|dosya/i.test(`${pkg} ${name}`) },
   { key: 'gallery', test: (pkg, name) => /gallery|photos|fotoğraf|galeri/i.test(`${pkg} ${name}`) },
@@ -111,23 +105,6 @@ const CURATED_ESSENTIAL_CATEGORIES = [
   { key: 'calendar', test: (pkg, name) => /calendar|takvim/i.test(`${pkg} ${name}`) },
   { key: 'calculator', test: (pkg, name) => /calculator|hesap/i.test(`${pkg} ${name}`) },
   { key: 'notes', test: (pkg, name) => /notes|keep|notlar/i.test(`${pkg} ${name}`) },
-];
-
-const DEFAULT_FALLBACK_APPS = [
-  { package: 'com.opendex.settings', display_name: t('common.opendex_ayarlari'), isBuiltin: true },
-  { package: 'com.opendex.screen_mirror', display_name: t('common.telefon_ekranini_yansit'), isBuiltin: true },
-  { package: 'com.opendex.files', display_name: t('common.dosyalar'), isBuiltin: true },
-  { package: 'com.opendex.updates', display_name: t('common.guncellemeler'), isBuiltin: true },
-  { package: 'com.android.chrome', display_name: 'Chrome' },
-  { package: 'com.sec.android.app.myfiles', display_name: t('desktop.dosyalarim') },
-  { package: 'com.sec.android.gallery3d', display_name: t('common.galeri') },
-  { package: 'com.android.settings', display_name: t('common.ayarlar') },
-  { package: 'com.google.android.youtube', display_name: 'YouTube' },
-  { package: 'com.sec.android.app.camera', display_name: t('desktop.kamera') },
-  { package: 'com.whatsapp', display_name: t('common.mesajlar') },
-  { package: 'com.samsung.android.dialer', display_name: t('desktop.cagri') },
-  { package: 'com.android.vending', display_name: 'Play Store' },
-  { package: 'com.samsung.android.calendar', display_name: t('common.takvim') },
 ];
 
 // The cell the n-th default item takes: columns fill top to bottom (see buildDefaultSlots).

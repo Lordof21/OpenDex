@@ -6,9 +6,9 @@
 // (npm run dev) Tauri yoktur: işlevler `null`/boş döner ve arayüz "yalnız masaüstü uygulamasında" der.
 import { fsApi } from './fsApi.js';
 import { t } from '../i18n/index.js';
+import { inTauri } from '../lib/isTauri.js';
 
-export const inTauri = () =>
-  typeof window !== 'undefined' && Boolean(window.__TAURI__ || window.__TAURI_INTERNALS__ || window.__TAURI_IPC__);
+export { inTauri };
 
 async function invoke(command, args) {
   const { invoke: call } = await import('@tauri-apps/api/core');

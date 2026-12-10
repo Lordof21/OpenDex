@@ -4,9 +4,11 @@
 // WebKitGTK on Linux (out of scope). WebCodecs support differs per engine, so we
 // detect and adapt instead of assuming.
 
+import { inTauri } from '../lib/isTauri.js';
+
 export async function detectWebviewEngine() {
   const ua = navigator.userAgent;
-  if (window.__TAURI__ || window.__TAURI_INTERNALS__) {
+  if (inTauri()) {
     if (ua.includes('Edg/') || ua.includes('Chrome/')) return 'WebView2';
     if (ua.includes('AppleWebKit') && !ua.includes('Chrome/')) return 'WKWebView';
     return 'WebKitGTK';

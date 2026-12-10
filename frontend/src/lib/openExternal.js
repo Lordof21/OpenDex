@@ -1,7 +1,7 @@
 // Opens an https link in the user's own browser. In the desktop app that is Tauri's shell plugin (the `shell:default` permission
 // allows http(s) links only); in a plain browser (npm run dev) it is a new tab. Anything but https is refused.
-const inTauri = () =>
-  typeof window !== 'undefined' && Boolean(window.__TAURI__ || window.__TAURI_INTERNALS__ || window.__TAURI_IPC__);
+
+import { inTauri } from './isTauri.js';
 
 /** @returns {Promise<boolean>} whether a browser was asked to open it */
 export async function openExternal(url) {

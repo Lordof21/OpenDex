@@ -13,10 +13,7 @@ export const BUILTIN_SYSTEM_APPS = [
 ];
 
 export const DEFAULT_FALLBACK_APPS = [
-  { package: 'com.opendex.settings', display_name: t('common.opendex_ayarlari'), is_system: true, isBuiltin: true },
-  { package: 'com.opendex.screen_mirror', display_name: t('common.telefon_ekranini_yansit'), is_system: true, isBuiltin: true },
-  { package: 'com.opendex.files', display_name: t('common.dosyalar'), is_system: true, isBuiltin: true },
-  { package: 'com.opendex.updates', display_name: t('common.guncellemeler'), is_system: true, isBuiltin: true },
+  ...BUILTIN_SYSTEM_APPS,
   { package: 'com.android.chrome', display_name: 'Chrome' },
   { package: 'com.sec.android.app.myfiles', display_name: t('desktop.dosyalarim') },
   { package: 'com.sec.android.gallery3d', display_name: t('common.galeri') },
@@ -29,13 +26,14 @@ export const DEFAULT_FALLBACK_APPS = [
   { package: 'com.samsung.android.calendar', display_name: t('common.takvim') },
 ];
 
-export const STATIC_APPS = DEFAULT_FALLBACK_APPS;
+/** The built-in app behind a package name (the system's own mirror package is our screen mirror), else undefined. */
+const builtinFor = (pkg) => {
+  const own = pkg === 'com.android.internal.mirror' ? 'com.opendex.screen_mirror' : pkg;
+  return BUILTIN_SYSTEM_APPS.find((app) => app.package === own);
+};
 
 function mergeWithBuiltins(remoteApps) {
-  const filteredRemote = (remoteApps || []).filter(
-    (a) => a.package !== 'com.opendex.settings' && a.package !== 'com.opendex.screen_mirror' && a.package !== 'com.opendex.files' && a.package !== 'com.opendex.updates' && a.package !== 'com.android.internal.mirror'
-  );
-  return [...BUILTIN_SYSTEM_APPS, ...filteredRemote];
+  return [...BUILTIN_SYSTEM_APPS, ...(remoteApps || []).filter((a) => !builtinFor(a.package))];
 }
 
 export async function fetchAppList({ force = false } = {}) {
@@ -57,19 +55,15 @@ export function cacheAppList(list) {
 }
 
 export function getCachedApp(pkg) {
-  if (pkg === 'com.opendex.settings') return BUILTIN_SYSTEM_APPS[0];
-  if (pkg === 'com.opendex.screen_mirror' || pkg === 'com.android.internal.mirror') return BUILTIN_SYSTEM_APPS[1];
-  if (pkg === 'com.opendex.files') return BUILTIN_SYSTEM_APPS[2];
-  if (pkg === 'com.opendex.updates') return BUILTIN_SYSTEM_APPS[3];
+  const builtin = builtinFor(pkg);
+  if (builtin) return builtin;
   if (!cache || !pkg) return null;
   return cache.find((a) => a.package === pkg) || null;
 }
 
 export function resolveAppDisplayName(pkg, fallbackName = null) {
-  if (pkg === 'com.opendex.settings') return t('common.opendex_ayarlari');
-  if (pkg === 'com.opendex.screen_mirror' || pkg === 'com.android.internal.mirror') return t('common.telefon_ekranini_yansit');
-  if (pkg === 'com.opendex.files') return t('common.dosyalar');
-  if (pkg === 'com.opendex.updates') return t('common.guncellemeler');
+  const builtin = builtinFor(pkg);
+  if (builtin) return builtin.display_name;
   if (fallbackName && !fallbackName.startsWith('com.') && fallbackName.trim().length > 0) {
     return fallbackName;
   }

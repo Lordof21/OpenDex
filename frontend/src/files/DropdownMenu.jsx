@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import { MenuSurface } from '../ui/Menu.jsx';
-import { pushEscapeHandler } from '../lib/escapeStack.js';
+import { useDismiss } from '../lib/useDismiss.js';
 import { cn } from '../lib/utils.js';
 
 export default function DropdownMenu({ label, trigger, align = 'start', width = 224, children }) {
@@ -12,20 +12,17 @@ export default function DropdownMenu({ label, trigger, align = 'start', width = 
   const surface = useRef(null);
   const close = useCallback(() => setOpen(false), []);
 
-  useEffect(() => {
-    if (!open) return undefined;
-    const off = pushEscapeHandler(() => {
+  useDismiss(close, {
+    inside: [wrap],
+    enabled: open,
+    onEscape: () => {
       close();
       wrap.current?.querySelector('[aria-haspopup]')?.focus();
-    });
-    const outside = (e) => { if (!wrap.current?.contains(e.target)) close(); };
-    window.addEventListener('pointerdown', outside, true);
-    surface.current?.querySelector('button:not(:disabled)')?.focus();
-    return () => {
-      off();
-      window.removeEventListener('pointerdown', outside, true);
-    };
-  }, [open, close]);
+    },
+  });
+  useEffect(() => {
+    if (open) surface.current?.querySelector('button:not(:disabled)')?.focus();
+  }, [open]);
 
   const onKeyDown = (e) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;

@@ -3,7 +3,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import { MenuItem, MenuSeparator, MenuSurface } from '../ui/Menu.jsx';
-import { pushEscapeHandler } from '../lib/escapeStack.js';
+import { useDismiss } from '../lib/useDismiss.js';
 import { t } from '../i18n/index.js';
 
 const WIDTH = 224;
@@ -21,20 +21,8 @@ export default function FileContextMenu({ menu, x, y, bounds, onPick, onClose })
     setPos({ x: Math.max(4, Math.min(x, maxX)), y: Math.max(4, Math.min(y, maxY)) });
   }, [x, y, bounds?.width, bounds?.height, menu.length]);
 
-  useEffect(() => {
-    const off = pushEscapeHandler(onClose);
-    const outside = (e) => { if (!ref.current?.contains(e.target)) onClose(); };
-    window.addEventListener('pointerdown', outside, true);
-    window.addEventListener('wheel', onClose, { passive: true });
-    window.addEventListener('blur', onClose);
-    ref.current?.querySelector('button:not(:disabled)')?.focus();
-    return () => {
-      off();
-      window.removeEventListener('pointerdown', outside, true);
-      window.removeEventListener('wheel', onClose);
-      window.removeEventListener('blur', onClose);
-    };
-  }, [onClose]);
+  useDismiss(onClose, { inside: [ref], closeOn: ['wheel', 'blur'] });
+  useEffect(() => { ref.current?.querySelector('button:not(:disabled)')?.focus(); }, [onClose]);
 
   const onKeyDown = (e) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;

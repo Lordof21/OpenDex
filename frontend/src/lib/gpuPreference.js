@@ -6,10 +6,10 @@
 // the card's name — the one honest answer to "which GPU am I on right now". Outside Tauri (a browser, tests) the reads return null.
 
 import { logger } from './logger.js';
+import { inTauri } from './isTauri.js';
 
 export const GPU_MODES = ['auto', 'high_performance', 'software'];
 
-const isTauri = () => typeof window !== 'undefined' && !!(window.__TAURI__ || window.__TAURI_INTERNALS__ || window.__TAURI_IPC__);
 
 async function invokeNative(command, args) {
   const { invoke } = await import('@tauri-apps/api/core');
@@ -18,7 +18,7 @@ async function invokeNative(command, args) {
 
 /** `{ supported, saved, active }` from the shell, or null outside the desktop app / when the shell predates the command. */
 export async function readGpuPreference() {
-  if (!isTauri()) return null;
+  if (!inTauri()) return null;
   try {
     const pref = await invokeNative('gpu_preference');
     if (!pref || typeof pref !== 'object') return null;

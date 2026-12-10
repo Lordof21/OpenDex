@@ -9,6 +9,7 @@
 
 import { isFilesWindow } from '../window/filesWindow.js';
 import { logger } from './logger.js';
+import { inTauri } from './isTauri.js';
 
 export const IDLE_BEFORE_LOW_MS = 20_000;
 const ACTIVITY_THROTTLE_MS = 1000;
@@ -77,10 +78,9 @@ export function createMemoryGovernor({
   };
 }
 
-const isTauri = () => typeof window !== 'undefined' && !!(window.__TAURI__ || window.__TAURI_INTERNALS__ || window.__TAURI_IPC__);
 
 async function nativeSetLevel(level) {
-  if (!isTauri()) return;
+  if (!inTauri()) return;
   try {
     const { invoke } = await import('@tauri-apps/api/core');
     await invoke('webview_memory_level', { level });
@@ -92,7 +92,7 @@ async function nativeSetLevel(level) {
 
 /** Wires the governor to the window store and to the user's input. Returns the cleanup. No-op outside Tauri. */
 export function installWebviewMemoryGovernor(store, { setLevel = nativeSetLevel } = {}) {
-  if (!isTauri() && setLevel === nativeSetLevel) return () => {};
+  if (!inTauri() && setLevel === nativeSetLevel) return () => {};
   const governor = createMemoryGovernor({ setLevel });
   governor.setLive(hasLiveStream(store.getState().windows));
   let wasLive = null;

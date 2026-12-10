@@ -6,11 +6,11 @@
 // davranıyordu. Şimdi PiP bu eylemleri ana pencereye komut olarak yollar; ana pencere AYNI kodu DeX'teki tıklamayla aynı store'da çalıştırır.
 
 import { logger } from '../../lib/logger.js';
+import { inTauri } from '../../lib/isTauri.js';
 
 export const PIP_COMMAND_EVENT = 'opendex:pip-command';
 
-export const isTauriHost = () =>
-  typeof window !== 'undefined' && !!(window.__TAURI__ || window.__TAURI_INTERNALS__ || window.__TAURI_IPC__);
+export const isTauriHost = inTauri;
 
 /**
  * Birincil fare düğmesi şu an basılı mı? İşletim sistemi çerçevesiz pencereyi boyutlandırırken (`startResizeDragging`) kendi döngüsünü

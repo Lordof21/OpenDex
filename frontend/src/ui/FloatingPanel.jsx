@@ -8,10 +8,10 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, useReducedMotion } from 'framer-motion';
-import { pushEscapeHandler } from '../lib/escapeStack.js';
+import { useDismiss } from '../lib/useDismiss.js';
 import { Z_INDEX } from './zIndex.js';
 import { cn } from '../lib/utils.js';
-import { isPoint, placeFloating, limitBox, fitToBox, EDGE_PX } from './menuPosition.js';
+import { placeFloating, limitBox, fitToBox, EDGE_PX } from './menuPosition.js';
 import { EASE_OUT } from '../taskbar/media-center/choreography.js';
 
 export function FloatingPanel({ anchor, width = 296, boundary, label, onClose, className, children, ...rest }) {
@@ -35,23 +35,7 @@ export function FloatingPanel({ anchor, width = 296, boundary, label, onClose, c
     }));
   }, [fit, anchor]);
 
-  useEffect(() => {
-    const removeEscape = pushEscapeHandler(onClose);
-    const onDown = (event) => {
-      if (ref.current?.contains(event.target)) return;
-      if (!isPoint(anchor) && anchor?.contains?.(event.target)) return;
-      onClose();
-    };
-    document.addEventListener('pointerdown', onDown, true);
-    window.addEventListener('blur', onClose);
-    window.addEventListener('resize', onClose);
-    return () => {
-      removeEscape();
-      document.removeEventListener('pointerdown', onDown, true);
-      window.removeEventListener('blur', onClose);
-      window.removeEventListener('resize', onClose);
-    };
-  }, [anchor, onClose]);
+  useDismiss(onClose, { inside: [ref, anchor], closeOn: ['blur', 'resize'] });
 
   useEffect(() => {
     if (pos) ref.current?.focus?.({ preventScroll: true });

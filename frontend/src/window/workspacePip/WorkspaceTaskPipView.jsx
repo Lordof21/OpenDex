@@ -7,6 +7,7 @@
 // `taskWindowId` ve kapanma isteği için bir callback alır.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useReleaseWhenHidden } from '../useReleaseWhenHidden.js';
 import { WindowVideoDecoder } from '../../media/videoDecoder.js';
 import { WindowTouchSocket, mapClickToDeviceCoords } from '../../input/touchInject.js';
 import { injectDomKeyEvent, isWindowManagerShortcut } from '../../input/keyboardInject.js';
@@ -197,6 +198,11 @@ export default function WorkspaceTaskPipView({ taskWindowId, onRequestClose, emb
   const onPointerCancel = (e) => {
     endGesture(e);
   };
+
+  useReleaseWhenHidden(canvasRef, () => {
+    if (gestureRef.current) endGesture(null);
+    touchRef.current?.releaseAll();
+  });
 
   useWheelKineticScroll({
     canvasRef,

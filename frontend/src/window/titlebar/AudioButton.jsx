@@ -1,13 +1,13 @@
 // Title-bar speaker of a window with its own audio channel. Click: mute/unmute this app on the
 // PC. Right-click: level + output route. Same store as the mixer — two views of one state, never two states.
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Volume2, VolumeX } from 'lucide-react';
 import { PhoneSoundIcon } from '../../ui/icons/WindowIcons.jsx';
 import { effectiveRoute, selectAppForWindow, useAudioMixerStore } from '../../state/audioMixerStore.js';
 import { RouteSelector, audioErrorText } from '../../ui/audioRouting.jsx';
 import { MixerRow } from '../../taskbar/MixerRow.jsx';
-import { pushEscapeHandler } from '../../lib/escapeStack.js';
+import { useDismiss } from '../../lib/useDismiss.js';
 import { cn } from '../../lib/utils.js';
 import { t } from '../../i18n/index.js';
 
@@ -19,18 +19,7 @@ export default function AudioButton({ windowId, compact = false }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef(null);
 
-  useEffect(() => {
-    if (!open) return undefined;
-    const onDown = (e) => {
-      if (rootRef.current && !rootRef.current.contains(e.target)) setOpen(false);
-    };
-    window.addEventListener('pointerdown', onDown, true);
-    const removeEscape = pushEscapeHandler(() => setOpen(false));
-    return () => {
-      window.removeEventListener('pointerdown', onDown, true);
-      removeEscape();
-    };
-  }, [open]);
+  useDismiss(() => setOpen(false), { inside: [rootRef], enabled: open });
 
   if (!app) return null;          // no own channel (Android ≤12, mirror window, or not tracked yet)
 
