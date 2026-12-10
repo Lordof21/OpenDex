@@ -3,9 +3,9 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter, HTTPException, Path, Request, Response
+from fastapi import APIRouter, Path, Request, Response
 
-from app.api.deps import AppContextDep
+from app.api.deps import ApiProblem, AppContextDep, no_device
 from app.apps import icon_service
 from app.schemas import PACKAGE_PATTERN, AppInfo, RegistryDiff
 
@@ -18,7 +18,7 @@ async def get_apps(ctx: AppContextDep):
     """Lists launcher apps installed on the attached Android device."""
     serial = await ctx.ensure_device()
     if serial is None:
-        raise HTTPException(status_code=409, detail="Cihaz bağlı değil.")
+        raise no_device()
     return await ctx.app_registry.list_launcher_apps(serial)
 
 
@@ -50,10 +50,10 @@ async def get_app_icon(
             return _icon_response(hit[0], hit[1], request)
     serial = await ctx.ensure_device()
     if serial is None:
-        raise HTTPException(status_code=409, detail="Cihaz bağlı değil.")
+        raise no_device()
     icon_bytes = await icon_service.get_app_icon_bytes(ctx.adb, serial, package, force=force)
     if not icon_bytes:
-        raise HTTPException(status_code=404, detail="Icon bulunamadı.")
+        raise ApiProblem(404, "icon_not_found", "Icon bulunamadı.")
     hit = icon_service.cached_icon(package)
     return _icon_response(icon_bytes, hit[1] if hit else None, request)
 
@@ -63,7 +63,7 @@ async def force_refresh_app_icon(ctx: AppContextDep, package: str = Path(pattern
     """Forces re-extraction and cache update of an app icon."""
     serial = await ctx.ensure_device()
     if serial is None:
-        raise HTTPException(status_code=409, detail="Cihaz bağlı değil.")
+        raise no_device()
     result = await icon_service.force_reextract_icon(ctx.adb, serial, package)
     return result
 
@@ -73,5 +73,5 @@ async def refresh_apps(ctx: AppContextDep):
     """Refreshes installed app registry against device state."""
     serial = await ctx.ensure_device()
     if serial is None or ctx.android_id is None:
-        raise HTTPException(status_code=409, detail="Cihaz bağlı değil.")
+        raise no_device()
     return await ctx.app_registry.refresh_registry(serial, ctx.android_id)

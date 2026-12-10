@@ -9,7 +9,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from app.api.deps import AppContextDep
+from app.api.deps import ApiProblem, AppContextDep, no_device
 from app.input import keyboard_control, keyboard_setup, touch_control
 from app.input.touch_control import TouchAction
 from app.windows.mirror_packages import is_mirror_package
@@ -41,7 +41,7 @@ class KeyRequest(BaseModel):
 def _get_control_session(ctx, window_id: str):
     session = ctx.window_manager.get_session(window_id)
     if session is None:
-        raise HTTPException(status_code=404, detail="Pencere bulunamadı.")
+        raise ApiProblem(404, "window_not_found", "Pencere bulunamadı.")
     if session.control is None:
         raise HTTPException(status_code=409, detail="Pencerenin control soketi yok (frozen?).")
     return session
@@ -188,7 +188,7 @@ async def keyboard_layout_status(ctx: AppContextDep):
 async def keyboard_open_layout_settings(ctx: AppContextDep):
     """Directs phone to physical keyboard configuration intent."""
     if ctx.serial is None:
-        raise HTTPException(status_code=409, detail="Cihaz bağlı değil.")
+        raise no_device()
     await keyboard_setup.open_layout_settings(ctx.adb, ctx.serial)
     return {"ok": True}
 
@@ -197,6 +197,6 @@ async def keyboard_open_layout_settings(ctx: AppContextDep):
 async def keyboard_mark_configured(ctx: AppContextDep):
     """Marks keyboard configuration as completed for current device."""
     if ctx.android_id is None:
-        raise HTTPException(status_code=409, detail="Cihaz bağlı değil.")
+        raise no_device()
     await keyboard_setup.mark_layout_configured(ctx.android_id)
     return {"ok": True}

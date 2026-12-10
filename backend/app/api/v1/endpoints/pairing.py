@@ -5,10 +5,10 @@ import contextlib
 import logging
 import time
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
-from app.api.deps import AppContextDep
+from app.api.deps import ApiProblem, AppContextDep
 from app.device.network_assessment import NetworkAssessment, assess_network
 from app.device.network_utils import get_windows_gateway_ip
 from app.schemas import DeviceInfo, DeviceState, HostName
@@ -48,7 +48,7 @@ async def pair_manual(body: ManualPairRequest, ctx: AppContextDep):
             "(eşleştirme portu mu girildi? cihaz daha önce QR ile eşleştirildi mi?)",
             body.ip, body.port, exc,
         )
-        raise HTTPException(status_code=502, detail=f"Bağlantı başarısız: {exc}") from exc
+        raise ApiProblem(502, "connect_failed", f"Bağlantı başarısız: {exc}", reason=str(exc)) from exc
 
 
 @router.get("/pairing/detected-ip")
@@ -103,5 +103,5 @@ async def pair_with_code(body: ManualPairCodeRequest, ctx: AppContextDep):
             "manual pair-code eşleştirme %s:%d için başarısız: %s",
             body.ip, body.port, exc,
         )
-        raise HTTPException(status_code=502, detail=f"Eşleştirme başarısız: {exc}") from exc
+        raise ApiProblem(502, "pair_failed", f"Eşleştirme başarısız: {exc}", reason=str(exc)) from exc
     return {"ok": True}

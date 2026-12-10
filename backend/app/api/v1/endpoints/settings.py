@@ -4,9 +4,9 @@ from __future__ import annotations
 import contextlib
 import logging
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter
 
-from app.api.deps import AppContextDep
+from app.api.deps import AppContextDep, no_device
 from app.schemas import AppLayoutEntry, ProjectSettings
 from app.storage import settings_db
 
@@ -97,7 +97,7 @@ async def get_layout(ctx: AppContextDep):
     "nothing saved", built the default layout and saved it over the user's real one.
     """
     if ctx.android_id is None:
-        raise HTTPException(status_code=409, detail="Cihaz bağlı değil.")
+        raise no_device()
     return await settings_db.get_app_layout(ctx.android_id)
 
 
@@ -105,6 +105,6 @@ async def get_layout(ctx: AppContextDep):
 async def put_layout(body: list[AppLayoutEntry], ctx: AppContextDep):
     """Persists desktop icon positions for current device."""
     if ctx.android_id is None:
-        raise HTTPException(status_code=409, detail="Cihaz bağlı değil.")
+        raise no_device()
     await settings_db.save_app_layout(ctx.android_id, body)
     return body

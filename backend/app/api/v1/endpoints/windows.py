@@ -8,7 +8,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from app.api.deps import AppContextDep
+from app.api.deps import ApiProblem, AppContextDep, no_device
 from app.schemas import PackageName, VisibilityState, WindowHandle, WindowState
 from app.device.device_manager import DeviceNotBoundError
 from app.storage import settings_db
@@ -174,14 +174,14 @@ async def open_window(body: OpenWindowRequest, ctx: AppContextDep):
         _schedule_screen_off(ctx, first_window)
         return handle
     except EncoderLimitError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+        raise ApiProblem(409, "encoder_limit", str(exc)) from exc
     except UnsupportedDeviceError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+        raise ApiProblem(422, "unsupported_device", str(exc)) from exc
     except DeviceNotBoundError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+        raise no_device(str(exc)) from exc
     except Exception as exc:
         log.warning("open_window failed for %s: %s", body.package, exc)
-        raise HTTPException(status_code=500, detail=f"Pencere açılamadı: {exc}") from exc
+        raise ApiProblem(500, "window_open_failed", f"Pencere açılamadı: {exc}", reason=str(exc)) from exc
 
 
 @router.post("/windows/mode")
@@ -259,9 +259,7 @@ async def resize_window(body: ResizeRequest, ctx: AppContextDep):
     """Dynamically reconfigures resolution and DPI of a running window's virtual display."""
     project = await settings_db.get_project_settings()
     if not project.dynamic_resolution_enabled:
-        raise HTTPException(
-            status_code=403, detail="Dinamik çözünürlük ayarı kapalı."
-        )
+        raise ApiProblem(403, "dynamic_resolution_off", "Dinamik çözünürlük ayarı kapalı.")
     try:
         handle = await ctx.window_manager.resize_window(
             body.window_id, body.w, body.h, dpi=body.dpi, project=project
@@ -271,7 +269,7 @@ async def resize_window(body: ResizeRequest, ctx: AppContextDep):
             handle = handle.model_copy(update={"capped_by_limit": True, "max_display_pixels": display_limits.max_display_pixels()})
         return handle
     except KeyError as exc:
-        raise HTTPException(status_code=404, detail="Pencere bulunamadı.") from exc
+        raise ApiProblem(404, "window_not_found", "Pencere bulunamadı.") from exc
     except Exception as exc:
         log.error(
             "resize_window failed for %s (%s): %s",
@@ -280,9 +278,7 @@ async def resize_window(body: ResizeRequest, ctx: AppContextDep):
             exc or "Boş hata mesajı",
             exc_info=True,
         )
-        raise HTTPException(
-            status_code=500, detail=f"Yeniden boyutlandırma başarısız ({type(exc).__name__}): {exc}"
-        ) from exc
+        raise ApiProblem(500, "resize_failed", f"Yeniden boyutlandırma başarısız ({type(exc).__name__}): {exc}", reason=f"{type(exc).__name__}: {exc}") from exc
 
 
 @router.post("/windows/refresh-density")
@@ -292,24 +288,25 @@ async def refresh_window_density(body: RefreshDensityRequest, ctx: AppContextDep
     in-place activity relaunch. Verified — the reply says whether the app really rebuilt itself."""
     outcome = await ctx.window_manager.refresh_window_density_outcome(body.window_id)
     if outcome is None:
-        raise HTTPException(status_code=404, detail="Pencere bulunamadı.")
+        raise ApiProblem(404, "window_not_found", "Pencere bulunamadı.")
     if not outcome.refreshed:
-        reasons = {
-            "no_process": "Uygulama şu an çalışmıyor.",
-            "no_daemon": "Cihaz yardımcısı (daemon) bağlı değil.",
-            "no_task": "Pencerede uygulamanın görevi bulunamadı.",
-            "unconfirmed": "Yenileme istendi ama uygulama süreci değişmedi.",
-            "unsupported": "Bu Android sürümünde (11) durum korumalı süreç yeniden başlatma yolu yok.",
-        }
-        raise HTTPException(status_code=409, detail=reasons.get(outcome.action, "Uygulama yenilenemedi."))
+        code, detail = _REFRESH_REFUSALS.get(outcome.action, ("refresh_failed", "Uygulama yenilenemedi."))
+        raise ApiProblem(409, code, detail)
     return {"ok": True, "window_id": body.window_id, "action": outcome.action}
 
 
+_REFRESH_REFUSALS = {
+    "no_process": ("app_not_running", "Uygulama şu an çalışmıyor."),
+    "no_daemon": ("daemon_missing", "Cihaz yardımcısı (daemon) bağlı değil."),
+    "no_task": ("no_task", "Pencerede uygulamanın görevi bulunamadı."),
+    "unconfirmed": ("restart_unconfirmed", "Yenileme istendi ama uygulama süreci değişmedi."),
+    "unsupported": ("restart_unsupported", "Bu Android sürümünde (11) durum korumalı süreç yeniden başlatma yolu yok."),
+}
 _RESTART_REFUSALS = {
-    "not_restartable": (409, "Bu pencerenin yeniden başlatılacak bir Android uygulaması yok."),
-    "handed_off": (409, "Uygulama şu an telefonun kendi ekranında; önce pencereye geri al."),
-    "unavailable": (409, "Pencere şu an bağlı değil (küçültülmüş ya da bağlantı toparlanıyor); biraz sonra tekrar dene."),
-    "failed": (502, "Uygulama yeniden başlatılamadı: süreç yeniden başlatma da, etkinliği yerinde yeniden kurma da "
+    "not_restartable": (409, "not_restartable", "Bu pencerenin yeniden başlatılacak bir Android uygulaması yok."),
+    "handed_off": (409, "handed_off", "Uygulama şu an telefonun kendi ekranında; önce pencereye geri al."),
+    "unavailable": (409, "window_unavailable", "Pencere şu an bağlı değil (küçültülmüş ya da bağlantı toparlanıyor); biraz sonra tekrar dene."),
+    "failed": (502, "restart_failed", "Uygulama yeniden başlatılamadı: süreç yeniden başlatma da, etkinliği yerinde yeniden kurma da "
                     "doğrulanamadı. Pencereyi kapatıp yeniden açmayı dene."),
 }
 
@@ -321,18 +318,17 @@ async def restart_window_app(body: RestartAppRequest, ctx: AppContextDep):
     The reply is VERIFIED: ``action`` is what really happened (``restarted`` | ``relaunched`` | ``launched``)."""
     outcome = await ctx.window_manager.restart_window_app(body.window_id)
     if outcome is None:
-        raise HTTPException(status_code=404, detail="Pencere bulunamadı.")
+        raise ApiProblem(404, "window_not_found", "Pencere bulunamadı.")
     if not outcome.ok:
-        status, detail = _RESTART_REFUSALS.get(outcome.action, (502, "Uygulama yeniden başlatılamadı."))
-        raise HTTPException(status_code=status, detail=detail)
+        raise ApiProblem(*_RESTART_REFUSALS.get(outcome.action, (502, "restart_failed", "Uygulama yeniden başlatılamadı.")))
     return {"ok": True, "window_id": body.window_id, "action": outcome.action}
 
 
 _RELOAD_REFUSALS = {
-    "not_web": (409, "Bu uygulamada yenilenecek bir web sayfası yok."),
-    "no_page": (409, "Yenilenecek açık bir web sayfası bulunamadı (yalnız yeni sekme ya da yanıt vermeyen bir sekme olabilir)."),
-    "not_reloadable": (409, "Bu pencerenin yenilenecek bir web sayfası yok."),
-    "no_device": (409, "Cihaz bağlı değil."),
+    "not_web": (409, "not_web", "Bu uygulamada yenilenecek bir web sayfası yok."),
+    "no_page": (409, "no_page", "Yenilenecek açık bir web sayfası bulunamadı (yalnız yeni sekme ya da yanıt vermeyen bir sekme olabilir)."),
+    "not_reloadable": (409, "not_web", "Bu pencerenin yenilenecek bir web sayfası yok."),
+    "no_device": (409, "no_device", "Cihaz bağlı değil."),
 }
 
 
@@ -342,7 +338,7 @@ async def web_reload_capability(window_id: str, ctx: AppContextDep):
     "Sayfayı yenile" is only offered where it can work (windows/web_reload.py)."""
     available = await ctx.window_manager.web_reload_available(window_id)
     if available is None:
-        raise HTTPException(status_code=404, detail="Pencere bulunamadı.")
+        raise ApiProblem(404, "window_not_found", "Pencere bulunamadı.")
     return {"window_id": window_id, "available": available}
 
 
@@ -352,10 +348,9 @@ async def reload_window_page(body: RestartAppRequest, ctx: AppContextDep):
     (a reload after every resize would reload a page the user is reading); the app and its other tabs are untouched."""
     outcome = await ctx.window_manager.reload_window_page(body.window_id)
     if outcome is None:
-        raise HTTPException(status_code=404, detail="Pencere bulunamadı.")
+        raise ApiProblem(404, "window_not_found", "Pencere bulunamadı.")
     if not outcome.ok:
-        status, detail = _RELOAD_REFUSALS.get(outcome.action, (502, "Sayfa yenilenemedi."))
-        raise HTTPException(status_code=status, detail=detail)
+        raise ApiProblem(*_RELOAD_REFUSALS.get(outcome.action, (502, "reload_failed", "Sayfa yenilenemedi.")))
     return {"ok": True, "window_id": body.window_id, "action": outcome.action}
 
 
@@ -367,7 +362,7 @@ async def get_window_xml_elements(window_id: str, ctx: AppContextDep):
         return {"enabled": False, "nodes": []}
 
     if not ctx.serial:
-        raise HTTPException(status_code=409, detail="Cihaz bağlı değil.")
+        raise no_device()
 
     from app.device import xml_inspector
     nodes = await xml_inspector.dump_ui_elements(ctx.adb, ctx.serial)
@@ -386,7 +381,7 @@ async def open_workspace_window(body: OpenWorkspaceWindowRequest, ctx: AppContex
         return handle
     except Exception as exc:
         log.warning("open_workspace_window failed for %s: %s", body.package, exc)
-        raise HTTPException(status_code=500, detail=f"Çalışma alanında açılamadı: {exc}") from exc
+        raise ApiProblem(500, "workspace_open_failed", f"Çalışma alanında açılamadı: {exc}", reason=str(exc)) from exc
 
 
 @router.post("/windows/workspace/adopt-from-phone", response_model=WindowHandle)
@@ -406,7 +401,7 @@ async def popout_window(body: PopoutWindowRequest, ctx: AppContextDep):
         return await ctx.window_manager.popout_window_to_desktop(body.window_id)
     except Exception as exc:
         log.warning("popout_window failed for %s: %s", body.window_id, exc)
-        raise HTTPException(status_code=500, detail=f"Tomurcuklama başarısız: {exc}") from exc
+        raise ApiProblem(500, "popout_failed", f"Tomurcuklama başarısız: {exc}", reason=str(exc)) from exc
 
 
 @router.post("/windows/dock")
@@ -418,7 +413,7 @@ async def dock_window(body: DockWindowRequest, ctx: AppContextDep):
         return {"ok": True}
     except Exception as exc:
         log.warning("dock_window failed for %s: %s", body.window_id, exc)
-        raise HTTPException(status_code=500, detail=f"Dock başarısız: {exc}") from exc
+        raise ApiProblem(500, "dock_failed", f"Dock başarısız: {exc}", reason=str(exc)) from exc
 
 
 @router.post("/windows/workspace/resize-task")
@@ -436,7 +431,7 @@ async def resize_workspace_task(body: ResizeWorkspaceTaskRequest, ctx: AppContex
         }
     except Exception as exc:
         log.warning("resize_workspace_task failed for %s: %s", body.window_id, exc)
-        raise HTTPException(status_code=500, detail=f"Yeniden boyutlandırma başarısız: {exc}") from exc
+        raise ApiProblem(500, "resize_failed", f"Yeniden boyutlandırma başarısız: {exc}", reason=str(exc)) from exc
 
 
 @router.post("/windows/workspace/close-task")
@@ -464,11 +459,11 @@ async def set_workspace_task_density(body: SetWorkspaceTaskDensityRequest, ctx: 
     try:
         ok = await ctx.window_manager.set_workspace_task_density(body.window_id, body.density, mode=body.mode)
         if not ok:
-            raise HTTPException(status_code=400, detail="DPI uygulanamadı (görev bulunamadı veya daemon yanıt vermedi).")
+            raise ApiProblem(400, "dpi_failed", "DPI uygulanamadı (görev bulunamadı veya daemon yanıt vermedi).")
         return {"ok": True, "density": body.density}
     except HTTPException:
         raise
     except Exception as exc:
         log.warning("set_workspace_task_density failed for %s: %s", body.window_id, exc)
-        raise HTTPException(status_code=500, detail=f"DPI ayarlama başarısız: {exc}") from exc
+        raise ApiProblem(500, "dpi_failed", f"DPI ayarlama başarısız: {exc}", reason=str(exc)) from exc
 

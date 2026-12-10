@@ -22,7 +22,7 @@ async function errorFrom(res) {
   } catch {
     /* gövde JSON değil */
   }
-  return new ApiError(res.status, body?.detail ?? null, { code: body?.code, path: body?.path });
+  return new ApiError(res.status, body?.detail ?? null, { code: body?.code, path: body?.path, reason: body?.reason });
 }
 
 /**

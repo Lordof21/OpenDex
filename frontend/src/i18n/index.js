@@ -144,4 +144,13 @@ export function t(key, options) {
   return text;
 }
 
+/** The backend's coded errors in the UI's language (backend ApiProblem / FsError). The backend's own sentence is Turkish
+ *  and often more specific, so a Turkish UI — and any code without a text here — gets null and keeps it. */
+export function serverError(code, reason) {
+  if (!code || currentLanguage() === 'tr') return null;
+  const key = `errors.${code}`;
+  const text = t(key, { reason: reason || '' });
+  return text === key ? null : text;
+}
+
 export default i18n;

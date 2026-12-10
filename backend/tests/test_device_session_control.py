@@ -293,3 +293,16 @@ async def test_reconnecting_keeps_the_users_name(db, monkeypatch):
 
     saved = await settings_db.get_known_device("aid-1")
     assert saved.alias == "Mutfak" and saved.model == "Pixel 8"
+
+
+async def test_a_teardown_step_that_fails_does_not_stop_the_ones_after_it(h):
+    await _bound(h)
+    h.ctx.daemon_client.stop = AsyncMock(side_effect=RuntimeError("socket already gone"))
+    h.ctx.window_manager.close_all = AsyncMock()
+    h.ctx.supervisor.stop = AsyncMock()
+
+    await h.ctx.unbind_device(pause_bootstrap_s=60)
+
+    h.ctx.window_manager.close_all.assert_awaited_once()
+    h.ctx.supervisor.stop.assert_awaited_once()
+    assert h.ctx.serial is None and h.ctx.startup.current.device == "waiting"

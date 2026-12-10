@@ -1,6 +1,6 @@
 import { logger } from './logger.js';
 import { BASE, ensureApiToken, getApiToken, wsUrl as tokenWsUrl } from './apiToken.js';
-import { t } from '../i18n/index.js';
+import { serverError, t } from '../i18n/index.js';
 
 // Single HTTP surface for the FastAPI backend — every module goes through here
 // so tests can mock one boundary and error handling stays uniform.
@@ -19,11 +19,12 @@ import { t } from '../i18n/index.js';
 export { BASE } from './apiToken.js';
 
 export class ApiError extends Error {
-  // `extra`: sunucunun makine kodu ({ code, path }) — dosya yöneticisi mesaja değil `code`'a bakar (fs/errors.py).
+  // `extra`: the server's machine code ({ code, path, reason }) — callers branch on `code`, never on the sentence.
   constructor(status, detail, extra = {}) {
-    super(detail || `HTTP ${status}`);
+    const shown = serverError(extra.code, extra.reason) ?? detail;
+    super(shown || `HTTP ${status}`);
     this.status = status;
-    this.detail = detail;
+    this.detail = shown;
     this.code = extra.code ?? null;
     this.path = extra.path ?? null;
   }
@@ -80,7 +81,7 @@ async function request(method, path, body, opts = {}, retries = 6) {
         try {
           const body = await res.json();
           detail = body.detail;
-          extra = { code: body.code, path: body.path };
+          extra = { code: body.code, path: body.path, reason: body.reason };
         } catch {
           /* non-JSON error body */
         }

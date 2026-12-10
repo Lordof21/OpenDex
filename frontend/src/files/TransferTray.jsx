@@ -9,7 +9,7 @@ import { IconButton } from '../ui/IconButton.jsx';
 import ConflictPanel from './ConflictPanel.jsx';
 import { formatEta, formatSize, formatSpeed } from './formatters.js';
 import { TERMINAL, jobProgress, jobTitle, useTransferStore } from './transferStore.js';
-import { t } from '../i18n/index.js';
+import { serverError, t } from '../i18n/index.js';
 
 export function stateLabel(job) {
   if (job.state === 'paused') return job.pause_reason === 'device_offline' ? t('files.telefon_baglantisi_bekleniyor') : t('common.duraklatildi');
@@ -76,7 +76,7 @@ function JobCard({ job }) {
       {job.state === 'waiting' && <ConflictPanel job={job} />}
       {!done && job.current.length > 0 && <p className="truncate font-mono text-[10px] text-muted-foreground" title={job.current[0]}>{job.current[0]}</p>}
       {detail && <p className="text-[10px] tabular-nums text-muted-foreground">{detail}</p>}
-      {job.state === 'failed' && job.error?.message && <p role="alert" className="text-[11px] text-destructive">{job.error.message}</p>}
+      {job.state === 'failed' && job.error?.message && <p role="alert" className="text-[11px] text-destructive">{serverError(job.error.code) ?? job.error.message}</p>}
       {done && job.errors.length > 0 && (
         <div>
           <button type="button" onClick={() => setShowErrors((v) => !v)} aria-expanded={showErrors} className="flex items-center gap-1 text-[11px] font-medium text-destructive hover:underline cursor-pointer">
@@ -85,7 +85,7 @@ function JobCard({ job }) {
           </button>
           {showErrors && (
             <ul className="dex-scroll mt-1 max-h-24 space-y-0.5 overflow-y-auto overflow-x-hidden text-[10px] text-muted-foreground">
-              {job.errors.slice(0, 20).map((e, i) => <li key={i} className="truncate" title={`${e.name}: ${e.detail || e.message || ''}`}><span className="font-mono">{e.name}</span> — {e.message || e.code}</li>)}
+              {job.errors.slice(0, 20).map((e, i) => <li key={i} className="truncate" title={`${e.name}: ${e.detail || e.message || ''}`}><span className="font-mono">{e.name}</span> — {serverError(e.code) ?? e.message ?? e.code}</li>)}
             </ul>
           )}
         </div>

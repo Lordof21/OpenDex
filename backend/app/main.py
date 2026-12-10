@@ -26,6 +26,7 @@ from fastapi.responses import JSONResponse
 
 from . import logging_config
 from .api import auth as api_auth
+from .api.deps import ApiProblem
 from .api.hardening import BodyLimitMiddleware, SecurityHeadersMiddleware
 from .api.origin_guard import LOCAL_ORIGIN_REGEX, OriginGuardMiddleware
 from .api.v1 import api_router
@@ -34,7 +35,7 @@ from .apps.app_registry import AppRegistry
 from .config import Settings, get_settings
 from .lifecycle import register_server, watch_parent
 from .device import daemon_auth
-from .device.adb import Adb, AdbError
+from .device.adb import Adb, AdbError, is_wireless
 from .device.adb_setup import AdbSetup
 from .updates.service import UpdateService
 from .version import APP_VERSION
@@ -79,7 +80,7 @@ HOTSPOT_DEFAULT_IP = "192.168.43.1"
 
 
 def _transport_of(serial: str) -> str:
-    return "wireless" if ":" in serial else "usb"
+    return "wireless" if is_wireless(serial) else "usb"
 
 
 def _log_startup(**s) -> None:
@@ -437,7 +438,7 @@ class AppContext:
             devices = await self.device_manager.list_devices()
             ready = [d for d in devices if d.state == DeviceState.DEVICE]
             if ready:
-                wireless = [d for d in ready if ":" in d.serial]
+                wireless = [d for d in ready if is_wireless(d.serial)]
                 chosen = wireless[0] if wireless else ready[0]
                 await self.bind_device(chosen.serial)
                 return self.serial
@@ -522,32 +523,40 @@ class AppContext:
         except Exception as exc:  # noqa: BLE001 — the session does not depend on it
             log.warning("[BIND] %s başlatılamadı — oturum onsuz sürüyor: %s: %s", name, type(exc).__name__, exc)
 
+    @staticmethod
+    async def _step(name: str, awaitable, timeout: float = 5.0):
+        """One teardown step, isolated: a step that fails or hangs is logged and the ones after it still run. Every way a
+        session ends goes through this. Returns the step's result (None when it did not finish)."""
+        try:
+            return await asyncio.wait_for(awaitable, timeout=timeout)
+        except asyncio.TimeoutError:
+            log.warning("Teardown step '%s' timed out (%.1fs); continuing", name, timeout)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("Teardown step '%s' failed: %s: %s; continuing", name, type(exc).__name__, exc)
+        return None
+
+    async def _stop_monitors(self, *, clear_notifications: bool = True, timeout: float = 5.0) -> None:
+        """The services that watch a bound phone."""
+        await self._step("thermal_monitor.stop", self.thermal_monitor.stop(), timeout)
+        await self._step("load_monitor.stop", self.load_monitor.stop(), timeout)
+        await self._step("supervisor.stop", self.supervisor.stop(), timeout)
+        await self._step("notifications.stop", self.notifications.stop(clear_cache=clear_notifications), timeout)
+
     async def _stop_services(self, *, clear_notifications: bool = True) -> None:
-        """Stops everything _start_services / the daemon client started, each independently (one failing stop must not
-        leave the others running)."""
-        for name, stop in (
-            ("daemon", self.daemon_client.stop()),
-            ("thermal", self.thermal_monitor.stop()),
-            ("load", self.load_monitor.stop()),
-            ("supervisor", self.supervisor.stop()),
-            ("notifications", self.notifications.stop(clear_cache=clear_notifications)),
-        ):
-            try:
-                await stop
-            except Exception as exc:  # noqa: BLE001
-                log.debug("[BIND] %s durdurulamadı: %s", name, exc)
+        """Stops everything _start_services / the daemon client started."""
+        await self._step("daemon_client.stop", self.daemon_client.stop())
+        await self._stop_monitors(clear_notifications=clear_notifications)
 
     async def _abort_bind(self, serial: str, exc: BaseException) -> None:
         """A bind that failed (or was cancelled) leaves no session behind."""
         if isinstance(exc, Exception):
             log.warning("[BIND] %s bağlanamadı (%s: %s) — oturum temizleniyor", serial, type(exc).__name__, exc)
         await self._stop_services()
-        for cleanup in (self.phone_awake.release(serial), self.freeform_caption.release(serial), self.multi_audio_focus.release(serial),
-                        self.app_audio.on_device_unbound(), self.session_audio.stop_session_audio()):
-            try:
-                await cleanup
-            except Exception as err:  # noqa: BLE001
-                log.debug("[BIND] temizlik adımı başarısız: %s", err)
+        await self._step("phone_awake.release", self.phone_awake.release(serial))
+        await self._step("freeform_caption.release", self.freeform_caption.release(serial))
+        await self._step("multi_audio_focus.release", self.multi_audio_focus.release(serial))
+        await self._step("app_audio.on_device_unbound", self.app_audio.on_device_unbound())
+        await self._step("session_audio.stop_session_audio", self.session_audio.stop_session_audio())
         self.serial = None
         self.android_id = None
         try:
@@ -789,7 +798,7 @@ class AppContext:
     async def _close_stale_tcpip_on_bind(self, serial: str) -> None:
         """A USB bind finds the port still open (a session that ended without closing it: a crash, a kill, a switch back to the
         cable): closed now, before any window exists to be disturbed by adbd's restart."""
-        if ":" in serial:
+        if is_wireless(serial):
             return
         if await self.close_tcpip(serial, reason="bind"):
             await self._wait_for_device(serial, timeout_s=8.0)
@@ -859,16 +868,16 @@ class AppContext:
                 return
             existing = await settings_db.get_known_device(self.android_id)
             model = await self.device_manager.get_device_model(serial)
-            is_wireless = ":" in serial
+            wireless = is_wireless(serial)
             ip: str | None = None
             port: int | None = None
-            if is_wireless:
+            if wireless:
                 ip, _, port_str = serial.partition(":")
                 with contextlib.suppress(ValueError):
                     port = int(port_str)
 
             paired = bool(existing and existing.wireless_debugging_paired)
-            if is_wireless and self._last_wireless_pairing:
+            if wireless and self._last_wireless_pairing:
                 paired_ip, paired_at = self._last_wireless_pairing
                 if paired_ip == ip and (time.time() - paired_at) < 180:
                     paired = True
@@ -878,7 +887,7 @@ class AppContext:
                 model=model or (existing.model if existing else None),
                 alias=existing.alias if existing else None,
                 last_seen_at=time.time(),
-                last_transport="wireless" if is_wireless else "usb",
+                last_transport="wireless" if wireless else "usb",
                 last_known_ip=ip or (existing.last_known_ip if existing else None),
                 last_known_port=port or (existing.last_known_port if existing else None),
                 wireless_debugging_paired=paired,
@@ -988,12 +997,6 @@ class AppContext:
         """"ask" | "always" | "never": what the user chose for the phone's several-apps-at-once flag."""
         return (await settings_db.get_project_settings()).multi_audio_focus_policy
 
-    async def _release_multi_audio_focus(self, serial: str | None) -> None:
-        """Hands the phone's flag back BEFORE the daemon stops (the daemon is how it is set); a dead link only costs the timeout —
-        the phone keeps the marker and the next bind restores it."""
-        with contextlib.suppress(Exception):
-            await asyncio.wait_for(self.multi_audio_focus.release(serial), timeout=3.5)
-
     async def _audio_sync_offset(self) -> int:
         """"İkisi": the user's by-ear fine tune (ms) — read when a capture is (re)established or retuned."""
         return (await settings_db.get_project_settings()).audio_sync_offset_ms
@@ -1033,30 +1036,22 @@ class AppContext:
         if serial is None:
             return
         log.info("unbinding device: %s (disconnect_adb=%s, reason=%s)", serial, disconnect_adb, reason)
-        await self._release_multi_audio_focus(serial)  # while the daemon still runs
-        with contextlib.suppress(Exception):
-            await self.freeform_caption.release(serial)
+        # Handed back while the daemon still runs (it is how the flag is set); on a dead link the next bind restores it.
+        await self._step("multi_audio_focus.release", self.multi_audio_focus.release(serial), 3.5)
+        await self._step("freeform_caption.release", self.freeform_caption.release(serial))
         self.serial = None
         self.android_id = None
         tools_jar.forget(serial)
-        await self.daemon_client.stop(kill_remote=True)
-        await self.window_manager.close_all()
-        await self.phone_awake.release(serial)
-        await self.app_audio.on_device_unbound()
-        await self.session_audio.stop_session_audio()
-        await self.thermal_monitor.stop()
-        await self.load_monitor.stop()
-        await self.supervisor.stop()
-        await self.notifications.stop()
+        await self._step("daemon_client.stop", self.daemon_client.stop(kill_remote=True))
+        await self._step("window_manager.close_all", self.window_manager.close_all(), 15.0)
+        await self._step("phone_awake.release", self.phone_awake.release(serial))
+        await self._step("app_audio.on_device_unbound", self.app_audio.on_device_unbound())
+        await self._step("session_audio.stop_session_audio", self.session_audio.stop_session_audio())
+        await self._stop_monitors()
         # Nothing runs on the phone any more: the password-less port this session may have used is closed (see close_tcpip).
-        self.tcpip_closed_on_unbind = False
-        with contextlib.suppress(Exception):
-            self.tcpip_closed_on_unbind = await asyncio.wait_for(self.close_tcpip(serial, reason=reason), timeout=10.0)
-        if disconnect_adb and ":" in serial:
-            try:
-                await self.adb.disconnect(serial)
-            except Exception as exc:
-                log.debug("adb disconnect failed: %s", exc)
+        self.tcpip_closed_on_unbind = bool(await self._step("close_tcpip", self.close_tcpip(serial, reason=reason), 10.0))
+        if disconnect_adb and is_wireless(serial):
+            await self._step("adb.disconnect", self.adb.disconnect(serial))
         await self.event_bus.emit("device_lost", reason=reason)
         await self.startup.reset("waiting")
         if self.bootstrap_task and not self.bootstrap_task.done():
@@ -1098,7 +1093,7 @@ class AppContext:
                 devices = []
             ready = [] if self._auto_connect_paused else [d for d in devices if d.state == DeviceState.DEVICE]
             if ready:
-                wireless = [d for d in ready if ":" in d.serial]
+                wireless = [d for d in ready if is_wireless(d.serial)]
                 chosen = wireless[0] if wireless else ready[0]
                 try:
                     await self.bind_device(chosen.serial)
@@ -1142,29 +1137,19 @@ class AppContext:
                 with contextlib.suppress(asyncio.CancelledError, Exception):
                     await task
 
-        async def _safe_step(coro, name: str, timeout: float = 2.0):
-            try:
-                await asyncio.wait_for(coro, timeout=timeout)
-            except asyncio.TimeoutError:
-                log.warning("Shutdown step '%s' timed out (%.1fs); continuing...", name, timeout)
-            except Exception as exc:
-                log.warning("Shutdown step '%s' failed: %s; continuing...", name, exc)
-
-        await _safe_step(self.window_manager.close_all(), "window_manager.close_all", timeout=2.5)
-        await _safe_step(self.multi_audio_focus.release(self.serial), "multi_audio_focus.release", timeout=3.5)
-        await _safe_step(self.phone_awake.release(self.serial), "phone_awake.release", timeout=1.5)
-        await _safe_step(self.freeform_caption.release(self.serial), "freeform_caption.release", timeout=1.5)
-        await _safe_step(self.app_audio.shutdown(), "app_audio.shutdown", timeout=1.0)
-        await _safe_step(self.session_audio.stop_session_audio(), "session_audio.stop_session_audio", timeout=1.5)
-        await _safe_step(self.thermal_monitor.stop(), "thermal_monitor.stop", timeout=1.0)
-        await _safe_step(self.load_monitor.stop(), "load_monitor.stop", timeout=1.0)
-        await _safe_step(self.supervisor.stop(), "supervisor.stop", timeout=1.0)
-        await _safe_step(self.notifications.stop(), "notifications.stop", timeout=1.2)
+        # The phone daemon is left running on purpose: the next start reuses it, and it exits by itself after 5 idle minutes.
+        await self._step("window_manager.close_all", self.window_manager.close_all(), 2.5)
+        await self._step("multi_audio_focus.release", self.multi_audio_focus.release(self.serial), 3.5)
+        await self._step("phone_awake.release", self.phone_awake.release(self.serial), 1.5)
+        await self._step("freeform_caption.release", self.freeform_caption.release(self.serial), 1.5)
+        await self._step("app_audio.shutdown", self.app_audio.shutdown(), 1.0)
+        await self._step("session_audio.stop_session_audio", self.session_audio.stop_session_audio(), 1.5)
+        await self._stop_monitors(timeout=1.2)
         if self.serial:
             # Last: the restart that closes the password-less port ends this link (and a USB session's scrcpy servers).
-            await _safe_step(self.close_tcpip(self.serial, reason="shutdown"), "close_tcpip", timeout=8.0)
-        await _safe_step(self.adb_setup.shutdown(), "adb_setup.shutdown", timeout=1.0)
-        await _safe_step(self.updates.stop(), "updates.stop", timeout=1.0)
+            await self._step("close_tcpip", self.close_tcpip(self.serial, reason="shutdown"), 8.0)
+        await self._step("adb_setup.shutdown", self.adb_setup.shutdown(), 1.0)
+        await self._step("updates.stop", self.updates.stop(), 1.0)
         log.info("OpenDeX backend shutdown complete.")
 
 
@@ -1268,21 +1253,29 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             status_code=exc.status, content={"detail": exc.message, "code": exc.code, "path": exc.path, "reason": exc.detail},
         )
 
+    @app.exception_handler(ApiProblem)
+    async def _api_problem(_request, exc: ApiProblem):
+        return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail, "code": exc.code, "reason": exc.reason})
+
     @app.exception_handler(AdbError)
     async def _adb_error(_request, exc: AdbError):
         # An adb command that nobody caught used to end as a 500 with a page-long traceback per request. The phone being
         # offline / unauthorized is an everyday condition: one log line, a 503 the UI can show.
         text = (exc.stderr or "").lower()
+        code = "adb_failed"
         if "unauthorized" in text:
+            code = "adb_unauthorized"
             detail = "Telefon bu bilgisayara izin vermedi — telefondaki “USB hata ayıklamaya izin ver” penceresini onaylayın."
         elif "offline" in text:
+            code = "adb_offline"
             detail = "Telefon adb’de çevrimdışı görünüyor (device offline). Kabloyu çıkarıp takın ya da USB hata ayıklamayı kapatıp açın."
         elif "no devices" in text or "not found" in text:
+            code = "adb_not_found"
             detail = "Telefon bulunamadı."
         else:
             detail = f"adb komutu başarısız: {(exc.stderr or '').strip()[:200]}"
         log.warning("[API] adb hatası: %s", detail)
-        return JSONResponse(status_code=503, content={"detail": detail, "code": "adb_error"})
+        return JSONResponse(status_code=503, content={"detail": detail, "code": code, "reason": (exc.stderr or "").strip()[:200]})
 
     for prefix in ("/api", "/api/v1"):
         app.include_router(api_auth.router, prefix=prefix)

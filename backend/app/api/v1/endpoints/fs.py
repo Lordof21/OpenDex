@@ -8,10 +8,10 @@ from __future__ import annotations
 import json
 from typing import Annotated, AsyncIterator, Literal
 
-from fastapi import APIRouter, Header, HTTPException, Query, Request
+from fastapi import APIRouter, Header, Query, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
-from app.api.deps import AppContextDep
+from app.api.deps import ApiProblem, AppContextDep
 from app.fs import ranged
 from app.fs.content import SANDBOX_HEADERS, ContentPolicy
 from app.fs.errors import FsError
@@ -40,7 +40,7 @@ DeviceQ = Annotated[str | None, Query(max_length=128)]
 
 def _fs(ctx):
     if not ctx.settings.FS_ENABLED:
-        raise HTTPException(status_code=404, detail="Dosya yöneticisi kapalı.")
+        raise ApiProblem(404, "fs_disabled", "Dosya yöneticisi kapalı.")
     return ctx.fs
 
 

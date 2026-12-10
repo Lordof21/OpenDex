@@ -13,7 +13,7 @@ import logging
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from app.api.deps import AppContextDep, RequireDevice
+from app.api.deps import ApiProblem, AppContextDep, RequireDevice
 from app.device.deep_navigator import (
     _execute_deep_navigation,
     _get_display_id,
@@ -206,7 +206,7 @@ async def reply_to_notification(body: ReplyRequest, ctx: AppContextDep):
     """Direct reply (RemoteInput) is not possible from the shell: a RemoteInput result must be delivered through the
     posting app's own PendingIntent, which no shell-level API exposes. The UI offers a reply box only for items the
     backend marks `can_reply`; none are today. This route exists so the contract is explicit (501, not a 404)."""
-    raise HTTPException(status_code=501, detail="Bildirime buradan yanıt verilemiyor; telefondan yanıtlayın.")
+    raise ApiProblem(501, "reply_unsupported", "Bildirime buradan yanıt verilemiyor; telefondan yanıtlayın.")
 
 
 @router.post("/notifications/refresh", dependencies=[RequireDevice])
@@ -285,7 +285,7 @@ async def invoke_notification_action(body: InvokeActionRequest, ctx: AppContextD
 
 
 @router.get("/media/status")
-async def get_media_status(ctx: AppContextDep, package: str | None = None, fresh: bool = False):
+async def get_media_status(ctx: AppContextDep, package: PackageName | None = None, fresh: bool = False):
     """Fetches real-time MediaSession state (position, duration, is_playing, title, artist, track_id, art_ready).
     `fresh=true`: önbellek yerine telefondan CANLI anlık görüntü (eylem doğrulaması / kapak bekleme merdiveni)."""
     if not ctx.serial:

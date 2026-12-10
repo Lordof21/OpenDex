@@ -11,7 +11,7 @@ from fastapi import APIRouter, HTTPException, Path
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from app.api.deps import ActiveSerialDep, AppContextDep, RequireDevice
+from app.api.deps import ActiveSerialDep, ApiProblem, AppContextDep, RequireDevice, no_device
 from app.device import android_shell, bluetooth, wifi
 from app.schemas import DeviceInfo, DeviceProfile, EncoderStressTestResult, KnownDeviceInfo
 from app.storage import settings_db
@@ -63,7 +63,7 @@ async def get_device_profile(ctx: AppContextDep):
     """Returns the bound device profile and encoder capabilities."""
     profile = ctx.window_manager.profile
     if profile is None:
-        raise HTTPException(status_code=409, detail="Henüz bağlı bir cihaz yok.")
+        raise no_device("Henüz bağlı bir cihaz yok.")
     return profile.model_copy(update={"max_display_pixels": display_limits.max_display_pixels()})
 
 
@@ -73,7 +73,7 @@ async def run_encoder_stress_test(ctx: AppContextDep):
     concurrent virtual-display/encoder sessions this device really supports
     (see WindowManager.run_encoder_stress_test's docstring)."""
     if ctx.serial is None or not ctx.window_manager.profile:
-        raise HTTPException(status_code=409, detail="Cihaz bağlı değil.")
+        raise no_device()
     try:
         return await ctx.window_manager.run_encoder_stress_test()
     except StressTestBusyError as exc:
@@ -96,7 +96,7 @@ async def disconnect_device(ctx: AppContextDep):
     (`auto_connect_paused` in the device state) — a plugged-in cable no longer brings the session straight back. Only the
     session's own Wi-Fi link is released from adb; a USB link stays listed, ready to be picked again."""
     if ctx.serial is None:
-        raise HTTPException(status_code=409, detail="Bağlı cihaz yok.")
+        raise no_device("Bağlı cihaz yok.")
     await ctx.unbind_device(disconnect_adb=True)
     # `tcpip_closed`: the password-less 5555 port was closed with the session (the UI says so; the phone then needs the cable or a
     # pairing code for its next wireless session).
@@ -138,7 +138,7 @@ async def bind_specific_device(body: BindDeviceRequest, ctx: AppContextDep):
         await ctx.connect_device(body.serial)
     except Exception as exc:
         log.warning("[Devices] %s bağlanamadı: %s", body.serial, exc)
-        raise HTTPException(status_code=502, detail=f"Bağlanılamadı: {exc}") from exc
+        raise ApiProblem(502, "connect_failed", f"Bağlanılamadı: {exc}", reason=str(exc)) from exc
     return {"ok": True, "serial": body.serial, "message": f"Aktif bağlantı {body.serial} olarak değiştirildi."}
 
 
@@ -174,9 +174,9 @@ async def connect_known_device(android_id: str, ctx: AppContextDep):
     ever happens; nothing calls it automatically)."""
     known = await settings_db.get_known_device(android_id)
     if not known:
-        raise HTTPException(status_code=404, detail="Kayıtlı cihaz bulunamadı.")
+        raise ApiProblem(404, "known_device_not_found", "Kayıtlı cihaz bulunamadı.")
     if known.last_transport == "usb":
-        raise HTTPException(status_code=409, detail="Bu cihaz USB üzerinden bağlanır — kabloyu takın.")
+        raise ApiProblem(409, "usb_only", "Bu cihaz USB üzerinden bağlanır — kabloyu takın.")
 
     ip, port = known.last_known_ip, known.last_known_port
     if known.wireless_debugging_paired:
@@ -189,13 +189,13 @@ async def connect_known_device(android_id: str, ctx: AppContextDep):
             ip, port = live_endpoints[0].ip, live_endpoints[0].port
 
     if not ip or not port:
-        raise HTTPException(status_code=409, detail="IP/port bilgisi yok — Manuel IP sekmesinden bağlanın.")
+        raise ApiProblem(409, "no_ip_port", "IP/port bilgisi yok — Manuel IP sekmesinden bağlanın.")
 
     try:
         return await ctx.connect_and_activate(ip, port)
     except Exception as exc:
         log.warning("[KnownDevices] reconnect to %s (%s:%s) failed: %s", android_id, ip, port, exc)
-        raise HTTPException(status_code=502, detail=f"Bağlantı başarısız: {exc}") from exc
+        raise ApiProblem(502, "connect_failed", f"Bağlantı başarısız: {exc}", reason=str(exc)) from exc
 
 
 @router.patch("/devices/known/{android_id}", response_model=KnownDeviceInfo)
@@ -203,7 +203,7 @@ async def update_known_device(android_id: str, body: KnownDeviceUpdate):
     """Renames a remembered device (`alias`; empty = the model name again)."""
     known = await settings_db.get_known_device(android_id)
     if not known:
-        raise HTTPException(status_code=404, detail="Kayıtlı cihaz bulunamadı.")
+        raise ApiProblem(404, "known_device_not_found", "Kayıtlı cihaz bulunamadı.")
     known.alias = (body.alias or "").strip() or None
     await settings_db.upsert_known_device(known)
     return KnownDeviceInfo(**known.model_dump())
@@ -464,7 +464,7 @@ async def get_wifi(ctx: AppContextDep, serial: ActiveSerialDep):
     try:
         return await wifi.wifi_overview(ctx.adb, serial)
     except wifi.WifiUnavailable as exc:
-        raise HTTPException(status_code=502, detail=f"Wi-Fi durumu okunamadı: {exc}") from exc
+        raise ApiProblem(502, "wifi_status_failed", f"Wi-Fi durumu okunamadı: {exc}", reason=str(exc)) from exc
 
 
 @router.get("/device/wifi/networks")
@@ -473,7 +473,7 @@ async def get_wifi_networks(ctx: AppContextDep, serial: ActiveSerialDep):
     try:
         return {"networks": await wifi.wifi_scan_results(ctx.adb, serial)}
     except Exception as exc:  # noqa: BLE001 — AdbError / timeout
-        raise HTTPException(status_code=502, detail=f"Tarama sonuçları okunamadı: {exc}") from exc
+        raise ApiProblem(502, "wifi_results_failed", f"Tarama sonuçları okunamadı: {exc}", reason=str(exc)) from exc
 
 
 @router.post("/device/wifi/scan")
@@ -482,7 +482,7 @@ async def scan_wifi(ctx: AppContextDep, serial: ActiveSerialDep):
     try:
         return {"networks": await wifi.wifi_scan(ctx.adb, serial)}
     except Exception as exc:  # noqa: BLE001
-        raise HTTPException(status_code=502, detail=f"Wi-Fi taraması başarısız: {exc}") from exc
+        raise ApiProblem(502, "wifi_scan_failed", f"Wi-Fi taraması başarısız: {exc}", reason=str(exc)) from exc
 
 
 @router.post("/device/wifi/connect")
@@ -494,7 +494,7 @@ async def connect_wifi(body: WifiConnectRequest, ctx: AppContextDep, serial: Act
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:  # noqa: BLE001 — AdbError carries the command already redacted
-        raise HTTPException(status_code=502, detail=f"Bağlantı başlatılamadı: {exc}") from exc
+        raise ApiProblem(502, "connect_failed", f"Bağlantı başlatılamadı: {exc}", reason=str(exc)) from exc
 
 
 @router.post("/device/wifi/saved/{network_id}/connect", dependencies=[RequireDevice])
@@ -520,9 +520,9 @@ async def disconnect_wifi(ctx: AppContextDep, serial: ActiveSerialDep):
     except Exception:  # noqa: BLE001 — can't tell which network carries the session: don't risk it
         phone_ip = host
     if host is not None and phone_ip == host:
-        raise HTTPException(
-            status_code=409,
-            detail="OpenDeX bu Wi-Fi üzerinden bağlı — bağlantıyı kesmek oturumu da koparır. Önce USB'ye geçin.",
+        raise ApiProblem(
+            409, "wifi_in_use",
+            "OpenDeX bu Wi-Fi üzerinden bağlı — bağlantıyı kesmek oturumu da koparır. Önce USB'ye geçin.",
         )
     return await ctx.daemon_client.wifi_disconnect(network_id if isinstance(network_id, int) else None)
 
@@ -533,7 +533,7 @@ async def forget_wifi(ctx: AppContextDep, serial: ActiveSerialDep, network_id: i
     try:
         ok = await wifi.wifi_forget(ctx.adb, serial, network_id)
     except Exception as exc:  # noqa: BLE001
-        raise HTTPException(status_code=502, detail=f"Ağ unutulamadı: {exc}") from exc
+        raise ApiProblem(502, "wifi_forget_failed", f"Ağ unutulamadı: {exc}", reason=str(exc)) from exc
     return {"ok": ok}
 
 
