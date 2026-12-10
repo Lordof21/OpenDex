@@ -4,13 +4,21 @@
 > **İşaretler:** ✅ kodda ya da kaynakta doğrulandı · ⚠️ bu oturumda doğrulanamadı, önce küçük bir deneme (spike) gerekir · 💡 benim önerim.
 > **Kaba efor ölçeği** (tek geliştirici, cihaz testi dahil; ±%50): **S** ≤ 2 gün · **M** 3-6 gün · **L** 1-2 hafta · **XL** 2-4 hafta.
 
+## Revizyon 4 — kalan öneriler karara bağlandı (2026-12-10)
+
+- **Onaylandı:** Y1 (gerçek uygulama hissi; **ana ekrana, yani Windows masaüstüne, kısayol ekleme** dahil), Y9 (Telefona gönder; telefon bağlı değilken menüde görünmez), **birebir telefon ölçeği** (yeni, Y15, §5.13), panonun yeni tarifi (Öneri 3, §5.14).
+- **Zaten var → çıkarıldı:** Y4 (telefonda açık uygulama PC'de açılınca bugün de taşınıyor).
+- **Reddedildi → çıkarıldı:** Y2 (doğrulama kodu; hassas veri), Y3 (fotoğraf/ekran görüntüsü aktarımı), Y5 (bildirim devri), Y8 (arama bildirimi), Öneri 8 (Sahneler). Onlara bağlı her şey de kaldırıldı: §1.3 Sahneler, S5 ve S7 denemeleri, R5, R6, Faz 5, ilgili kaynaklar.
+- **Sonraya:** Öneri 5 (Android 16 testi + DeX belgesi).
+- Y, S ve R numaraları korunur; eksik numaralar çıkarılanlardır.
+
 ## Revizyon 3 — yaratıcı öneriler ayıklandı (2026-12-05)
 
 - **Zaten var → çıkarıldı:** Y7 (güvenlik rozeti + "telefonda ne değiştirdim") ve Y10 (oyun kapısı — tuş düzeni zaten var; PiP Hub ve tuş düzeninde görülür).
 - **Reddedildi → çıkarıldı:** Y11 (kamera + OCR), Y12 (masa başı profili), Y13 (demo modu), Y14 (imzalama + winget + sürüm hattı).
 - Onlara bağlı her şey de kaldırıldı: kamera bölümü (eski §1.5) ve B13, §10'daki imzalama/winget maddeleri, K12, R13, ilgili kaynaklar.
 - **Y6 (kilit/uyku/sunum duyarlılığı) onaylandı.**
-- **Y1-Y5, Y8, Y9:** karar sonra.
+- **Y1-Y5, Y8, Y9:** karar sonra (→ Revizyon 4).
 - Hızlı panelin güncel tasarımı ayrı belgede: `FLYOUT_TASARIMI.md` (§5.5'in yerini aldı).
 
 ## Revizyon 2 — kullanıcı kararları (2026-12-04, aynı gün)
@@ -24,7 +32,7 @@
 ## İçindekiler
 
 0. [Özet](#0-özet)
-1. [Önceki önerilerle ilgili cevaplar](#1-önceki-önerilerle-ilgili-cevaplar) (1, 5, 8, 9 numaralılar)
+1. [Önceki önerilerle ilgili cevaplar](#1-önceki-önerilerle-ilgili-cevaplar) (1, 5, 9 numaralılar)
 2. [Vizyon ve ilkeler](#2-vizyon-ve-ilkeler)
 3. [Terimler sözlüğü — internette aramak için](#3-terimler-sözlüğü--internette-aramak-için)
 4. [Bugünün durumu: koddan bulgular](#4-bugünün-durumu-koddan-bulgular)
@@ -65,16 +73,16 @@
 4. **En büyük teknik risk: gizli ana pencere.** ⚠️ Pencere modunda ana pencere (store, olay akışı, ses oynatıcı burada yaşıyor) gizlenecek. Tauri'nin `background_throttling` seçeneği **Windows'ta desteklenmiyor** ✅; tarayıcılar gizli/küçültülmüş görünümü ~5 dk sonra kısabilir/askıya alabilir. Önce 1 günlük bir deneme şart (§7.2).
 5. **Tepsi ikonu kodda atanmamış.** ✅ `tray.rs` `.icon(...)` çağırmıyor, `tauri.conf.json`'da `trayIcon` yok → ikon boş/görünmez olabilir ⚠️. Çalışan uygulamada gözle kontrol et; tüm planın dayanağı tepsi.
 6. **Bildirimler 3 aşamada gelmeli:** (a) basit toast + tıklayınca uygulamayı aç, (b) düğmeler, (c) satır içi yanıt. Windows'ta (c) için COM etkinleştirici gerekebilir ⚠️.
-7. **Yaratıcı öneriler (§6):** Başlat/görev çubuğunda *gerçek uygulama* hissi (rozet, ilerleme, Jump List), **doğrulama kodu yakalayıcı** (ama Android 15+ OTP bildirimlerini gizliyor ✅ → önce deneme), "sihirli aktarım" (telefonda çekilen ekran görüntüsü PC panosunda), **Devam et** (telefonda açık uygulamayı tek tıkla PC'ye), bağlantı güvenliği rozeti ve "telefonda ne değiştirdim" şeffaflık sayfası, bildirim devri.
-8. **Yol haritası 5 faz + paralel küçük işler** (§8). İlk adım **Faz 0: 7 küçük deneme** (§8) — hiçbirini ürüne katmadan riskleri ölçer.
+7. **Onaylanan öneriler:** Başlat/görev çubuğunda *gerçek uygulama* hissi (rozet, ilerleme, Jump List), Gezgin'den "Telefona gönder", PC kilitlenince/uyuyunca duyarlılık, **birebir telefon ölçeği** (§5.13) ve iki modlu **pano** (§5.14).
+8. **Yol haritası 4 faz + paralel küçük işler** (§8). İlk adım **Faz 0: 7 küçük deneme** (§8) — hiçbirini ürüne katmadan riskleri ölçer.
 
-> **Senden gereken:** §14'teki 13 karar (hepsinin önerisi yazılı). En önemlisi K1 (mod adları) ve K10 (Rust bağımlılıkları). §3'teki terimlere bak, **aklındakini yaz**; adlandırmayı ona göre kilitlerim.
+> **Senden gereken:** §14'teki açık kararlar (hepsinin önerisi yazılı). En önemlisi K1 (mod adları) ve K10 (Rust bağımlılıkları). §3'teki terimlere bak, **aklındakini yaz**; adlandırmayı ona göre kilitlerim.
 
 ---
 
 ## 1. Önceki önerilerle ilgili cevaplar
 
-Onayladıkların: **2, 3, 4, 6, 7** (bkz. §9 — hangi fazda). Aşağıda açıklama istediklerin: **1, 5, 8, 10**; yeniden tanımladığın: **9**.
+Onayladıkların: **2, 3, 4, 6, 7** (bkz. §9 — hangi fazda). Aşağıda açıklama istediklerin: **1, 5**; yeniden tanımladığın: **9**. (Öneri 8, Sahneler, istenmedi → çıkarıldı.)
 
 ### 1.1 Öneri 1 — "Her zaman hazır" paketi: ne olacak?
 
@@ -95,7 +103,6 @@ Bugün OpenDeX'i her seferinde elle açıyorsun; kapatınca uygulama ve arka uç
 | 08:30 | Bilgisayarı açarsın, OpenDeX'i bulup açarsın, "Cihaz bağla" penceresi | Bilgisayar açılır; tepsiye gri bir telefon ikonu gelir ("Telefon yok") |
 | 08:31 | Telefonu takarsın, bağlan'a basarsın | Telefonu takarsın; ikon renklenir, ipucu "POCO X7 Pro · %54 · USB" |
 | 10:15 (ders) | OpenDeX kapalı; WhatsApp'ı telefonda kaçırırsın | Sağ altta: **Hoca — Ödev perşembe** [Aç]; tıklarsın, WhatsApp penceresi açılır |
-| 13:00 | — | SMS: banka kodu → bildirim: "Doğrulama kodu 482 913" [Kopyala] (bkz. §6 Y2: Android 15+ engeli) |
 | 17:00 (evde Wi-Fi) | Her seferinde "Cihaz bağla" | Kayıtlı telefon görünür: şifreli kablosuz ise sessizce bağlanır; **5555 ise** bildirim: "Telefon bulundu (5555 — şifresiz). Bağlan?" → güvenlik paneli çıkar |
 | 23:00 | Pencereyi kapatırsın, her şey kapanır | Pencereyi kapatırsın; tepsi ikonu kalır. "Çıkış" ile tamamen kapanır |
 
@@ -104,6 +111,8 @@ Bugün OpenDeX'i her seferinde elle açıyorsun; kapatınca uygulama ve arka uç
 **Bağımlılıklar:** tek örnek, otomatik başlat, tepsi menüsü, bildirim köprüsü için Rust tarafında yeni eklentiler (K10). Bildirim kısmı Faz 2'dir; tepsi/otomatik başlat/tepsiye küçül Faz 1'dir.
 
 ### 1.2 Öneri 5 — "Android 16 uyumluluk testi + DeX for PC'den gelenler belgesi" (sade anlatım)
+
+> **Karar (2026-12-10): sonraya.**
 
 İki ayrı iş var, ikisi de küçük:
 
@@ -120,21 +129,7 @@ Android 16'nın (QPR3, Mart 2026) kendi masaüstü modu artık genel kullanımda
 **(b) Belge — "Samsung DeX for PC'yi bıraktı; ne yapacaksınız?"**
 Samsung, One UI 7 ve sonrasında DeX for PC'yi desteklemeyi bırakıyor ve kullanıcıları Link to Windows'a yönlendiriyor ✅. Bu kitle "DeX PC alternatifi" diye arıyor. Bir sayfa: kısa kurulum (5 adım), DeX ↔ OpenDeX farkları tablosu, sınırlar. Bu bir **pazarlama + destek metni**dir (README bölümü + `docs/FROM_DEX.md` + SSS), kod değil. Konumlandırma notu için §10.
 
-### 1.3 Öneri 8 — "Sahneler" ne demek?
-
-**Sahne = isim verilmiş bir çalışma düzeni.** Bir tıkla (ya da kısayolla) "bu uygulamalar, şu konumlarda, şu ses çıkışlarıyla" açılır. Bugün OpenDeX her uygulamanın son konumunu ayrı ayrı hatırlıyor (Workspace yerleşim hafızası); sahne bunu *birlikte ve adlı* yapar.
-
-| Sahne | Uygulamalar ve yerleşim | Ses | Ek |
-|---|---|---|---|
-| **Ders** | Sol yarıda Zoom/Teams, sağ yarıda Notlar uygulaması | Zoom → PC; diğerleri → telefon | Bildirimler sessiz |
-| **Yayın** | YouTube Studio büyük, Instagram küçük (PiP), Spotify | Spotify → İkisi | Ekran görüntüsü kısayolu açık |
-| **Akşam** | Netflix tam ekran | Netflix → PC | Telefon ekranı kapalı |
-
-- **Pencere modunda** sahne bir **Başlat kısayoludur / tepsi paneli düğmesidir** ("Ders sahnesini aç"); **Masaüstü modunda** DeX masaüstü düzenidir.
-- Paylaşılabilir: sahne bir JSON dosyasıdır (tuş şablonlarında olduğu gibi içe/dışa aktarma zaten var).
-- Efor: M (yerleşim + ses + kısayol; altyapı var).
-
-### 1.4 Öneri 9 (yeniden tanımlandı) — APK sürükle-bırak yükleme
+### 1.3 Öneri 9 (yeniden tanımlandı) — APK sürükle-bırak yükleme
 
 Senin tarifin: *APK'yı sürükle-bırak; yükleme yetkisi var mı bak; varsa kur; yoksa ya da hata verirse dosyayı normal dosya gibi telefona gönder, "kurulumu siz yapın" de ve telefondaki dosya yolunu göster; dosya hiç gitmediyse "yüklenemedi" de.* Karar ağacı:
 
@@ -176,17 +171,20 @@ APK bırakıldı  (.apk · ayrıca .apks / .xapk / .apkm paket dosyaları)
 - **Güvenlik/kapsam:** OpenDeX yalnızca *senin bıraktığın* dosyayı iletir; içeriği denetlemez (telefondaki Play Protect ayrıca tarar). Bu, "OpenDeX telefona kendi APK'sını kurmaz" ilkesini bozmaz; mesaj metninde netleştirilir. Telefonda onay penceresi açılabilir — arayüz "telefonda bir onay penceresi açılmış olabilir" ipucunu verir.
 - Efor: **S-M**. Küçük, bağımsız; Pencere moduna bağlı değil.
 
-### 1.5 Onaylananlar — özet
+### 1.4 Onaylananlar — özet
 
 | # | Özellik | Karar | Yer (bkz. §9) |
 |---|---|---|---|
 | 2 | Kurulum sihirbazı + "neden çalışmıyor" tanısı + "sorun bildir" | Onaylandı | Paralel iz + Faz 1 (mod seçimi eklenir) |
-| 3 | Çift yönlü pano + geçmiş | Onaylandı | Faz 2-3 (hızlı panelde "Pano" bölümü) |
+| 3 | Çift yönlü pano (Otomatik / Elle, §5.14) | Onaylandı; tarifi 2026-12-10 | Faz 2-3 (hızlı panelde "Pano" satırı) |
 | 4 | Pencere ekran görüntüsü | Onaylandı | Paralel iz (küçük) |
 | 6 | Dosyayı pencereye bırak = o uygulamada paylaş | Onaylandı | Faz 4a (uygulama pencereleri) |
 | 7 | Gizlilik modu / panik tuşu | Onaylandı | Faz 2 (kilit duyarlılığı) + global kısayol |
 | 9 | APK sürükle-bırak (yeniden tanımlı) | Onaylandı | Paralel iz |
 | Y6 | Kilit/uyku/sunum duyarlılığı (§6) | Onaylandı (2026-12-05) | Faz 2 (7 ile birlikte) |
+| Y1 | Başlat/görev çubuğunda gerçek uygulama hissi + ana ekrana kısayol (§6, §5.7) | Onaylandı (2026-12-10) | Faz 4a-4b |
+| Y9 | Gezgin'de "Telefona gönder" (§6) | Onaylandı (2026-12-10) | Paralel iz |
+| Y15 | Birebir telefon ölçeği (§5.13) | Onaylandı (2026-12-10) | Paralel iz (S9 denemesiyle) |
 
 ---
 
@@ -201,11 +199,11 @@ APK bırakıldı  (.apk · ayrıca .apks / .xapk / .apkm paket dosyaları)
 1. **Windows'u taklit etme, onun yüzeylerini kullan.** Tepsi, bildirim merkezi, Başlat, görev çubuğu, Snap — hepsi gerçek.
 2. **Bir oturum, iki sunum.** İki ayrı ürün değil; mod = pencerelerin nerede durduğu.
 3. **Sessiz varsayılan, kullanıcı kontrolü.** Hiçbir şey sormadan Windows'a yayılma yok; her entegrasyon kapatılabilir.
-4. **Güvenlik önce.** 5555 paneli, bildirim içeriği, OTP, protokol — hiçbiri sessizce zayıflamaz.
+4. **Güvenlik önce.** 5555 paneli, bildirim içeriği, pano, protokol — hiçbiri sessizce zayıflamaz.
 5. **OpenDeX çatısı.** Windows'ta görünen her şey (toast, ikon, panel) OpenDeX kimliğini taşır; telefon uygulamasının adı/ikonu içerikte görünür.
 6. **Kademeli ve kurulumsuz-dostu.** Her faz tek başına değer verir; **taşınabilir sürümde de çalışır**.
 
-**Dört kullanıcı:** (1) **Öğrenci** — ders, not, banka kodu, WhatsApp; hafif ve hızlı istiyor. (2) **Ofis çalışanı** — Slack/Teams/WhatsApp Web alternatifi; bildirimler ve pano. (3) **Geliştirici** — APK, ekran görüntüsü, log. (4) **Eski DeX kullanıcısı** — tam masaüstü istiyor.
+**Dört kullanıcı:** (1) **Öğrenci** — ders, not, WhatsApp; hafif ve hızlı istiyor. (2) **Ofis çalışanı** — Slack/Teams/WhatsApp Web alternatifi; bildirimler ve pano. (3) **Geliştirici** — APK, ekran görüntüsü, log. (4) **Eski DeX kullanıcısı** — tam masaüstü istiyor.
 
 ---
 
@@ -376,11 +374,11 @@ APK bırakıldı  (.apk · ayrıca .apks / .xapk / .apkm paket dosyaları)
 
 **③ Medya.** Yalnız bir şey çalarken görünür (kapak + parça + ⏮ ⏯ ⏭); çalmıyorsa blok hiç yer kaplamaz.
 
-**④ Uygulamalar.** Arama kutusu panel açılınca odakta (yazmaya başla → süz). Altında 8 hücre: **önce flyout'a sabitlenenler, sonra son/sık kullanılanlar** (başlatıcının kullanım sıklığı hesabı zaten var). "Tümü ▸" tam çekmeceyi açar. **Sağ tık:** *Flyout'a sabitle* · *Windows'a ekle (Başlat/görev çubuğu)* · *Telefonda aç*. Telefonda zaten açık olanlar küçük rozetle işaretlenir; tıklamak **PC'ye getirir** (§6 Y4).
+**④ Uygulamalar.** Arama kutusu panel açılınca odakta (yazmaya başla → süz). Altında 8 hücre: **önce flyout'a sabitlenenler, sonra son/sık kullanılanlar** (başlatıcının kullanım sıklığı hesabı zaten var). "Tümü ▸" tam çekmeceyi açar. **Sağ tık:** *Flyout'a sabitle* · *Windows'a ekle (Başlat/görev çubuğu)* · *Telefonda aç*. Telefonda zaten açık olanlar küçük rozetle işaretlenir; tıklamak **PC'ye getirir**.
 
 **⑤ Hızlı DeX ayarları.** Kapalıyken tek satır özet ("Dinamik · 200 DPI · 30 FPS"); açılınca yalnız en sık 5 ayar: **çözünürlük kipi, DPI, FPS, ses çıkışı varsayılanı, telefona aktarma kipi (tam ekran/serbest)**; altta "Tüm ayarlar ▸" (mevcut DeX ayarları). Hepsi `DexSettings`'ten gelir; yeni ayar yazılmaz.
 
-**⑥ Alt şerit.** Dosyalar · Ekran görüntüsü · **Bildirimler** (rozetli; tıklayınca panel içi liste — Windows bildirimi zaten görünür olduğundan **varsayılan kapalı** blok) · Güncellemeler (yeni sürümde nokta). Gerisi (pano geçmişi, fotoğraf şeridi, kamera…) aynı şeride ya da "⋯"ye eklenir; **şerit hiçbir zaman 5 simgeyi geçmez.**
+**⑥ Alt şerit.** Dosyalar · Ekran görüntüsü · **Bildirimler** (rozetli; tıklayınca panel içi liste — Windows bildirimi zaten görünür olduğundan **varsayılan kapalı** blok) · Güncellemeler (yeni sürümde nokta). Gerisi aynı şeride ya da "⋯"ye eklenir; **şerit hiçbir zaman 5 simgeyi geçmez.**
 
 **Bağlı değil görünümü** (aynı bileşen; ayrı bir "bağlan ekranı" yazılmaz):
 
@@ -412,7 +410,7 @@ APK bırakıldı  (.apk · ayrıca .apks / .xapk / .apkm paket dosyaları)
 ```
 
 - **Kimlik:** Windows ayarlarında tek satır "OpenDeX" görünür (AUMID); telefon uygulamasının adı/ikonu içerikte. Uygulama bazlı susturma/kural **OpenDeX içinde** yapılır (Windows tek satırı susturur).
-- **Düğmeler:** `Aç` (Tier 0 yolu ✅), `Okundu`, `Yanıtla` (§7.4: ilk sürümde küçük bir yanıt penceresi; satır içi yanıt sonraki aşama), arama için `Sustur` / `Reddet` (§6 Y8, deneysel).
+- **Düğmeler:** `Aç` (Tier 0 yolu ✅), `Okundu`, `Yanıtla` (§7.4: ilk sürümde küçük bir yanıt penceresi; satır içi yanıt sonraki aşama).
 - **Gruplama ve temizleme:** `grup = paket`, `etiket = bildirim kimliği`; telefonda bildirim silinince Windows'taki toast da silinir (WinRT `History.Remove` ⚠️ — resmî eklenti sunmuyor olabilir).
 - **Kurallar:** uygulama başına aç/kapat, çalışma saatleri, anahtar kelime vurgusu/susturma, **içeriği gizle** ("Yeni mesaj" yaz), tekrarları engelle.
 - **Sunum / oyun / kilit:** Windows tam ekran oyun ve sunum ayarında toast'ları kendisi bastırır; `SHQueryUserNotificationState` ile durum sorulabilir ✅ (tam ekran uygulama başlangıcı için olay yok, bildirim anında sorulur). **Ekran paylaşımı** (Teams/Zoom) bunlara girmez → "ekran paylaşılırken içeriği gizle" seçeneği 💡.
@@ -423,13 +421,14 @@ APK bırakıldı  (.apk · ayrıca .apks / .xapk / .apkm paket dosyaları)
 | Yüzey | Nasıl | Not |
 |---|---|---|
 | **Başlat / arama** | Her seçili telefon uygulaması için `.lnk` (`opendex.exe --open-app com.whatsapp`), kendi simgesiyle, kendi AUMID'iyle | İsim: **"WhatsApp (Telefon)"**; simge köşesinde küçük telefon rozeti 💡 |
+| **Ana ekran (Windows masaüstü)** | Uygulamaya sağ tık → **"Ana ekrana kısayol ekle"** (flyout, başlatıcı, Ana Sayfa): kendi simgesi ve adıyla `.lnk`; çift tık uygulamanın penceresini açar, telefon bağlı değilse §5.11 | ✅ İstendi (2026-12-10) |
 | **Görev çubuğu** | Pencere modunda her uygulama kendi düğmesi/simgesiyle; **sabitlenebilir** ✅ (pencereye açık AUMID + `RelaunchCommand` — Microsoft'un örnek senaryosu tam olarak "birçok sanallaştırılmış uygulama, ayrı sabitlenebilir") | Win7+ ✅ |
 | **Rozet + ilerleme** | Okunmamış sayısı rozeti (Tauri `set_overlay_icon` ✅ 2.2+, **grup başına**, küçük simge ayarında yok sayılır, Explorer yeniden başlayınca tekrar uygulanmalı); dosya aktarımı ilerlemesi (`setProgressBar`) | ✅ doğrulandı |
 | **Jump List** | "Son kullanılan uygulamalar", "Ekran görüntüsü al", "DeX modunu aç" | M |
 | **Protokol** | `opendex://open-app?package=…` — yalnız **güvenli fiiller** (§7.8) | |
 | **Komut satırı** | `--open-app`, `--minimized`, `--mode=window\|desktop` | Tek örnek yönlendirmesi |
 | **Genel kısayol** | Hızlı paneli aç; "uygulama ara" paleti | K9 |
-| **Gezgin** | "Telefona gönder" (SendTo kısayolu) | S; bkz. §6 Y9 |
+| **Gezgin** | "Telefona gönder" (SendTo kısayolu; yalnız telefon bağlıyken görünür) | S; bkz. §6 Y9 |
 
 > **Seçici ol:** 200 uygulamayı Başlat'a dökme. Varsayılan: kullanıcı "Windows'a ekle" der (hızlı panelde/başlatıcıda sağ tık); sihirbaz en sık kullanılan 5'i önerir. Ayarlarda "Hepsini kaldır". Kaldırma (MSI) bizim oluşturduğumuz kısayolları silmez → ayrı temizleme ve belge notu.
 
@@ -499,6 +498,45 @@ Görev çubuğuna (ya da Başlat'a) sabitlenmiş "Play Store"a basıldığında:
 | DeX'te hiç uygulama açık değilse | Doğrudan tepsiye iner | Sorulacak bir şey yok |
 | İlk kez | Küçük soru: **[Pencere moduna geç] [Tamamen kapat] [Vazgeç]** + ☐ "Hatırla" | Yanlışlıkla X tüm oturumu bitirmesin |
 
+### 5.13 Birebir telefon ölçeği (Y15, ✅ onaylandı)
+
+**Fikir:** Phone Link gibi, sanal ekran telefonun **birebir çözünürlüğü ve DPI'ı** ile açılır; PC bu görüntüyü ölçekleyerek gösterir.
+
+| | Bugün ✅ (`windowMath.phoneScaleDpi`) | Olacak |
+|---|---|---|
+| Sanal ekranın boyutu | Pencerenin kendi şekli | Telefonun genişlik × yüksekliği |
+| DPI | Uzun kenarın dp'si telefonunkine eşitlenir | Telefonun DPI'ı |
+| Pencereyi büyütmek | Yakınlaştırır; kare yapınca tablet düzenine geçer | Yalnız yakınlaştırır; oran kilitli, akış yeniden boyutlanmaz |
+
+- Yeni bir seçenek eklenmez: mevcut **"Telefon ölçeği"** buna çevrilir (genel ayar ve pencere başına). Telefonun ölçüleri zaten okunuyor ✅ (`read_phone_metrics`).
+- Uygulama yatay isterse genişlik ve yükseklik yer değiştirir ⚠️ (denenecek).
+- **Kazanç:** iki tarafta aynı düzen; aktarırken ekran boyutu, en küçük genişlik, yerleşim ve yoğunluk değişmez, ön-iniş gerekmez.
+- **Sınır ✅** (`HANDOFF_YAPILANDIRMA_ARASTIRMASI.md`): dokunmatik (`touchscreen`) ve renk kipi (`colorMode`) sanal ekranda eşitlenemiyor. İkisini de `configChanges`'inde bildiren uygulama (Chrome) kesintisiz geçer; bildirmeyen (YouTube, YouTube Music: yalnız renk kipi eksik) **yine bir kez yeniden kurulur**. "Tam kesintisiz" vaat edilmez.
+- **Maliyet:** her pencere telefon çözünürlüğünde akar. Seçenek: ekran telefon boyutunda kalıp görüntü küçültülerek kodlanır ⚠️ (S9).
+
+### 5.14 Pano (Öneri 3, ✅ tarifi netleşti)
+
+Ayrı ekran yok; flyout'un **Telefon** sekmesinde tek satır (sekme kaydırmasız kalmalı). Bağlı değilken görünmez.
+
+```
+Pano   [ Otomatik | Elle ]
+Elle:       [ PC → Telefon ]   [ Telefon → PC ]
+Otomatik:   ✓ Eşit · son: telefondan, 14:32
+```
+
+| Kip | Davranış |
+|---|---|
+| **Otomatik** | İki tarafta en son ne kopyalandıysa diğerine eşitlenir (yankı döngüsü engellenir) |
+| **Elle** | Arka planda **hiçbir yakalama yok**; pano yalnız düğmeye basınca okunur ve yazılır |
+
+- **İçerik:** metin ve resim, **en çok 10 MB**. Üstünde: "Çok büyük — [Dosya olarak gönder]".
+- 💡 **Niyet kuralı:** Elle kipinde de, PC'deki telefon penceresinde yapılan Ctrl+C PC panosuna gelir. Ters yönde Ctrl+V metni bugün de taşıyor ✅.
+- 💡 İki genel kısayol: flyout açmadan gönder / al (K10'daki kısayol eklentisi).
+- 💡 Tıklamadan sonra satırda 3 sn onay: "✓ Telefona kopyalandı: https://…".
+- 💡 Otomatik kipte parola olarak işaretlenen içerik taşınmaz.
+- 💡 Kendi pano geçmişimiz yazılmaz; Windows'un **Win+V** geçmişi kullanılır.
+- ⚠️ **S8:** telefon panosunu okumak (`input/keyboard_control.py` notu: Android 10+ kabuk okuyucusu boş döner; scrcpy ise okuyabiliyor → cihazda doğrula) ve resim kopyalamak (iki yön). PC'den telefona metin yazmak bugün çalışıyor ✅.
+
 ---
 
 ## 6. Yaratıcı öneriler (senin dediklerinin ötesinde)
@@ -507,41 +545,29 @@ Görev çubuğuna (ya da Başlat'a) sabitlenmiş "Play Store"a basıldığında:
 
 | # | Fikir | Çekicilik | Efor | Risk | Not |
 |---|---|---|---|---|---|
-| **Y1** | Başlat/görev çubuğunda **gerçek uygulama** hissi (rozet, ilerleme, Jump List, "(Telefon)" simgesi) | ★★★★★ | M-L | düşük | §5.7; Pencere modunun kalbi |
-| **Y2** | **Doğrulama kodu yakalayıcı** | ★★★★★ | S-M | **yüksek (Android 15+)** | **Önce deneme** |
-| **Y3** | **Sihirli aktarım:** telefonda çekilen ekran görüntüsü/foto PC panosunda; fotoğraf şeridi (sürükle-bırak) | ★★★★ | M | düşük-orta | Phone Link'in sevilen özelliği |
-| **Y4** | **Devam et:** telefonda açık uygulamayı tek tıkla PC penceresine getir | ★★★★ | S-M | düşük | Mevcut "geri al" yolunu keşfedilebilir yapar |
-| **Y5** | **Bildirim devri:** PC'de aktifken telefon susar, ayrılınca normale döner | ★★★★ | M | orta (DND geri yükleme) | Deneysel, açık onaylı |
+| **Y1** | Başlat/görev çubuğunda **gerçek uygulama** hissi (rozet, ilerleme, Jump List, "(Telefon)" simgesi) | ★★★★★ | M-L | düşük | ✅ **Onaylandı.** §5.7; Pencere modunun kalbi |
 | **Y6** | **Kilit/uyku/sunum duyarlılığı:** PC kilitlenince akışlar durur, ses kısılır; açılınca devam | ★★★★ | M | düşük | ✅ **Onaylandı.** Pil/ısı + gizlilik; Öneri 7 ile birleşir |
-| **Y8** | **Arama bildirimi:** kim arıyor + Sustur/Reddet | ★★★ | S-M | orta (⚠️ doğrulanmadı) | Deneysel |
-| **Y9** | **Gezgin'de "Telefona gönder"** (+ moonshot: "Telefonum" klasörü) | ★★★★ (★★★★★ moonshot) | S (moonshot XL) | düşük (moonshot yüksek) | Cloud Files API |
+| **Y9** | **Gezgin'de "Telefona gönder"** | ★★★★ | S | düşük | ✅ **Onaylandı.** Yalnız telefon bağlıyken görünür |
 
-### Y1 — Gerçek uygulama hissi (ayrıntı)
+### Y1 — Gerçek uygulama hissi (✅ onaylandı)
+**Ana ekran kısayolu:** sağ tık → "Ana ekrana kısayol ekle" → Windows masaüstünde uygulamanın simgesi (§5.7).
+
 **Neden çeker:** Kullanıcı "OpenDeX açmak" yerine "WhatsApp'ı açmak" ister. Başlat'ta `WhatsApp (Telefon)` yazıp Enter → pencere. Görev çubuğunda kendi simgesi, okunmamış rozeti, dosya aktarırken ilerleme çubuğu. **Nasıl:** §5.7 + §7.5. **Kabul ölçütü:** Windows aramasında uygulama adı bulunur; sabitlenen simge OpenDeX kapalıyken tıklanınca OpenDeX'i başlatıp uygulamayı açar; rozet telefondaki okunmamışla eşleşir. **Risk:** sabitleme/AUMID davranışı Windows 11'de deneme ister ⚠️.
-
-### Y2 — Doğrulama kodu yakalayıcı (ayrıntı + dürüst engel)
-**Fikir:** Telefona gelen SMS/uygulama bildiriminden 4-8 haneli kodu bul → Windows bildirimi "Doğrulama kodu **482 913** [Kopyala]" (+ isteğe bağlı otomatik panoya kopyala, 60 sn sonra panodan sil). Banka/e-Devlet/alışveriş için günlük değer.
-**Neden boşluk var:** Chrome'un telefondan masaüstüne kod aktarımı yalnız Chrome'da ve **WebOTP destekleyen sitelerde** çalışıyor ✅ ([Chrome](https://developer.chrome.com/docs/identity/cross-device-webotp)); diğer durumlarda elle kopyalama.
-**Engel ✅:** **Android 15, doğrulama kodu içeren bildirimleri "hassas" işaretleyip güvenilmeyen bildirim dinleyicilerinden gizliyor** ("hassas bildirim içeriği gizlendi" yer tutucusu); KDE Connect ve Phone Link bundan etkilendi, Android 16 kilit ekranında da gizliyor ([Android Authority](https://androidauthority.com/android-15-sensitive-notifications-3416414), [KDE hata kaydı](https://bugs.kde.org/show_bug.cgi?id=495146)). Bizim dinleyicimiz telefonda **kabuk kimliğiyle** çalışan sistem dinleyicisi; gizlenip gizlenmeyeceği **bilinmiyor** ⚠️.
-**Deneme (S, Faz 0):** POCO X7 Pro'da (Android 16) kendine bir kodlu SMS gönder; daemon'un gördüğü `text`'e bak. **Yedek plan:** kabuk, `content://sms` sorgusuyla son SMS'i okuyabiliyorsa ⚠️ (HyperOS kısıtlayabilir) kodu oradan al. **İkisi de olmazsa** özelliği vaat etmeyiz.
-**Gizlilik:** kod yalnız bellekte işlenir, **günlüğe yazılmaz** (mevcut ilke: bildirim metni loglanmaz), regex yerelde, panoya kopyalama açık onaylı, otomatik silme.
-
-### Y3 — Sihirli aktarım
-**Fikir:** Telefonda güç+ses ile ekran görüntüsü alırsın → birkaç saniye içinde PC'de bildirim "Ekran görüntüsü alındı [Panoya kopyala] [Kaydet]" (isteğe bağlı otomatik panoya). Hızlı panelde **son 8 fotoğraf/ekran görüntüsü şeridi**; Word'e/Discord'a/Gezgin'e **sürükle-bırak**. Phone Link'te bu özellik var ama sınırlı (en çok 100 dosya, 512 MB, yalnız telefondaki Galeri/Dosyalarım'dan, pencere küçülünce iptal ✅); bizim dosya yöneticimiz yeniden başlatılabilir aktarım ve küçük resim önbelleğine sahip.
-**Nasıl:** telefonda `Pictures/Screenshots` ve `DCIM/Camera` klasörünü izle (daemon olayı ya da kısa aralıkla yeni dosya bakışı) → `adb pull` → önbellek → Windows'a sürükleme için yerel dosya yolu ⚠️ (Tauri'de sürükleme-çıkarma için ek eklenti gerekebilir). **Kabul:** ekran görüntüsünden ≤3 sn içinde bildirim. **Risk:** pil/okuma maliyeti → yalnız bağlıyken, ayarlı; gizlilik → yalnız yerel, açık onay.
-
-### Y4 — Devam et (Continue)
-**Fikir:** Hızlı panelde "Telefonda açık: Instagram [PC'ye getir]"; PC'deki pencerede "Telefona aktar" zaten var. İkisi birlikte Apple "Continuity" duygusu. **Nasıl:** telefondaki görevler listesi zaten okunuyor (arka uçta telefon görevleri); `reclaim` yolu var. **Efor S-M.**
-
-### Y5 — Bildirim devri (deneysel)
-**Fikir:** PC'de aktifken telefonun titremesi/çalması gereksiz (bildirim PC'ye geliyor). OpenDeX telefonu "Rahatsız etme"ye alır; PC kilitlenir/uykuya geçer/OpenDeX kapanırsa **eski duruma döndürür**. **Teknik:** `adb shell cmd notification set_dnd priority|off` ✅ (forum + AOSP kaydı; Android 16'da **doğrulanmadı** ⚠️). **Güvenlik:** çökme/kopma durumunda DND'de takılı kalma en büyük risk → "telefonda değiştirdiğimiz ayarlar" kaydı (mevcut *phone footprint*) + her açılışta temizlik (5555 kapatmada yaptığımız gibi); çağrıları ve yıldızlı kişileri hariç tut; açık onaylı, varsayılan kapalı.
 
 ### Y6 — Kilit/uyku/sunum duyarlılığı (✅ onaylandı)
 **Fikir:** Windows kilitlenince (Win+L) veya uykuya geçince: akışlar durur (telefon ısınmaz, pil harcanmaz), ses kısılır, toast içeriği gizlenir; açılınca kaldığı yerden devam. **Teknik:** oturum kilit/açma bildirimi (WTS) ve güç olayları; sunum durumu için `SHQueryUserNotificationState` ✅. Öneri 7'nin (panik tuşu) "otomatik" yarısıdır.
 
-### Y9 — Gezgin entegrasyonu
-- **Hemen (S):** `%APPDATA%\Microsoft\Windows\SendTo` içine kısayol → dosyaya sağ tık → Gönder → **OpenDeX (telefona)** → `Download/OpenDeX/`'e gider, bildirim "3 dosya gönderildi [Yolu kopyala]".
-- **Moonshot (XL):** Gezgin'in sol bölmesinde **"Telefonum"** klasörü — Windows **Cloud Files API** (OneDrive'ın kullandığı yerleşik mekanizma; sürücü kurulumu gerekmez) ile, dosyalar istendikçe iner ✅ API var ([Microsoft](https://learn.microsoft.com/windows/win32/cfapi/build-a-cloud-file-sync-engine)). Büyük dosyada örtük indirme güvenilirliği sorun olabilir; adb hızı sınırı; küçük resimler. **Rakipte yok**, ama büyük iş: yalnızca ilk beş faz değer ürettikten sonra.
+### Y9 — Telefona gönder (✅ onaylandı)
+`%APPDATA%\Microsoft\Windows\SendTo` içine kısayol: dosyaya sağ tık → Gönder → **OpenDeX (telefona)** → `Download/OpenDeX/`'e gider.
+
+| Durum | Davranış |
+|---|---|
+| Telefon bağlı | Menüde görünür; bitince "3 dosya gönderildi [Yolu kopyala]" |
+| Bağlı değil / OpenDeX kapalı | **Menüde hiç görünmez** (bağlantı gelince eklenir, gidince ve çıkışta silinir; açılışta artık temizlenir) |
+| Gönderirken bağlantı koptu | "Gönderilemedi [Tekrar dene]" |
+
+- Windows 11'de "Gönder" menüsü **"Daha fazla seçenek göster"** altındadır. En üst menüye girmek paket kimliği ister, çok daha büyük iş ⚠️.
+- Gezgin'de "Telefonum" klasörü (Cloud Files API, XL) için karar verilmedi; plana alınmadı.
 
 ---
 
@@ -618,13 +644,12 @@ Yeni giriş yolları `main.jsx`/`App.jsx` içinde `?flyout=1`, `?home=1` gibi (b
 2. **Komut satırı/tek örnek IPC:** yalnızca aynı kullanıcı oturumu; yetki yükseltme yok.
 3. **5555 çakışması:** otomatik bağlanma 5555'te asla sessiz değil (§1.1).
 4. **Bildirim içeriği:** toast kilit ekranında görünebilir → kilitliyken bastır/içeriği gizle seçeneği; ekran paylaşımında gizle seçeneği 💡; **günlüğe metin yazılmaz** (mevcut ilke).
-5. **OTP ve pano:** otomatik kopyalama açık onaylı; panodan otomatik silme; geçmişte hassas kodlar kalıcı saklanmaz.
-6. **Bildirim devri (DND):** her değişiklik "telefonda değiştirdiklerimiz" kaydına; çökmede açılışta geri alma.
-7. **Güncelleme denetimi ile uyum:** Windows entegrasyonu **yeni dış istek eklemez** (`SECURITY_MODEL.md` değişmez); Başlat kısayolları/protokol/otomatik başlat kullanıcı onayı ister ve geri alınabilir.
-8. **Veri:** hiçbir telemetri yok (§11).
+5. **Pano:** arka planda yakalama yalnız Otomatik kipte; parola işaretli içerik taşınmaz; pano metni günlüğe yazılmaz.
+6. **Güncelleme denetimi ile uyum:** Windows entegrasyonu **yeni dış istek eklemez** (`SECURITY_MODEL.md` değişmez); Başlat kısayolları/protokol/otomatik başlat kullanıcı onayı ister ve geri alınabilir.
+7. **Veri:** hiçbir telemetri yok (§11).
 
 ### 7.9 Test stratejisi
-- **Otomatik (pytest/vitest):** mod modeli, geçiş mantığı, kural motoru (bildirim kuralları, OTP deseni — sahte metinlerle), protokol ayrıştırma ve doğrulama, APK hata sınıflayıcı, menü/durum modeli, i18n.
+- **Otomatik (pytest/vitest):** mod modeli, geçiş mantığı, kural motoru (bildirim kuralları — sahte metinlerle), pano eşitleme kuralları (yankı döngüsü, 10 MB sınırı), protokol ayrıştırma ve doğrulama, APK hata sınıflayıcı, menü/durum modeli, i18n.
 - **Elle (senin gözün):** her fazın kontrol listesi (§8 ekinde): tepsi görünürlüğü, flyout konumu (alt/üst/yan görev çubuğu, çok monitör, %125-200 DPI), toast kimliği (MSI/taşınabilir), sabitleme, rozet, Alt-Tab, sanal masaüstü, uyku/kilit, kopma/yeniden bağlanma.
 - **Cihaz:** POCO X7 Pro (HyperOS, Android 16) birincil; Pixel/Samsung için gönüllü (Öneri 5).
 - Windows arayüz otomasyonu (UIA) pahalı; bunun yerine **küçük, tekrarlanabilir elle listeler** + modelin birim testleri.
@@ -654,12 +679,11 @@ Her biri derleme gerektirir; **tam derlemeyi sen istemedikçe yapmam**, işi `ca
 |---|---|---|---|---|
 | **0 — Denemeler (spike)** | 7 küçük deneme (aşağıda) + mod adı kararı + ayar altyapısı (`ui_mode`) | **M** | — | Her deneme için "olur/olmaz/koşullu" kararı; raporu güncellenir |
 | **1 — Her zaman hazır** | Tepsi ikonu+durum+menü, tepsiye küçül, tek örnek+argümanlar, Windows ile başlat, bilinen cihaza güvenli otomatik bağlan, sihirbaz (mod seçimi, "Windows'a kaydet"), güncelleme menü maddesi | **L** | Faz 0 (S1,S2) | Yeniden başlatınca OpenDeX tepside; X ile kapanmaz; 5555 asla sessiz bağlanmaz |
-| **2 — Windows bildirimleri** | Köprü, kimlik, `Aç/Okundu`, kurallar, kilit/sunum duyarlılığı, OTP (Faz 0 sonucuna bağlı), arama (deneysel), sonra satır içi yanıt | **L** | Faz 1; Faz 0 (S4,S5) | Telefon bildirimi ≤2 sn'de toast; tıklama doğru uygulamayı açar; telefonda silince toast silinir |
-| **3 — Hızlı panel** | Flyout (cihaz, kutucuklar, medya, bildirim, uygulama araması, Devam et, fotoğraf şeridi) | **L** | Faz 1; Faz 0 (S3) | 4 görev çubuğu konumu × 2 monitör × 3 DPI'de doğru yerde; Esc/odak kaybı doğru |
+| **2 — Windows bildirimleri** | Köprü, kimlik, `Aç/Okundu`, kurallar, kilit/sunum duyarlılığı, sonra satır içi yanıt | **L** | Faz 1; Faz 0 (S4) | Telefon bildirimi ≤2 sn'de toast; tıklama doğru uygulamayı açar; telefonda silince toast silinir |
+| **3 — Hızlı panel** | Flyout (cihaz, kutucuklar, medya, bildirim, uygulama araması, pano satırı) | **L** | Faz 1; Faz 0 (S3) | 4 görev çubuğu konumu × 2 monitör × 3 DPI'de doğru yerde; Esc/odak kaybı doğru |
 | **4a — Pencere modu çekirdeği** | Uygulama pencereleri (PiP türevi), pencere başına simge/başlık, mod ayarı ve toplu geçiş, Ana Sayfa penceresi, dosya bırakma | **XL** | Faz 1; Faz 0 (S1,S6) | Başlat→uygulama penceresi; mod geçişinde akış kesilmeden pencereler yer değiştirir |
-| **4b — Windows'a yapışma** | Başlat kısayolları, AUMID/sabitleme, Jump List, rozet/ilerleme, SendTo, protokol | **L** | 4a | Arama bulur; sabitlenen simge OpenDeX kapalıyken uygulamayı açar |
-| **5 — Büyüteç özellikler** | Y3, Y4, Y5, Sahneler, Y9-moonshot… her biri bağımsız (karar bekliyor) | değişken | Faz 2-4 | Özellik başına §6 ölçütleri |
-| **Paralel iz** | Ekran görüntüsü (4), APK bırakma (9), Android 16 testi + DeX belgesi (5), tanı+sihirbaz içeriği (2) | **S-M** her biri | — | Bağımsız çıkar |
+| **4b — Windows'a yapışma** | Başlat kısayolları, AUMID/sabitleme, Jump List, rozet/ilerleme, protokol | **L** | 4a | Arama bulur; sabitlenen simge OpenDeX kapalıyken uygulamayı açar |
+| **Paralel iz** | Ekran görüntüsü (4), APK bırakma (9), Telefona gönder (Y9), birebir telefon ölçeği (Y15), tanı+sihirbaz içeriği (2). Sonraya: Android 16 testi + DeX belgesi (5) | **S-M** her biri | — | Bağımsız çıkar |
 
 ### Faz 0 denemeleri (her biri 0,5-1 gün)
 
@@ -669,9 +693,9 @@ Her biri derleme gerektirir; **tam derlemeyi sen istemedikçe yapmam**, işi `ca
 | S2 | **Tepsi ikonu**: `.icon()` atayınca görünüyor mu; taşma menüsü davranışı | Faz 1 |
 | S3 | **Flyout prototipi**: konum (`rect`), odak kaybı yarışı, Acrylic, köşe yuvarlama, çok monitör/DPI | Faz 3 |
 | S4 | **Toast**: MSI'da kimlik, taşınabilirde kimlik, tıklama olayı, düğme | Faz 2 yaklaşımı (eklenti mi, `windows` crate mi) |
-| S5 | **OTP**: Android 16'da bildirim içeriği gizleniyor mu; `content://sms` yedeği | Y2 |
 | S6 | **Pencere kimliği**: PiP penceresine AUMID/Relaunch verip görev çubuğuna sabitlenebiliyor mu | Y1, Faz 4b |
-| S7 | **Telefon tarafı**: `cmd notification set_dnd` ve çağrı tuşları (`KEYCODE_ENDCALL`/`CALL`) Android 16'da çalışıyor mu | Y5, Y8 (çağrı tuşları topluluk kaynaklı, resmî değil ⚠️) |
+| S8 | **Pano**: telefon panosunu okumak, resim kopyalamak (iki yön) | Öneri 3 (§5.14) |
+| S9 | **Birebir telefon ölçeği**: telefon çözünürlüğünde 1-3 pencerenin yükü; küçültülmüş kodlama; yatay dönüş | Y15 (§5.13) |
 
 ---
 
@@ -680,13 +704,15 @@ Her biri derleme gerektirir; **tam derlemeyi sen istemedikçe yapmam**, işi `ca
 | Özellik | Nerede | Pencere modunda | Masaüstü modunda |
 |---|---|---|---|
 | Sihirbaz + tanı (2) | Paralel iz → Faz 1 | İlk açılışta; mod seçimi | Aynı |
-| Pano (3) | Faz 2-3 | Hızlı panelde "Pano" bölümü + Windows panosu | DeX hızlı paneli |
+| Pano (3) | Faz 2-3 | Hızlı panelde "Pano" satırı + kısayollar | DeX hızlı paneli |
 | Ekran görüntüsü (4) | Paralel iz | Pencere başlığı düğmesi + Jump List + kısayol | Başlık düğmesi + kısayol |
 | Dosyayı pencereye bırak (6) | Faz 4a | Uygulama penceresine bırak | DeX penceresine bırak |
 | Panik tuşu / gizlilik (7) | Faz 2 + genel kısayol | Tepsi + kilit duyarlılığı | Aynı |
 | Kilit/uyku/sunum duyarlılığı (Y6) | Faz 2 | PC kilitlenince/uyuyunca akışlar durur, ses kısılır, bildirim içeriği gizlenir; açılınca devam | Aynı |
 | APK bırak (9) | Paralel iz | Ana Sayfa/hızlı panel/pencere | Masaüstü/Dosyalar |
-| Sahneler (8) | Faz 5 | Başlat kısayolu / panel düğmesi | DeX düzeni |
+| Gerçek uygulama hissi (Y1) | Faz 4a-4b | Başlat, görev çubuğu, ana ekran kısayolu, rozet, Jump List | Ana ekran kısayolu aynı |
+| Telefona gönder (Y9) | Paralel iz | Gezgin sağ tık (telefon bağlıyken) | Aynı |
+| Birebir telefon ölçeği (Y15) | Paralel iz | Pencere telefon oranında | DeX penceresi telefon oranında |
 
 ---
 
@@ -714,8 +740,6 @@ OpenDeX **hiçbir kullanım verisi toplamıyor** ve toplamamalı. Ölçüt yerin
 | R2 | Tepsi ikonu görünmüyor / taşma menüsünde | Kullanıcı OpenDeX'i bulamaz | `.icon()`; sihirbaz yönlendirmesi; S2 |
 | R3 | Toast kimliği (taşınabilir) / düğme tıklaması çalışmıyor | Bildirimler yarım | AUMID kaydı; protokol etkinleştirme; kademeli aşamalar; S4 |
 | R4 | N pencere = N WebView2 → bellek/GPU | Yavaşlama | Ölçüm; fps/dondurma politikaları; efektleri kapat |
-| R5 | OTP bildirimleri Android 15+'te gizli | Y2 yapılamaz | S5; `content://sms` yedeği; yoksa vaat etme |
-| R6 | DND'de takılı kalma (bildirim devri) | Kullanıcı çağrı kaçırır | Footprint kaydı + açılışta temizlik; çağrı/yıldızlı hariç; açık onay |
 | R7 | Otomatik bağlanma ↔ 5555 güvenlik paneli | Güvenlik zayıflar | 5555 asla sessiz bağlanmaz |
 | R8 | Protokol/komut satırı kötüye kullanımı | Dışarıdan tetikleme | Yalnız güvenli fiiller, doğrulama |
 | R9 | Phone Link ile çift bildirim | Kullanıcı kafası karışır | Ayarlarda uyarı |
@@ -751,7 +775,7 @@ OpenDeX **hiçbir kullanım verisi toplamıyor** ve toplamamalı. Ölçüt yerin
 | **K8** | Pencere X davranışı | Mevcut: telefonda park et |
 | **K9** | Hızlı panel tetikleyici | Sol tık = panel, çift tık = Ana Sayfa, sağ tık = menü; genel kısayol ayarlanabilir |
 | **K10** | Yeni Rust bağımlılıkları (§7.11) | Kabul; `cargo check` ile ilerlerim, tam derlemeyi sen istersen |
-| **K11** | Yaratıcı öneriler (§6) hangileri? | ✅ **Y6 onaylandı** (2026-12-05). Y7, Y10 zaten var; Y11-Y14 reddedildi → çıkarıldı. Kalanlar (Y1-Y5, Y8, Y9) için önerim: Y1, Y3, Y4 kesin; Y2 (S5 sonucuna göre); Y5/Y8 deneysel; Y9-moonshot sonra |
+| **K11** | Yaratıcı öneriler (§6) hangileri? | ✅ **Karar verildi** (2026-12-10): Y1, Y6, Y9 ve Y15 onaylandı. Y4, Y7, Y10 zaten var; Y2, Y3, Y5, Y8, Y11-Y14 ve Sahneler (8) reddedildi → çıkarıldı. Öneri 5 sonraya |
 | **K13** | Konumlandırma: "DeX'in devamı" mı, "her telefonda sınırsız pencere" mi? | İkincisi ana mesaj; birincisi arama kelimesi olarak yan mesaj (R12'ye dikkat) |
 | **K14** | Bağlanmayı bekleyen uygulama sınırı ve açılış kuyruğu | Bekleyen **≤ 3**, aynı anda başlatılan **≤ 2** (ısıya göre 1); ikisi de ayarlanır (§5.11) |
 | **K15** | DeX masaüstünde X ne yapsın? | **Pencere moduna dön** (tamamen kapatma); ilk seferde sor + "hatırla"; tam çıkış tepsi menüsünde (§5.12) |
@@ -762,7 +786,7 @@ OpenDeX **hiçbir kullanım verisi toplamıyor** ve toplamamalı. Ölçüt yerin
 
 ## 15. Sonraki adım
 
-1. Kalan kararları yanıtla (özellikle K1, K10 ve K11'de kalan Y1-Y5, Y8, Y9); §3'teki terimlerden **aklındakini yaz**.
+1. Kalan kararları yanıtla (özellikle K1 ve K10); §3'teki terimlerden **aklındakini yaz**.
 2. **Faz 0'ı başlat:** 7 deneme, her biri ürüne dokunmadan; sonuçlarla bu raporu güncelle ("olur/olmaz/koşullu").
 3. Paralel iz: ekran görüntüsü + APK bırakma (bağımsız, küçük).
 4. Her adımda: testler yeşil → CHANGELOG → belgeler → `CEVIRI_MEMORY.md`; **commit yalnız sen isteyince**, `opendex-tools.jar` hariç.
@@ -781,11 +805,8 @@ Bu oturumda okunanlar (doğrulananlar ✅ olarak işaretlendi):
 - Bildirimler: [Microsoft — AppUserModelID ile toast](https://msdn.microsoft.com/en-US/library/hh802762) · [Paketsiz uygulamalardan toast](https://learn.microsoft.com/en-us/windows/apps/design/shell/tiles-and-notifications/send-local-toast-other-apps) · [tauri-winrt-notification](https://docs.rs/crate/tauri-winrt-notification/0.7.1/source/src/lib.rs)
 - Görev çubuğu: [RelaunchCommand](https://learn.microsoft.com/en-US/windows/win32/properties/props-system-appusermodel-relaunchcommand) · [SHGetPropertyStoreForWindow](https://learn.microsoft.com/windows/win32/api/shellapi/nf-shellapi-shgetpropertystoreforwindow) · [SetOverlayIcon](https://msdn.microsoft.com/en-us/library/dd391696%28VS.85%29.aspx)
 - Fluent: [Geometri](https://learn.microsoft.com/en-us/windows/apps/design/signature-experiences/geometry) · [Malzemeler](https://learn.microsoft.com/windows/apps/design/signature-experiences/materials) · [Widgets](https://learn.microsoft.com/windows/apps/design/widgets)
-- Android 15/16 OTP gizleme: [Android Authority](https://androidauthority.com/android-15-sensitive-notifications-3416414) · [KDE Connect hata kaydı](https://bugs.kde.org/show_bug.cgi?id=495146) · Chrome çapraz cihaz kod: [Chrome](https://developer.chrome.com/docs/identity/cross-device-webotp)
-- DND komutu: [Mudita forumu](https://forum.mudita.com/t/how-to-do-not-disturb-with-adb/14815) (AOSP kaydıyla birlikte; Android 16'da doğrulanmadı)
 - APK kurulum hataları: [APKMirror](https://www.apkmirror.com/?p=11711426) · [Bayton](https://bayton.org/android/android-14-minimum-sdk/)
-- Cloud Files API: [Microsoft](https://learn.microsoft.com/windows/win32/cfapi/build-a-cloud-file-sync-engine)
 - Sunum/tam ekran durumu: [SHQueryUserNotificationState](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/ne-shellapi-query_user_notification_state)
 - Repodan: `src-tauri/src/{main,tray,window_icon,webview_memory}.rs`, `src-tauri/tauri.conf.json`, WiX `main.wxs`, `window/titlebar/useOsWindowController.js`, `window/PipApp.jsx`, `window/pip/*`, `backend/app/schemas/notifications.py`, `docs/research/WEBVIEW2_MEMORY.md`, `docs/DEVICE_COMPATIBILITY.md`, GitHub Releases API (`download_count`).
 
-**Doğrulanamayanlar (⚠️) ve dayandığı kaynak türü:** toast satır içi yanıtın Windows'ta davranışı, gizli WebView2'nin gerçek kısılma süresi, `cmd notification set_dnd` ve çağrı tuşlarının Android 16'da davranışı, telefon kabuğunun `content://sms` okuyabilmesi, pencere başına AUMID ile sabitleme, KDE Connect/macOS ayrıntıları (genel bilgi). Bunlar Faz 0 denemeleriyle ölçülür.
+**Doğrulanamayanlar (⚠️) ve dayandığı kaynak türü:** toast satır içi yanıtın Windows'ta davranışı, gizli WebView2'nin gerçek kısılma süresi, telefon panosunu okuma ve resim kopyalama, telefon çözünürlüğünde akışın yükü, pencere başına AUMID ile sabitleme, KDE Connect/macOS ayrıntıları (genel bilgi). Bunlar Faz 0 denemeleriyle ölçülür.
