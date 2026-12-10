@@ -163,28 +163,31 @@ pub fn shutdown_backend(app: &AppHandle) {
     }
 }
 
-/// POST /api/system/shutdown with the API token over a plain loopback socket (no HTTP client dependency). True when
-/// the backend accepted (202) — it is then ending itself.
+/// The backend's own cleanup would close the phone's password-less port with nobody to ask. A restart is not leaving: it stays.
+pub fn keep_phone_port_through_restart(app: &AppHandle) {
+    let _ = post(app, "/api/device/tcpip/exit-choice", r#"{"close":false}"#);
+}
+
+/// True when the backend accepted the request to end (202) — it is then ending itself.
 fn request_shutdown(app: &AppHandle) -> bool {
-    let Some(token) = api_token(app.clone()) else {
-        return false;
-    };
-    let Ok(addr) = BACKEND_ADDR.parse::<SocketAddr>() else {
-        return false;
-    };
-    let Ok(mut stream) = TcpStream::connect_timeout(&addr, Duration::from_millis(500)) else {
-        return false;
-    };
+    post(app, "/api/system/shutdown", "") == Some(202)
+}
+
+/// POST with the API token over a plain loopback socket (no HTTP client dependency). The HTTP status, if any.
+fn post(app: &AppHandle, path: &str, body: &str) -> Option<u16> {
+    let token = api_token(app.clone())?;
+    let addr = BACKEND_ADDR.parse::<SocketAddr>().ok()?;
+    let mut stream = TcpStream::connect_timeout(&addr, Duration::from_millis(500)).ok()?;
     let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
     let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
     let request = format!(
-        "POST /api/system/shutdown HTTP/1.1\r\nHost: {BACKEND_ADDR}\r\nAuthorization: Bearer {token}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        "POST {path} HTTP/1.1\r\nHost: {BACKEND_ADDR}\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
     );
-    if stream.write_all(request.as_bytes()).is_err() {
-        return false;
-    }
+    stream.write_all(request.as_bytes()).ok()?;
     let mut status = [0u8; 12]; // "HTTP/1.1 202"
-    stream.read_exact(&mut status).is_ok() && &status[9..12] == b"202"
+    stream.read_exact(&mut status).ok()?;
+    std::str::from_utf8(&status[9..12]).ok()?.parse().ok()
 }
 
 /// The backend's per-user API token (backend/app/api/auth.py): `~/.opendex/api-token`, written with mode 0600 by

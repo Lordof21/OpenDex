@@ -1,17 +1,23 @@
 // OpenDeX native shell (Tauri, system webview, ~10MB binary).
 //
-// ONE native window only: every panel is a DOM element inside it.
-// Tauri's own window management (native title bars, native resize) is
-// intentionally unused for panels — the shell provides the outer frame, the
-// OS taskbar presence and the system tray; the desktop metaphor is React's.
+// The main window is the DeX desktop: its panels are DOM elements, the shell only provides the frame, the taskbar
+// presence and the system tray. Beside it there are the tray quick panel (flyout.rs) and the popped-out app windows.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod app_links;
+mod capture;
+mod desktop;
 mod files;
+mod flyout;
 mod gpu;
+mod launch;
+mod pip_edges;
 mod pointer;
+mod presence;
 mod restart;
 mod sidecar;
+mod taskbar;
 mod tray;
 mod webview_memory;
 mod window_icon;
@@ -21,8 +27,25 @@ use tauri::Manager;
 fn main() {
     // Before anything can create a webview: the user's graphics-card choice becomes a WebView2 switch (gpu.rs).
     gpu::apply_saved_preference();
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if launch::parse(&args).is_some() {
+        launch::allow_foreground(); // OpenDeX may already be running: it opens the window, this process hands over its turn
+    }
     tauri::Builder::default()
+        // First: a second launch hands its request (an app shortcut, "Send to") to the running app, or just brings it
+        // forward (it may be sitting in the tray).
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if !launch::receive(app, args.get(1..).unwrap_or_default()) {
+                desktop::show(app, None);
+            }
+        }))
+        .manage(flyout::FlyoutState::default())
+        .manage(app_links::AppWindows::default())
+        .manage(launch::LaunchQueue::default())
+        .manage(presence::Presence::default())
+        .manage(capture::Recordings::default())
         .plugin(window_icon::init())
+        .plugin(pip_edges::init())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(
@@ -41,19 +64,63 @@ fn main() {
             sidecar::api_token,
             files::fs_shell_token,
             files::fs_pick_folder,
-            files::fs_pick_files
+            files::fs_pick_files,
+            flyout::flyout_show,
+            flyout::flyout_hide,
+            desktop::show_desktop,
+            desktop::hide_desktop,
+            desktop::desktop_visible,
+            desktop::set_quit_on_close,
+            desktop::quit_app,
+            desktop::quit_ack,
+            desktop::finish_quit,
+            desktop::cancel_quit,
+            desktop::reveal_for_question,
+            launch::take_launches,
+            app_links::save_app_icon,
+            app_links::create_app_shortcut,
+            app_links::set_send_to,
+            app_links::identify_app_window,
+            presence::set_panic_hotkey,
+            capture::save_screenshot,
+            capture::recording_start,
+            capture::recording_append,
+            capture::recording_finish,
+            taskbar::set_jump_list,
+            taskbar::set_window_badge
         ])
-        .setup(|app| {
+        .setup(move |app| {
             tray::build_tray(app)?;
             sidecar::init(app.handle());
             sidecar::spawn_backend(app.handle().clone());
+            if let Err(err) = flyout::window(app.handle()) {
+                log::warn!("[flyout] could not create the panel: {err}"); // the tray click tries again
+            }
+            app_links::remove_send_to(app.handle()); // a "Send to" entry left by a run that was killed
+            app_links::refresh_shortcuts(app.handle());
+            presence::watch(app.handle());
+            // The main window starts hidden (tauri.conf.json): started from an app shortcut it stays in the tray.
+            if launch::receive(app.handle(), &args) {
+                launch::show_if_not_taken(app.handle());
+            } else if let Some(main) = app.get_webview_window("main") {
+                main.show()?;
+            }
             Ok(())
         })
         .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { .. } = event {
+                app_links::release_window(window);
+            }
+            match window.label() {
+                "main" => desktop::on_window_event(window, event),
+                flyout::LABEL => flyout::on_window_event(window, event),
+                _ => {}
+            }
             // Only the MAIN window ends the app. The PiP windows (`os-window-*`, `ws-pip-*`) are opened and closed all the time; their
             // `Destroyed` used to shut the backend down too (in the packaged app a closing PiP killed the backend).
             if let tauri::WindowEvent::Destroyed = event {
                 if ends_the_app(window.label()) {
+                    app_links::remove_send_to(window.app_handle());
                     sidecar::shutdown_backend(window.app_handle());
                 }
             }

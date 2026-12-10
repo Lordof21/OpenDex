@@ -1,37 +1,40 @@
-// System tray: show/hide + quit. The tray icon is also where the
-// project-settings surface is visually anchored.
+// System tray: a left click opens the quick panel (flyout.rs), a right click a short menu.
 
 use tauri::{
     menu::{Menu, MenuItem},
-    tray::TrayIconBuilder,
-    App, Manager,
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    App,
 };
 
-pub fn build_tray(app: &App) -> tauri::Result<()> {
-    let show = MenuItem::with_id(app, "show", "Göster/Gizle", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "Çıkış", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&show, &quit])?;
+use crate::{desktop, flyout};
 
-    TrayIconBuilder::new()
+pub fn build_tray(app: &App) -> tauri::Result<()> {
+    let panel = MenuItem::with_id(app, "panel", "Paneli aç", true, None::<&str>)?;
+    let dex = MenuItem::with_id(app, "dex", "DeX'e geç", true, None::<&str>)?;
+    let settings = MenuItem::with_id(app, "settings", "Ayarlar", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "OpenDeX'ten çık", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&panel, &dex, &settings, &quit])?;
+
+    let mut tray = TrayIconBuilder::new()
         .menu(&menu)
+        .show_menu_on_left_click(false)
         .tooltip("OpenDeX")
         .on_menu_event(|app, event| match event.id.as_ref() {
-            "show" => {
-                if let Some(window) = app.get_webview_window("main") {
-                    if window.is_visible().unwrap_or(false) {
-                        let _ = window.hide();
-                    } else {
-                        let _ = window.show();
-                        let _ = window.set_focus();
-                    }
-                }
-            }
-            "quit" => {
-                crate::sidecar::shutdown_backend(app);
-                app.exit(0);
-            }
+            "panel" => flyout::show(app),
+            "dex" => desktop::show(app, None),
+            "settings" => desktop::show(app, Some("settings")),
+            "quit" => desktop::request_quit(app),
             _ => {}
         })
-        .build(app)?;
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, rect, .. } = event {
+                flyout::toggle(tray.app_handle(), rect);
+            }
+        });
+    // Without an icon Windows draws an empty, unclickable-looking slot.
+    if let Some(icon) = app.default_window_icon() {
+        tray = tray.icon(icon.clone());
+    }
+    tray.build(app)?;
     Ok(())
 }

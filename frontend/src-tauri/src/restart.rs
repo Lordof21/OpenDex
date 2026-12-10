@@ -14,6 +14,8 @@ pub async fn restart_app(app: tauri::AppHandle) -> Result<(), String> {
     if cfg!(debug_assertions) {
         return Err("dev_session".to_string());
     }
+    crate::app_links::remove_send_to(&app);
+    crate::sidecar::keep_phone_port_through_restart(&app);
     crate::sidecar::shutdown_backend(&app);
     app.restart();
 }

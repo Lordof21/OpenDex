@@ -16,6 +16,8 @@ tauri = { version = "2", features = ["tray-icon", "devtools"] }
 tauri-plugin-shell = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-log = "2"
+# A second launch focuses the running app: closing the window keeps OpenDeX in the tray.
+tauri-plugin-single-instance = "2"
 log = "0.4"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -23,8 +25,21 @@ serde_json = "1"
 # WebView2 memory target (src/webview_memory.rs). Same versions Tauri/wry already resolve in Cargo.lock, so nothing new is built.
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.39"
-# Win32_UI_*: the PiP asks whether the mouse button is still down (src/pointer.rs); tao already enables both, so nothing new is built.
-windows = { version = "0.62", features = ["Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
+# Win32_UI_*: the PiP asks whether the mouse button is still down (src/pointer.rs). The rest: shortcuts and window identity
+# (src/app_links.rs). The crate itself is already built for tao.
+windows = { version = "0.62", features = [
+  "Win32_Storage_EnhancedStorage",
+  "Win32_Storage_FileSystem",
+  "Win32_System_Com",
+  "Win32_System_Com_StructuredStorage",
+  "Win32_System_RemoteDesktop",
+  "Win32_System_Variant",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_Shell",
+  "Win32_UI_Shell_Common",
+  "Win32_UI_Shell_PropertiesSystem",
+  "Win32_UI_WindowsAndMessaging",
+] }
 
 [profile.release]
 codegen-units = 1
