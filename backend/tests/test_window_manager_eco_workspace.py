@@ -25,6 +25,8 @@ from __future__ import annotations
 import asyncio
 
 import pytest
+from app.storage import settings_db
+from app.schemas import ProjectSettings
 from unittest.mock import AsyncMock
 
 from app.config import Settings
@@ -158,11 +160,11 @@ def _patch_deep_navigator(monkeypatch):
     async def _fake_find_task(adb, pkg, display_id=None, serial=None):
         return f"task-{pkg}"
 
-    async def _fake_resolve_activity(adb, serial, pkg):
+    async def _fake_resolve_activity(adb, serial, pkg, **_):
         return f"{pkg}/.MainActivity"
 
     monkeypatch.setattr(nav, "find_task_id_for_package", _fake_find_task)
-    monkeypatch.setattr(nav, "_resolve_default_launcher_activity", _fake_resolve_activity)
+    monkeypatch.setattr("app.device.android_shell.resolve_package_component", _fake_resolve_activity)
 
 
 @pytest.fixture(autouse=True)
@@ -1557,3 +1559,88 @@ async def test_workspace_to_phone_and_back_returns_freeform_in_its_box_not_fulls
     assert manager.get_session(a.window_id).state.locus == "workspace"
     assert manager._eco_workspace.get_task(a.window_id).parked is False
     assert tuple(manager._eco_workspace.get_task(a.window_id).bounds) == tuple(box)
+
+
+# ---------------------------------------------------------------- X on a Workspace window follows the same setting
+
+
+async def _eco_member_with_task(manager, monkeypatch, *, found_on_phone: bool):
+    """One member whose task is "77"; the move to the phone (when asked) really "happens" for the later look."""
+    import app.device.deep_navigator as nav
+    import app.windows.window_manager as wm
+
+    handle = await manager.open_window_in_workspace("com.app.a")
+    manager._eco_workspace.get_task(handle.window_id).task_id = "77"
+    where = {"task_on_phone": False}
+
+    async def find_task(adb, pkg, display_id=None, serial=None):
+        if str(display_id) == "0":
+            return "77" if where["task_on_phone"] else None
+        return None if where["task_on_phone"] else "77"
+
+    async def move(adb, task_id, target, **_):
+        where["task_on_phone"] = found_on_phone
+
+    monkeypatch.setattr(nav, "find_task_id_for_package", find_task)
+    monkeypatch.setattr(wm, "move_task_to_display", move)
+    manager._adb.shell_calls.clear()
+    return handle
+
+
+@pytest.mark.asyncio
+async def test_x_on_a_workspace_window_keeps_the_app_on_the_phone(manager, monkeypatch):
+    handle = await _eco_member_with_task(manager, monkeypatch, found_on_phone=True)
+
+    await manager.close_window(handle.window_id)
+
+    calls = manager._adb.shell_calls
+    assert not any("force-stop" in c or "stack remove" in c for c in calls)
+    assert manager.list_windows() == []
+
+
+@pytest.mark.asyncio
+async def test_x_on_a_workspace_window_closes_the_task_when_close_is_chosen(manager, monkeypatch):
+    await settings_db.save_project_settings(ProjectSettings(window_close_action="close"))
+    handle = await _eco_member_with_task(manager, monkeypatch, found_on_phone=True)
+
+    await manager.close_window(handle.window_id)
+
+    calls = manager._adb.shell_calls
+    assert "am stack remove 77" in calls
+    assert "am force-stop com.app.a" in calls      # the fake task survived the removal: the last resort ran
+    assert manager.list_windows() == []
+
+
+@pytest.mark.asyncio
+async def test_x_on_a_parked_workspace_member_never_touches_the_app(manager, monkeypatch):
+    await settings_db.save_project_settings(ProjectSettings(window_close_action="close"))
+    handle = await _eco_member_with_task(manager, monkeypatch, found_on_phone=True)
+    await manager._eco_workspace.park_task(handle.window_id)
+    manager._sessions[handle.window_id].state.handoff_to_phone = True
+    manager._adb.shell_calls.clear()
+
+    await manager.close_window(handle.window_id)
+
+    assert not any("force-stop" in c or "stack remove" in c for c in manager._adb.shell_calls)
+
+
+@pytest.mark.asyncio
+async def test_ending_the_session_never_closes_a_workspace_app_even_with_a_dead_server(manager, monkeypatch):
+    await settings_db.save_project_settings(ProjectSettings(window_close_action="close"))
+    await _eco_member_with_task(manager, monkeypatch, found_on_phone=True)
+    manager._eco_workspace.server.stopped = True          # the shared server died with the link
+
+    await manager.close_all()
+
+    assert not any("force-stop" in c or "stack remove" in c for c in manager._adb.shell_calls)
+
+
+@pytest.mark.asyncio
+async def test_the_workspace_display_streams_with_the_users_quality_settings(manager):
+    await settings_db.save_project_settings(ProjectSettings(max_fps=30, video_codec="h264"))
+
+    handle = await manager.open_window_in_workspace("com.app.a")
+
+    spawned = manager._eco_workspace.server.spawn_kwargs
+    assert spawned["max_fps"] == 30 and spawned["video_codec"] == "h264"
+    assert manager._sessions[handle.window_id].max_fps == 30

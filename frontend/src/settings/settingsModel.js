@@ -155,6 +155,12 @@ export const SETTING_ITEMS = {
     description: t('settings.telefondan_kapatilan_uygulamanin_2'),
     keywords: [t('settings.son_kullanilanlar'), 'kapat', t('settings.yeniden_ac'), 'rozet'],
   },
+  windowClose: {
+    section: 'windows',
+    title: t('common.x_dugmesine_basilinca'),
+    description: t('settings.x_kapsam_notu'),
+    keywords: ['x', 'kapat', 'close', 'workspace', 'vd', t('common.telefonda_acik_kalsin'), t('common.uygulama_kapansin')],
+  },
   mouseLook: {
     section: 'windows',
     title: t('settings.fare_ile_nisan_al_oyun_duzeni'),
@@ -507,6 +513,11 @@ export const APP_CLOSED_OPTIONS = [
   { value: 'badge', label: t('common.pencerede_goster'), description: t('settings.pencere_kalir_ustunde_yeniden_ac'), tag: t('common.yeniden_ac') },
 ];
 
+export const WINDOW_CLOSE_OPTIONS = [
+  { value: 'keep', label: t('common.telefonda_acik_kalsin'), description: t('settings.x_acik_kalsin_aciklama'), tag: t('common.varsayilan') },
+  { value: 'close', label: t('common.uygulama_kapansin'), description: t('settings.x_kapansin_aciklama') },
+];
+
 /** Masaüstü arayüzünü çizen ekran kartı (gpu.rs): değerler `lib/gpuPreference.js` GPU_MODES ile aynı. */
 export const GPU_OPTIONS = [
   { value: 'auto', label: t('settings.windows_a_birak'), description: t('settings.genellikle_islemcideki_tumlesik_gpu_az_pil'), tag: t('common.varsayilan') },
@@ -541,6 +552,7 @@ export const SETTING_OPTIONS = {
   handoffWindowing: HANDOFF_OPTIONS,
   handoffPrelanding: PRELANDING_OPTIONS,
   appClosed: APP_CLOSED_OPTIONS,
+  windowClose: WINDOW_CLOSE_OPTIONS,
   theme: THEME_OPTIONS,
   gpuPreference: GPU_OPTIONS,
 };

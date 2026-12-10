@@ -111,11 +111,11 @@ def _patch_navigator(monkeypatch):
     async def _fake_find_task(adb, pkg, display_id=None, serial=None):
         return "task-eco-1"
 
-    async def _fake_resolve_activity(adb, serial, pkg):
+    async def _fake_resolve_activity(adb, serial, pkg, **_):
         return f"{pkg}/.MainActivity"
 
     monkeypatch.setattr(nav, "find_task_id_for_package", _fake_find_task)
-    monkeypatch.setattr(nav, "_resolve_default_launcher_activity", _fake_resolve_activity)
+    monkeypatch.setattr("app.device.android_shell.resolve_package_component", _fake_resolve_activity)
 
 
 @pytest.fixture(autouse=True)

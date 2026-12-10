@@ -28,6 +28,7 @@ import { Callout, ChoiceGroup, Group, Page, PrecisionSlider, SliderField, Toggle
 import { MOUSE_SENSITIVITY_RANGE, useKeymapStore } from '../../keymapper/keymapStore.js';
 import {
   APP_CLOSED_OPTIONS,
+  WINDOW_CLOSE_OPTIONS,
   GPU_OPTIONS,
   HANDOFF_OPTIONS,
   PRELANDING_OPTIONS,
@@ -111,6 +112,9 @@ export function WindowsSection({ ctl }) {
           <p className="mt-2 text-[11px] leading-[15px] text-muted-foreground">
             {t('settings.bu_secim_yalniz_telefona_aktar')}
           </p>
+        </ChoiceGroup>
+        <ChoiceGroup item="windowClose" icon={Blocks} options={WINDOW_CLOSE_OPTIONS} value={v.windowClose} onChange={a.setWindowClose} columns={2}>
+          <p className="mt-2 text-[11px] leading-[15px] text-muted-foreground">{t('settings.x_kapsam_notu')}</p>
         </ChoiceGroup>
         <ChoiceGroup item="appClosed" icon={Blocks} options={APP_CLOSED_OPTIONS} value={v.appClosed} onChange={a.setAppClosed} columns={2} />
       </div>

@@ -8,11 +8,44 @@ from __future__ import annotations
 import contextlib
 from typing import Any, Awaitable, Callable
 
+from ..config import Settings
+from ..storage import settings_db
 from .mirror_packages import is_mirror_package
 from .scrcpy_launcher import ScrcpySockets, serialize_start_app
 
 # The phone mirror streams the full physical screen (display 0): below this it smears on scrolling text.
 MIRROR_MIN_BITRATE = 24_000_000
+
+
+def resolution_aware_bitrate(width: int, height: int, fps: int, configured_bitrate: int, settings: Settings) -> int:
+    """A FLOOR, not the actual value: ``max(configured_bitrate, w*h*fps*bpp)``.
+
+    ``video_bit_rate`` used to be a single, resolution-agnostic project
+    setting — opening a small windowed panel and later growing it (dynamic
+    bucket growth, or dynamic_fit continuously enlarging the request) never
+    re-examined it, so the SAME bitrate budget that looked fine small kept
+    getting reused at a much larger target — visible blocking/softness
+    ("kalite düşüyor"), worst on screen content (sharp text/UI edges compress
+    far worse than camera video). Never LOWERS what the user explicitly
+    configured for a small target — only raises an under-provisioned one for
+    a large target. See Settings.MIN_BITS_PER_PIXEL_PER_FRAME's docstring for
+    how the floor constant itself was chosen.
+    """
+    floor = int(width * height * max(fps, 1) * settings.MIN_BITS_PER_PIXEL_PER_FRAME)
+    return max(configured_bitrate, floor)
+
+
+async def user_stream_quality(settings: Any, width: int, height: int) -> tuple[int, int, str]:
+    """(max_fps, video_bit_rate, codec) of the user's settings for a `width`x`height` display — what a window gets when
+    opened, for the displays built elsewhere (the shared Workspace display, a member taken out of it). The build's
+    defaults when the settings cannot be read."""
+    try:
+        project = await settings_db.get_project_settings()
+        return (project.max_fps,
+                resolution_aware_bitrate(width, height, project.max_fps, project.video_bit_rate, settings),
+                project.video_codec)
+    except Exception:  # noqa: BLE001
+        return settings.DEFAULT_MAX_FPS, settings.DEFAULT_VIDEO_BIT_RATE, "auto"
 
 
 def flex_display_enabled(project: Any, settings: Any) -> bool:

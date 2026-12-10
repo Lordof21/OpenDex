@@ -19,7 +19,7 @@ from ..logging_config import window_logger
 from ..schemas import VisibilityState
 from ..storage import settings_db
 from . import resource_budget
-from .session_reconfigure import resolution_aware_bitrate
+from .spawn_profile import resolution_aware_bitrate
 
 if TYPE_CHECKING:
     from ..schemas import DeviceProfile

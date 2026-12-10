@@ -107,11 +107,11 @@ def _patch_navigator(monkeypatch):
     async def _find(adb, pkg, display_id=None, serial=None):
         return "task-1"
 
-    async def _resolve(adb, serial, pkg):
+    async def _resolve(adb, serial, pkg, **_):
         return f"{pkg}/.MainActivity"
 
     monkeypatch.setattr(nav, "find_task_id_for_package", _find)
-    monkeypatch.setattr(nav, "_resolve_default_launcher_activity", _resolve)
+    monkeypatch.setattr("app.device.android_shell.resolve_package_component", _resolve)
 
 
 def _mgr(adb, events, profile=None, daemon=None):

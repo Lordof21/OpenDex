@@ -1,4 +1,4 @@
-"""X on a window must not destroy the app: its task goes to the phone's background (CLOSE_KEEPS_APP), so the next open is the
+"""X on a window must not destroy the app: its task goes to the phone's background (window_close_action = keep), so the next open is the
 warm move of an app left on the phone — a paused video, a half-written message and a scroll position survive — instead of a cold
 start. Log evidence (2026-10-15): the task id changed on every close → open of YouTube (146 → 147), i.e. the task died with the
 virtual display (scrcpy's vd_destroy_content)."""
@@ -9,6 +9,8 @@ import pytest
 from app.config import Settings
 from app.device import deep_navigator
 from app.events import EventBus
+from app.schemas import ProjectSettings
+from app.storage import settings_db
 from app.windows import session_reconfigure as reconfigure_module
 from app.windows import window_manager as wm_module
 from app.windows.window_manager import WindowManager
@@ -77,9 +79,9 @@ async def world(monkeypatch, tmp_db):
     return w
 
 
-async def _open(settings=None):
+async def _open():
     manager = WindowManager(
-        adb=None, settings=settings or Settings(UNFREEZE_GRACE_DELAY_S=0), events=EventBus(),
+        adb=None, settings=Settings(UNFREEZE_GRACE_DELAY_S=0), events=EventBus(),
         broadcasters=_RecordingRegistry(_FakeScrcpyServer.call_log), session_audio=_StubSessionAudio(),
         capability_probe=_StubProbe(limit=2), device_manager=None,
     )
@@ -170,13 +172,28 @@ async def test_closing_the_window_never_pauses_the_app(world):
     assert world.moves == [("55", "0")]
 
 
-async def test_with_the_setting_off_close_is_the_old_destructive_one(world):
-    manager, handle, _session, adb, _daemon = await _open(Settings(UNFREEZE_GRACE_DELAY_S=0, CLOSE_KEEPS_APP=False))
+async def _choose(action: str) -> None:
+    await settings_db.save_project_settings(ProjectSettings(window_close_action=action))
+
+
+async def test_with_close_chosen_x_closes_the_app_with_its_window(world):
+    await _choose("close")
+    manager, handle, _session, adb, _daemon = await _open()
     await manager.close_window(handle.window_id)
 
     assert world.moves == []
     assert HOME not in adb.commands
     assert world.discarded == ["com.google.android.youtube"]
+
+
+async def test_disconnecting_keeps_the_apps_even_with_close_chosen(world):
+    """The setting is about the user's X: ending the session must not close anything on the phone."""
+    await _choose("close")
+    manager, _handle, _session, _adb, _daemon = await _open()
+    await manager.close_all()
+
+    assert world.moves == [("55", "0")]
+    assert world.discarded == []
 
 
 async def test_a_refused_move_falls_back_to_the_old_close_and_discards_the_leftover_process(world):

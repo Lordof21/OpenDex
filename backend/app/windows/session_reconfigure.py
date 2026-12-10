@@ -52,7 +52,7 @@ from .scrcpy_launcher import (
     serialize_reset_video,
     serialize_resize_display,
 )
-from .spawn_profile import bring_up_server, flex_display_enabled, spawn_window_server
+from .spawn_profile import bring_up_server, flex_display_enabled, resolution_aware_bitrate, spawn_window_server
 
 if TYPE_CHECKING:
     from .window_manager import WindowSession
@@ -82,24 +82,6 @@ class _PendingAck:
     future: "asyncio.Future[SessionMeta]"
     expected: tuple[int, int] | None
     rotated: bool = False
-
-
-def resolution_aware_bitrate(width: int, height: int, fps: int, configured_bitrate: int, settings: Settings) -> int:
-    """A FLOOR, not the actual value: ``max(configured_bitrate, w*h*fps*bpp)``.
-
-    ``video_bit_rate`` used to be a single, resolution-agnostic project
-    setting — opening a small windowed panel and later growing it (dynamic
-    bucket growth, or dynamic_fit continuously enlarging the request) never
-    re-examined it, so the SAME bitrate budget that looked fine small kept
-    getting reused at a much larger target — visible blocking/softness
-    ("kalite düşüyor"), worst on screen content (sharp text/UI edges compress
-    far worse than camera video). Never LOWERS what the user explicitly
-    configured for a small target — only raises an under-provisioned one for
-    a large target. See Settings.MIN_BITS_PER_PIXEL_PER_FRAME's docstring for
-    how the floor constant itself was chosen.
-    """
-    floor = int(width * height * max(fps, 1) * settings.MIN_BITS_PER_PIXEL_PER_FRAME)
-    return max(configured_bitrate, floor)
 
 
 # UPSTREAM SERVER ONLY (a patched one carries the new bitrate in the resize

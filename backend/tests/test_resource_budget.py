@@ -5,7 +5,6 @@ from app.windows.resource_budget import (
     FROZEN,
     allocate_fps,
     is_fully_occluded,
-    smooth_fps_transition,
 )
 
 
@@ -88,9 +87,3 @@ class TestAllocateFps:
         windows = [_win(f"w{i}", z=i, focused=(i == 3)) for i in range(1, 4)]
         alloc = allocate_fps(windows, _profile(3), SETTINGS)
         assert set(alloc.values()) <= {60, FROZEN}
-
-
-def test_smooth_fps_transition_ends_exactly_at_target():
-    steps = list(smooth_fps_transition(60, 5, steps=4))
-    assert steps[-1] == 5
-    assert all(earlier >= later for earlier, later in zip(steps, steps[1:]))

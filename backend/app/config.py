@@ -310,13 +310,6 @@ class Settings(BaseSettings):
     # Measured on YouTube 21.x; needs the daemon's `assist_content`, without it the plain resume above is used. See
     # windows/playback_continuity.py.
     PLAYBACK_DEEP_LINK: bool = True
-    # Closing a window (X) used to destroy the app's task with its virtual display (scrcpy's default vd_destroy_content): the next
-    # open was a cold start and every bit of state (a paused video, a half-written message, a scroll position) was gone, while the
-    # same app left on the phone resumes from Recents. With this on, X moves the task onto the phone's own screen and sends it to
-    # the background first — exactly where an app the user left on the phone is — and the next open of it is the warm move that
-    # already works for apps open on the phone. A playing app is paused (closing a window must not leave sound running).
-    # See WindowManager._keep_app_on_phone.
-    CLOSE_KEEPS_APP: bool = True
     RESIZE_TRANSITION_TAIL_S: float = 1.0
     # Keyframe on demand: least time between two requests for one window. The encoder's own keyframe interval is 60 s on
     # the patched server (10 s upstream), so a decoder that lost its reference chain would otherwise show a frozen

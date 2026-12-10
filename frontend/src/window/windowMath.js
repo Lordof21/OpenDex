@@ -17,6 +17,10 @@ export const TASKBAR_H = 50; // Single source of truth for taskbar height (DeX b
 export const TARGET_SMALLEST_WIDTH_DP = 720;
 export const MIN_DPI = 120; // roughly ldpi — floor so tiny viewports don't get absurdly zoomed
 export const MAX_DPI = 480; // roughly xxhdpi — ceiling so huge monitors don't get needlessly dense
+// What the user may pick by hand in settings (narrower than the automatic range above). The backend's `custom_dpi`
+// (0-1200) is only a sanity bound on stored values; the workspace's own range is WORKSPACE_MIN/MAX_DPI below.
+export const SETTINGS_MIN_DPI = 130;
+export const SETTINGS_MAX_DPI = 340;
 
 /**
  * Calculates ideal DPI for Android display based on window size and target DP.

@@ -41,9 +41,9 @@ from ..schemas import DeviceProfile, WindowState
 from ..streams.broadcaster import BroadcasterRegistry
 from ..storage import settings_db
 from .scrcpy_launcher import ScrcpyServer
-from .spawn_profile import bring_up_server
+from .spawn_profile import bring_up_server, user_stream_quality
 from .task_movement import move_task_to_display
-from .task_windowing import FREEFORM, TaskWindowingState, read_task_windowing, settle_task_windowing
+from .task_windowing import FREEFORM, TaskWindowingState, read_task_windowing, settle_task_windowing, task_block
 from .workspace_slots import WorkspaceSlots, fit_to_canvas
 from . import surfaceflinger_probe
 
@@ -330,6 +330,8 @@ class EcoWorkspaceManager:
         self._server: ScrcpyServer | None = None
         self._display_id: str | None = None
         self._anchor: "WindowSession | None" = None
+        # What the shared display streams at (the user's settings, read when it is created); members report the same.
+        self.max_fps, self.video_bit_rate = settings.DEFAULT_MAX_FPS, settings.DEFAULT_VIDEO_BIT_RATE
         self._tasks: dict[str, WorkspaceTask] = {}  # window_id -> WorkspaceTask
         # Counts each member's resizes: a box the user set after the start is theirs (see `_hold_box_after_start`).
         self._resize_epoch: dict[str, int] = {}
@@ -415,16 +417,19 @@ class EcoWorkspaceManager:
             raise DeviceNotBoundError()
 
         server = ScrcpyServer(self._adb, self._settings, serial, daemon=self._daemon_client_getter())
+        self.max_fps, self.video_bit_rate, codec = await user_stream_quality(
+            self._settings, self._settings.ECO_WORKSPACE_DISPLAY_W, self._settings.ECO_WORKSPACE_DISPLAY_H,
+        )
         sockets = await bring_up_server(server, lambda: server.spawn(
             new_display=f"{self._settings.ECO_WORKSPACE_DISPLAY_W}x{self._settings.ECO_WORKSPACE_DISPLAY_H}",
             dpi=self._settings.ECO_WORKSPACE_DPI,
             max_size=0,
-            video_bit_rate=self._settings.DEFAULT_VIDEO_BIT_RATE,
-            max_fps=self._settings.DEFAULT_MAX_FPS,
+            video_bit_rate=self.video_bit_rate,
+            max_fps=self.max_fps,
             control=True,
             send_frame_meta=True,
             flex_display=False,  # paylaşımlı VD boyutu sabit — flex tek-pencere teleport'a özgü
-            video_codec="auto",
+            video_codec=codec,
         ))
         self._server = server
         self._display_id = str(server.display_id or "")
@@ -479,8 +484,8 @@ class EcoWorkspaceManager:
             target_display_h=self.vd_h,
             stream_w=stream_w, stream_h=stream_h,
             dpi=self._settings.ECO_WORKSPACE_DPI,
-            max_fps=self._settings.DEFAULT_MAX_FPS,
-            video_bit_rate=self._settings.DEFAULT_VIDEO_BIT_RATE,
+            max_fps=self.max_fps,
+            video_bit_rate=self.video_bit_rate,
             max_size=0,
         )
         # WindowManager'ın PAYLAŞTIĞI sözlüğe yazılır — /ws/video/{anchor_id}
@@ -686,8 +691,7 @@ class EcoWorkspaceManager:
             # Yalnızca daemon yokken ya da yukarıdaki hızlı yol cevap veremediğinde.
             raw = await self._adb.shell(f"dumpsys activity activities {task_id}", serial=serial, timeout_s=2.5)
             # Dumpsys activity activities tüm sistemi döker. Spesifik task bloğunu izole et:
-            m_block = re.search(rf"\* Task\{{[^\n]*#{task_id}\b.*?(?=\n  \* Task\{{|\n\s*Display #|\Z)", raw, re.DOTALL)
-            target_raw = m_block.group(0) if m_block else raw
+            target_raw = task_block(raw, task_id) or raw
 
             if wlog:
                 relevant_lines = [
@@ -1153,9 +1157,8 @@ class EcoWorkspaceManager:
 
     async def _launch_component(self, serial: str, package: str) -> str:
         """`pkg/.Activity` of the app's launcher entry, or the bare package when it can't be resolved."""
-        from ..device.deep_navigator import _resolve_default_launcher_activity  # call-time: tests patch it there
 
-        activity = await _resolve_default_launcher_activity(self._adb, serial, package)
+        activity = await android_shell.resolve_package_component(self._adb, serial, package, timeout_s=1.5)
         return activity if activity and "/" in activity else package
 
     async def _rescale_moved_in(self, serial: str, task_id: str, android_bounds: TaskBounds, wlog) -> None:
@@ -1354,25 +1357,39 @@ class EcoWorkspaceManager:
         )
         return effective
 
-    async def remove_task(self, window_id: str) -> None:
-        """Eco Workspace üyesini kaldırır ve o task'ın Android uygulamasını
-        kapatır. Anchor session'a DOKUNMAZ (bkz. sınıf docstring'i) — video
-        pump'ı ve WS routing'i etkilenmeden, sadece bu tek üye defterden
-        düşer. Son üye ayrılıyorsa `_teardown_if_empty` paylaşımlı VD'yi de
-        imha eder."""
+    async def remove_task(self, window_id: str, *, keep_app: bool = False) -> None:
+        """Eco Workspace üyesini defterden düşürür. `keep_app`: uygulama telefonda (çağıran taşıdı ya da zaten oradaydı),
+        ona dokunulmaz; yoksa görevi kapatılır. Anchor session'a DOKUNMAZ (bkz. sınıf docstring'i). Son üye ayrılıyorsa
+        `_teardown_if_empty` paylaşımlı VD'yi de imha eder."""
         task = self._tasks.pop(window_id, None)
         self._resize_epoch.pop(window_id, None)
         if not task:
             return
         await self._remember_placement(task)
-        wlog = window_logger(__name__, window_id)
         serial = self._serial_getter()
-        if serial:
-            with contextlib.suppress(Exception):
-                await self._adb.shell(f"am force-stop {task.package}", serial=serial, timeout_s=2.0)
+        close = bool(serial) and not keep_app and not task.parked      # a parked member's app is the phone's now
+        if close:
+            await self._close_task(serial, task)
         await self._events.emit("workspace_task_removed", window_id=window_id)
-        wlog.info("🚪 [ECO WORKSPACE] %s kapatıldı (force-stop), kalan üye sayısı=%d", task.package, len(self._tasks))
+        window_logger(__name__, window_id).info(
+            "🚪 [ECO WORKSPACE] %s ayrıldı (%s), kalan üye sayısı=%d",
+            task.package, "görev kapatıldı" if close else "uygulama telefonda", len(self._tasks),
+        )
         await self._teardown_if_empty()
+
+    async def _close_task(self, serial: str, task: WorkspaceTask) -> None:
+        """Removes the member's task — what closing a window of its own does (the display takes its task with it).
+        `force-stop` only when the task survives that: it would stay visible on the shared display."""
+        from ..device.deep_navigator import find_task_id_for_package
+
+        if str(task.task_id).isdigit():
+            with contextlib.suppress(Exception):
+                await self._adb.shell(f"am stack remove {task.task_id}", serial=serial, timeout_s=2.0)
+        with contextlib.suppress(Exception):
+            if self._display_id and await find_task_id_for_package(
+                self._adb, task.package, display_id=self._display_id, serial=serial,
+            ):
+                await self._adb.shell(f"am force-stop {shlex.quote(task.package)}", serial=serial, timeout_s=2.0)
 
     async def _daemon_set_task_density(self, task_id: str, density: int, scale: float = 1.0) -> bool:
         """Task-level densityDpi override via the daemon's WindowContainerTransaction; False when it can't.

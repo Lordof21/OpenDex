@@ -1039,9 +1039,7 @@ class WindowManager:
             # yok. EcoWorkspaceManager, son üye kalıp kalmadığına göre
             # paylaşımlı VD'yi (ve anchor'ın pump'ını) imha edip
             # etmeyeceğine kendi karar verir.
-            window_logger(__name__, window_id).info("🚪 [WindowManager:CLOSE ❌] Eco Workspace üyesi %s (%s) kapatılıyor", window_id, session.state.package)
-            self._sessions.pop(window_id, None)
-            await self._eco_workspace.remove_task(window_id)
+            await self._close_eco_member(window_id, session)
             return
 
         self._sessions.pop(window_id, None)
@@ -1053,6 +1051,7 @@ class WindowManager:
         # Reverse Stealth DPI: Before destroying the virtual display,
         # equalize its density to phone physical DPI.
         # Dipnot: Çarpıya (X) basıldığında Stealth DPI eşitlemesi yapılır; bu sayede kullanıcı telefona geçtiğinde veya son uygulamalardan (Recents) girdiğinde DPI şoku ve reflow yaşanmadan sorunsuz bir deneyim sağlanır. Ancak Display 0'a taşıma (display move) yapılmaz; Display 0'a taşıma yalnızca kullanıcı 'Telefona Geç' (Handoff) yaptığında çalışır.
+        keep = await self._keeps_app(session)
         park_bracket: tuple[Snapshot | None, float | None] = (None, None)
         phone_dpr: float | None = None
         if self._adb and self._serial:
@@ -1063,23 +1062,17 @@ class WindowManager:
                     phys_dpi = await android_shell.phone_density(self._adb, self._serial)
                     if phys_dpi:  # unread → the display closes as it is; a guessed density would be worse
                         phone_dpr = phys_dpi / 160
-                        # The app is about to be parked on the phone: note its process BEFORE the density moves, so that
-                        # opening it there can tell whether it kept the window's layout (parked_apps.py).
-                        window_dpi = session.dpi or self._settings.VIRTUAL_DISPLAY_DPI
-                        if (
-                            self._settings.CLOSE_KEEPS_APP and self._closable_task_is_live(session)
-                            and window_dpi != phys_dpi
-                        ):
-                            park_bracket = (await self._density.snapshot(pkg), await self._density.mark())
+                        if keep and self._closable_task_is_live(session):
+                            park_bracket = await self._park_bracket(pkg, session.dpi or self._settings.VIRTUAL_DISPLAY_DPI, phys_dpi)
                         await android_shell.set_display_density(
                             self._adb, self._serial, disp_id, phys_dpi, daemon=self._daemon_client, timeout_s=1.5,
                         )
                         await asyncio.sleep(0.2)
 
         # The app outlives its display: its task goes to the phone's background instead of dying with the display
-        # (see CLOSE_KEEPS_APP); the server below then stops with nothing left on the display to destroy.
+        # (ProjectSettings.window_close_action); the server below then stops with nothing left on the display to destroy.
         kept = False
-        if self._serial and self._adb and self._settings.CLOSE_KEEPS_APP and self._closable_task_is_live(session):
+        if self._serial and self._adb and keep and self._closable_task_is_live(session):
             kept = await self._keep_app_on_phone(session, park_bracket)
             if kept and phone_dpr:
                 # A browser parked on the phone leaves the window's tab identity for the phone's, here and now: the window watcher must
@@ -1256,6 +1249,47 @@ class WindowManager:
         await self._density.discard_stale_cached_process(package)
 
     @staticmethod
+    async def _keeps_app(session: "WindowSession") -> bool:
+        """Does this teardown leave the app running on the phone? The user's X (`closing`) does what their setting says;
+        every other teardown (disconnect, exit) always keeps it — nobody asked for the apps to close."""
+        if not session.closing:
+            return True
+        try:
+            return (await settings_db.get_project_settings()).window_close_action == "keep"
+        except Exception:  # noqa: BLE001 — unreadable settings: never destroy an app on a guess
+            return True
+
+    async def _park_bracket(self, package: str, from_dpi: int, phone_dpi: int) -> tuple["Snapshot | None", float | None]:
+        """Process snapshot + clock mark taken BEFORE an app is parked on the phone, so that opening it there can tell
+        whether it kept the window's layout (parked_apps.py). (None, None): the density does not change."""
+        if from_dpi == phone_dpi:
+            return None, None
+        return await self._density.snapshot(package), await self._density.mark()
+
+    async def _close_eco_member(self, window_id: str, session: "WindowSession") -> None:
+        """X on a Workspace window: the same rule as a window of its own (`_keeps_app`). Only the display is shared."""
+        pkg = session.state.package
+        window_logger(__name__, window_id).info("🚪 [WindowManager:CLOSE ❌] Eco Workspace üyesi %s (%s) kapatılıyor", window_id, pkg)
+        keep = await self._keeps_app(session)
+        self._sessions.pop(window_id, None)
+        kept = False
+        live = self._closable_task_is_live(session)
+        if keep and live and self._serial and self._adb:
+            bracket: tuple[Snapshot | None, float | None] = (None, None)
+            with contextlib.suppress(Exception):
+                task = self._eco_workspace.get_task(window_id)
+                phone_dpi = await android_shell.phone_density(self._adb, self._serial)
+                if task is not None and phone_dpi:
+                    bracket = await self._park_bracket(pkg, task.density or self._settings.ECO_WORKSPACE_DPI, phone_dpi)
+            kept = await self._keep_app_on_phone(session, bracket)
+        # Left alone: already on the phone, or meant to be kept and nothing here to move (a dead shared server). A refused
+        # move of a live task falls back to closing it — it would stay on the shared display otherwise.
+        on_phone = kept or session.state.handoff_to_phone or (keep and not live)
+        await self._eco_workspace.remove_task(window_id, keep_app=on_phone)
+        if not on_phone and self._serial and not is_internal_package(pkg):
+            spawn_background(self._discard_cached_process_later(pkg), name=f"density-discard-{window_id}")
+
+    @staticmethod
     def _cancel_lifecycle_tasks(session: "WindowSession") -> None:
         """AppLock bekleyicisi + yaşam döngüsü koordinatörü görevlerini iptal eder (idempotent)."""
         current = asyncio.current_task()
@@ -1346,8 +1380,8 @@ class WindowManager:
             target_display_w=stream_w, target_display_h=stream_h,
             stream_w=stream_w, stream_h=stream_h,
             dpi=self._settings.ECO_WORKSPACE_DPI,
-            max_fps=self._settings.DEFAULT_MAX_FPS,
-            video_bit_rate=self._settings.DEFAULT_VIDEO_BIT_RATE,
+            max_fps=self._eco_workspace.max_fps,
+            video_bit_rate=self._eco_workspace.video_bit_rate,
             max_size=0,
         )
         self._sessions[window_id] = session
@@ -1862,11 +1896,6 @@ class WindowManager:
         display = self._eco_workspace.display_id if eco else known_display_id(session)
         return str(display) if is_virtual_display_id(display) else None
 
-    async def is_package_alive_on_display(self, package: str, display_id: str | None) -> bool:
-        """Returns True if the given package has an active task on display_id (or anywhere if display_id is None)."""
-        alive, _ = await self.is_package_visible_on_display(package, display_id)
-        return alive
-
     async def is_package_visible_on_display(self, package: str, display_id: str | None) -> tuple[bool, bool]:
         """Returns (alive, visible) for the given package on display_id.
         If the app was closed/finished at root, alive will be False or visible will be False.
@@ -1900,21 +1929,6 @@ class WindowManager:
         except Exception as e:
             log.debug("[is_package_visible_on_display] check failed: %s", e)
             return True, True
-
-    async def is_window_at_root(self, window_id: str) -> bool:
-        """Checks if the window's app is already stopped or has no active task on its display.
-        Note: Modern Android apps use Single-Activity Architecture where num_activities == 1
-        regardless of backstack depth (fragments, compose, webview history).
-        Therefore, an active task cannot be presumed to be at root prior to injecting KEYCODE_BACK.
-        """
-        session = self._sessions.get(window_id)
-        if not session or not session.state.package or not self._serial:
-            return False
-
-        pkg = session.state.package
-        disp = self.get_display_for_session(session)
-        is_alive = await self.is_package_alive_on_display(pkg, disp)
-        return not is_alive
 
     async def migrate_transport(self, old_serial: str, new_serial: str) -> None:
         """Wi-Fi <-> USB geçişi sırasında açık olan tüm pencereleri ve

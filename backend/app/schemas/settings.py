@@ -98,6 +98,10 @@ class ProjectSettings(BaseModel):
     # Bir pencerenin uygulaması TELEFONDA kapatılınca (Son Kullanılanlar'dan kaydırma, zorla durdurma):
     # "close" pencereyi kapatır, "badge" pencereyi bırakır ve üstünde "Yeniden aç / Kapat" gösterir.
     app_closed_behavior: Literal["close", "badge"] = "close"
+    # Pencerenin X düğmesi (sanal ekran penceresi ve Çalışma Alanı penceresi aynı): "keep" uygulama telefonun arka
+    # planında açık kalır (yarım mesaj, duraklatılmış video, kaydırma yeri korunur), "close" görevi kapatılır. Yalnız
+    # kullanıcının X'i için: "Bağlantıyı kes" ve çıkış uygulamaları kapatmaz.
+    window_close_action: Literal["keep", "close"] = "keep"
 
     @field_validator("audio_output_mode", mode="before")
     @classmethod

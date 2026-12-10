@@ -8,8 +8,6 @@ measurement.
 """
 from __future__ import annotations
 
-from typing import Iterator
-
 from ..config import Settings
 from ..schemas import DeviceProfile, WindowState
 
@@ -104,14 +102,3 @@ def allocate_fps(
             sessions_left -= 1
 
     return allocation
-
-
-def smooth_fps_transition(old_fps: int, new_fps: int, steps: int = 4) -> Iterator[int]:
-    """Softens a 60→5 jump over intermediate values (secondary priority,
-    unused until fps tiers are enabled)."""
-    if old_fps == new_fps or steps < 2:
-        yield new_fps
-        return
-    delta = (new_fps - old_fps) / steps
-    for i in range(1, steps + 1):
-        yield round(old_fps + delta * i)

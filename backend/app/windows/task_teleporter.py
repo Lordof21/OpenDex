@@ -23,7 +23,7 @@ from ..events import EventBus, cancel_and_wait
 from ..logging_config import window_logger
 from .eco_workspace import EcoWorkspaceManager, TaskBounds
 from .scrcpy_launcher import ScrcpyServer
-from .spawn_profile import bring_up_server
+from .spawn_profile import bring_up_server, user_stream_quality
 from .task_movement import move_task_to_display
 from .task_windowing import cold_relaunch, settle_task_windowing
 
@@ -95,16 +95,17 @@ class TaskTeleporter:
         workspace_dpi = pinned_dpi or self._settings.ECO_WORKSPACE_DPI
         density_before = await self._density.snapshot(task.package) if self._density is not None and workspace_dpi != dpi else None
         changed_at = None
+        max_fps, video_bit_rate, codec = await user_stream_quality(self._settings, vd_w, vd_h)
         sockets = await bring_up_server(server, lambda: server.spawn(
             new_display=f"{vd_w}x{vd_h}",
             dpi=dpi,
             max_size=0,
-            video_bit_rate=self._settings.DEFAULT_VIDEO_BIT_RATE,
-            max_fps=self._settings.DEFAULT_MAX_FPS,
+            video_bit_rate=video_bit_rate,
+            max_fps=max_fps,
             control=True,
             send_frame_meta=True,
             flex_display=self._settings.ENABLE_FLEX_DISPLAY,
-            video_codec="auto",
+            video_codec=codec,
         ))
         new_disp_id = str(server.display_id or "")
         if density_before is not None and not pinned_dpi:
@@ -135,8 +136,7 @@ class TaskTeleporter:
         # Artık bağımsız pencere: freeze/unfreeze ve resize bu VD'nin boyut/DPI'ını yeniden kurar — Workspace
         # üyeliğinden kalan değerlerle (1920x1080 @ Workspace DPI) değil.
         session.target_display_w, session.target_display_h, session.dpi = vd_w, vd_h, dpi
-        session.max_size, session.max_fps = 0, self._settings.DEFAULT_MAX_FPS
-        session.video_bit_rate = self._settings.DEFAULT_VIDEO_BIT_RATE
+        session.max_size, session.max_fps, session.video_bit_rate = 0, max_fps, video_bit_rate
         session.server = server
         session.state.workspace_id = None
         session.state.task_bounds = None
@@ -334,8 +334,8 @@ class TaskTeleporter:
         return before, changed_at
 
     async def _phone_stealth_prepare(self, task_id: str, serial: str, daemon: Any) -> int:
-        """Task-düzeyi Stealth DPI: handoff_manager._execute_reverse_stealth'in 1. adımının
-        (sanal EKRANI telefon DPI'ına çek) görev granülaritesindeki karşılığı. Paylaşımlı VD
+        """Task-düzeyi Stealth DPI: sanal EKRANI telefon DPI'ına çekmenin
+        görev granülaritesindeki karşılığı. Paylaşımlı VD
         başka görevleri de barındırdığı için display yoğunluğuna DOKUNULMAZ; onun yerine bu
         task'ın kendi Configuration override'ı (WCT) telefon DPI'ına eşitlenir.
         Döner: yazılan telefon yoğunluğu (0: override yazılmadı). Taşımadan SONRA `_release_phone_density_pin` kaldırır.
@@ -453,7 +453,6 @@ class TaskTeleporter:
                         await daemon.set_task_density(task_id, task.density or self._settings.ECO_WORKSPACE_DPI)
                 raise
             # Android'in tam ekran yığınına oturmasını sağla + telefonu uyandır
-            # (handoff_manager._execute_reverse_stealth adım 3-4 ile aynı).
             with contextlib.suppress(Exception):
                 await android_shell.bring_task_to_front(self._adb, serial, pkg, "0", task_id=task_id, daemon=daemon)
             await android_shell.wake_and_unlock(self._adb, serial)

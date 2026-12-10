@@ -34,7 +34,7 @@ import { SettingsGroup } from '../ui/Card.jsx';
 import { ChoiceChip, ChoiceGrid, IconTile } from '../ui/Choice.jsx';
 import { CustomResolutionRow } from './CustomResolutionRow.jsx';
 import { customResolutionLabel } from '../window/customResolutions.js';
-import { customResolutionOf } from '../window/windowMath.js';
+import { customResolutionOf, SETTINGS_MAX_DPI, SETTINGS_MIN_DPI } from '../window/windowMath.js';
 import { SegmentedControl } from '../ui/SegmentedControl.jsx';
 import { SwitchRow } from '../ui/Switch.jsx';
 import { PanelHeader } from '../ui/Typography.jsx';
@@ -110,8 +110,6 @@ const DPI_PRESETS = [
   { value: '340', label: '340 DPI', hint: tt('taskbar.erisim') },
 ];
 
-const DPI_MIN = 130;
-const DPI_MAX = 340;
 const DPI_STEP = 2;
 const DPI_AUTO = 206;
 
@@ -162,6 +160,11 @@ const APP_CLOSED_BEHAVIOR = [
   { value: 'badge', label: tt('common.pencerede_goster'), hint: tt('common.yeniden_ac') },
 ];
 
+const WINDOW_CLOSE_ACTIONS = [
+  { value: 'keep', label: tt('common.telefonda_acik_kalsin'), hint: tt('common.varsayilan') },
+  { value: 'close', label: tt('common.uygulama_kapansin') },
+];
+
 const DP_MIN = 350;
 const DP_MAX = 1120;
 const DP_STEP = 10;
@@ -190,6 +193,7 @@ export const DexSettings = forwardRef(function DexSettings({ onClose, ...motionP
   const phoneScreenOff = Boolean(live.screen_off_while_mirroring);
   const handoffWindowing = live.phone_handoff_windowing || 'fullscreen';
   const appClosedBehavior = live.app_closed_behavior || 'close';
+  const windowCloseAction = live.window_close_action || 'keep';
   const globalPrelanding = normalizePrelanding(live.handoff_prelanding);
   const save = (patch) => updateSettings(patch).catch(() => {});
 
@@ -370,6 +374,7 @@ export const DexSettings = forwardRef(function DexSettings({ onClose, ...motionP
 
   const handleHandoffWindowingChange = (val) => save({ phone_handoff_windowing: val });
   const handleAppClosedBehaviorChange = (val) => save({ app_closed_behavior: val });
+  const handleWindowCloseChange = (val) => save({ window_close_action: val });
   const handlePrelandingChange = (val) => save({ handoff_prelanding: val });
   const handleWindowModeChange = (val) => save({ windowing_mode: val === 'hybrid' ? 'hybrid_auto' : val });
   // Akış yeniden hesabı KAYDEDİLMİŞ ayarı okur → kayıt bittikten sonra.
@@ -472,8 +477,8 @@ export const DexSettings = forwardRef(function DexSettings({ onClose, ...motionP
                 />
                 <PrecisionSlider
                   value={effectiveDpi}
-                  min={DPI_MIN}
-                  max={DPI_MAX}
+                  min={SETTINGS_MIN_DPI}
+                  max={SETTINGS_MAX_DPI}
                   step={DPI_STEP}
                   auto={dpiAuto}
                   onCommit={setDpi}
@@ -810,6 +815,13 @@ export const DexSettings = forwardRef(function DexSettings({ onClose, ...motionP
                   <ChoiceGrid dense columns={3} options={PRELANDING_CHOICES} value={globalPrelanding} onChange={handlePrelandingChange} />
                   <p className="mt-1.5 text-[9px] leading-[12px] text-muted-foreground">
                     {tt('settings.pencere_kendi_on_inis_secimini')}
+                  </p>
+                </SettingsGroup>
+
+                <SettingsGroup dense icon={Smartphone} title={tt('common.x_dugmesine_basilinca')}>
+                  <ChoiceGrid dense columns={2} options={WINDOW_CLOSE_ACTIONS} value={windowCloseAction} onChange={handleWindowCloseChange} />
+                  <p className="mt-1.5 text-[9px] leading-[12px] text-muted-foreground">
+                   {tt('settings.x_kapsam_notu')}
                   </p>
                 </SettingsGroup>
 
