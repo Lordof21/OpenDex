@@ -16,11 +16,11 @@ Yazma ve geri yükleme tek kabuk çağrısıdır (daemon üzerinden, `sh -c`).
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import logging
 from typing import Any, Awaitable, Callable
 
 from app.device import android_shell
+from app.events import Coalescer
 
 log = logging.getLogger(__name__)
 
@@ -60,31 +60,12 @@ class FreeformCaptionLease:
         self._lock = asyncio.Lock()
         self._engaged = False
         self._recovered_for: str | None = None  # bu cihaz için "çökmüş bir önceki oturum" bir kez denetlendi
-        self._task: asyncio.Task | None = None
-        self._again = False
+        # Birleştirilmiş, bloklamaz: oturum tablosu dinleyicisi ve olay veriyolu (yükü yok sayılır) senkron koddan çağırır.
+        self.request_sync = Coalescer(lambda: self.sync(), "freeform-caption-sync")
 
     @property
     def engaged(self) -> bool:
         return self._engaged
-
-    def request_sync(self, *_: Any, **__: Any) -> None:
-        """Birleştirilmiş, bloklamaz: oturum tablosu dinleyicisi ve olay veriyolu (yükü yok sayılır) senkron koddan çağırır."""
-        try:
-            loop = asyncio.get_running_loop()
-        except RuntimeError:
-            return
-        if self._task is not None and not self._task.done():
-            self._again = True
-            return
-        self._task = loop.create_task(self._loop(), name="freeform-caption-sync")
-
-    async def _loop(self) -> None:
-        while True:
-            self._again = False
-            with contextlib.suppress(Exception):
-                await self.sync()
-            if not self._again:
-                return
 
     async def sync(self) -> None:
         serial = self._serial()

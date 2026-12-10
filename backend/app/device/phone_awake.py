@@ -17,9 +17,10 @@ Sınır: ayar yalnız ŞARJDAYKEN etkilidir. Şarjda olmayan telefon, ekran zama
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import logging
 from typing import Any, Callable
+
+from app.events import Coalescer
 
 log = logging.getLogger(__name__)
 
@@ -36,27 +37,8 @@ class PhoneAwakeLease:
         self._lock = asyncio.Lock()
         self._engaged = False
         self._recovered_for: str | None = None  # bu cihaz için "çökmüş bir önceki oturum" bir kez denetlendi
-        self._task: asyncio.Task | None = None
-        self._again = False
-
-    def request_sync(self) -> None:
-        """Birleştirilmiş, bloklamaz (SessionTable dinleyicisi senkron koddan çağırır)."""
-        try:
-            loop = asyncio.get_running_loop()
-        except RuntimeError:
-            return
-        if self._task is not None and not self._task.done():
-            self._again = True
-            return
-        self._task = loop.create_task(self._loop(), name="phone-awake-sync")
-
-    async def _loop(self) -> None:
-        while True:
-            self._again = False
-            with contextlib.suppress(Exception):
-                await self.sync()
-            if not self._again:
-                return
+        # Birleştirilmiş, bloklamaz (SessionTable dinleyicisi senkron koddan çağırır).
+        self.request_sync = Coalescer(lambda: self.sync(), "phone-awake-sync")
 
     async def sync(self) -> None:
         serial = self._serial()

@@ -27,6 +27,8 @@ import re
 import time
 from typing import Any, Awaitable, Callable
 
+from app.events import Coalescer
+
 log = logging.getLogger(__name__)
 
 MARKER_KEY = "opendex_multi_focus_original"  # özgün değerin cihazdaki yedeği: "0" / "1" (arka uç çökmesine dayanıklı)
@@ -73,8 +75,7 @@ class MultiAudioFocusService:
         self._phone_has_it = False   # bayrak telefonda zaten açık (biz açmadık): kira yeniden yazmaz, yeniden okumaz
         self._recovered_for: str | None = None
         self._last_failure_at: float | None = None
-        self._task: asyncio.Task | None = None
-        self._again = False
+        self._coalesced = Coalescer(lambda: self.sync(), "multi-audio-focus-sync")
         self._refresh_wanted = False
         self._snap: dict[str, Any] = self._blank("ask")
 
@@ -183,22 +184,7 @@ class MultiAudioFocusService:
         """Birleştirilmiş, bloklamaz (oturum dinleyicisi senkron koddan çağırır). ``refresh``: sonunda durumu da yayınla."""
         if refresh:
             self._refresh_wanted = True
-        try:
-            loop = asyncio.get_running_loop()
-        except RuntimeError:
-            return
-        if self._task is not None and not self._task.done():
-            self._again = True
-            return
-        self._task = loop.create_task(self._loop(), name="multi-audio-focus-sync")
-
-    async def _loop(self) -> None:
-        while True:
-            self._again = False
-            with contextlib.suppress(Exception):
-                await self.sync()
-            if not self._again:
-                return
+        self._coalesced()
 
     async def sync(self) -> None:
         serial = self._serial()

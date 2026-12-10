@@ -10,7 +10,7 @@ import asyncio
 import contextlib
 import inspect
 import logging
-from typing import Any, Literal
+from typing import Any, Awaitable, Callable, Literal
 
 from pydantic import BaseModel, Field
 
@@ -245,6 +245,41 @@ async def cancel_and_wait(task: asyncio.Task | None) -> None:
     task.cancel()
     with contextlib.suppress(asyncio.CancelledError, Exception):
         await task
+
+
+class Coalescer:
+    """Many "something changed" calls from synchronous code become one run of `work` at a time, plus one more when asked
+    during a run. A request made outside an event loop is dropped."""
+
+    def __init__(self, work: Callable[[], Awaitable[Any]], name: str) -> None:
+        self._work, self._name = work, name
+        self._again = False
+        self.task: asyncio.Task | None = None
+
+    def __call__(self, *_: Any, **__: Any) -> None:
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return
+        if self.task is not None and not self.task.done():
+            self._again = True
+            return
+        self.task = loop.create_task(self._run(), name=self._name)
+
+    async def _run(self) -> None:
+        while True:
+            self._again = False
+            try:
+                await self._work()
+            except Exception:  # noqa: BLE001 — the next request retries
+                log.exception("%s failed", self._name)
+            if not self._again:
+                return
+
+    def cancel(self) -> None:
+        if self.task is not None and not self.task.done() and self.task is not asyncio.current_task():
+            self.task.cancel()
+        self.task = None
 
 
 _background_tasks: set[asyncio.Task] = set()

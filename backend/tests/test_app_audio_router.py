@@ -127,7 +127,7 @@ class _Harness:
 async def settle(router):
     for _ in range(50):
         await asyncio.sleep(0)
-        task = router._sync_task
+        task = router._coalesced.task
         if task is None or task.done():
             return
     raise AssertionError("sync did not settle")
@@ -485,7 +485,7 @@ async def test_request_sync_outside_an_event_loop_is_a_no_op():
         h.router.request_sync()
 
     await asyncio.get_running_loop().run_in_executor(None, outside)
-    assert h.router._sync_task is None
+    assert h.router._coalesced.task is None
 
 
 async def test_legacy_session_audio_cannot_start_while_suppressed():

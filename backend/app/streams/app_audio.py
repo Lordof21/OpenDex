@@ -46,7 +46,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Literal
 
-from ..events import EventBus
+from ..events import Coalescer, EventBus
 from ..schemas import AUDIO_ROUTES, AppAudioPref, AudioRoute
 from ..storage import settings_db
 from ..windows.mirror_packages import is_internal_package
@@ -191,8 +191,7 @@ class AppAudioRouter:
         self._by_stream: dict[int, str] = {}      # live stream_id → package
         self._retiring: set[int] = set()          # streams WE asked the daemon to end (their FLAG_END is expected)
         self._lock = asyncio.Lock()
-        self._sync_task: asyncio.Task | None = None
-        self._sync_again = False
+        self._coalesced = Coalescer(lambda: self.sync(), "app-audio-sync")
         self._fallback_task: asyncio.Task | None = None
         self._timers: set[asyncio.Task] = set()
         self._standalone: set[str] = set()                 # Media Center transfers (apps that may have no window)
@@ -344,24 +343,7 @@ class AppAudioRouter:
 
     def request_sync(self) -> None:
         """Coalesced, non-blocking. Safe from sync code (SessionTable listener) and outside an event loop."""
-        try:
-            loop = asyncio.get_running_loop()
-        except RuntimeError:
-            return
-        if self._sync_task is not None and not self._sync_task.done():
-            self._sync_again = True
-            return
-        self._sync_task = loop.create_task(self._sync_loop(), name="app-audio-sync")
-
-    async def _sync_loop(self) -> None:
-        while True:
-            self._sync_again = False
-            try:
-                await self.sync()
-            except Exception:  # noqa: BLE001 — the next trigger retries; never kill the loop owner
-                log.exception("[AppAudio] senkronizasyon başarısız")
-            if not self._sync_again:
-                return
+        self._coalesced()
 
     async def sync(self) -> None:
         """Brings the phone's captures and the per-window broadcasters in line with the open windows."""
@@ -761,9 +743,7 @@ class AppAudioRouter:
         for task in list(self._timers):
             task.cancel()
         self._timers.clear()
-        if self._sync_task is not None and not self._sync_task.done() and self._sync_task is not asyncio.current_task():
-            self._sync_task.cancel()
-        self._sync_task = None
+        self._coalesced.cancel()
 
     # ------------------------------------------------------------------ events & helpers
 
