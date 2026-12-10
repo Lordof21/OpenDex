@@ -67,3 +67,18 @@ async def test_a_new_message_under_the_same_key_is_delivered_again(supervisor, m
     await supervisor._refresh_notifications()
 
     assert supervisor._notifications[nid].text == "Yarın görüşelim"
+
+
+async def test_a_read_notification_stays_read_until_its_content_changes(supervisor, monkeypatch):
+    _at(monkeypatch, 0)
+    await supervisor._refresh_notifications()
+    (key,) = supervisor._notifications
+    await supervisor.mark_read(supervisor._notifications[key].id)
+
+    _at(monkeypatch, 90)
+    await supervisor._refresh_notifications()
+    assert supervisor._notifications[key].read is True
+
+    supervisor._adb.shell.return_value = _dump("Neredesin?")
+    await supervisor._refresh_notifications()
+    assert supervisor._notifications[key].read is False

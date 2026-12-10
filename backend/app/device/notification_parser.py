@@ -36,7 +36,12 @@ _JUNK_PACKAGES = {
 
 # Filters out USB physical cable connection noise caused by the OpenDeX
 # connection itself.
-_USB_NOISE_KEYWORDS = (
+_SYSTEM_PACKAGES = frozenset({
+    "android", "com.android.systemui", "com.android.settings", "com.android.mtp", "com.xiaomi.mirror", "com.milink.service",
+})
+
+_SYSTEM_NOISE_KEYWORDS = (
+    "tap for more information", "stop the app", "device interconnectivity", "arka planda çalışıyor", "cihaz bağlantı servisi",
     "usb debugging", "usb-hata ayıklama",
     "ptp via usb", "charging this device via usb",
     "cihaz usb üzerinden şarj ediliyor",
@@ -183,11 +188,10 @@ def _build_item(raw: RawNotification, now_ts: float) -> tuple[RichNotificationIt
         return None
 
     combined_lower = f"{title} {body_text}".lower()
-    if any(junk in combined_lower for junk in ("tap for more information", "stop the app", "device interconnectivity", "arka planda çalışıyor", "cihaz bağlantı servisi")):
-        return None
-
-    # Filter out USB physical cable connection noise caused by the OpenDeX connection itself
-    if any(noise in combined_lower for noise in _USB_NOISE_KEYWORDS):
+    # The phone's own background prompts, and the USB cable noise the OpenDeX connection itself causes. Only on a system
+    # component's or a persistent notification: a chat message may well say "stop the app" or "usb debugging".
+    system_noise = raw.package in _SYSTEM_PACKAGES or bool(raw.flags & (_FLAG_ONGOING_EVENT | _FLAG_NO_CLEAR))
+    if system_noise and any(noise in combined_lower for noise in _SYSTEM_NOISE_KEYWORDS):
         return None
 
     # Category resolution

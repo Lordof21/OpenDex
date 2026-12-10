@@ -352,3 +352,18 @@ async def test_a_silent_video_stream_raises_weak_only_when_the_phone_stops_answe
     await asyncio.sleep(0.2)
     await sup.stop()
     assert weak() == [True, False]
+
+
+@pytest.mark.asyncio
+async def test_stop_ends_a_reconnect_attempt_still_in_flight():
+    """"Disconnect" right after the cable came out: the back-off attempt must not rebuild windows afterwards."""
+    wm = _SlowWindowManager()
+    sup, events = _lost_supervisor(wm)
+    sup._settings.RECONNECT_BACKOFF_MS = [50]
+
+    await sup.on_connection_lost()
+    await sup.stop()
+    await asyncio.sleep(0.15)
+
+    assert wm.restore_calls == 0
+    assert not events.has_event("device_reconnected")

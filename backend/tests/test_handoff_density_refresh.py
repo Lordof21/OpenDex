@@ -522,3 +522,18 @@ async def test_reclaim_of_a_frozen_window_that_never_left_the_window_density_is_
     await rec.wait_idle()
 
     assert daemon.restarts == []
+
+
+async def test_a_warm_open_that_gives_up_early_does_not_leave_the_window_preparing(tasks):
+    """No display id → the coordinator returns early. "Preparing" must still end: presence skips such a window forever."""
+    phone = Phone()
+    daemon = FakeDaemon(phone)
+    rec, _ = _reconciler(phone, daemon)
+    kwargs, _order = _coordinate_kwargs(phone, daemon, rec, stealth_active=True)
+    kwargs["target_server"].wait_for_display_id = AsyncMock(return_value=None)
+    session = kwargs["sessions"]["win-test"]
+    session.state.stealth_phase = True
+
+    await coordinate_window_lifecycle(**kwargs)
+
+    assert session.state.stealth_phase is False

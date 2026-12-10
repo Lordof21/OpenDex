@@ -124,3 +124,20 @@ def test_group_summary_is_kept_when_it_is_the_only_item():
 def test_ongoing_is_read_from_the_numeric_flags(flags, ongoing):
     (item,) = parse_dumpsys_notifications(_record(1, flags, "Navigasyon", "Sağa dönün")).values()
     assert item.is_ongoing is ongoing
+
+
+@pytest.mark.parametrize("package, flags, shown", [
+    ("com.whatsapp", "0x10", True),     # somebody's words
+    ("android", "0x10", False),         # the system's own prompt
+    ("com.example.vpn", "0x22", False),  # a persistent "running in the background" notice
+])
+def test_noise_texts_hide_system_notices_only(package, flags, shown):
+    raw = f"""
+  NotificationRecord(0x9 uid=10001 userId=0 pkg={package} id=9 tag=null flags={flags})
+    key=0|{package}|9|null|10001
+    extras={{
+      android.title=String (Ali)
+      android.text=String (please do not stop the app, usb debugging is on)
+    }}
+    """
+    assert bool(parse_dumpsys_notifications(raw)) is shown

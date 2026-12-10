@@ -57,6 +57,7 @@ class ConnectionSupervisor:
         self._settings = settings
         self._window_manager = window_manager
         self._task: asyncio.Task | None = None
+        self._reconnects: set[asyncio.Task] = set()   # back-off attempts in flight: stop() ends them too
         self._serial: str | None = None
         self._android_id: str | None = None
         self._connected = False
@@ -101,6 +102,8 @@ class ConnectionSupervisor:
     async def stop(self) -> None:
         await cancel_and_wait(self._task)
         self._task = None
+        for task in list(self._reconnects):
+            await cancel_and_wait(task)
         self._unreachable_since = None
         self._heal_pending = False
         await self._set_weak(False)
@@ -308,7 +311,7 @@ class ConnectionSupervisor:
         await self._set_weak(False)  # the "reconnecting" notice takes over
         await self._events.emit("device_lost", reason="transport")
         # Windows are intentionally NOT closed; frontend renders frozen last frames.
-        spawn_background(self._reconnect_with_backoff(), name="reconnect-backoff")
+        spawn_background(self._reconnect_with_backoff(), name="reconnect-backoff", owner=self._reconnects)
 
     async def _reconnect_with_backoff(self) -> None:
         for delay_ms in self._settings.RECONNECT_BACKOFF_MS:

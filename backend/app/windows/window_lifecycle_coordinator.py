@@ -23,6 +23,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import shlex
 from typing import TYPE_CHECKING, Any, Callable
 
 from ..device import android_shell, device_queries
@@ -133,7 +134,7 @@ async def wait_for_app_lock_unlock(
     if fresh:
         wlog.info("🔁 [KİLİT: YENİDEN İSTE] %s zorla durduruluyor; taze başlatma kilit sorusunu yeniden tetikler", pkg_name)
         with contextlib.suppress(Exception):
-            await adb.shell(f"am force-stop {pkg_name}", serial=serial, timeout_s=2.0)
+            await adb.shell(f"am force-stop {shlex.quote(pkg_name)}", serial=serial, timeout_s=2.0)
         await asyncio.sleep(0.4)
         if not alive():
             return False
@@ -148,7 +149,7 @@ async def wait_for_app_lock_unlock(
 
     # (Re)launch on Display 0 so AppLock definitely owns Display 0
     with contextlib.suppress(Exception):
-        await adb.shell(f"monkey -p {pkg_name} -c android.intent.category.LAUNCHER 1", serial=serial, timeout_s=2.0)
+        await adb.shell(f"monkey -p {shlex.quote(pkg_name)} -c android.intent.category.LAUNCHER 1", serial=serial, timeout_s=2.0)
 
     outcome = "timeout"
     seen_locked = False
@@ -513,3 +514,8 @@ async def coordinate_window_lifecycle(
         if stealth_active:
             with contextlib.suppress(Exception):
                 await events.emit("vd_phase", window_id=win_id, package=pkg_name, phase="live", target_dpi=p2_dpi)
+    finally:
+        # On every way out (no display id, an error half way): a window left "preparing" is never judged "closed on the phone".
+        sess = sessions.get(win_id)
+        if stealth_active and sess is not None:
+            sess.state.stealth_phase = False

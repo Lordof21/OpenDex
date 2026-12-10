@@ -179,6 +179,8 @@ export function createContinuitySlice(set, get) {
         const res = await api.post('/api/windows/handoff', body, { opId: op });
         if (!res?.ok) {
           L.warn('handoff', 'to_phone_rejected', { windowId, res });
+          get().setHandoff(windowId, false);
+          useSystemStore.getState().pushToast?.(tt('window.telefona_aktarilamadi_value', { value: tt('files.telefon_yanit_vermedi') }));
         } else {
           L.info('handoff', 'to_phone_done', { windowId, ms: Date.now() - started });
         }

@@ -469,6 +469,8 @@ class NotificationSupervisor:
 
             new_item.active_window_id = open_windows.get(new_item.package)
             existing = self._notifications.get(key)
+            if existing is not None and (existing.title, existing.text) == (new_item.title, new_item.text):
+                new_item.read = existing.read      # the same notification parsed again stays read
             self._notifications[key] = new_item  # also refreshes the age label of an unchanged item
             if existing is None:
                 if self._initial_sync_done:

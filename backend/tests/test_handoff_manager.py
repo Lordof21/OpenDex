@@ -126,6 +126,36 @@ async def test_pc_handoff_to_phone(mock_adb, events, settings):
     assert not any(c.startswith("wm density") and "-d 11" in c for c in calls)
 
 
+@pytest.mark.asyncio
+async def test_a_handoff_whose_move_fails_is_reported_as_failed(mock_adb, events, settings):
+    """The phone did not take the task: no "moved to your phone", the window stays a PC window and the caller hears False."""
+    session = MagicMock()
+    session.state = WindowState(window_id="win-4", package="com.whatsapp", width=1280, height=720)
+    session.dpi = 180
+    session.landing = None
+    session.server = MagicMock()
+    session.server.display_id = "11"
+    daemon = AsyncMock()
+    daemon.is_connected = False
+    handoff = HandoffManager(
+        mock_adb, settings, events, {"win-4": session},
+        serial_getter=lambda: "serial123", daemon_client_getter=lambda: daemon, unfreeze_locked=AsyncMock(),
+    )
+    mock_adb.shell.side_effect = lambda cmd, **kwargs: (
+        "Physical density: 520" if "wm density" in cmd and "-d" not in cmd else ""
+    )
+    announced = []
+    events.on("app_handoff_to_phone", lambda **data: announced.append(data))
+
+    with patch("app.device.deep_navigator.find_task_id_for_package", AsyncMock(return_value="888")), \
+            patch("app.windows.handoff_manager.move_task_to_display", AsyncMock(side_effect=RuntimeError("adb: timed out"))):
+        ok = await handoff.handoff_to_phone("win-4")
+
+    assert ok is False
+    assert session.state.handoff_to_phone is False
+    assert announced == []
+
+
 def _watched(package="com.android.chrome", display_id="10", workspace_id=None, handoff_to_phone=False):
     session = MagicMock()
     session.state = WindowState(window_id="win-1", package=package, width=1280, height=720)
@@ -1015,8 +1045,6 @@ def _browser_rig(mock_adb, events, settings, monkeypatch, *, reloaded_front=Fals
     monkeypatch.setattr(settings, "HANDOFF_PRELANDING_STABILIZE_S", 0.0)
     monkeypatch.setattr(settings, "HANDOFF_PRELANDING_QUIET_STABILIZE_S", 0.0)
     monkeypatch.setattr("app.windows.handoff_manager.android_shell.phone_size", AsyncMock(return_value=(1220, 2712)))
-    monkeypatch.setattr("app.windows.handoff_manager.android_shell.sync_display0_focus",
-                        AsyncMock(side_effect=lambda *a, **k: log.append("FOCUS")))
     monkeypatch.setattr("app.windows.handoff_manager.inspect_app_runtime", AsyncMock(
         return_value=MagicMock(is_browser_cdp=True, cdp_socket="chrome_devtools_remote", is_pure_native=False, has_web_engine=True)))
     capture = AsyncMock(return_value={"url": "https://a.example/", "scrollY": 900})
@@ -1069,7 +1097,7 @@ async def test_without_a_landing_the_watcher_starts_with_the_move_and_connects_d
     handoff, _session, log, patches, _capture, _start, _nudge = _browser_rig(mock_adb, events, settings, monkeypatch, landing=False)
     with patches[0], patches[1], patches[2]:
         assert await handoff.handoff_to_phone("win-3") is True
-    assert log.index("MOVE_WCT") < log.index("WATCHER") < log.index("FOCUS") < log.index("SETTLED") < log.index("NUDGE")
+    assert log.index("MOVE_WCT") < log.index("WATCHER") < log.index("SETTLED") < log.index("NUDGE")
 
 
 @pytest.mark.asyncio

@@ -20,6 +20,7 @@ import asyncio
 import contextlib
 import inspect
 import logging
+import shlex
 import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Awaitable, Callable
@@ -58,7 +59,7 @@ log = logging.getLogger(__name__)
 # ardından gelen 520→200 değişimini uygulama yeniden kurulmadan yaşıyordu: telefondan geri alınan pencere "büyük DPI"
 # ile kalıyordu. Şimdi sanal ekran HEP pencerenin yoğunluğunda durur; taşıma boyut + yoğunluk değişimini TEK adımda
 # taşır ve uygulama (kendisi ya da Android) bunu tek bir yeniden kurmayla karşılar. Kanıtlanamazsa
-# density_reconciler.py bir kez, doğrulanmış olarak yeniler. App Continuity kodu (app_continuity.py) olduğu gibi duruyor.
+# density_reconciler.py bir kez, doğrulanmış olarak yeniler.
 #
 # İSTİSNA — PC'den "Telefona Aktar" (kaynak="pc"): yoğunluk telefona geçerken uygulamanın yaşayacağı bir yeniden kurma
 # kaçınılmazdır (YouTube gibi uygulamalar arayüzünü doğum yoğunluğunda dondurur). Bunu telefonda, kullanıcının gözü önünde
@@ -704,7 +705,7 @@ class HandoffManager:
         source: str = "pc",
         windowing: str | None = None,
         prelanding: str | None = None,
-    ) -> None:
+    ) -> bool:
         """PC ➔ telefon (Display 0) — PC'deki "Telefona Aktar" ya da uygulamanın telefonda açılması (focus olayı /
         watchdog):
 
@@ -722,7 +723,10 @@ class HandoffManager:
         serbest pencere ayarı kendi başına açılan uygulamaya uygulanmaz.
 
         Ön-iniş önceliği de aynı: pencerenin kendi seçimi (`prelanding`: DeX Ayarları › Bu pencere / Hub) > Ayarlar'daki
-        `handoff_prelanding` (bkz. `_prelanding_choice`)."""
+        `handoff_prelanding` (bkz. `_prelanding_choice`).
+
+        Döner: uygulama telefonda mı. False yalnız taşıma yapılamadıysa; taşımadan SONRAKİ adımların hatası bunu değiştirmez."""
+        moved = False
         if windowing is None and source != "pc":
             windowing = "fullscreen"
         veiled = False  # PC penceresinin üstündeki "Görünüm Optimize Ediliyor" perdesi açıldı mı (ön-iniş)
@@ -813,23 +817,25 @@ class HandoffManager:
             # alınan görevde çerçeve çizilir ama miuiFreeformTaskInfo oluşmaz (sürükleme ölü, içerik beyaz).
             # Telefonun şu an ön planındaki uygulama (taşıma onu örter): hedefin arkasında görünür kalsın diye ŞİMDİ okunur.
             behind_task = await self._phone_foreground_task(pkg, task_id) if task_id else None
-            if task_id:
-                log.info("🚚 [HANDOFF: GÖREV TAŞIMA] Task %s Display %s'den Display 0'a taşınıyor", task_id, disp_id)
-                try:
+            try:
+                if task_id:
+                    log.info("🚚 [HANDOFF: GÖREV TAŞIMA] Task %s Display %s'den Display 0'a taşınıyor", task_id, disp_id)
                     await move_task_to_display(
                         self._adb, task_id, "0", serial=serial, timeout_s=2.0, daemon=self._daemon_client_getter(),
                         mode=1, clear_bounds=True,
                     )
-                except Exception as exc:
-                    log.warning("⚠️ [HANDOFF] move_task_to_display uyarısı: %s", exc)
-            else:
-                log.info("🚀 [HANDOFF: TELEFONDA BAŞLATMA] %s Display 0'da başlatılıyor", pkg)
-                with contextlib.suppress(Exception):
+                else:
+                    log.info("🚀 [HANDOFF: TELEFONDA BAŞLATMA] %s Display 0'da başlatılıyor", pkg)
                     await self._adb.shell(
-                        f"monkey -p {pkg} -c android.intent.category.LAUNCHER 1",
+                        f"monkey -p {shlex.quote(pkg)} -c android.intent.category.LAUNCHER 1",
                         serial=serial,
                         timeout_s=2.0,
                     )
+            except Exception as exc:
+                if source == "pc":
+                    raise          # nobody else moved it: this handoff failed
+                log.warning("⚠️ [HANDOFF] taşıma yinelenemedi (uygulama zaten telefonda): %s", exc)
+            moved = True
             session.state.handoff_to_phone = True
             if browser_socket and phone_watcher is None:
                 # Tarayıcı telefonda ama kimliği henüz verilmedi (ön-iniş yok ya da ekran telefonun geometrisine çekilemedi): izleyici
@@ -893,13 +899,6 @@ class HandoffManager:
             if launch_mode == 5 and task_id:
                 await self._await_freeform_entered(task_id, serial)
                 await self._settle_phone_windowing(pkg, task_id, serial, phone_size=phone_size, windowing=windowing)
-
-            # 2b. Display 0 Odak Senkronizasyonu (zararlı dokunuş/yayınlar kaldırıldı)
-            focus_coords = (phone_size[0] // 2, phone_size[1] // 2) if phone_size and len(phone_size) == 2 else None
-            try:
-                await android_shell.sync_display0_focus(self._adb, serial, coords=focus_coords, package=pkg)
-            except Exception as exc:
-                log.debug("Display 0 focus sync atlandı: %s", exc)
 
             # 3. View Ağacı Re-Inflate / Canlı Web Layout Yenileme (Evrensel Sıfır State Kaybı)
             restarted = False
@@ -991,6 +990,7 @@ class HandoffManager:
             if veiled:  # perde ne olursa olsun kalkar (başarısız aktarımda pencere donuk kalmasın)
                 with contextlib.suppress(Exception):
                     await self._events.emit("vd_phase", window_id=session.state.window_id, package=pkg, phase="live")
+        return moved
 
     async def handoff_to_phone(self, window_id: str, windowing: str | None = None, prelanding: str | None = None) -> bool:
         """PC ➔ Telefon Handoff (bkz. _execute_to_phone). Sanal ekran pencerenin yoğunluğunda kalır: geri alındığında
@@ -1013,7 +1013,13 @@ class HandoffManager:
             wlog.info("📱 [HANDOFF TO PHONE] %s telefona aktarılıyor (disp_id=%s)...", pkg, disp_id)
 
             playing, paused_page = await self._capture_continuity(pkg)
-            await self._execute_to_phone(session, pkg, disp_id, serial, source="pc", windowing=windowing, prelanding=prelanding)
+            if not await self._execute_to_phone(
+                session, pkg, disp_id, serial, source="pc", windowing=windowing, prelanding=prelanding,
+            ):
+                # Nothing moved: a pre-landing is undone and the app, still in its window, plays on.
+                await self._restore_window_geometry(session, wlog)
+                self._resume_continuity(playing, paused_page, disp_id)
+                return False
             session.state.handoff_to_phone = True
             load_markers.record("handoff", package=pkg)
             self._resume_continuity(playing, paused_page, "0")
