@@ -1,0 +1,142 @@
+package com.opendex.tools;
+
+import android.content.ClipData;
+import android.content.ClipDescription;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.PersistableBundle;
+
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+
+/**
+ * The phone's clipboard for OpenDeX's clipboard sync, as the shell. Content travels through files under {@link #DIR} (the PC
+ * pushes and pulls them), never through the command line. Only called when the user uses the clipboard feature.
+ */
+final class Clipboard {
+
+    private static final String DIR = "/data/local/tmp/opendex-clip";
+    private static final long LIMIT = 10L * 1024 * 1024;
+
+    private static ClipboardManager manager;
+
+    private static synchronized ClipboardManager manager() throws Exception {
+        if (manager == null) {
+            ShellContext shell = ShellContext.get();
+            if (shell == null) throw new IllegalStateException("no system context");
+            // Built around the shell identity: getSystemService() would call the service as "android" from uid 2000.
+            manager = ClipboardManager.class.getDeclaredConstructor(Context.class, Handler.class)
+                    .newInstance(shell, new Handler(Looper.getMainLooper()));
+        }
+        return manager;
+    }
+
+    private static JSONObject answer(String type) {
+        return Json.put(new JSONObject(), "type", type);
+    }
+
+    private static boolean sensitive(ClipDescription description) {
+        PersistableBundle extras = description == null ? null : description.getExtras();
+        return extras != null && extras.getBoolean("android.content.extra.IS_SENSITIVE", false);
+    }
+
+    /** When the clipboard last changed, without reading it. */
+    static JSONObject stamp() throws Exception {
+        ClipDescription description = manager().getPrimaryClipDescription();
+        JSONObject res = answer("clip_stamp");
+        Json.put(res, "ok", true);
+        Json.put(res, "stamp", description == null ? 0L : description.getTimestamp());
+        Json.put(res, "sensitive", sensitive(description));
+        return res;
+    }
+
+    /** kind "text" | "image" | "none" | "too_large"; for the first two the content is in `path`. */
+    static JSONObject get() throws Exception {
+        ClipData clip = manager().getPrimaryClip();
+        ClipDescription description = clip == null ? null : clip.getDescription();
+        JSONObject res = answer("clip");
+        Json.put(res, "ok", true);
+        Json.put(res, "stamp", description == null ? 0L : description.getTimestamp());
+        Json.put(res, "sensitive", sensitive(description));
+        if (clip == null || clip.getItemCount() == 0) return Json.put(res, "kind", "none");
+        ClipData.Item item = clip.getItemAt(0);
+        Uri uri = item.getUri();
+        boolean image = uri != null && description != null && description.hasMimeType("image/*");
+        File dir = new File(DIR);
+        if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("cannot make " + DIR);
+        if (image) {
+            File out = new File(dir, "out.img");
+            InputStream in = ShellContext.get().getContentResolver().openInputStream(uri);
+            if (in == null) return Json.put(res, "kind", "none");
+            long size = copy(in, new FileOutputStream(out));
+            if (size > LIMIT) return Json.put(res, "kind", "too_large");
+            Json.put(res, "path", out.getPath());
+            Json.put(res, "size", size);
+            return Json.put(res, "kind", "image");
+        }
+        CharSequence text = item.coerceToText(ShellContext.get());
+        if (text == null || text.length() == 0) return Json.put(res, "kind", "none");
+        byte[] bytes = text.toString().getBytes(StandardCharsets.UTF_8);
+        if (bytes.length > LIMIT) return Json.put(res, "kind", "too_large");
+        File out = new File(dir, "out.txt");
+        try (OutputStream stream = new FileOutputStream(out)) {
+            stream.write(bytes);
+        }
+        Json.put(res, "path", out.getPath());
+        Json.put(res, "size", (long) bytes.length);
+        return Json.put(res, "kind", "text");
+    }
+
+    /** `text <file>` puts the file's text; `uri <content-uri>` puts a picture another app can be given. */
+    static JSONObject set(String kind, String value) throws Exception {
+        ClipData clip;
+        if ("text".equals(kind)) {
+            File file = new File(value);
+            if (!file.getCanonicalPath().startsWith(DIR + "/") || file.length() > LIMIT) {
+                throw new IOException("refused: " + value);
+            }
+            byte[] bytes = new byte[(int) file.length()];
+            try (InputStream in = new FileInputStream(file)) {
+                int at = 0;
+                while (at < bytes.length) {
+                    int n = in.read(bytes, at, bytes.length - at);
+                    if (n < 0) break;
+                    at += n;
+                }
+            }
+            clip = ClipData.newPlainText("OpenDeX", new String(bytes, StandardCharsets.UTF_8));
+        } else if ("uri".equals(kind) && value.startsWith("content://media/")) {
+            clip = ClipData.newUri(ShellContext.get().getContentResolver(), "OpenDeX", Uri.parse(value));
+        } else {
+            throw new IOException("unknown clipboard kind");
+        }
+        manager().setPrimaryClip(clip);
+        ClipDescription description = manager().getPrimaryClipDescription();
+        JSONObject res = answer("clip_set");
+        Json.put(res, "ok", true);
+        return Json.put(res, "stamp", description == null ? 0L : description.getTimestamp());
+    }
+
+    private static long copy(InputStream in, OutputStream out) throws IOException {
+        long total = 0;
+        byte[] buffer = new byte[64 * 1024];
+        try (InputStream source = in; OutputStream sink = out) {
+            int n;
+            while ((n = source.read(buffer)) > 0 && total <= LIMIT) {
+                sink.write(buffer, 0, n);
+                total += n;
+            }
+        }
+        return total;
+    }
+}

@@ -158,6 +158,7 @@ public class OpenDexDaemon {
             // the phone's "multi audio focus" (several apps playing at once): read from the audio dump, set through the service
             "audio_multi_focus",
             "task_events", "tasks_list", "display_events",
+            "clipboard",
             "bluetooth", "bt_list", "bt_connect", "bt_disconnect", "bt_forget", "wifi_connect_saved", "wifi_disconnect", "quit", "exit",
             // 1.2 — what the backend used to fork `dumpsys` / `logcat` / `ps` / app_process for
             "notification_events", "notifications_list", "notif_invoke", "thermal_events", "thermal_get", "event_log",
@@ -941,10 +942,20 @@ public class OpenDexDaemon {
         });
     }
 
+    /**
+     * Every active media session token, or null when the list could not be read. Android 17 gave
+     * ISessionManager.getSessions a third argument, a package FILTER: any name (the shell's own included) returns only that
+     * package's sessions, so it must be null. Older releases only have the two-argument form.
+     */
+    private static List<?> activeSessionTokens() {
+        Object sm = Binders.service("media_session", "android.media.session.ISessionManager$Stub");
+        List<?> tokens = (List<?>) invokeReturn(sm, "getSessions", new Class[]{ComponentName.class, int.class, String.class}, null, 0, null);
+        return tokens != null ? tokens : (List<?>) invokeReturn(sm, "getSessions", new Class[]{ComponentName.class, int.class}, null, 0);
+    }
+
     private static Object getActiveSessionController(String targetPkg) {
         try {
-            Object sm = Binders.service("media_session", "android.media.session.ISessionManager$Stub");
-            List<?> tokens = (List<?>) invokeReturn(sm, "getSessions", new Class[]{ComponentName.class, int.class}, null, 0);
+            List<?> tokens = activeSessionTokens();
             if (tokens == null || tokens.isEmpty()) return null;
 
             Class<?> stubClass = Class.forName("android.media.session.ISessionController$Stub");
@@ -989,8 +1000,7 @@ public class OpenDexDaemon {
             // daemon process so a restart (seq back to 1) is not mistaken for a stale event.
             res.put("seq", mediaSeq.incrementAndGet());
             res.put("epoch", START_TIME_MS);
-            Object sm = Binders.service("media_session", "android.media.session.ISessionManager$Stub");
-            List<?> tokens = (List<?>) invokeReturn(sm, "getSessions", new Class[]{ComponentName.class, int.class}, null, 0);
+            List<?> tokens = activeSessionTokens();
             // `active:false` WITHOUT an error is a promise: "the phone has no media session at all" — the frontend then
             // clears every card. A list that could not be read is an error, never that promise.
             if (tokens == null) return res.put("active", false).put("error", "sessions_unavailable");
@@ -2489,6 +2499,9 @@ public class OpenDexDaemon {
                 case "notif_invoke": return Json.put(NotificationInvoker.run(Arrays.copyOfRange(parts, 1, parts.length)),
                         "type", "notif_invoke_result");
                 case "thermal_get": return ThermalEvents.snapshotJson();
+                case "clip_stamp": return Clipboard.stamp();
+                case "clip_get": return Clipboard.get();
+                case "clip_set": return Clipboard.set(parts.length > 1 ? parts[1] : "", parts.length > 2 ? parts[2] : "");
                 case "event_log":
                     // event_log <since epoch sec.frac> <tag,tag,…>
                     return parts.length < 3 ? Json.obj("type", "event_log", "ok", false, "error", "missing_args")
