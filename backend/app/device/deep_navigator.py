@@ -134,20 +134,6 @@ async def _is_package_on_display(ctx: Any, pkg_name: str, display_id: str | None
     except Exception:
         return False
 
-async def _resolve_default_launcher_activity(adb, serial: str, pkg: str) -> str | None:
-    """Resolves the exact exported main launcher activity for any package via AOSP package manager."""
-    try:
-        out = await adb.shell(f"cmd package resolve-activity --brief {shlex.quote(pkg)}", serial=serial, timeout_s=1.5)
-        lines = [line.strip() for line in out.splitlines() if line.strip() and not line.startswith("priority=")]
-        if lines:
-            cmp_line = lines[-1]
-            if "/" in cmp_line and not cmp_line.startswith("Error"):
-                return cmp_line
-    except Exception:
-        pass
-    return None
-
-
 # `launch` answers that mean "there is no notification to open" (as opposed to a launch that was refused).
 _TARGET_GONE = ("notification_not_found", "no_content_intent")
 
@@ -228,14 +214,12 @@ async def _safe_launch(ctx: Any, pkg: str, disp_id: str) -> bool:
                 return True
 
     # 2. Try am start --display
-    launcher_cmp = await _resolve_default_launcher_activity(ctx.adb, ctx.serial, pkg)
-    cmd = (
-        f"am start --display {disp_id} -n {shlex.quote(launcher_cmp)} -f 0x10000000"
-        if launcher_cmp
-        else f"monkey --display {disp_id} -p {shlex.quote(pkg)} -c android.intent.category.LAUNCHER 1"
-    )
-    with contextlib.suppress(Exception):
-        await ctx.adb.shell(cmd, serial=ctx.serial, timeout_s=3.0)
+    launcher_cmp = await android_shell.resolve_package_component(ctx.adb, ctx.serial, pkg, timeout_s=1.5)
+    if launcher_cmp:
+        with contextlib.suppress(Exception):
+            await ctx.adb.shell(
+                f"am start --display {disp_id} -n {shlex.quote(launcher_cmp)} -f 0x10000000", serial=ctx.serial, timeout_s=3.0,
+            )
 
     if await _landed_on_display(ctx, pkg, disp_id, attempts=10):
         log.info("🚀 [GÜVENLİ BAŞLATMA: AM START BAŞARILI] %s -> Display %s", pkg, disp_id)

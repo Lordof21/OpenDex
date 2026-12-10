@@ -505,6 +505,18 @@ async def test_hidden_tabs_stop_holding_the_settle_once_the_front_tab_is_known()
         await _stop()
 
 
+@pytest.mark.asyncio
+async def test_a_tab_closed_while_it_reloads_does_not_keep_the_watcher_unsettled():
+    browser = _ReactiveBrowser({"TAB_A": _tab()}, probe={"lay": {"iw": 380, "sw": 380}, "fp": _fp(h="m.a.example")})
+    try:
+        watcher, settled = await _watch(browser, settle_s=0.3)
+        assert settled is False and "Page.reload" in browser.methods("S_A")     # its new document never arrives
+        browser.queue.put_nowait({"method": "Target.detachedFromTarget", "params": {"sessionId": "S_A"}})
+        assert await watcher.wait_settled(1.0) is True
+    finally:
+        await _stop()
+
+
 # --------------------------------------------------------------------------------------------------------------- the video's second
 
 

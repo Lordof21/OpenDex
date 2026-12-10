@@ -444,7 +444,6 @@ async def test_bidirectional_handoff_and_reclaim_cdp_integration():
         patch("app.device.deep_navigator.find_task_id_for_package", AsyncMock(return_value="999")),
         patch("app.windows.handoff_manager.move_task_to_display", AsyncMock(return_value=True)),
         patch("app.device.android_shell.bring_to_front", AsyncMock(return_value="OK")),
-        patch("app.device.android_shell.sync_display0_focus", AsyncMock()),
         patch("app.windows.handoff_manager.inspect_app_runtime", AsyncMock(
             return_value=MagicMock(is_browser_cdp=True, cdp_socket="chrome_devtools_remote", is_pure_native=False, has_web_engine=True)
         )),

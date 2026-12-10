@@ -17,6 +17,7 @@ import asyncio
 import contextlib
 import logging
 import re
+import shlex
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable
 
@@ -78,7 +79,7 @@ class WindowingReport:
 
 # ---------------------------------------------------------------- saf ayrıştırıcılar
 
-def _task_block(raw: str, task_id: str) -> str | None:
+def task_block(raw: str, task_id: str) -> str | None:
     match = re.search(
         rf"\* Task\{{[^\n]*#{re.escape(str(task_id))}\b.*?(?=\n  \* Task\{{|\n\s*Display #|\Z)", raw, re.DOTALL,
     )
@@ -100,7 +101,7 @@ def _read_mode(block: str) -> int | None:
 
 def parse_task_windowing(raw: str, task_id: str) -> TaskWindowingState:
     """`dumpsys activity activities <task>` çıktısından görevin kipini/kutusunu okur. Bulunamazsa found=False."""
-    block = _task_block(raw or "", task_id)
+    block = task_block(raw or "", task_id)
     if block is None:
         return TaskWindowingState(task_id=str(task_id), found=False)
 
@@ -526,6 +527,6 @@ async def cold_relaunch(adb: Any, serial: str, package: str, display_id: str | i
     """SON ÇARE (yalnız doğrulanmış 'bad' + tüm denemeler tükendiğinde): uygulamayı sıfırdan başlatır. Görev
     durumu kaybolur; çağıran kullanıcıya bildirir."""
     with contextlib.suppress(Exception):
-        await adb.shell(f"am force-stop {package}", serial=serial, timeout_s=2.0)
+        await adb.shell(f"am force-stop {shlex.quote(package)}", serial=serial, timeout_s=2.0)
     with contextlib.suppress(Exception):
         await android_shell.bring_to_front(adb, serial, package, display_id)

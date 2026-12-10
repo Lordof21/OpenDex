@@ -105,14 +105,6 @@ def test_the_other_am_start_lines_quote_their_component_too():
     assert freeform_start_command("7", "com.a/.Main").endswith("-n com.a/.Main")      # a plain name is untouched
 
 
-async def test_sync_display0_focus_is_harmless_noop():
-    adb = _Adb("")
-    await android_shell.sync_display0_focus(adb, "S")
-    await android_shell.sync_display0_focus(adb, "S", coords=(610, 1356), package="com.android.chrome")
-    # Zararlı motionevent DOWN/CANCEL ve CLOSE_SYSTEM_DIALOGS kaldırıldığı için hiçbir ADB çağrısı yapmaz
-    assert adb.calls == []
-
-
 async def test_is_miui_or_hyperos():
     adb_hyperos = _Adb("OS3.0\n")
     assert await android_shell.is_miui_or_hyperos(adb_hyperos, "SER_HYPER") is True
@@ -315,3 +307,18 @@ async def test_the_launcher_start_is_only_the_fallback(monkeypatch, daemon, task
     monkeypatch.setattr(android_shell, "resolve_package_component", adb.resolve)
     await android_shell.bring_task_to_front(adb, "S", "pkg", "7", task_id=task_id, daemon=daemon)
     assert len(adb.commands) == 1 and adb.commands[0].startswith("am start --display 7")
+
+
+async def test_a_failed_vendor_read_is_not_remembered():
+    class _Flaky(_Adb):
+        broken = True
+
+        async def shell(self, *args, **kwargs):
+            if self.broken:
+                raise RuntimeError("link down")
+            return await super().shell(*args, **kwargs)
+
+    adb = _Flaky("OS3.0\n")
+    assert await android_shell.is_miui_or_hyperos(adb, "SER_FLAKY") is False
+    adb.broken = False
+    assert await android_shell.is_miui_or_hyperos(adb, "SER_FLAKY") is True

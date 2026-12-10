@@ -332,7 +332,7 @@ async def resolve_package_component(adb: Any, serial: str, package: str, *, time
     if not package or not serial:
         return None
     try:
-        out = await adb.shell(f"cmd package resolve-activity --brief {package}", serial=serial, timeout_s=timeout_s)
+        out = await adb.shell(f"cmd package resolve-activity --brief {shlex.quote(package)}", serial=serial, timeout_s=timeout_s)
         if out and isinstance(out, str):
             for line in out.strip().splitlines():
                 line = line.strip()
@@ -440,8 +440,8 @@ async def is_miui_or_hyperos(adb: Any, serial: str) -> bool:
         if not (out and out.strip()):
             out = await adb.shell("getprop ro.miui.ui.version.name", serial=serial, timeout_s=1.0)
         is_mi = bool(out and out.strip())
-    except Exception:
-        is_mi = False
+    except Exception:  # noqa: BLE001 — not cached: a link that failed once must not decide the vendor for the session
+        return False
     _is_miui_cache[serial] = is_mi
     return is_mi
 
@@ -501,22 +501,6 @@ async def unlock_display0_gesture_navigation(
                 return await adb.shell(target, serial=serial, timeout_s=timeout_s)
     home = "am start --display 0 -a android.intent.action.MAIN -c android.intent.category.HOME"
     return await adb.shell(f"{home}; sleep 0.15; {target}", serial=serial, timeout_s=timeout_s)
-
-
-async def sync_display0_focus(
-    adb: Any,
-    serial: str,
-    *,
-    coords: tuple[int, int] | None = None,
-    package: str | None = None,
-) -> None:
-    """Telefona aktarılan görevin Display 0 üzerinde odak senkronizasyonu.
-
-    Geçmişte denenen dokunma enjeksiyonları (motionevent DOWN/CANCEL) ve CLOSE_SYSTEM_DIALOGS
-    yayını gerçek dokunma gibi algılanıp MIUI kenar çubuğunu ve jest izleyicilerini bozduğu
-    ve hatayı çözmediği için tamamen kaldırılmıştır (bkz. docs/design/HANDOFF.md §4).
-    """
-    pass
 
 
 async def ignore_orientation_requests(adb: Any, serial: str, display_id: str | int) -> bool:

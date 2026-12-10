@@ -191,3 +191,20 @@ async def test_an_ordinary_command_failure_does_not_mark_the_phone_gone(monkeypa
         with pytest.raises(AdbError):
             await adb.shell_direct("cat /x", "R5C")
     assert len(calls) == 3
+
+
+async def test_a_missing_adb_raises_adb_error(monkeypatch):
+    async def no_such_file(*cmd, **kwargs):
+        raise FileNotFoundError("adb")
+
+    monkeypatch.setattr(adb_module.asyncio, "create_subprocess_exec", no_such_file)
+    with pytest.raises(AdbError):
+        await Adb().run("devices")
+
+
+async def test_a_cancelled_call_kills_its_process(monkeypatch):
+    proc = _Proc(communicate_error=asyncio.CancelledError())
+    _spawn(monkeypatch, proc)
+    with pytest.raises(asyncio.CancelledError):
+        await Adb().run("shell", "sleep 60")
+    assert proc.killed

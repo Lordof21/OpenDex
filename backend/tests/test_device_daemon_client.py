@@ -116,7 +116,7 @@ async def test_move_task_to_display_writes_command_and_resolves_status():
 @pytest.mark.asyncio
 async def test_move_task_wct_writes_command_and_resolves_status():
     client = _connected_client()
-    task = asyncio.create_task(client.move_task_wct("task-142", "0", mode=1, clear_bounds=True))
+    task = asyncio.create_task(client.move_task_wct("142", "0", mode=1, clear_bounds=True))
     await asyncio.sleep(0)
     assert bytes(client._writer.written) == b"#1 move_task_wct 142 0 1 true\n"
     await client._dispatch_event(
@@ -129,7 +129,7 @@ async def test_move_task_wct_writes_command_and_resolves_status():
 async def test_reorder_task_writes_command_and_resolves_status():
     client = _connected_client()
     client.daemon_capabilities = {"task_reorder"}
-    task = asyncio.create_task(client.reorder_task("task-205", front=True))
+    task = asyncio.create_task(client.reorder_task("205", front=True))
     await asyncio.sleep(0)
     assert bytes(client._writer.written) == b"#1 task_reorder 205 front\n"
     await client._dispatch_event({"type": "task_reorder_result", "ok": True, "task_id": 205, "front": True, "req_id": "1"})
@@ -226,7 +226,7 @@ async def test_get_task_geometry_writes_command_and_returns_geometry():
 @pytest.mark.asyncio
 async def test_get_task_geometry_returns_none_on_error():
     client = _connected_client()
-    task = asyncio.create_task(client.get_task_geometry("task-999"))
+    task = asyncio.create_task(client.get_task_geometry("999"))
     await asyncio.sleep(0)
     assert bytes(client._writer.written) == b"#1 get_task_geometry 999\n"
     await client._dispatch_event(

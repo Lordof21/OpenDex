@@ -10,15 +10,12 @@ Zero hardcoded packages. 100% resilient across any browser or hybrid app.
 """
 from __future__ import annotations
 
-import asyncio
-import json
 import logging
 import re
-import urllib.request
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from .cdp_refresher import open_cdp_session
+from .cdp_refresher import get_json, open_cdp_session
 
 if TYPE_CHECKING:
     from ..device.adb import Adb
@@ -31,15 +28,6 @@ class AppRuntimeProfile:
     package: str
     is_browser_cdp: bool
     cdp_socket: str | None
-    webview_count: int = 0
-
-    @property
-    def has_web_engine(self) -> bool:
-        return self.is_browser_cdp or self.webview_count > 0
-
-    @property
-    def is_pure_native(self) -> bool:
-        return not self.has_web_engine
 
 
 async def inspect_app_runtime(
@@ -94,10 +82,7 @@ async def inspect_app_runtime(
         cdp_socket=cdp_socket,
     )
 
-    log.debug(
-        "[WEB_INSPECTOR] %s profili: cdp=%s (socket=%s), pure_native=%s",
-        package, profile.is_browser_cdp, profile.cdp_socket, profile.is_pure_native,
-    )
+    log.debug("[WEB_INSPECTOR] %s profili: cdp=%s (socket=%s)", package, profile.is_browser_cdp, profile.cdp_socket)
     return profile
 
 
@@ -149,10 +134,8 @@ async def _socket_owner(adb: "Adb", serial: str, socket_name: str, inode: str, *
     owner: str | None = None
     try:
         async with open_cdp_session(adb, serial, socket_name, timeout_s=timeout_s) as port:
-            loop = asyncio.get_running_loop()
-            req = urllib.request.Request(f"http://127.0.0.1:{port}/json/version")
-            raw_ver = await loop.run_in_executor(None, lambda: urllib.request.urlopen(req, timeout=0.25).read().decode())
-            owner = (json.loads(raw_ver).get("Android-Package") or "").strip().lower() or None
+            version = await get_json(port, "/json/version", 0.25)
+            owner = (version.get("Android-Package") or "").strip().lower() or None
     except Exception as exc:  # noqa: BLE001 — a socket that does not answer is not anybody's
         log.debug("[WEB_INSPECTOR] /json/version doğrulama yapılamadı (%s): %s", socket_name, exc)
         return None            # not cached: it may answer a moment later
@@ -169,20 +152,3 @@ _KNOWN_CHROMIUM_FALLBACK_PACKAGES = {
     "com.chrome.dev",
     "com.google.android.apps.chrome",
 }
-
-
-def _resolve_cdp_socket(unix_table: str, package: str) -> str | None:
-    """Synchronous fallback socket resolver (used for offline unit tests)."""
-    pkg_clean = package.strip().lower()
-
-    pkg_pattern = f"{pkg_clean}_devtools_remote"
-    for line in unix_table.splitlines():
-        if pkg_pattern in line.lower():
-            parts = line.strip().split()
-            if parts and parts[-1].startswith("@"):
-                return parts[-1][1:]
-
-    if pkg_clean in _KNOWN_CHROMIUM_FALLBACK_PACKAGES and "chrome_devtools_remote" in unix_table:
-        return "chrome_devtools_remote"
-
-    return None

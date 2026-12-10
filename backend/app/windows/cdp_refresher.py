@@ -96,6 +96,32 @@ def _layout_fits(inner: Any, screen: Any) -> bool | None:
         return None
     return inner <= screen * _FIT_SLACK + 1
 
+def _local_ws(url: str, port: int) -> str:
+    """A DevTools socket address as the phone reports it, pointed at the forwarded local ``port``."""
+    return re.sub(r"ws://[^/]+/", f"ws://127.0.0.1:{port}/", url)
+
+
+def _value(reply: dict[str, Any] | None) -> Any:
+    """What a ``Runtime.evaluate`` reply carries (None: no reply, or no value in it)."""
+    return ((reply or {}).get("result") or {}).get("result", {}).get("value")
+
+
+def _json_value(reply: dict[str, Any] | None) -> Any:
+    """``_value`` of a script that answers with ``JSON.stringify``, parsed; None when it did not."""
+    raw = _value(reply)
+    try:
+        return json.loads(raw) if isinstance(raw, str) else None
+    except ValueError:
+        return None
+
+
+async def get_json(port: int, path: str, timeout_s: float) -> Any:
+    """One of the DevTools HTTP endpoints (``/json/list``, ``/json/version``) behind the forwarded ``port``; raises on a dead one."""
+    url = urllib.request.Request(f"http://127.0.0.1:{port}{path}")
+    loop = asyncio.get_running_loop()
+    return json.loads(await loop.run_in_executor(None, lambda: urllib.request.urlopen(url, timeout=timeout_s).read().decode()))
+
+
 _cdp_locks: dict[str, asyncio.Lock] = {}
 
 
@@ -643,26 +669,21 @@ async def _probe_tab_state(port: int, page: dict[str, Any]) -> bool | None:
     ws_url_raw = page.get("webSocketDebuggerUrl")
     if not ws_url_raw:
         return None
-    ws_url = re.sub(r"ws://[^/]+/", f"ws://127.0.0.1:{port}/", ws_url_raw)
+    ws_url = _local_ws(ws_url_raw, port)
     try:
         async with websockets.connect(ws_url, open_timeout=_TAB_OPEN_TIMEOUT_S, close_timeout=0.1) as ws:
             check_js = "JSON.stringify({visible: document.visibilityState === 'visible', focus: document.hasFocus ? document.hasFocus() : false})"
             res = await _send_cdp(ws, "Runtime.evaluate", {"expression": check_js}, req_id=1, timeout_s=0.25)
-            val_str = (res or {}).get("result", {}).get("result", {}).get("value")
-            if not val_str:
-                return None
-            return bool(json.loads(val_str).get("visible"))
+            state = _json_value(res)
+            return None if state is None else bool(state.get("visible"))
     except Exception:
         return None
 
 
 async def _web_pages(port: int) -> list[dict[str, Any]]:
     """The open http(s) page tabs of the browser behind the forwarded DevTools ``port`` (raises on a dead socket)."""
-    loop = asyncio.get_running_loop()
-    req = urllib.request.Request(f"http://127.0.0.1:{port}/json/list")
-    raw_list = await loop.run_in_executor(None, lambda: urllib.request.urlopen(req, timeout=0.5).read().decode())
     return [
-        t for t in json.loads(raw_list)
+        t for t in await get_json(port, "/json/list", 0.5)
         if t.get("type") == "page" and t.get("url", "").startswith(("http://", "https://")) and t.get("webSocketDebuggerUrl")
     ]
 
@@ -742,7 +763,7 @@ async def capture_browser_scroll_state(
                 if not target_ws_raw:
                     return None
 
-                ws_url = re.sub(r"ws://[^/]+/", f"ws://127.0.0.1:{port}/", target_ws_raw)
+                ws_url = _local_ws(target_ws_raw, port)
                 known = _known_variants(str(target_page.get("url", "")), baseline_for) if baseline_for is not None else None
                 start_baseline = (baseline_for is not None and _SKIP_REDUNDANT_RELOAD and not (known is not None and known[0]))
                 baseline_js = ("true" if baseline_for else "false") if start_baseline else "null"
@@ -779,7 +800,7 @@ async def capture_browser_scroll_state(
                     res = await _send_cdp(ws, "Runtime.evaluate", {"expression": capture_js}, req_id=1, timeout_s=timeout_s)
                     if not res:
                         return None
-                    val = json.loads(res.get("result", {}).get("result", {}).get("value", "{}"))
+                    val = _json_value(res)
                     if isinstance(val, dict):
                         val["captured_at"] = time.time()     # a playing video has moved on by the time it is put back
                         return val
@@ -802,8 +823,8 @@ async def refresh_browser_layout_inplace(
 
     Thread-safe and process-isolated via dynamic ephemeral port forwarding.
     Dynamically identifies the active foreground tab across multi-tab sessions,
-    instantly enforces scale factor 1.0 (eliminates 1.55x zoom oscillation), clears cache,
-    and stabilizes scroll position across the entire transition window.
+    instantly enforces scale factor 1.0 (eliminates 1.55x zoom oscillation) and stabilizes the scroll position across
+    the entire transition window.
 
     ``moved``: the browser went to another screen (a handoff, a reclaim). False for a window that only changed size: the field
     its user may be typing in keeps its focus, and the background tabs (which the tab watcher scales anyway) are left asleep.
@@ -829,7 +850,7 @@ async def refresh_browser_layout_inplace(
                     return False
 
                 # Normalize ws URL to ephemeral localhost port
-                ws_url = re.sub(r"ws://[^/]+/", f"ws://127.0.0.1:{port}/", target_ws_raw)
+                ws_url = _local_ws(target_ws_raw, port)
                 nudge_script = _build_nudge_script(saved_scroll, blur=moved)
 
                 # Connect via WebSocket to the active visible tab
@@ -849,8 +870,9 @@ async def refresh_browser_layout_inplace(
                     # session keeps such a script, see BrowserTabAutoAttachWatcher.)
 
                     # 3. Evaluate multi-phase layout reflow & scroll anchor script
+                    answered = None
                     with contextlib.suppress(Exception):
-                        await _send_cdp(
+                        answered = await _send_cdp(
                             ws,
                             "Runtime.evaluate",
                             {"expression": nudge_script},
@@ -866,7 +888,7 @@ async def refresh_browser_layout_inplace(
                         with contextlib.suppress(Exception):
                             probe = await _send_cdp(ws, "Runtime.evaluate", {"expression": _ADOPT_PROBE_JS, "returnByValue": True},
                                                     req_id=96, timeout_s=0.4)
-                            if ((probe or {}).get("result") or {}).get("result", {}).get("value") == "fresh":
+                            if _value(probe) == "fresh":
                                 # The app may have rebuilt the tab from an OLDER address (a page the user reached without a page load: home -> a
                                 # video, a video -> the next). The page is then taken back to the address it was on; the restore follows its load.
                                 landed_url = str(target_page.get("url", ""))
@@ -878,7 +900,7 @@ async def refresh_browser_layout_inplace(
                                     navigated = bool(nav) and "error" not in nav
                                     if navigated:
                                         log.info("↩️ [CDP_REFRESH] Uygulama sekmeyi eski adresten kurdu (%s) — kaldığı adrese (%s) dönülüyor",
-                                                 landed_url[:80], str(resume["url"])[:80])
+                                                 host_only(landed_url), host_only(resume["url"]))
                                         await _restore_after_load(ws, resume, timeout_s=4.0, user_gesture=True)
                                 if not navigated:
                                     await _send_cdp(ws, "Runtime.evaluate", {"expression": _restore_script(resume), "userGesture": True},
@@ -898,10 +920,10 @@ async def refresh_browser_layout_inplace(
                 ]
                 await _reset_scale_on_background_tabs(port, background)
 
-                log.info(
-                    "⚡ [CDP_REFRESH: BAŞARILI] Aktif sekme ('%s') web layout, scale 1.0 ve (0,0) scroll çıpası korundu (0 state kaybı, 0 sapma, 0 zoom salınımı)",
-                    target_page.get("title", "")[:40],
-                )
+                if answered:
+                    log.info("⚡ [CDP_REFRESH] Aktif sekme (%s) yerinde yenilendi", host_only(target_page.get("url", "")))
+                else:   # still True: the script is on its way, and a False here makes the handoff restart the browser
+                    log.info("[CDP_REFRESH] Aktif sekme (%s) dürtmeye yanıt vermedi", host_only(target_page.get("url", "")))
                 return True
         except Exception as exc:
             log.debug("[CDP_REFRESH] In-place layout dürtmesi atlandı/hata: %s", exc)
@@ -914,8 +936,7 @@ async def _capture_scroll_over(ws: Any) -> dict[str, Any] | None:
         js = ("(() => {" + _SCROLL_LIB_JS
               + "return JSON.stringify({ y: window.scrollY, url: location.href, c: odxCapture(), l: odxLocator(), vw: innerWidth });})()")
         res = await _send_cdp(ws, "Runtime.evaluate", {"expression": js}, req_id=30, timeout_s=0.8)
-        raw = ((res or {}).get("result") or {}).get("result", {}).get("value")
-        state = json.loads(raw) if isinstance(raw, str) else None
+        state = _json_value(res)
         if isinstance(state, dict) and (state.get("c") or state.get("y")):
             return state
     return None
@@ -980,7 +1001,7 @@ async def soft_reload_active_tab(
                 ws_raw = target.get("webSocketDebuggerUrl")
                 if not ws_raw:
                     return None
-                ws_url = re.sub(r"ws://[^/]+/", f"ws://127.0.0.1:{port}/", ws_raw)
+                ws_url = _local_ws(ws_raw, port)
                 async with websockets.connect(ws_url, open_timeout=_TAB_OPEN_TIMEOUT_S, close_timeout=0.3) as ws:
                     # A reload sends a page back to where its app starts (a chat to its newest message): where it scrolled is read first
                     # and, once the page has loaded, put back.
@@ -991,7 +1012,7 @@ async def soft_reload_active_tab(
                             # the browser's own restoration of the reload would land at the load event, over ours: held off, given back after
                             held = await _send_cdp(ws, "Runtime.evaluate", {"expression": _HOLD_SCROLL_RESTORATION_JS, "returnByValue": True},
                                                    req_id=28, timeout_s=0.3)
-                            scroll["sr"] = ((held or {}).get("result") or {}).get("result", {}).get("value")
+                            scroll["sr"] = _value(held)
                     res = await _send_cdp(ws, "Page.reload", {"ignoreCache": False}, req_id=31, timeout_s=1.0)
                     if scroll and res and "error" not in res:
                         await _restore_after_load(ws, scroll)
@@ -1006,7 +1027,7 @@ async def soft_reload_active_tab(
 
 
 async def _reset_scale_on_tab(port: int, page: dict[str, Any], gate: asyncio.Semaphore) -> None:
-    ws_url = re.sub(r"ws://[^/]+/", f"ws://127.0.0.1:{port}/", page["webSocketDebuggerUrl"])
+    ws_url = _local_ws(page["webSocketDebuggerUrl"], port)
     async with gate:
         try:
             async with websockets.connect(ws_url, open_timeout=_TAB_OPEN_TIMEOUT_S, close_timeout=0.1) as ws:
@@ -1530,14 +1551,9 @@ class BrowserTabAutoAttachWatcher:
 
         want_mobile = self._mode == "mobile"
         try:
-            loop = asyncio.get_running_loop()
-            req = urllib.request.Request(f"http://127.0.0.1:{port}/json/version")
-            raw_ver = await loop.run_in_executor(
-                None, lambda: urllib.request.urlopen(req, timeout=1.0).read().decode()
-            )
-            ver = json.loads(raw_ver)
+            ver = await get_json(port, "/json/version", 1.0)
             browser_ws_raw = ver.get("webSocketDebuggerUrl") or f"ws://127.0.0.1:{port}/devtools/browser"
-            browser_ws = re.sub(r"ws://[^/]+/", f"ws://127.0.0.1:{port}/", browser_ws_raw)
+            browser_ws = _local_ws(browser_ws_raw, port)
             user_agent = ver.get("User-Agent")
             browser = ver.get("Browser", "Chrome/0")
             if want_mobile:
@@ -1591,6 +1607,20 @@ class BrowserTabAutoAttachWatcher:
                         if initial is not None:
                             initial.discard(target_id)
                     awaiting_front.clear()
+                    maybe_settled()
+
+                def forget(session_id: str) -> None:
+                    """A closed tab holds nothing back: a reload or a question it will never answer kept the watcher unsettled."""
+                    target_id = target_of(session_id)
+                    attached.pop(target_id, None)
+                    if initial is not None:
+                        initial.discard(target_id)
+                    if (watchdog := watchdogs.pop(session_id, None)) is not None:
+                        watchdog.cancel()
+                    for records in (reloading, resume_on_load, probes, stale_states, fits_pending, awaiting_front, rechecks):
+                        records.pop(session_id, None)
+                    for group in (self._sessions, self._page_sessions, self._frame_sessions, committed, front_sessions, stamped):
+                        group.discard(session_id)
                     maybe_settled()
 
                 async def send(method: str, params: dict[str, Any] | None = None, session_id: str | None = None,
@@ -1847,11 +1877,7 @@ class BrowserTabAutoAttachWatcher:
                                     watchdog.cancel()
                                 if state is None:
                                     continue                   # the timer already let it go
-                                raw = (msg.get("result") or {}).get("result", {}).get("value")
-                                try:
-                                    now = json.loads(raw) if isinstance(raw, str) else None
-                                except ValueError:
-                                    now = None
+                                now = _json_value(msg)
                                 if isinstance(now, dict) and _layout_fits(now.get("iw"), now.get("sw")) is False:
                                     await start_reload(session_id, state, f"sayfa ekrana oturmuyor: yüklendiği kipte kaldı "
                                                                           f"({now.get('iw')} > {now.get('sw')} css px)")
@@ -1880,17 +1906,13 @@ class BrowserTabAutoAttachWatcher:
                                         watch_width(session_id, state)
                                 finish(session_id)
                             elif kind == "front" and session_id:
-                                if (msg.get("result") or {}).get("result", {}).get("value") == "visible":
+                                if _value(msg) == "visible":
                                     before = _resume_state(self._resume)
                                     if before is not None and self._this_move():
                                         watch_width(session_id, before)
                             elif kind == "stale" and session_id:
                                 state = stale_states.get(session_id)
-                                raw = (msg.get("result") or {}).get("result", {}).get("value")
-                                try:
-                                    now = json.loads(raw) if isinstance(raw, str) else None
-                                except ValueError:
-                                    now = None
+                                now = _json_value(msg)
                                 if state is not None and isinstance(now, dict):
                                     why = _width_reload_verdict(state.get("vw"), now.get("vw"), now.get("c"))
                                     if not why:
@@ -1908,11 +1930,7 @@ class BrowserTabAutoAttachWatcher:
                                     watchdog.cancel()
                                 if state is None:
                                     continue                   # the timer already reloaded this tab
-                                raw = (msg.get("result") or {}).get("result", {}).get("value")
-                                try:
-                                    answer = json.loads(raw) if isinstance(raw, str) else None
-                                except ValueError:
-                                    answer = None
+                                answer = _json_value(msg)
                                 known = state.get("known")
                                 if known is None:       # a real measurement: the site's answer for the next handoff
                                     _learn_variants(str(state.get("url", "")), want_mobile, *_measured_variants(state.get("fp"), answer))
@@ -1926,7 +1944,7 @@ class BrowserTabAutoAttachWatcher:
                                 finish(session_id)
                             elif kind == "held" and session_id:
                                 # the page's own scroll-restoration setting, read as it was held off: its restore gives it back
-                                value = (msg.get("result") or {}).get("result", {}).get("value")
+                                value = _value(msg)
                                 held = reloading.get(session_id)
                                 if held is not None and value in ("auto", "manual"):
                                     held["sr"] = value
@@ -1936,11 +1954,7 @@ class BrowserTabAutoAttachWatcher:
                                 state = rechecks.pop(session_id, None)
                                 if state is None:
                                     continue               # reloaded meanwhile (or a new document): nothing to correct
-                                raw = (msg.get("result") or {}).get("result", {}).get("value")
-                                try:
-                                    answer = json.loads(raw) if isinstance(raw, str) else None
-                                except ValueError:
-                                    answer = None
+                                answer = _json_value(msg)
                                 differs, why = _measured_variants(state.get("fp"), answer)
                                 _learn_variants(str(state.get("url", "")), want_mobile, differs, why)
                                 if differs:
@@ -1953,11 +1967,7 @@ class BrowserTabAutoAttachWatcher:
                                 if kind == "state2" and session_id not in awaiting_front:
                                     continue                   # the tab in front was found meanwhile; this one is not it
                                 awaiting_front.pop(session_id, None)
-                                raw = (msg.get("result") or {}).get("result", {}).get("value")
-                                try:
-                                    state = json.loads(raw) if isinstance(raw, str) else {}
-                                except ValueError:
-                                    state = {}
+                                state = _json_value(msg) or {}
                                 # The site the tab was LOADED as: the user agent it reports now says what the browser would send,
                                 # not what it sent — a page carried out of a wide window can be the m. site under a desktop agent.
                                 tab_mobile = state.get("mobile") is not False or str(state.get("host", "")).startswith(_MOBILE_HOSTS)
@@ -2019,9 +2029,7 @@ class BrowserTabAutoAttachWatcher:
                             await send("Runtime.evaluate", {"expression": _restore_script(resume_on_load.pop(sid)), "userGesture": True}, sid)
                             continue
                         if method == "Target.detachedFromTarget":
-                            gone = (msg.get("params") or {}).get("sessionId")
-                            for group in (self._sessions, self._page_sessions, self._frame_sessions):
-                                group.discard(gone)
+                            forget((msg.get("params") or {}).get("sessionId"))
                             continue
                         if method != "Target.attachedToTarget":
                             continue
@@ -2058,7 +2066,7 @@ class BrowserTabAutoAttachWatcher:
                                 # A tab created now: this mode's user agent + scale BEFORE it loads, then let it run.
                                 await put_in_place(session_id, want_mobile, reload=False)
                                 log.info("🆕 [CDP_WATCHER: YENİ SEKME] %s yüklenmeden %s kimliğiyle başlatıldı",
-                                         str(info.get("url", ""))[:50], "telefon" if want_mobile else "masaüstü")
+                                         host_only(info.get("url", "")), "telefon" if want_mobile else "masaüstü")
                                 # A browser that rebuilds its activity on the density change re-creates its tabs (new targets at the old
                                 # address, loaded from the top): the tab the user was looking at gets what it showed back once it has loaded.
                                 resume = self._resume_for(str(info.get("url", "")))

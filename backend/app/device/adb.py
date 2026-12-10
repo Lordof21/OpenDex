@@ -117,6 +117,11 @@ DEVICE_GONE_HOLD_S = 2.0
 _UNGATED = frozenset({"devices", "connect", "disconnect", "pair", "reconnect", "kill-server", "start-server", "tcpip", "usb", "mdns", "version"})
 
 
+def is_wireless(serial: str) -> bool:
+    """A network transport: `ip:port` (adb connect) or an mDNS name (`adb-<serial>-…._adb-tls-connect._tcp`, no colon)."""
+    return ":" in serial or serial.startswith("adb-")
+
+
 def _tcp_spec(local: int | str) -> str:
     """Host side of a forward: a bare port means tcp:<port>."""
     return str(local) if str(local).startswith("tcp:") else f"tcp:{local}"
@@ -174,18 +179,25 @@ class Adb:
                 del self._gone_until[target]
         cmd = self._build(args, serial)
         log.debug("exec: %s", mask_user_paths(" ".join(shlex.quote(a) for a in _redacted(cmd))))
-        proc = await asyncio.create_subprocess_exec(
-            *cmd,
-            stdin=asyncio.subprocess.PIPE if stdin is not None else None,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-        )
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                *cmd,
+                stdin=asyncio.subprocess.PIPE if stdin is not None else None,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+        except OSError as exc:      # no adb.exe (removed, quarantined): the same error every caller already handles
+            raise AdbError(args, -1, f"adb could not be started: {exc}") from exc
         try:
             pending = proc.communicate(stdin) if stdin is not None else proc.communicate()
             stdout, stderr = await asyncio.wait_for(pending, timeout=timeout_s)
         except asyncio.TimeoutError:
             proc.kill()
             raise AdbError(args, -1, f"timed out after {timeout_s}s") from None
+        except asyncio.CancelledError:
+            with contextlib.suppress(ProcessLookupError):
+                proc.kill()      # a cancelled caller must not leave adb.exe running
+            raise
         except (ValueError, OSError) as exc:
             with contextlib.suppress(Exception):
                 proc.kill()

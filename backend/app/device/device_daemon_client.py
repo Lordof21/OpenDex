@@ -156,6 +156,12 @@ class UnverifiedDaemonError(ConnectionError):
     program that got to the port first, a daemon of an incompatible jar — nothing is sent to it."""
 
 
+def _numeric_id(value: Any) -> int | None:
+    """A task / display id as a number, None for anything else. Never filtered down to its digits: "7;exec" is not task 7."""
+    text = str(value).strip()
+    return int(text) if text.isdigit() else None
+
+
 class DeviceDaemonClient:
     """Production-grade async TCP client for the on-device OpenDeX Daemon (opendex-tools.jar).
 
@@ -877,9 +883,8 @@ class DeviceDaemonClient:
         """
         if not self.is_connected:
             return False
-        clean_task = "".join(filter(str.isdigit, str(task_id)))
-        clean_disp = "".join(filter(str.isdigit, str(target_display_id)))
-        if not clean_task or not clean_disp:
+        task, display = _numeric_id(task_id), _numeric_id(target_display_id)
+        if task is None or display is None:
             return False
 
         if bounds is not None:
@@ -887,7 +892,7 @@ class DeviceDaemonClient:
         else:
             bounds_arg = "true" if clear_bounds else "false"
 
-        cmd = f"move_task_wct {int(clean_task)} {int(clean_disp)} {int(mode)} {bounds_arg}"
+        cmd = f"move_task_wct {task} {display} {int(mode)} {bounds_arg}"
         res = await self._send_rpc_full(cmd, "move_task_wct", timeout=3.5)
         log.info("⚡ [OpenDexDaemon:WCT_RPC_RESULT] cmd='%s' -> response=%s", cmd, res)
         return bool(res and res.get("ok", False))
@@ -917,22 +922,22 @@ class DeviceDaemonClient:
         """
         if not self.is_connected:
             return False
-        clean_task = "".join(filter(str.isdigit, str(task_id)))
-        if not clean_task:
+        task = _numeric_id(task_id)
+        if task is None:
             return False
-        res = await self._send_rpc_full(f"restart_task_activity {int(clean_task)}", "restart_task_activity", timeout=2.5)
-        log.info("🔄 [OpenDexDaemon:RESTART_TASK_ACTIVITY] taskId=%s -> %s", clean_task, res)
+        res = await self._send_rpc_full(f"restart_task_activity {task}", "restart_task_activity", timeout=2.5)
+        log.info("🔄 [OpenDexDaemon:RESTART_TASK_ACTIVITY] taskId=%s -> %s", task, res)
         return bool(res and res.get("ok", False))
 
     async def restore_mini_task(self, task_id: int | str) -> bool:
         """Restores a HyperOS mini-floating task by triggering Display 0 tap via daemon."""
         if not self.is_connected or not self.supports("restore_mini_task"):
             return False
-        clean_task = "".join(filter(str.isdigit, str(task_id)))
-        if not clean_task:
+        task = _numeric_id(task_id)
+        if task is None:
             return False
-        res = await self._send_rpc_full(f"restore_mini_task {int(clean_task)}", "restore_mini_task", timeout=2.5)
-        log.info("🪄 [OpenDexDaemon:RESTORE_MINI_TASK] taskId=%s -> %s", clean_task, res)
+        res = await self._send_rpc_full(f"restore_mini_task {task}", "restore_mini_task", timeout=2.5)
+        log.info("🪄 [OpenDexDaemon:RESTORE_MINI_TASK] taskId=%s -> %s", task, res)
         return bool(res and res.get("ok", False))
 
     async def start_freeform(self, display_id: int | str, bounds: tuple[int, int, int, int], component: str) -> bool:
@@ -940,11 +945,11 @@ class DeviceDaemonClient:
         with the launch bounds HyperOS's `am` cannot pass. Only with bounds does the start ignore the windowing mode Android
         remembered for the app (HyperOS remembers only FULLSCREEN, so an app once fullscreen on the Workspace display came
         back fullscreen on every start). False while disconnected, with an older jar or when the start was refused."""
-        clean_disp = "".join(filter(str.isdigit, str(display_id)))
-        if not clean_disp or not component or " " in component or not self.supports("start_freeform"):
+        display = _numeric_id(display_id)
+        if display is None or not component or " " in component or not self.supports("start_freeform"):
             return False
         box = ",".join(str(int(v)) for v in bounds)
-        res = await self._send_rpc_full(f"start_freeform {int(clean_disp)} {box} {component}", "start_freeform", timeout=3.5)
+        res = await self._send_rpc_full(f"start_freeform {display} {box} {component}", "start_freeform", timeout=3.5)
         if res and not res.get("ok", False):
             log.info("🌱 [OpenDexDaemon:START_FREEFORM] %s -> %s", component, res)
         return bool(res and res.get("ok", False))
@@ -954,10 +959,10 @@ class DeviceDaemonClient:
         Lowering parks a task just moved onto the phone screen UNDER whatever the user is using there; raising works for a
         task whose top activity `am start -n` cannot name (not exported: SecurityException for the shell uid). False while
         disconnected, with an older jar (no ``task_reorder``) or when the task is gone."""
-        clean_task = "".join(filter(str.isdigit, str(task_id)))
-        if not clean_task or not self.supports("task_reorder"):
+        task = _numeric_id(task_id)
+        if task is None or not self.supports("task_reorder"):
             return False
-        res = await self._send_rpc_full(f"task_reorder {int(clean_task)} {'front' if front else 'back'}", "task_reorder", timeout=2.5)
+        res = await self._send_rpc_full(f"task_reorder {task} {'front' if front else 'back'}", "task_reorder", timeout=2.5)
         return bool(res and res.get("ok", False))
 
     async def park_task(self, task_id: int | str, display_id: int | str = 0) -> dict[str, Any] | None:
@@ -965,12 +970,11 @@ class DeviceDaemonClient:
         the app on the phone: a separate lowering from the PC left the closed window's frame on the phone for ~220 ms). The
         reply: ``ok`` (the move was accepted) and ``lowered`` (the task is below the phone's other tasks). None: the jar has no
         `park_task`, the daemon is disconnected or the ids are not numbers — the caller falls back to move + `reorder_task`."""
-        clean_task = "".join(filter(str.isdigit, str(task_id)))
-        clean_disp = "".join(filter(str.isdigit, str(display_id)))
-        if not clean_task or not clean_disp or not self.supports("park_task"):
+        task, display = _numeric_id(task_id), _numeric_id(display_id)
+        if task is None or display is None or not self.supports("park_task"):
             return None
-        res = await self._send_rpc_full(f"park_task {int(clean_task)} {int(clean_disp)}", "park_task", timeout=3.5)
-        log.info("📥 [OpenDexDaemon:PARK_TASK] taskId=%s -> display=%s: %s", clean_task, clean_disp, res)
+        res = await self._send_rpc_full(f"park_task {task} {display}", "park_task", timeout=3.5)
+        log.info("📥 [OpenDexDaemon:PARK_TASK] taskId=%s -> display=%s: %s", task, display, res)
         return res
 
     async def get_task_geometry(self, task_id: int | str) -> dict[str, Any] | None:
@@ -987,8 +991,10 @@ class DeviceDaemonClient:
         Only geometry is returned: Workspace tasks are never cropped or padded, so the daemon no longer derives
         caption/inset values.
         """
-        clean_id = "".join(filter(str.isdigit, str(task_id))) or str(task_id)
-        resp = await self._send_rpc_full(f"get_task_geometry {clean_id}", "get_task_geometry", timeout=2.0)
+        task = _numeric_id(task_id)
+        if task is None:
+            return None
+        resp = await self._send_rpc_full(f"get_task_geometry {task}", "get_task_geometry", timeout=2.0)
         if resp and resp.get("ok"):
             return resp
         return None
@@ -1415,12 +1421,18 @@ class DeviceDaemonClient:
             return False
         return await self._send_rpc_full("tasks_list", "tasks_list", timeout=2.0) is not None
 
+    def _unavailable(self, capability: str, **extra: Any) -> dict[str, Any] | None:
+        """The answer when `capability` cannot be asked for (no connection, or a jar from before it); None when it can."""
+        if not self.is_connected:
+            return {"ok": False, "error": "daemon_not_connected", **extra}
+        if capability not in self.daemon_capabilities:
+            return {"ok": False, "error": "daemon_too_old", **extra}
+        return None
+
     async def bt_list(self) -> dict[str, Any]:
         """{ok, enabled, name, devices: [{address, name, kind, connected, battery}], error?}."""
-        if not self.is_connected:
-            return {"ok": False, "error": "daemon_not_connected", "devices": []}
-        if "bt_list" not in self.daemon_capabilities:
-            return {"ok": False, "error": "daemon_too_old", "devices": []}
+        if no := self._unavailable("bt_list", devices=[]):
+            return no
         return await self._send_rpc_full("bt_list", "bt_list", timeout=4.0) or {
             "ok": False, "error": "timeout", "devices": []
         }
@@ -1430,10 +1442,8 @@ class DeviceDaemonClient:
         address = (address or "").upper()
         if verb not in _BT_VERBS or not _BT_ADDRESS_RE.fullmatch(address):
             return {"ok": False, "error": "bad_request"}
-        if not self.is_connected:
-            return {"ok": False, "error": "daemon_not_connected"}
-        if f"bt_{verb}" not in self.daemon_capabilities:
-            return {"ok": False, "error": "daemon_too_old"}
+        if no := self._unavailable(f"bt_{verb}"):
+            return no
         # connect() may take several seconds (profile negotiation with the headset).
         return await self._send_rpc_full(f"bt_{verb} {address}", f"bt_{verb}", timeout=10.0) or {
             "ok": False, "error": "timeout"
@@ -1443,10 +1453,8 @@ class DeviceDaemonClient:
         """Joins a saved Wi-Fi network by id without its passphrase (WifiManager.connect(netId) as the shell)."""
         if isinstance(network_id, bool) or not isinstance(network_id, int) or network_id < 0:
             return {"ok": False, "error": "bad_request"}
-        if not self.is_connected:
-            return {"ok": False, "error": "daemon_not_connected"}
-        if "wifi_connect_saved" not in self.daemon_capabilities:
-            return {"ok": False, "error": "daemon_too_old"}
+        if no := self._unavailable("wifi_connect_saved"):
+            return no
         # The daemon waits ≤ 4 s for the framework's ActionListener answer.
         return await self._send_rpc_full(f"wifi_connect_saved {network_id}", "wifi_connect_saved", timeout=6.0) or {
             "ok": False, "error": "timeout"
@@ -1457,10 +1465,8 @@ class DeviceDaemonClient:
         joined again — `sticky: true` in the answer); without it only the link is dropped, and the phone's auto-join
         re-joins the same network within seconds. A daemon jar from before this protocol ignores the id and answers
         without `sticky` — the caller treats that as "not sticky"."""
-        if not self.is_connected:
-            return {"ok": False, "error": "daemon_not_connected"}
-        if "wifi_disconnect" not in self.daemon_capabilities:
-            return {"ok": False, "error": "daemon_too_old"}
+        if no := self._unavailable("wifi_disconnect"):
+            return no
         body = "wifi_disconnect" if network_id is None or network_id < 0 else f"wifi_disconnect {int(network_id)}"
         return await self._send_rpc_full(body, "wifi_disconnect", timeout=4.0) or {"ok": False, "error": "timeout"}
 
@@ -1482,10 +1488,8 @@ class DeviceDaemonClient:
         presenting each chunk that many ms after its capture; the answer's `sync` says whether it could."""
         if not _PACKAGE_RE.fullmatch(package or "") or route not in _AUDIO_ROUTES:
             return {"ok": False, "error": "bad_request"}
-        if not self.is_connected:
-            return {"ok": False, "error": "daemon_not_connected"}
-        if "audio_route" not in self.daemon_capabilities:
-            return {"ok": False, "error": "daemon_too_old"}
+        if no := self._unavailable("audio_route"):
+            return no
         line = f"audio_route {package} {route}"
         if route == "both" and target_ms is not None and "audio_playout" in self.daemon_capabilities:
             line += f" {max(0, int(target_ms))}"
@@ -1498,10 +1502,8 @@ class DeviceDaemonClient:
         it is not)."""
         if not _PACKAGE_RE.fullmatch(package or ""):
             return {"ok": False, "error": "bad_request"}
-        if not self.is_connected:
-            return {"ok": False, "error": "daemon_not_connected"}
-        if "audio_playout" not in self.daemon_capabilities:
-            return {"ok": False, "error": "daemon_too_old"}
+        if no := self._unavailable("audio_playout"):
+            return no
         res = await self._send_rpc_full(f"audio_target {package} {max(0, int(target_ms))}", "audio_target", timeout=3.0)
         return res or {"ok": False, "error": "timeout"}
 
@@ -1513,10 +1515,8 @@ class DeviceDaemonClient:
     async def audio_probe(self, phone_target_ms: int, count: int, spacing_ms: int, lead_ms: int) -> dict[str, Any]:
         """Test tones on the phone, each presented `phone_target_ms` after a device-clock PTS the answer lists
         (`pts_us`) — the "İkisi" calibration. The daemon primes a track first, so the answer takes up to ~0.8 s."""
-        if not self.is_connected:
-            return {"ok": False, "error": "daemon_not_connected"}
-        if "audio_probe" not in self.daemon_capabilities:
-            return {"ok": False, "error": "daemon_too_old"}
+        if no := self._unavailable("audio_probe"):
+            return no
         line = f"audio_probe {max(0, int(phone_target_ms))} {int(count)} {int(spacing_ms)} {int(lead_ms)}"
         res = await self._send_rpc_full(line, "audio_probe", timeout=5.0)
         return res or {"ok": False, "error": "timeout"}
@@ -1578,10 +1578,8 @@ class DeviceDaemonClient:
         """The audio service's multi-focus flag. ``enabled=None`` reads it: {ok, enabled?, error?}. A bool sets it and reads it
         back: {ok, requested, applied, enabled?, error?} — ``applied`` is whether the read-back equals the request, so a call
         that returned quietly but changed nothing is not a success (measured on HyperOS: the Settings key does exactly that)."""
-        if not self.is_connected:
-            return {"ok": False, "error": "daemon_not_connected"}
-        if "audio_multi_focus" not in self.daemon_capabilities:
-            return {"ok": False, "error": "daemon_too_old"}
+        if no := self._unavailable("audio_multi_focus"):
+            return no
         line = "audio_multi_focus get" if enabled is None else f"audio_multi_focus set {'true' if enabled else 'false'}"
         # The read pulls the audio service's dump (~150 KB, ≤ 4 s inside the daemon); the set also reads back.
         res = await self._send_rpc_full(line, "audio_multi_focus", timeout=8.0)

@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 from typing import BinaryIO
 
+from ..device.adb import is_wireless
 from .content import can_thumbnail_on_pc
 from .errors import FsError
 from .memcache import MemoryCache
@@ -78,7 +79,7 @@ class Thumbnailer:
         older jar, a format it refuses): fetch the photo over sync and decode it with Pillow. Only images, only up to
         PULL_MAX_BYTES (less over Wi-Fi), two at a time. The daemon stays the first choice: it sends ~20 KB, not the photo.
         The photo is held in memory for the decode and dropped: nothing is written to the disk."""
-        wireless = ":" in phone.serial or phone.serial.startswith("adb-")          # ip:port, or an mDNS name
+        wireless = is_wireless(phone.serial)
         limit = WIRELESS_PULL_MAX_BYTES if wireless else PULL_MAX_BYTES
         if not can_thumbnail_on_pc(path) or size > limit:
             return None

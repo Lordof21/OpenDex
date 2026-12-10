@@ -1,5 +1,4 @@
 import pytest
-from app.windows.web_inspector import _resolve_cdp_socket, AppRuntimeProfile
 from app.windows.cdp_refresher import _build_nudge_script
 
 UNIX_TABLE_WITH_CHROME = """
@@ -7,21 +6,6 @@ UNIX_TABLE_WITH_CHROME = """
 0000000000000000: 00000002 00000000 00010000 0001 01 77293 @stetho_com.google.android.apps.messaging_devtools_remote
 0000000000000000: 00000002 00000000 00010000 0001 01 88888 @com.brave.browser_devtools_remote
 """
-
-def test_resolve_cdp_socket_matches_chrome_for_chrome_packages():
-    assert _resolve_cdp_socket(UNIX_TABLE_WITH_CHROME, "com.android.chrome") == "chrome_devtools_remote"
-    assert _resolve_cdp_socket(UNIX_TABLE_WITH_CHROME, "org.chromium.chrome") == "chrome_devtools_remote"
-    assert _resolve_cdp_socket(UNIX_TABLE_WITH_CHROME, "com.chrome.canary") == "chrome_devtools_remote"
-
-def test_resolve_cdp_socket_matches_browser_by_package_name():
-    assert _resolve_cdp_socket(UNIX_TABLE_WITH_CHROME, "com.brave.browser") == "com.brave.browser_devtools_remote"
-
-def test_resolve_cdp_socket_never_matches_pure_native_apps():
-    # Critical guarantee: Gallery, WhatsApp, Settings, etc., must NEVER be given chrome_devtools_remote
-    assert _resolve_cdp_socket(UNIX_TABLE_WITH_CHROME, "com.miui.gallery") is None
-    assert _resolve_cdp_socket(UNIX_TABLE_WITH_CHROME, "com.whatsapp") is None
-    assert _resolve_cdp_socket(UNIX_TABLE_WITH_CHROME, "com.android.settings") is None
-    assert _resolve_cdp_socket(UNIX_TABLE_WITH_CHROME, "com.android.vending") is None
 
 def test_build_nudge_script_top_left_anchor_locking():
     # Test when user is at top (0, 0)
@@ -122,7 +106,7 @@ async def test_a_sockets_owner_is_asked_once_per_process(monkeypatch):
 
     web_inspector._owner_cache.clear()
     monkeypatch.setattr(web_inspector, "open_cdp_session", lambda *a, **k: _Session())
-    monkeypatch.setattr(web_inspector.urllib.request, "urlopen", lambda *a, **k: _Resp())
+    monkeypatch.setattr("urllib.request.urlopen", lambda *a, **k: _Resp())
     first = await web_inspector._socket_owner(object(), "SER", "Terrace_devtools_remote", "24828425")
     second = await web_inspector._socket_owner(object(), "SER", "Terrace_devtools_remote", "24828425")
     restarted = await web_inspector._socket_owner(object(), "SER", "Terrace_devtools_remote", "99999999")   # a new process: asked again

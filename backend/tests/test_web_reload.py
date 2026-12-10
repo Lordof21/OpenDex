@@ -71,7 +71,7 @@ async def test_soft_reload_never_raises_when_the_devtools_socket_is_gone():
 
 
 def _profile(browser: bool, socket: str | None = "chrome_devtools_remote") -> AppRuntimeProfile:
-    return AppRuntimeProfile(package="x", is_browser_cdp=browser, cdp_socket=socket if browser else None, webview_count=0)
+    return AppRuntimeProfile(package="x", is_browser_cdp=browser, cdp_socket=socket if browser else None)
 
 
 @pytest.mark.asyncio
