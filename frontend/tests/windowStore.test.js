@@ -18,7 +18,6 @@ import {
   FIT_ALIGN,
   FIT_MAX_AREA,
   FIT_MAX_SIDE,
-  FIT_SUPERSAMPLE,
   getLastResizeBucket,
   isDynamicFitMode,
   isFixedMode,
@@ -975,12 +974,13 @@ describe('exactFitDisplaySize (dynamic_fit çekirdeği)', () => {
     }
   });
 
-  it('prefers the 8px grid for any normally-sized panel', () => {
-    for (const [w, h] of [[1918, 1005], [1200, 675], [1600, 900], [2400, 1300]]) {
+  it('uses the 8px grid, a finer one only when 8 would bend the aspect', () => {
+    for (const [w, h] of [[1918, 1005], [1200, 680], [2400, 1300]]) {
       const fit = exactFitDisplaySize(w, h);
       expect(fit.w % 8).toBe(0);
       expect(fit.h % 8).toBe(0);
     }
+    expect(exactFitDisplaySize(1600, 900)).toMatchObject({ w: 1600, h: 900 });   // 896 would be 0.45% off; 900 fits exactly
   });
 
   it('holds aspect error under 0.5% across the realistic range', () => {
@@ -991,42 +991,17 @@ describe('exactFitDisplaySize (dynamic_fit çekirdeği)', () => {
     }
   });
 
-  // Rounding each axis independently leaves up to align/2 of error on BOTH
-  // axes, and those errors compound in the ratio — which is the whole reason
-  // for the candidate search (and for letting the 8px grid relax to 4/2 when
-  // it cannot reach the budget). Residual error IS the letterbox this mode
-  // exists to remove, so it must never be worse than the naive baseline.
-  it('is never worse than naive per-axis rounding, and is strictly better somewhere', () => {
-    // Mirrors exactFitDisplaySize's OWN supersample/align constants rather
-    // than hardcoding them, so this stays a fair comparison however those
-    // two get tuned later.
-    const naiveFor = (w, h) => ({
-      w: Math.round((w * FIT_SUPERSAMPLE) / FIT_ALIGN) * FIT_ALIGN,
-      h: Math.round((h * FIT_SUPERSAMPLE) / FIT_ALIGN) * FIT_ALIGN,
-    });
-    const errOf = (box, ratio) => Math.abs(box.w / box.h - ratio) / ratio;
-
-    let maxFitErr = 0;
-    let maxNaiveErr = 0;
-    let strictlyBetter = 0;
-    // Bounded so the supersampled box never reaches FIT_MAX_SIDE/FIT_MAX_AREA:
-    // above those the fit is uniformly scaled down and the naive baseline is
-    // not, which would compare two different problems. The clamp's own
-    // behaviour is covered by the ceiling tests above.
+  // A stream even one pixel bigger than the box cannot be drawn 1:1: the whole frame would be resampled to squeeze it in.
+  it('never exceeds the box, and leaves at most a thin margin', () => {
     for (let w = 300; w <= 1400; w += 17) {
       for (let h = 300; h <= 1400; h += 23) {
-        const ratio = w / h;
-        const fitErr = errOf(exactFitDisplaySize(w, h), ratio);
-        const naiveErr = errOf(naiveFor(w, h), ratio);
-        expect(fitErr).toBeLessThanOrEqual(naiveErr + 1e-9);
-        if (fitErr < naiveErr - 1e-9) strictlyBetter++;
-        maxFitErr = Math.max(maxFitErr, fitErr);
-        maxNaiveErr = Math.max(maxNaiveErr, naiveErr);
+        const fit = exactFitDisplaySize(w, h);
+        expect(fit.w).toBeLessThanOrEqual(w);
+        expect(fit.h).toBeLessThanOrEqual(h);
+        expect(w - fit.w).toBeLessThan(FIT_ALIGN);
+        expect(h - fit.h).toBeLessThan(FIT_ALIGN);
       }
     }
-    expect(strictlyBetter).toBeGreaterThan(0);
-    expect(maxFitErr).toBeLessThan(maxNaiveErr);
-    expect(maxFitErr).toBeLessThan(0.005);
   });
 
   it('respects the per-side and area ceilings', () => {

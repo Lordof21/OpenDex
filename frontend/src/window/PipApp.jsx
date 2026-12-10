@@ -6,12 +6,17 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import {
-  useWindowStore, getSavedAppGeometry, settingsForWindow, targetDisplaySizeForMode, dpiPolicyOf, policyArgs, pipCanvasBox, streamFitsTarget,
+  useWindowStore, getSavedAppGeometry, settingsForWindow, targetDisplaySizeForMode, dpiPolicyOf, policyArgs, pipCanvasBox,
 } from './windowStore.js';
-import { PIP_HEADER_H_PX } from './windowMath.js';
+import { PIP_HEADER_H_PX, devicePixelRatioSafe, pixelExactBox } from './windowMath.js';
 import { connectEventStream } from '../events/eventStream.js';
 import BootSplash from '../startup/BootSplash.jsx';
 import TitleBar from './TitleBar.jsx';
+import { listenShell } from '../lib/tauriShell.js';
+import { SCREENSHOT_EVENT } from '../links/launches.js';
+import { takeScreenshot } from './screenshot.js';
+import { useAppDrop } from '../drops/appDrop.js';
+import DropHint from '../drops/DropHint.jsx';
 import VideoCanvas from './VideoCanvas.jsx';
 import SharpenFilters from './SharpenFilters.jsx';
 import HubPanel from './titlebar/HubPanel.jsx';
@@ -30,6 +35,7 @@ import { isHeaderHidden } from './windowModel.js';
 import { getSettings } from '../settings/settingsApi.js';
 import { useLiveSettings } from '../settings/liveSettings.js';
 import { api } from '../lib/api.js';
+import { invokeShell } from '../lib/tauriShell.js';
 import { logger } from '../lib/logger.js';
 import { cn } from '../lib/utils.js';
 import { t } from '../i18n/index.js';
@@ -38,7 +44,6 @@ const RESIZE_SETTLE_MS = 300;       // son resize olayından bu kadar sonra "dur
 const RELEASE_POLL_MS = 100;        // düğme hâlâ basılıysa bu aralıkla yeniden sorulur
 const RELEASE_GIVE_UP_MS = 15_000;  // düğme bu kadar basılı görünürse (takılı durum) yine de uygulanır
 const RETURN_LOOK_DELAY_MS = 800;   // telefondan dönüşte backend sanal ekranı yerine koyar; bu kadar sonra boyuta bakılır
-const OPEN_MEASURE_WAIT_MS = 1200;  // açılışta canvas ölçümü bu sürede gelmezse boyut pencerenin kendi çerçevesinden hesaplanır
 
 export default function PipApp({ winId }) {
   const [backendHealthy, setBackendHealthy] = useState(false);
@@ -57,7 +62,6 @@ export default function PipApp({ winId }) {
   ghostRef.current = ghost;
   // Newest header / OS-window state for the resize effect below (it must not re-run — and so re-ask — when they change).
   const frameRef = useRef({ headerOverlay: false, chromeless: false });
-  const openedRef = useRef(false);   // the open-time size check has run (once per PiP window)
   const lookRef = useRef(null);      // a fresh look at the size (set by the resize effect)
   const lastAskedRef = useRef(null); // the stream size last asked for ({ w, h, dpi })
   // Ana pencerenin "hep üstte" durumu adres çubuğundan gelir (`&pin=1`): PiP onunla açılır.
@@ -123,10 +127,10 @@ export default function PipApp({ winId }) {
   useEffect(() => {
     if (!backendHealthy || !win) return;
 
-    // `onlyIfNeeded`: a LOOK at the size (when the PiP opens, and when the window comes back from the phone). The window was made exactly
-    // as big as the DeX window's picture (usePipOsWindow's creator) and the phone gives a window back at the size it left, so the stream
-    // usually fits as it is — then NOTHING is asked of the phone: no resize, no density change, no re-fit of the app. Only a stream that
-    // really does not fit the box gets a request.
+    // Opening a PiP asks the phone for NOTHING: it shows the stream the DeX window had, and was made to fit it (pipInitialSize) — no
+    // resize, no density change, no re-fit of the app. Only the user's own resize of this window (and, if needed, the window coming
+    // back from the phone) asks for a size.
+    // `onlyIfNeeded`: a LOOK at the size — asked only when the stream really does not fit the box.
     // Returns true when a request was made (a first frame of the new size is then on its way).
     // `notAgain`: skip when the target is exactly what was last asked for (the phone may answer a request smaller — its pixel ceiling — and
     // the stream then never "fits": looking again after every drag would ask the same thing twice).
@@ -160,7 +164,8 @@ export default function PipApp({ winId }) {
         phoneScale,
         autoDensity,
       );
-      if (onlyIfNeeded && streamFitsTarget(target, current.deviceW, current.deviceH)) {
+      // The SAME rule the picture is drawn by: "fits" means it can be shown 1:1 in this box.
+      if (onlyIfNeeded && pixelExactBox({ left: 0, top: 0, width: box.w, height: box.h }, devicePixelRatioSafe(), current.deviceW, current.deviceH)) {
         logger.trace(`[OpenDeX:PiP 🪟] win=${winId} stream ${current.deviceW}x${current.deviceH} already fits the box ${box.w}x${box.h} -> no request`);
         return false;
       }
@@ -171,6 +176,7 @@ export default function PipApp({ winId }) {
         logger.trace(`[OpenDeX:PiP 🪟] win=${winId} window=${window.innerWidth}x${window.innerHeight} canvas=${current.canvasW || '?'}x${current.canvasH || '?'} -> target=${target.w}x${target.h}@${target.dpi}DPI`);
         store.commitResize(winId, target.w, target.h, target.dpi, { settings }).catch((e) => {
           console.warn('[PipApp] Dynamic resolution resize error:', e);
+          lastAskedRef.current = null;   // it did not happen: the same size may be asked for again
           // No frame of the new size is coming: settle the pending transition now instead of letting its 5 s timeout fire.
           store.onNewResolutionFrameArrived(winId, { width: current.deviceW, height: current.deviceH, force: true });
         });
@@ -193,30 +199,7 @@ export default function PipApp({ winId }) {
       return true;
     };
 
-    // The first look waits for the canvas to be measured (the first request used to be made before that, from a guessed box, and
-    // was never corrected); if the measurement never comes, it is made from the window's own chrome after a short wait.
-    let unsubscribeMeasure = null;
-    let openTimer = null;
-    const lookOnce = () => {
-      if (openedRef.current) return;
-      openedRef.current = true;
-      clearTimeout(openTimer);
-      if (unsubscribeMeasure) unsubscribeMeasure();
-      unsubscribeMeasure = null;
-      triggerPipResize({ onlyIfNeeded: true });
-    };
     lookRef.current = () => triggerPipResize({ onlyIfNeeded: true });
-    if (!openedRef.current) {
-      const measuredNow = (state) => {
-        const w = state.windows.find((x) => x.id === winId);
-        return Boolean(w && w.canvasW > 0 && w.canvasH > 0);
-      };
-      if (measuredNow(useWindowStore.getState())) lookOnce();
-      else {
-        unsubscribeMeasure = useWindowStore.subscribe((state) => { if (measuredNow(state)) lookOnce(); });
-        openTimer = setTimeout(lookOnce, OPEN_MEASURE_WAIT_MS);
-      }
-    }
 
     // Kenardan boyutlandırırken akış boyutu SADECE fare bırakılınca istenir: eli durdurup basılı tutmak "bitti" demek değildir (her duraksamada
     // yeniden boyutlandırma, telefondaki ekranı ve kodlayıcıyı boşuna oynatır). İşletim sisteminin boyutlandırma döngüsü sayfaya imleç
@@ -238,9 +221,14 @@ export default function PipApp({ winId }) {
         if (early) resizeTimeout = setTimeout(() => settleThenCommit(startedAt, true), RELEASE_POLL_MS);
         return;
       }
-      triggerPipResize({ onlyIfNeeded: afterGhost, notAgain: afterGhost });
+      triggerPipResize({ onlyIfNeeded: afterGhost, notAgain: true });
     };
+    // A resize event that changes nothing (the window settling in as it opens) is not the user resizing it.
+    let size = `${window.innerWidth}x${window.innerHeight}`;
     const onResize = () => {
+      const now = `${window.innerWidth}x${window.innerHeight}`;
+      if (now === size) return;
+      size = now;
       clearTimeout(resizeTimeout);
       const startedAt = performance.now();
       resizeTimeout = setTimeout(() => settleThenCommit(startedAt), RESIZE_SETTLE_MS);
@@ -251,8 +239,6 @@ export default function PipApp({ winId }) {
       alive = false;
       releaseRef.current = null;
       clearTimeout(resizeTimeout);
-      clearTimeout(openTimer);
-      if (unsubscribeMeasure) unsubscribeMeasure();
       window.removeEventListener('resize', onResize);
     };
   }, [backendHealthy, winId, !!win, !!settings]);
@@ -263,6 +249,14 @@ export default function PipApp({ winId }) {
     if (!backendHealthy) return undefined;
     return servePipThumbnails(winId, () => document.querySelector(`canvas[data-window-id="${CSS.escape(winId)}"]`));
   }, [backendHealthy, winId]);
+
+  const dropOver = useAppDrop(backendHealthy, winId);   // a file dragged onto this window goes to its app
+
+  // The taskbar menu's "screenshot" of this window (its canvas lives in this webview).
+  const titleRef = useRef('');
+  titleRef.current = win?.title || '';
+  // The event reaches every listener of its name: only the window it names answers.
+  useEffect(() => listenShell(SCREENSHOT_EVENT, (id) => { if (id === winId) takeScreenshot(winId, titleRef.current); }), [winId]);
 
   // The first frame of the new size has arrived (the transition is animating), or the transition ended without one: the window settles.
   const resizeTrans = win?.pendingResizeTransition;
@@ -301,6 +295,7 @@ export default function PipApp({ winId }) {
   // Pencereyi masaüstüne geri götürür (Hub "Masaüstüne geri al"): ayarlar ana pencereye gitmiş olur, sonra PiP kapanır.
   const backToDesktop = async () => {
     if (win) await sendPipCommand({ winId, name: 'state', state: pickPipState(win) });
+    invokeShell('show_desktop');   // DeX may be in the tray: "back to the desktop" brings it up
     await closeThisTauriWindow();
   };
   const sendToWorkspace = async () => {
@@ -407,6 +402,7 @@ export default function PipApp({ winId }) {
       </div>
       {/* Bu webview'un kendi bildirimleri (tuş düzeni açıldı, sayfa yenilendi, bağlantı koptu...) kimseye görünmezdi. */}
       <Toasts />
+      <DropHint over={dropOver} />
 
       <AnimatePresence>{hub.hubOpen && <HubPanel {...hub.panelProps} headerHeight={PIP_HEADER_H_PX} />}</AnimatePresence>
 

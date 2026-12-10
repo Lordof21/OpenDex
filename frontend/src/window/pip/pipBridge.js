@@ -7,6 +7,7 @@
 
 import { logger } from '../../lib/logger.js';
 import { inTauri } from '../../lib/isTauri.js';
+import { listenShell } from '../../lib/tauriShell.js';
 
 export const PIP_COMMAND_EVENT = 'opendex:pip-command';
 
@@ -63,20 +64,5 @@ export async function sendPipCommand(command) {
   }
 }
 
-/** Ana pencere: PiP'ten gelen komutları dinler. Dönen işlev dinlemeyi bırakır (kurulum bitmeden bırakılsa da güvenli). */
-export function listenPipCommands(handler) {
-  let off = null;
-  let stopped = false;
-  import('@tauri-apps/api/event')
-    .then(({ listen }) => listen(PIP_COMMAND_EVENT, (event) => handler(event.payload)))
-    .then((unlisten) => {
-      if (stopped) unlisten();
-      else off = unlisten;
-    })
-    .catch((err) => logger.warn('oswindow', 'PiP komutları dinlenemedi', err));
-  return () => {
-    stopped = true;
-    if (off) off();
-    off = null;
-  };
-}
+/** Ana pencere: PiP'ten gelen komutları dinler. Dönen işlev dinlemeyi bırakır. */
+export const listenPipCommands = (handler) => listenShell(PIP_COMMAND_EVENT, handler);

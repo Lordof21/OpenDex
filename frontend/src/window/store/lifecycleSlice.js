@@ -5,6 +5,9 @@ import { api } from '../../lib/api.js';
 import { getSettings } from '../../settings/settingsApi.js';
 import {
   DEFAULT_WINDOWED,
+  FRAME_BORDER_PX,
+  FRAME_CHROME_H_PX,
+  phoneStreamSize,
   appViewportBox,
   cascadePosition,
   clearResizeBucket,
@@ -20,6 +23,7 @@ import {
   normalizeDpiPolicy,
   normalizeHeaderMode,
   normalizeWindowOverrides,
+  policyArgs,
   policyFromSettings,
   restoreBoxOf,
   settingsForWindow,
@@ -183,11 +187,15 @@ export function createLifecycleSlice(set, get) {
         // 1. Explicit options.maximized (e.g. from notification or specific launcher)
         // 2. Saved geometry preference if user previously toggled maximize for this app
         // 3. Default: false (clean multitasking desktop window, not phone takeover)
+        // "Telefon ölçeği": a new window takes the phone's shape (maximized only when asked), so the picture fills it.
+        const ownMode = savedGeom?.overrides?.resolution_mode || settings?.resolution_mode;
+        const phone = isMirror ? null : phoneStreamSize(
+          ownMode, policyArgs(savedGeom?.dpiPolicy ? normalizeDpiPolicy(savedGeom.dpiPolicy) : policyFromSettings(settings)));
         const initMaximized = isMirror
           ? false
           : (options.maximized !== undefined
               ? Boolean(options.maximized)
-              : (savedGeom?.maximized ?? true));
+              : (phone ? false : (savedGeom?.maximized ?? true)));
 
         // DPI-calibrated mirror window sizing:
         // Height matches full desktop height; Width is scaled via the DPI density ratio (phoneDPI / desktopDPI)
@@ -198,8 +206,10 @@ export function createLifecycleSlice(set, get) {
         const defaultMirrorH = Math.max(760, Math.min(860, Math.floor(viewport.h * 0.88)));
         const defaultMirrorW = Math.round(defaultMirrorH * rawAspect * dpiExpansionRatio); // ~680px - 700px
 
-        const initW = options.w ?? savedGeom?.w ?? (isMirror ? defaultMirrorW : DEFAULT_WINDOWED.w);
         const initH = options.h ?? savedGeom?.h ?? (isMirror ? defaultMirrorH : DEFAULT_WINDOWED.h);
+        const initW = options.w ?? (phone
+          ? Math.round((initH - FRAME_CHROME_H_PX) * (phone.w / phone.h) + FRAME_BORDER_PX)
+          : (savedGeom?.w ?? (isMirror ? defaultMirrorW : DEFAULT_WINDOWED.w)));
 
         const targetBoxW = initMaximized ? viewport.w : initW;
         const targetBoxH = initMaximized ? viewport.h : initH;

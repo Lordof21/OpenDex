@@ -384,6 +384,40 @@ export function phoneScaleDpi(targetW, targetH, phone = phoneMetrics) {
   return Math.max(MIN_DPI, Math.min(MAX_DPI, dpi));
 }
 
+/**
+ * "Telefon ölçeği", birebir: the virtual display IS the phone's screen (its size and density), and the window only zooms the
+ * picture — enlarging it never resizes the stream, so an app looks and behaves as on the phone and moving it back changes
+ * nothing. Null when this window is not in that mode (or the phone's metrics are unknown).
+ */
+export function phoneStreamSize(mode, { customDpi = 0, targetDp = 0, phoneScale = false } = {}, phone = phoneMetrics) {
+  if (!phone || !(phoneScale || (isPhoneScaleMode(mode) && !(Number(targetDp) > 0)))) return null;
+  const w = Math.min(phone.phone_width, phone.phone_height);
+  const h = Math.max(phone.phone_width, phone.phone_height);
+  // The phone's own density as it is (often above the sizes offered for a PC window): anything else is not the phone's layout.
+  const dpi = Number(customDpi) > 0 ? Number(customDpi) : Math.round(phone.phone_density);
+  return { w: w - (w % 2), h: h - (h % 2), dpi, exact: true };
+}
+
+/**
+ * A resized window box held to the picture's shape (`ratio` = width / height of the stream; `chrome` = what of the box is not
+ * picture). The edge being dragged leads; the opposite edge stays where it is.
+ */
+export function lockToPicture(geo, edgeId, start, chrome, ratio, min = { w: 200, h: 200 }) {
+  if (!(ratio > 0)) return geo;
+  const horizontal = edgeId.includes('e') || edgeId.includes('w');
+  const vertical = edgeId.includes('n') || edgeId.includes('s');
+  const widthLeads = horizontal && (!vertical || Math.abs(geo.w - start.w) >= Math.abs(geo.h - start.h));
+  let { w, h } = geo;
+  if (widthLeads) h = Math.round((w - chrome.dw) / ratio + chrome.dh);
+  else w = Math.round((h - chrome.dh) * ratio + chrome.dw);
+  if (h < min.h) { h = min.h; w = Math.round((h - chrome.dh) * ratio + chrome.dw); }
+  if (w < min.w) { w = min.w; h = Math.round((w - chrome.dw) / ratio + chrome.dh); }
+  const out = { ...geo, w, h };
+  if (edgeId.includes('w') && start.x !== undefined) out.x = start.x + start.w - w;
+  if (edgeId.includes('n') && start.y !== undefined) out.y = Math.max(0, start.y + start.h - h);
+  return out;
+}
+
 // Local storage geometry persistence helpers
 export function saveAppGeometry(pkg, geom) {
   // Kırpma pencereleri geometri KALICILAŞTIRMAZ: paket anahtarları gerçek uygulamanınkiyle karışmaz.
@@ -458,7 +492,8 @@ export function pixelExactBox(rect, dpr, streamW, streamH, slack = PIXEL_EXACT_S
   const physH = rect.height * dpr;
   const slackW = physW - streamW;
   const slackH = physH - streamH;
-  if (slackW < -0.5 || slackH < -0.5 || slackW > slack || slackH > slack) return null;
+  // Up to one pixel over is the box's own rounding: that pixel is clipped rather than the whole frame resampled.
+  if (slackW < -1 || slackH < -1 || slackW > slack || slackH > slack) return null;
   const left = Math.round(rect.left * dpr + Math.max(0, slackW) / 2) / dpr - rect.left;
   const top = Math.round(rect.top * dpr + Math.max(0, slackH) / 2) / dpr - rect.top;
   return { left, top, width: streamW / dpr, height: streamH / dpr };
@@ -496,34 +531,12 @@ const FIT_ASPECT_BUDGET = 0.004; // 0.4%
 const FIT_ALIGN_LADDER = [4, 2];
 
 const alignDown = (v, a) => Math.floor(v / a) * a;
-const alignUp = (v, a) => Math.ceil(v / a) * a;
-const alignNearest = (v, a) => Math.round(v / a) * a;
 
-function bestOnGrid(pw, ph, targetRatio, align, maxSide, maxArea) {
-  const landscape = pw >= ph;
-  const longIdeal = Math.max(pw, ph);
-  const shortNaive = alignNearest(Math.min(pw, ph), align);
-  let best = null;
-  for (let step = -1; step <= 1; step++) {
-    const long = alignNearest(longIdeal, align) + step * align;
-    if (long < FIT_MIN_SIDE || long > maxSide) continue;
-    const shortIdeal = landscape ? long / targetRatio : long * targetRatio;
-    for (const short of [alignDown(shortIdeal, align), alignUp(shortIdeal, align), shortNaive]) {
-      if (short < FIT_MIN_SIDE || short > maxSide) continue;
-      const w = landscape ? long : short;
-      const h = landscape ? short : long;
-      if (w * h > maxArea) continue;
-      const err = Math.abs(w / h - targetRatio) / targetRatio;
-      const better =
-        best === null ||
-        err < best.err - 1e-9 ||
-        (Math.abs(err - best.err) <= 1e-9 && w * h > best.w * best.h);
-      if (better) best = { w, h, err };
-    }
-  }
-  return best;
-}
-
+/**
+ * The stream size for a picture area of this size. It NEVER exceeds the area (physical px): a stream even one pixel bigger cannot be
+ * drawn 1:1, so the whole frame would be resampled to fit. Each side is aligned down on the encoder grid (8; finer only when 8 would
+ * bend the aspect), leaving a thin margin of under 8 px at most.
+ */
 export function exactFitDisplaySize(canvasW, canvasH, opts = {}) {
   const align = Math.max(2, opts.align ?? FIT_ALIGN);
   const supersample = opts.supersample ?? FIT_SUPERSAMPLE;
@@ -542,18 +555,14 @@ export function exactFitDisplaySize(canvasW, canvasH, opts = {}) {
   pw *= scale;
   ph *= scale;
 
-  const ladder = [...new Set([align, ...FIT_ALIGN_LADDER.filter((g) => g < align)])];
+  const side = (px, grid) => Math.min(alignDown(maxSide, grid), Math.max(FIT_MIN_SIDE, alignDown(Math.floor(px + 1e-6), grid)));
   let best = null;
-  for (const grid of ladder) {
-    const candidate = bestOnGrid(pw, ph, targetRatio, grid, maxSide, maxArea);
-    if (candidate && (best === null || candidate.err < best.err)) best = candidate;
-    if (best && best.err <= FIT_ASPECT_BUDGET) break;
-  }
-
-  if (best === null) {
-    const w = Math.min(maxSide, Math.max(FIT_MIN_SIDE, alignNearest(pw, align)));
-    const h = Math.min(maxSide, Math.max(FIT_MIN_SIDE, alignNearest(ph, align)));
-    best = { w, h, err: Math.abs(w / h - targetRatio) / targetRatio };
+  for (const grid of [...new Set([align, ...FIT_ALIGN_LADDER.filter((g) => g < align)])]) {
+    const w = side(pw, grid);
+    const h = side(ph, grid);
+    const err = Math.abs(w / h - targetRatio) / targetRatio;
+    if (best === null || err < best.err) best = { w, h, err };
+    if (best.err <= FIT_ASPECT_BUDGET) break;
   }
 
   return {
@@ -578,6 +587,9 @@ export function targetDisplaySizeForMode(
 ) {
   let target;
   const isPortrait = windowH > 0 && windowW > 0 && windowH > windowW;
+
+  const phoneSized = phoneStreamSize(resolutionMode, { customDpi, targetDp, phoneScale });
+  if (phoneSized) return phoneSized;
 
   if (resolutionMode === 'fixed_1080p' || resolutionMode === '1080p') {
     target = isPortrait ? { w: 1080, h: 1920 } : { w: 1920, h: 1080 };
@@ -795,7 +807,21 @@ export function pipCanvasBox(innerW, innerH, { headerOverlay = false, chromeless
 /** The inner size a PiP window needs for its canvas to be exactly this big (the inverse of `pipCanvasBox`). */
 export function pipInnerSizeFor(canvasW, canvasH, { headerOverlay = false } = {}) {
   return {
-    w: Math.round(canvasW) + PIP_BORDER_PX,
-    h: Math.round(canvasH) + PIP_BORDER_PX + (headerOverlay ? 0 : PIP_HEADER_H_PX),
+    w: canvasW + PIP_BORDER_PX,
+    h: canvasH + PIP_BORDER_PX + (headerOverlay ? 0 : PIP_HEADER_H_PX),
   };
+}
+
+/**
+ * The canvas (CSS px) ANOTHER host (PiP ⇄ desktop) needs to show a window's picture as it is shown now, with nothing asked of the
+ * phone. Drawn 1:1 here (or never measured): the stream's own pixels plus one spare, so it stays 1:1 there (a slightly smaller
+ * window is fine, a resampled picture is not). Scaled here (a fixed resolution, "stretch"…): the same box. null: nothing known.
+ */
+export function mirrorCanvasSize(box, stream, dpr) {
+  const sized = box?.w > 0 && box?.h > 0;
+  const known = stream?.w > 0 && stream?.h > 0 && dpr > 0;
+  if (known && (!sized || streamFitsTarget({ w: box.w * dpr, h: box.h * dpr }, stream.w, stream.h))) {
+    return { w: (stream.w + 1) / dpr, h: (stream.h + 1) / dpr };
+  }
+  return sized ? { w: box.w, h: box.h } : null;
 }

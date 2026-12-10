@@ -30,6 +30,8 @@ import {
   fixedOrientationFlip,
   getLastResizeBucket,
   isDynamicFitMode,
+  lockToPicture,
+  phoneStreamSize,
   isFixedMode,
   isHeaderHidden,
   policyArgs,
@@ -480,6 +482,15 @@ function Grip({ id, className, win, isHeaderOpen = false, onHoverChange, onResiz
     });
   };
 
+  /** The phone's stream size when this window is in "Telefon ölçeği"; null otherwise. */
+  const phoneOf = (settings) =>
+    (settings ? phoneStreamSize(settings.resolution_mode, policyArgs(policyFor(settings))) : null);
+  /** In that mode the box keeps the phone's shape while it is dragged. */
+  const heldToPhone = (geo, drag) => {
+    const phone = phoneOf(drag.settings);
+    return phone ? lockToPicture(geo, id, drag.start, drag.chrome, phone.w / phone.h) : geo;
+  };
+
   const onPointerMove = (e) => {
     const d = dragRef.current;
     if (!d) return;
@@ -492,7 +503,7 @@ function Grip({ id, className, win, isHeaderOpen = false, onHoverChange, onResiz
       const cur = dragRef.current;
       if (!cur) return;
       // Pencere HER ZAMAN serbestçe boyutlanır (en-boy oranı kilitlenmez); Hub'daki "Ekran kilidi" yalnız akışın px+DPI'ını sabitler.
-      const next = computeResizedGeometry(id, cur.start, cur.lastClientX - cur.x0, cur.lastClientY - cur.y0, null, appViewportBox().h);
+      const next = heldToPhone(computeResizedGeometry(id, cur.start, cur.lastClientX - cur.x0, cur.lastClientY - cur.y0, null, appViewportBox().h), cur);
       cur.currentGeometry = next;
       onResizeMove?.({ ...next, edgeId: id, dpi: cur.dpiHeld || Number(win.dpi) || 0 });
     });
@@ -505,7 +516,7 @@ function Grip({ id, className, win, isHeaderOpen = false, onHoverChange, onResiz
     if (!allowLiveDrag) return;
 
     const settings = d.settings;
-    if (!settings) return;
+    if (!settings || phoneOf(settings)) return; // "Telefon ölçeği": the stream never changes with the window
 
     const next = computeResizedGeometry(id, d.start, e.clientX - d.x0, e.clientY - d.y0, null, appViewportBox().h);
 
@@ -551,7 +562,7 @@ function Grip({ id, className, win, isHeaderOpen = false, onHoverChange, onResiz
       e.currentTarget.releasePointerCapture(e.pointerId);
     } catch {}
 
-    const finalGeo = computeResizedGeometry(id, d.start, e.clientX - d.x0, e.clientY - d.y0, null, appViewportBox().h);
+    const finalGeo = heldToPhone(computeResizedGeometry(id, d.start, e.clientX - d.x0, e.clientY - d.y0, null, appViewportBox().h), d);
     d.currentGeometry = finalGeo;
 
     // Immediately establish the pending resize transition synchronously (keeps ghost preview visible at finalGeo,
@@ -572,6 +583,25 @@ function Grip({ id, className, win, isHeaderOpen = false, onHoverChange, onResiz
     }
 
     const settings = await d.settingsPromise;
+
+    // "Telefon ölçeği": only the window box changes (the picture zooms). The stream is asked for only when it is not the phone's
+    // size yet — the first release after the mode was picked.
+    const phone = phoneOf(settings);
+    if (phone && !win.resolutionLocked && !isMirrorPackage(win.package)) {
+      saveAppGeometry(win.package, { w: finalGeo.w, h: finalGeo.h, x: finalGeo.x, y: finalGeo.y });
+      const live = useWindowStore.getState().windows.find((w) => w.id === win.id);
+      if (live && settings?.dynamic_resolution_enabled && (live.deviceW !== phone.w || live.deviceH !== phone.h)) {
+        try {
+          await commitResize(win.id, phone.w, phone.h, phone.dpi, { settings });
+          return;
+        } catch {
+          // commitResize told why; the box is still applied.
+        }
+      }
+      useWindowStore.getState().onNewResolutionFrameArrived(win.id, { width: finalGeo.w, height: finalGeo.h, force: true });
+      return;
+    }
+
     const isFixed = isFixedMode(settings?.resolution_mode);
     const isDynamic = Boolean(
       settings?.dynamic_resolution_enabled &&

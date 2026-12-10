@@ -6,6 +6,8 @@
 //   Ctrl+G            tuş düzenini aç ↔ kapat (oyun kipinden normal dokunmaya dönüş) — düzen deposu ortak, ana pencereye de yansır
 //   Ctrl+W / Ctrl+M   kapat / küçült (oyun kipinde yine oyuna gider: tabloda `game`)
 //   Ctrl+Shift+F      tam ekran aç ↔ kapat
+//   Ctrl+Shift+S      ekran görüntüsü
+//   Ctrl+Alt+R        video kaydı başlat / durdur
 //   Esc               tam ekrandayken tam ekrandan çık (telefona GİTMEZ)
 //   Ctrl+Alt+Aşağı    Workspace'e gönder (DeX'teki aynı kısayol)
 //
@@ -14,6 +16,8 @@
 
 import { useEffect, useRef } from 'react';
 import { WM_ACTIONS, matchWmShortcut } from '../wmShortcuts.js';
+import { takeScreenshot } from '../screenshot.js';
+import { toggleRecording } from '../recording.js';
 import { hasLayout, isGameMode, toggleLayoutFor } from '../../keymapper/keymapStore.js';
 import { useSystemStore } from '../../state/systemStore.js';
 import { t } from '../../i18n/index.js';
@@ -57,6 +61,12 @@ export function usePipShortcuts({ win, os, onClose, onSendToWorkspace }) {
           break;
         case WM_ACTIONS.fullscreen:
           osWindow.toggleFullscreen();
+          break;
+        case WM_ACTIONS.screenshot:
+          takeScreenshot(current.id, current.title);
+          break;
+        case WM_ACTIONS.record:
+          toggleRecording(current.id, current.title);
           break;
         case WM_ACTIONS.workspaceArrow:
           if (event.key === 'ArrowDown') sendToWorkspace();

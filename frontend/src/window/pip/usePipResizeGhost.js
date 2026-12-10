@@ -11,6 +11,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPipGhost } from './pipGhostWindow.js';
+import { logger } from '../../lib/logger.js';
 
 export const WAIT_MAX_MS = 6000;   // the first frame of the new size; DeX gives up after 5 s
 export const SETTLE_MS = 300;      // the window easing into the target box (about DeX's window spring)
@@ -151,6 +152,7 @@ export function usePipResizeGhost({ os, contentRef, onRelease }) {
       raf = null;
       if (stateRef.current?.phase !== 'drag') return;
       if (e?.type === 'pointerup' && Number.isFinite(e.screenX)) target = resizeBox(direction, start, e.screenX - x0, e.screenY - y0);
+      logger.info('pip', 'edge_resize', { direction, ended: e?.type, from: `${start.w}x${start.h}`, to: `${target.w}x${target.h}` });
       if (e?.type === 'pointercancel' || !changed(target)) {
         end();
         return;

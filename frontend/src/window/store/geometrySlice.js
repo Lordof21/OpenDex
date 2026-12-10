@@ -22,6 +22,7 @@ import {
   clearResizeBucket,
   classifyResizeBucket,
   dpiForMode,
+  phoneStreamSize,
   getLastResizeBucket,
   isDynamicFitMode,
   isFixedMode,
@@ -702,6 +703,9 @@ export function createGeometrySlice(set, get) {
         const boxW = win.w || DEFAULT_WINDOWED.w;
         const boxH = win.h || DEFAULT_WINDOWED.h;
 
+        const phone = phoneStreamSize(effective(win)?.resolution_mode || settings?.resolution_mode, policyArgs(dpiPolicyOf(win, settings)));
+        if (phone) return phone;
+
         if (fixedModeActive || fitMode) {
           return targetDisplaySizeForWindow(win, settings, { w: boxW, h: boxH }, { mode: winMode, ignoreDpLock: explicitDpi });
         }
@@ -739,6 +743,7 @@ export function createGeometrySlice(set, get) {
           // predates Dinamik‑Fix — the switch was skipped and never reached the phone. (Unknown — a window synced from
           // the backend after a reload — keeps the shortcuts; its first commit records the mode.)
           if (win.streamMode && win.streamMode !== (effective(win)?.resolution_mode || 'dynamic')) return true;
+          if (target.exact) return !(win.deviceW === target.w && win.deviceH === target.h && (win.dpi == null || win.dpi === target.dpi));
           if (isDynamicFitMode(effective(win)?.resolution_mode)) {
             return !(win.deviceW === target.w && win.deviceH === target.h && (win.dpi == null || win.dpi === target.dpi));
           }

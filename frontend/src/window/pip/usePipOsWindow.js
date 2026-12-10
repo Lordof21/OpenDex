@@ -54,7 +54,7 @@ async function animateBox(w, from, to, ms = MOVE_MS) {
 }
 
 /** The work area of the screen the window is on (CSS px; the taskbar is outside it). */
-const workArea = () => ({
+export const workArea = () => ({
   x: window.screen?.availLeft || 0,
   y: window.screen?.availTop || 0,
   w: window.screen?.availWidth || window.innerWidth,

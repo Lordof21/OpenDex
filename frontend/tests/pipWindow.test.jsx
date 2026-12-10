@@ -271,6 +271,8 @@ describe('PiP penceresi — başlık kipi (hover)', () => {
 
 describe('PiP penceresi — boyutlandırma fare bırakılınca uygulanır', () => {
   const resizeTo = async () => {
+    window.innerWidth = 702;   // the size the PiP opened at: only a CHANGE of it is the user resizing
+    window.innerHeight = 534;
     await mountPip();
     await act(async () => { await new Promise((r) => setTimeout(r, 80)); });   // ayarlar gelsin
     useWindowStore.getState().setLocalGeometry('w1', { canvasW: 700, canvasH: 500 });   // ilk ölçüm: açılış bakışı burada olur
@@ -546,32 +548,14 @@ describe('PiP penceresi — açılışta telefona dokunulmaz', () => {
     expect(commitResize).not.toHaveBeenCalled();
   });
 
-  it('akış kutuya oturmuyorsa ölçülen kutuya göre TEK istek gider', async () => {
-    const commitResize = await open();
-    useWindowStore.getState().setLocalGeometry('w1', { canvasW: 640, canvasH: 480 });
-    await waitFor(() => expect(commitResize).toHaveBeenCalledTimes(1));
-    const [, w, h] = commitResize.mock.calls[0];
-    expect(w).toBeLessThanOrEqual(648);
-    expect(w).toBeGreaterThanOrEqual(632);
-    expect(h).toBeLessThanOrEqual(488);
-    expect(h).toBeGreaterThanOrEqual(472);
-    // Sonraki ölçüm değişiklikleri (örn. ayarların gelmesiyle efektin yeniden kurulması) ikinci açılış isteği doğurmaz.
-    useWindowStore.getState().setLocalGeometry('w1', { canvasW: 641, canvasH: 480 });
-    await act(async () => { await new Promise((r) => setTimeout(r, 100)); });
-    expect(commitResize).toHaveBeenCalledTimes(1);
-  });
-
-  it('ölçüm gelmeden istek gitmez; hiç gelmezse pencerenin KENDİ çerçevesinden (DeX başlığı değil) hesaplanır', async () => {
+  it('akış kutuya oturmasa da açılışta istek gitmez (sabit çözünürlük, küçük ekran): PiP yalnız yansıtır', async () => {
     window.innerWidth = 1000;
     window.innerHeight = 800;
     const commitResize = await open();
-    expect(commitResize).not.toHaveBeenCalled();                       // ölçüm yok: bekler
-    await waitFor(() => expect(commitResize).toHaveBeenCalledTimes(1), { timeout: 2500 });
-    const [, w, h] = commitResize.mock.calls[0];
-    // Sabit başlıklı PiP: 1000x800 pencere → 998 x (800 - 2 - 32 = 766) kutu. DeX'in 44 px'lik başlığı (754) DEĞİL.
-    expect(w).toBeGreaterThanOrEqual(990);
-    expect(h).toBeGreaterThanOrEqual(758);
-    expect(h).toBeLessThanOrEqual(774);
+    useWindowStore.getState().setLocalGeometry('w1', { canvasW: 640, canvasH: 480 });
+    window.dispatchEvent(new Event('resize'));          // the window settling in at the size it already has
+    await act(async () => { await new Promise((r) => setTimeout(r, 600)); });
+    expect(commitResize).not.toHaveBeenCalled();
   });
 });
 

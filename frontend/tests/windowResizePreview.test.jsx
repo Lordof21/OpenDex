@@ -44,7 +44,8 @@ describe('hayalet kutu rozeti', () => {
   it('dinamik sığdırmada CSS değil, telefonun çizeceği akış pikselini (ekran ölçeği × video kutusu) gösterir', () => {
     const { container } = render(<WindowFrame win={WIN} settings={{ resolution_mode: 'dynamic_fit', pixel_perfect_dpr: true }} />);
     const [w] = label(container).split(' × ').map(Number);
-    expect(w).toBe(1920);                 // 1536 CSS px × 1,25 − başlık/kenarlık payı, 8'e hizalı
+    expect(w).toBeLessThanOrEqual(1917);  // (1536 − kenarlık) × 1,25: ekrandaki alandan BÜYÜK istenmez (yoksa 1:1 çizilemez)
+    expect(w).toBeGreaterThan(1900);
     expect(label(container)).not.toContain("1536");
   });
 
