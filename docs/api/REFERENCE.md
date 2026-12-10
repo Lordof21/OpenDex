@@ -2,13 +2,13 @@
 
 # API reference
 
-All 143 operations of the public OpenAPI document ([`openapi.json`](openapi.json), OpenAPI 3.1.0), grouped by tag. Conventions that apply to every operation — authentication, the Origin/Host guard, limits, error shapes — are in [API.md](../API.md); the WebSocket channels and the event types are there too.
+All 141 operations of the public OpenAPI document ([`openapi.json`](openapi.json), OpenAPI 3.1.0), grouped by tag. Conventions that apply to every operation — authentication, the Origin/Host guard, limits, error shapes — are in [API.md](../API.md); the WebSocket channels and the event types are there too.
 
 Paths are relative to `http://127.0.0.1:8710/api/v1` (every operation is also served under `/api`, unversioned). **Auth** `token` = needs the API token; **Device** = answers `409` while no phone is bound.
 
 | Group | Operations |
 |---|---|
-| [general](#general) | 2 |
+| [general](#general) | 3 |
 | [devices](#devices) | 32 |
 | [adb](#adb) | 5 |
 | [pairing](#pairing) | 5 |
@@ -18,7 +18,7 @@ Paths are relative to `http://127.0.0.1:8710/api/v1` (every operation is also se
 | [audio](#audio) | 8 |
 | [input](#input) | 5 |
 | [notifications](#notifications) | 10 |
-| [diagnostics](#diagnostics) | 8 |
+| [diagnostics](#diagnostics) | 5 |
 | [telemetry](#telemetry) | 2 |
 | [fs](#fs) | 29 |
 | [system](#system) | 1 |
@@ -41,6 +41,7 @@ Liveness and the opt-in token handout.
 | Method | Path | Summary | Auth | Device |
 |---|---|---|---|---|
 | `GET` | `/health` | Liveness only — no device state, no configuration, nothing an unauthenticated caller could use. | — |  |
+| `GET` | `/auth/challenge` | Proof that this process holds the API token (see the module docstring); the token itself never leaves. | — |  |
 | `GET` | `/auth/bootstrap` | The token, for a browser page served from one of the app's own origins (OPENDEX_TOKEN_BOOTSTRAP only). | — |  |
 
 ### `GET /health`
@@ -50,6 +51,18 @@ Liveness only — no device state, no configuration, nothing an unauthenticated 
 *no token*
 
 **Responses:** `200` Successful Response · `403` foreign Origin/Host
+
+### `GET /auth/challenge`
+
+Proof that this process holds the API token (see the module docstring); the token itself never leaves.
+
+*no token*
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `nonce` | query | string (pattern) | yes |  |
+
+**Responses:** `200` Successful Response · `422` Validation Error · `403` foreign Origin/Host
 
 ### `GET /auth/bootstrap`
 
@@ -478,7 +491,7 @@ adb on this computer: is there one, install Google's official platform-tools for
 | `POST` | `/adb/recheck` | Looks for adb again ("Tekrar ara": the user installed one in the meantime) and returns the snapshot. | token |  |
 | `POST` | `/adb/install` | Installs Google's official platform-tools (newest stable, SHA-1 checked against Google's manifest) into the… | token |  |
 | `POST` | `/adb/install/cancel` | Stops a running install and removes what it started. Nothing running: nothing happens. | token |  |
-| `POST` | `/adb/locate` | Uses the adb the user picked. 422 `detail` = `not_found` (no such file) \| `not_adb` (not called adb[.exe])… | token |  |
+| `POST` | `/adb/locate` | Uses the adb the user picked. It RUNS the given file, so like widening the file manager it takes the shell… | token |  |
 
 ### `GET /adb`
 
@@ -517,10 +530,15 @@ Stops a running install and removes what it started. Nothing running: nothing ha
 
 ### `POST /adb/locate`
 
-Uses the adb the user picked. 422 `detail` = `not_found` (no such file) | `not_adb` (not called adb[.exe]) | `broken`
+Uses the adb the user picked. It RUNS the given file, so like widening the file manager it takes the shell token a page
+never holds (403 without it). 422 `detail` = `not_found` (no such file) | `not_adb` (not called adb[.exe]) | `broken`
 (it does not run). On success the choice is remembered for the next start.
 
 *token required*
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `x-opendex-shell` | header | string (nullable) | no |  |
 
 **Request body** (JSON, `AdbLocateRequest`)
 
@@ -1099,6 +1117,7 @@ Updates settings and applies live quality/audio reconfigurations.
 | `update_channel` | `"stable"` \| `"beta"` | no | default `"stable"` |
 | `phone_handoff_windowing` | `"fullscreen"` \| `"freeform"` | no | default `"fullscreen"` |
 | `app_closed_behavior` | `"close"` \| `"badge"` | no | default `"close"` |
+| `window_close_action` | `"keep"` \| `"close"` | no | default `"keep"` |
 
 **Responses:** `200` Successful Response · `422` Validation Error · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
 
@@ -1479,38 +1498,11 @@ Environment and capability checks, logs, encoder tests.
 
 | Method | Path | Summary | Auth | Device |
 |---|---|---|---|---|
-| `POST` | `/diagnostics/test/video` | Tests the ADB communication tunnel and virtual display responsiveness. | token |  |
-| `POST` | `/diagnostics/test/input` | Tests touch input injection permissions (e.g. persist.security.adbinput on Xiaomi/HyperOS). | token |  |
-| `POST` | `/diagnostics/test/audio` | Tests the 48 kHz stereo PCM audio pipeline, audio routing, and MediaBridge detection. | token |  |
 | `GET` | `/diagnostics/log-level` | Etkin izleme kategorileri, seçilebilecekler ve dosya logunun yolu. | token |  |
 | `POST` | `/diagnostics/log-level` | Çalışırken terminalde izlenecek akışları değiştirir (boş liste = terminal yalnızca WARNING+). | token |  |
 | `POST` | `/diagnostics/client-log` | Tarayıcı olaylarını backend dosya loguna yazar: 'butona bastım → istek gitti → cevap geldi' tek zaman çizel… | token |  |
 | `GET` | `/diagnostics/log-tail` | Güncel log dosyasının son satırları — 'Logları kopyala' bunu tarayıcı logu ile birleştirir. | token |  |
 | `GET` | `/diagnostics/streams` | Yayın sağlığı: pencere başına kuyruk derinliği ve zincir-koruma sayaçları (resync/skip_ahead). Sayaçlar art… | token |  |
-
-### `POST /diagnostics/test/video`
-
-Tests the ADB communication tunnel and virtual display responsiveness.
-
-*token required*
-
-**Responses:** `200` Successful Response · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
-
-### `POST /diagnostics/test/input`
-
-Tests touch input injection permissions (e.g. persist.security.adbinput on Xiaomi/HyperOS).
-
-*token required*
-
-**Responses:** `200` Successful Response · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
-
-### `POST /diagnostics/test/audio`
-
-Tests the 48 kHz stereo PCM audio pipeline, audio routing, and MediaBridge detection.
-
-*token required*
-
-**Responses:** `200` Successful Response · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
 
 ### `GET /diagnostics/log-level`
 

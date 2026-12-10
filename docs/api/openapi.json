@@ -4,7 +4,7 @@
     "title": "OpenDeX Backend API",
     "version": "0.9.3",
     "summary": "Local control API of the OpenDeX backend (Android multi-window mirroring).",
-    "description": "The local control API of the **OpenDeX backend** — the process that drives an Android phone over `adb` and the patched\nscrcpy server, and that the desktop UI talks to. It listens on `127.0.0.1:8710` by default.\n\n### Authentication\nEvery `/api/*` request and every `/ws/*` handshake must present the API token — one secret per user, read from\n`OPENDEX_API_TOKEN` or the file `~/.opendex/api-token` (created with mode 0600 on first start):\n\n* `Authorization: Bearer <token>` (preferred), or\n* a `token` query parameter — **only** on `GET` requests and WebSocket handshakes (browsers cannot set headers on those).\n\nA missing/wrong token is `401` (HTTP) or WebSocket close code `4401`, before any route runs. Only `GET /health` and, when\n`OPENDEX_TOKEN_BOOTSTRAP` is enabled, `GET /auth/bootstrap` are exempt.\n\n### Browser protection\nA request that carries an `Origin` header that is not one of the app's own origins is refused with `403` (WebSocket: close\ncode `4403`); so is a `Host` header that is not a loopback / `*.localhost` name (DNS rebinding). Clients without an `Origin`\nheader (curl, scripts) are not affected — they still need the token.\n\n### Limits\nRequest bodies are capped (`OPENDEX_MAX_BODY_BYTES`, default 2 MB): `413` when the declared `Content-Length` is larger, `411` when a\nbody is sent chunked without a `Content-Length`, `400` when the declared length is not a number. Responses are never cached (`Cache-Control: no-store`).\n\n### Versioning\n`/api/v1/*` is the versioned surface. The same operations are also served unversioned as `/api/*` (an alias that tracks the\nlatest version — what the bundled UI calls). Breaking changes will get a new version prefix.\n\n### Not described here\nReal-time channels are WebSockets, which OpenAPI cannot describe: `/ws/events` (JSON events), `/ws/video/{window_id}`,\n`/ws/audio`, `/ws/audio/{window_id}` (binary media) and `/ws/input/{window_id}` (JSON touch/keyboard messages). They are\nspecified in [docs/API.md](https://github.com/Lordof21/OpenDex/blob/main/docs/API.md).\n",
+    "description": "The local control API of the **OpenDeX backend** — the process that drives an Android phone over `adb` and the patched\nscrcpy server, and that the desktop UI talks to. It listens on `127.0.0.1:8710` by default.\n\n### Authentication\nEvery `/api/*` request and every `/ws/*` handshake must present the API token — one secret per user, read from\n`OPENDEX_API_TOKEN` or the file `~/.opendex/api-token` (created with mode 0600 on first start):\n\n* `Authorization: Bearer <token>` (preferred), or\n* a `token` query parameter — **only** on `GET` requests and WebSocket handshakes (browsers cannot set headers on those).\n\nA missing/wrong token is `401` (HTTP) or WebSocket close code `4401`, before any route runs. Only `GET /health`,\n`GET /auth/challenge` (a proof that the listener holds the token; ask it before sending the token) and, when\n`OPENDEX_TOKEN_BOOTSTRAP` is enabled, `GET /auth/bootstrap` are exempt.\n\n### Browser protection\nA request that carries an `Origin` header that is not one of the app's own origins is refused with `403` (WebSocket: close\ncode `4403`); so is a `Host` header that is not a loopback / `*.localhost` name (DNS rebinding). Clients without an `Origin`\nheader (curl, scripts) are not affected — they still need the token.\n\n### Limits\nRequest bodies are capped (`OPENDEX_MAX_BODY_BYTES`, default 2 MB): `413` when the declared `Content-Length` is larger, `411` when a\nbody is sent chunked without a `Content-Length`, `400` when the declared length is not a number. Responses are never cached (`Cache-Control: no-store`).\n\n### Versioning\n`/api/v1/*` is the versioned surface. The same operations are also served unversioned as `/api/*` (an alias that tracks the\nlatest version — what the bundled UI calls). Breaking changes will get a new version prefix.\n\n### Not described here\nReal-time channels are WebSockets, which OpenAPI cannot describe: `/ws/events` (JSON events), `/ws/video/{window_id}`,\n`/ws/audio`, `/ws/audio/{window_id}` (binary media) and `/ws/input/{window_id}` (JSON touch/keyboard messages). They are\nspecified in [docs/API.md](https://github.com/Lordof21/OpenDex/blob/main/docs/API.md).\n",
     "license": {
       "name": "GPL-3.0-or-later",
       "identifier": "GPL-3.0-or-later"
@@ -26,6 +26,49 @@
             "content": {
               "application/json": {
                 "schema": {}
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/ForeignOrigin"
+          }
+        },
+        "security": []
+      }
+    },
+    "/api/v1/auth/challenge": {
+      "get": {
+        "summary": "Challenge",
+        "description": "Proof that this process holds the API token (see the module docstring); the token itself never leaves.",
+        "operationId": "challenge_api_v1_auth_challenge_get",
+        "parameters": [
+          {
+            "name": "nonce",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32,128}$",
+              "title": "Nonce"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
               }
             }
           },
@@ -1534,17 +1577,35 @@
           "adb"
         ],
         "summary": "Locate Adb",
-        "description": "Uses the adb the user picked. 422 `detail` = `not_found` (no such file) | `not_adb` (not called adb[.exe]) | `broken`\n(it does not run). On success the choice is remembered for the next start.",
+        "description": "Uses the adb the user picked. It RUNS the given file, so like widening the file manager it takes the shell token a page\nnever holds (403 without it). 422 `detail` = `not_found` (no such file) | `not_adb` (not called adb[.exe]) | `broken`\n(it does not run). On success the choice is remembered for the next start.",
         "operationId": "locate_adb_api_v1_adb_locate_post",
+        "parameters": [
+          {
+            "name": "x-opendex-shell",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Opendex-Shell"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/AdbLocateRequest"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -1552,8 +1613,8 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
                   "type": "object",
+                  "additionalProperties": true,
                   "title": "Response Locate Adb Api V1 Adb Locate Post"
                 }
               }
@@ -4335,105 +4396,6 @@
           }
         },
         "x-requires-device": true
-      }
-    },
-    "/api/v1/diagnostics/test/video": {
-      "post": {
-        "tags": [
-          "diagnostics",
-          "diagnostics"
-        ],
-        "summary": "Test Video Pipeline",
-        "description": "Tests the ADB communication tunnel and virtual display responsiveness.",
-        "operationId": "test_video_pipeline_api_v1_diagnostics_test_video_post",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/ForeignOrigin"
-          },
-          "411": {
-            "$ref": "#/components/responses/LengthRequired"
-          },
-          "413": {
-            "$ref": "#/components/responses/PayloadTooLarge"
-          }
-        }
-      }
-    },
-    "/api/v1/diagnostics/test/input": {
-      "post": {
-        "tags": [
-          "diagnostics",
-          "diagnostics"
-        ],
-        "summary": "Test Input Pipeline",
-        "description": "Tests touch input injection permissions (e.g. persist.security.adbinput on Xiaomi/HyperOS).",
-        "operationId": "test_input_pipeline_api_v1_diagnostics_test_input_post",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/ForeignOrigin"
-          },
-          "411": {
-            "$ref": "#/components/responses/LengthRequired"
-          },
-          "413": {
-            "$ref": "#/components/responses/PayloadTooLarge"
-          }
-        }
-      }
-    },
-    "/api/v1/diagnostics/test/audio": {
-      "post": {
-        "tags": [
-          "diagnostics",
-          "diagnostics"
-        ],
-        "summary": "Test Audio Pipeline",
-        "description": "Tests the 48 kHz stereo PCM audio pipeline, audio routing, and MediaBridge detection.",
-        "operationId": "test_audio_pipeline_api_v1_diagnostics_test_audio_post",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/ForeignOrigin"
-          },
-          "411": {
-            "$ref": "#/components/responses/LengthRequired"
-          },
-          "413": {
-            "$ref": "#/components/responses/PayloadTooLarge"
-          }
-        }
       }
     },
     "/api/v1/diagnostics/log-level": {
@@ -7884,17 +7846,6 @@
               }
             ],
             "title": "Pairing Supported"
-          },
-          "fingerprint": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Fingerprint"
           }
         },
         "type": "object",
@@ -8319,6 +8270,15 @@
             ],
             "title": "App Closed Behavior",
             "default": "close"
+          },
+          "window_close_action": {
+            "type": "string",
+            "enum": [
+              "keep",
+              "close"
+            ],
+            "title": "Window Close Action",
+            "default": "keep"
           }
         },
         "type": "object",
