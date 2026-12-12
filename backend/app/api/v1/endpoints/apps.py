@@ -28,7 +28,9 @@ ICON_CACHE_CONTROL = "private, max-age=86400"
 
 
 def _icon_response(icon_bytes: bytes, etag: str | None, request: Request) -> Response:
-    headers = {"Cache-Control": ICON_CACHE_CONTROL}
+    # Vary: the page asks for one address both as <img> (no Origin, no CORS header) and with fetch (needs one): the browser
+    # must not answer the second from the first's cached copy.
+    headers = {"Cache-Control": ICON_CACHE_CONTROL, "Vary": "Origin"}
     if etag:
         headers["ETag"] = etag
         if request.headers.get("if-none-match") == etag:

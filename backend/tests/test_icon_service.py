@@ -110,6 +110,7 @@ async def test_endpoint_serves_a_cached_icon_without_a_phone_and_answers_304(tmp
         response = await ep.get_app_icon(request, ctx, package="com.a", force=False)
         assert response.status_code == 200 and response.body == PNG
         assert response.headers["cache-control"] == ep.ICON_CACHE_CONTROL
+        assert response.headers["vary"] == "Origin"     # the cached answer to an <img> must not serve a fetch
         ctx.ensure_device.assert_not_awaited()
 
         revalidate = await ep.get_app_icon(SimpleNamespace(headers={"if-none-match": response.headers["etag"]}), ctx, package="com.a", force=False)

@@ -23,7 +23,9 @@ async function shell(command, args) {
 
 /** The app's icon at every size Windows asks for, as PNG bytes. */
 async function iconFrames(pkg) {
-  const res = await fetch(authedUrl(`/api/apps/icon-v2/${encodeURIComponent(pkg)}`));
+  // Past the HTTP cache: the desktop's <img> loads the same address without an Origin, the answer to that carries no CORS
+  // header and is kept for a day, and a fetch served from it fails ("Failed to fetch") in the packaged app.
+  const res = await fetch(authedUrl(`/api/apps/icon-v2/${encodeURIComponent(pkg)}`), { cache: 'no-store' });
   if (!res.ok) throw new Error(`icon ${res.status}`);
   const image = await createImageBitmap(await res.blob());
   return Promise.all(ICON_SIZES.map(async (size) => {

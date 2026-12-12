@@ -5,6 +5,10 @@ is in `git log` (mostly in Turkish).
 
 ## [Unreleased]
 
+### Fixed
+
+- **A popped-out app window shows the app's icon on the taskbar, and shortcuts carry it too.** In the installed and portable builds the icon could not be downloaded ("Failed to fetch"): the desktop had already cached the same address from a plain image request, without the CORS header the download needs.
+
 ## [0.9.4] - 2026-12-11
 
 ### Added

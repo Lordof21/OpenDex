@@ -112,6 +112,23 @@ describe('Windows shortcuts', () => {
     vi.unstubAllGlobals();
   });
 
+  it('writes the app\'s icon past the HTTP cache, then identifies the popped-out window', async () => {
+    window.__TAURI__ = {};
+    // The desktop's <img> cached this address without a CORS header: a cached answer would make the fetch fail.
+    const fetchIcon = vi.fn(async () => ({ ok: true, blob: async () => new Blob() }));
+    vi.stubGlobal('fetch', fetchIcon);
+    vi.stubGlobal('createImageBitmap', vi.fn(async () => ({ width: 128, height: 128 })));
+    const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage: vi.fn() });
+    const toBlob = vi.spyOn(HTMLCanvasElement.prototype, 'toBlob')
+      .mockImplementation((done) => done({ arrayBuffer: async () => new ArrayBuffer(1) }));
+    await identifyAppWindow('w2', 'com.android.vending', 'Play Store');
+    expect(fetchIcon).toHaveBeenCalledWith(expect.stringContaining('/api/apps/icon-v2/com.android.vending'), { cache: 'no-store' });
+    expect(invoke.mock.calls.map(([command]) => command)).toEqual(['save_app_icon', 'identify_app_window']);
+    context.mockRestore();
+    toBlob.mockRestore();
+    vi.unstubAllGlobals();
+  });
+
   it('identifies a popped-out window of a phone app, never the desktop\'s own windows', async () => {
     window.__TAURI__ = {};
     await identifyAppWindow('w1', 'com.opendex.files', 'Files');
