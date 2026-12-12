@@ -70,6 +70,11 @@ pub struct Recordings {
     next: AtomicU32,
 }
 
+/// The pages that were writing are gone (standby): their files are closed as they are.
+pub fn forget_all(app: &AppHandle) {
+    app.state::<Recordings>().open.lock().unwrap().clear();
+}
+
 #[tauri::command]
 pub fn recording_start(app: AppHandle, name: String, extension: String) -> Result<u32, String> {
     if extension != "mp4" && extension != "webm" {

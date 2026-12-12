@@ -152,6 +152,21 @@ pub fn set_panic_hotkey(app: AppHandle, combo: String) -> bool {
     }
 }
 
+/// The main window is going away (standby): its hotkey goes with it and privacy mode is over.
+pub fn reset(app: &AppHandle) {
+    end_panic(app);
+    #[cfg(windows)]
+    if REGISTERED.swap(0, Ordering::SeqCst) != 0 {
+        if let Some(hwnd) = win::main_window(app) {
+            unsafe {
+                let _ = windows::Win32::UI::Input::KeyboardAndMouse::UnregisterHotKey(Some(hwnd), HOTKEY_ID);
+            }
+        }
+    }
+    let presence = app.state::<Presence>();
+    *presence.0.lock().unwrap() = State::default();
+}
+
 /// Starts watching, once the main window exists.
 pub fn watch(app: &AppHandle) {
     #[cfg(windows)]

@@ -3014,5 +3014,11 @@
   "record.saved": "녹화를 저장했습니다: {{path}}",
   "record.saved_silent": "녹화를 저장했습니다(무음: 이 창의 소리는 여기에서 재생되지 않음): {{path}}",
   "record.failed": "동영상을 녹화할 수 없습니다.",
-  "record.unsupported": "이 컴퓨터는 동영상 녹화를 지원하지 않습니다."
+  "record.unsupported": "이 컴퓨터는 동영상 녹화를 지원하지 않습니다.",
+  "standby.title": "OpenDeX is off",
+  "standby.desc": "The phone connection and background processes have stopped.",
+  "standby.start": "Start",
+  "standby.starting": "Starting…",
+  "standby.exit": "Close completely",
+  "standby.hotkey": "Shortcut: {{key}}"
 }

@@ -3014,5 +3014,11 @@
   "record.saved": "रिकॉर्डिंग सहेजी गई: {{path}}",
   "record.saved_silent": "रिकॉर्डिंग सहेजी गई (बिना आवाज़: इस विंडो का ऑडियो यहाँ नहीं बजता): {{path}}",
   "record.failed": "वीडियो रिकॉर्ड नहीं हो सका।",
-  "record.unsupported": "यह कंप्यूटर वीडियो रिकॉर्डिंग का समर्थन नहीं करता।"
+  "record.unsupported": "यह कंप्यूटर वीडियो रिकॉर्डिंग का समर्थन नहीं करता।",
+  "standby.title": "OpenDeX is off",
+  "standby.desc": "The phone connection and background processes have stopped.",
+  "standby.start": "Start",
+  "standby.starting": "Starting…",
+  "standby.exit": "Close completely",
+  "standby.hotkey": "Shortcut: {{key}}"
 }

@@ -3014,5 +3014,11 @@
   "record.saved": "录像已保存：{{path}}",
   "record.saved_silent": "录像已保存（无声音：此窗口的音频不在此处播放）：{{path}}",
   "record.failed": "无法录制视频。",
-  "record.unsupported": "这台电脑不支持视频录制。"
+  "record.unsupported": "这台电脑不支持视频录制。",
+  "standby.title": "OpenDeX is off",
+  "standby.desc": "The phone connection and background processes have stopped.",
+  "standby.start": "Start",
+  "standby.starting": "Starting…",
+  "standby.exit": "Close completely",
+  "standby.hotkey": "Shortcut: {{key}}"
 }

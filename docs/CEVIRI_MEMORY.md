@@ -50,6 +50,7 @@ Geliştirirken buraya satır ekle; çeviri turundan sonra sil. (`npm run i18n:to
 
 | Anahtar(lar) | Nerede (dosya / ekran) | Not |
 |---|---|---|
+| standby.* (6 anahtar) | standby/StandbyPanel.jsx — kapalıyken tepsi simgesine tıklayınca açılan panel | tr+en yazıldı. `{{key}}` kısayoldur, çevrilmez; panel 300 px, metinler kısa kalsın |
 
 ## Metni değişenler (çeviri eskidi, otomatik bulunamaz)
 

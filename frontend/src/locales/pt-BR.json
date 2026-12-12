@@ -3014,5 +3014,11 @@
   "record.saved": "Gravação salva: {{path}}",
   "record.saved_silent": "Gravação salva (sem som: o áudio desta janela não é tocado aqui): {{path}}",
   "record.failed": "Não foi possível gravar o vídeo.",
-  "record.unsupported": "Este computador não suporta gravação de vídeo."
+  "record.unsupported": "Este computador não suporta gravação de vídeo.",
+  "standby.title": "OpenDeX is off",
+  "standby.desc": "The phone connection and background processes have stopped.",
+  "standby.start": "Start",
+  "standby.starting": "Starting…",
+  "standby.exit": "Close completely",
+  "standby.hotkey": "Shortcut: {{key}}"
 }

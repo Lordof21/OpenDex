@@ -5,13 +5,25 @@ import { installLogTransport } from './lib/logTransport.js';
 import { initLanguage } from './i18n/index.js';
 import './index.css';
 
-installLogTransport();
+if (!new URLSearchParams(window.location.search).has('standby')) installLogTransport();   // no backend to send to while off
 
 if (new URLSearchParams(window.location.search).has('pipghost')) {
   // A PiP's resize ghost (window/pip/pipGhostWindow.js): only a dashed box — no app, no stores, no language file. It has to be up fast.
   import('./window/pip/PipGhostApp.jsx').then(({ default: PipGhostApp }) => {
     createRoot(document.getElementById('root')).render(<PipGhostApp />);
   });
+} else if (new URLSearchParams(window.location.search).has('standby')) {
+  // OpenDeX is off (src-tauri/standby.rs): a Start button and nothing else — nothing here may call the backend.
+  initLanguage()
+    .catch(() => {})
+    .then(() => import('./standby/StandbyPanel.jsx'))
+    .then(({ default: StandbyPanel }) => {
+      createRoot(document.getElementById('root')).render(
+        <ThemeProvider>
+          <StandbyPanel />
+        </ThemeProvider>,
+      );
+    });
 } else if (new URLSearchParams(window.location.search).has('flyout')) {
   // The tray quick panel: its own small page, without the desktop, the video decoders or the keymapper.
   initLanguage()

@@ -3014,5 +3014,11 @@
   "record.saved": "Kayıt tamamlandı: {{path}}",
   "record.saved_silent": "Kayıt tamamlandı (sessiz: bu pencerenin sesi burada çalınmıyor): {{path}}",
   "record.failed": "Video kaydı yapılamadı.",
-  "record.unsupported": "Bu bilgisayar video kaydını desteklemiyor."
+  "record.unsupported": "Bu bilgisayar video kaydını desteklemiyor.",
+  "standby.title": "OpenDeX kapalı",
+  "standby.desc": "Telefon bağlantısı ve arka plandaki işlemler durdu.",
+  "standby.start": "Başlat",
+  "standby.starting": "Başlatılıyor…",
+  "standby.exit": "Tamamen kapat",
+  "standby.hotkey": "Kısayol: {{key}}"
 }

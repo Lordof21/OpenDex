@@ -17,6 +17,7 @@ mod pointer;
 mod presence;
 mod restart;
 mod sidecar;
+mod standby;
 mod taskbar;
 mod tray;
 mod webview_memory;
@@ -35,7 +36,10 @@ fn main() {
         // First: a second launch hands its request (an app shortcut, "Send to") to the running app, or just brings it
         // forward (it may be sitting in the tray).
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
-            if !launch::receive(app, args.get(1..).unwrap_or_default()) {
+            let args = args.get(1..).unwrap_or_default();
+            if standby::active() {
+                standby::wake(app, args.to_vec());
+            } else if !launch::receive(app, args) {
                 desktop::show(app, None);
             }
         }))
@@ -87,7 +91,11 @@ fn main() {
             capture::recording_append,
             capture::recording_finish,
             taskbar::set_jump_list,
-            taskbar::set_window_badge
+            taskbar::set_window_badge,
+            standby::standby_hotkey,
+            standby::standby_wake,
+            standby::standby_exit,
+            standby::standby_close_panel
         ])
         .setup(move |app| {
             tray::build_tray(app)?;
@@ -114,6 +122,7 @@ fn main() {
             match window.label() {
                 "main" => desktop::on_window_event(window, event),
                 flyout::LABEL => flyout::on_window_event(window, event),
+                standby::PANEL => standby::on_window_event(window, event),
                 _ => {}
             }
             // Only the MAIN window ends the app. The PiP windows (`os-window-*`, `ws-pip-*`) are opened and closed all the time; their
@@ -125,8 +134,16 @@ fn main() {
                 }
             }
         })
-        .run(tauri::generate_context!())
-        .expect("error while running OpenDeX");
+        .build(tauri::generate_context!())
+        .expect("error while running OpenDeX")
+        .run(|_app, event| {
+            // In standby every window is gone on purpose; only an explicit exit (with a code) ends the process.
+            if let tauri::RunEvent::ExitRequested { api, code: None, .. } = event {
+                if standby::active() {
+                    api.prevent_exit();
+                }
+            }
+        });
 }
 
 /// Whether the destruction of the window with this label ends the app (and so the backend). Only the main window does:

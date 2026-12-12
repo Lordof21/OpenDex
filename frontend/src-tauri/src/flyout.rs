@@ -52,7 +52,8 @@ fn place(icon: (f64, f64, f64, f64), size: (f64, f64), screen: (f64, f64, f64, f
     (x, y.clamp(sy + gap, (sy + sh - size.1 - gap).max(sy + gap)))
 }
 
-fn position(app: &AppHandle, panel: &WebviewWindow, anchor: Option<Rect>) -> tauri::Result<()> {
+/// Puts `panel` (logical `size`) beside the tray icon at `anchor`.
+pub fn position(app: &AppHandle, panel: &WebviewWindow, anchor: Option<Rect>, size: (f64, f64)) -> tauri::Result<()> {
     let monitor = match &anchor {
         Some(rect) => {
             let at = rect.position.to_physical::<f64>(1.0);
@@ -75,14 +76,14 @@ fn position(app: &AppHandle, panel: &WebviewWindow, anchor: Option<Rect>) -> tau
         // Never clicked yet: the corner the tray normally lives in, above a 48 px taskbar.
         None => (screen.0 + screen.2, screen.1 + screen.3 - 48.0 * scale, 0.0, 48.0 * scale),
     };
-    let (x, y) = place(icon, (WIDTH * scale, HEIGHT * scale), screen, GAP * scale);
+    let (x, y) = place(icon, (size.0 * scale, size.1 * scale), screen, GAP * scale);
     panel.set_position(PhysicalPosition::new(x, y))
 }
 
 pub fn show(app: &AppHandle) {
     let anchor = app.state::<FlyoutState>().anchor.lock().unwrap().clone();
     let result = window(app).and_then(|panel| {
-        position(app, &panel, anchor)?;
+        position(app, &panel, anchor, (WIDTH, HEIGHT))?;
         panel.show()?;
         panel.set_focus()?;
         panel.emit_to(LABEL, VISIBILITY_EVENT, true)

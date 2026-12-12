@@ -5,6 +5,10 @@ is in `git log` (mostly in Turkish).
 
 ## [Unreleased]
 
+### Changed
+
+- **Quitting keeps a launcher in the tray.** *Quit OpenDeX* ends the backend and closes every window, so nothing is left running but the tray icon. A click on it opens a small panel with **Start**; **Ctrl+Alt+Shift+O** starts it from anywhere, and opening OpenDeX the usual way does too. **Close completely** (in that panel and the icon's menu) ends the process.
+
 ### Fixed
 
 - **A popped-out app window shows the app's icon on the taskbar, and shortcuts carry it too.** In the installed and portable builds the icon could not be downloaded ("Failed to fetch"): the desktop had already cached the same address from a plain image request, without the CORS header the download needs.

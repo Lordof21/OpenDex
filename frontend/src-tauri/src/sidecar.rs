@@ -34,6 +34,11 @@ pub fn init(app: &AppHandle) {
     app.manage(BackendProcess(Mutex::new(None)));
 }
 
+/// Starting again after a shutdown that did not end the app (standby.rs).
+pub fn rearm() {
+    SHUTTING_DOWN.store(false, Ordering::SeqCst);
+}
+
 fn is_backend_alive() -> bool {
     if let Ok(addr) = BACKEND_ADDR.parse::<SocketAddr>() {
         TcpStream::connect_timeout(&addr, Duration::from_millis(300)).is_ok()

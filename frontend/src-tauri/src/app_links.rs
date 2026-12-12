@@ -291,6 +291,19 @@ pub fn identify_app_window(app: AppHandle, label: String, package: String, name:
     Ok(())
 }
 
+/// Every identified window is about to be destroyed without a close request (standby).
+pub fn release_all(app: &AppHandle) {
+    let labels: Vec<String> = app.state::<AppWindows>().0.lock().unwrap().drain().map(|(label, _)| label).collect();
+    #[cfg(windows)]
+    for label in &labels {
+        if let Some(Ok(hwnd)) = app.get_webview_window(label).map(|w| w.hwnd()) {
+            com::release(hwnd.0 as *mut std::ffi::c_void);
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = labels;
+}
+
 /// A window is closing: Windows wants its identity properties removed first.
 pub fn release_window(window: &tauri::Window) {
     if !window.state::<AppWindows>().forget(window.label()) {

@@ -1,5 +1,5 @@
 // The main window is "the DeX desktop". Closing it keeps OpenDeX in the tray (the panel stays usable and the phone stays
-// connected) unless the user chose to quit on close; quitting is explicit (tray or panel).
+// connected) unless the user chose to quit on close; quitting is explicit (tray or panel) and leaves the tray icon (standby.rs).
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -75,10 +75,15 @@ pub fn request_quit(app: &AppHandle) {
     });
 }
 
+/// Quitting stops everything but the tray icon (standby.rs); "Tamamen kapat" there ends the process.
 fn quit(app: &AppHandle) {
-    crate::app_links::remove_send_to(app); // "Send to the phone" only means something while OpenDeX runs
-    crate::sidecar::shutdown_backend(app);
-    app.exit(0);
+    crate::standby::enter(app);
+}
+
+/// A fresh start after standby: no question is on screen any more.
+pub fn reset_quit() {
+    QUIT_PENDING.store(false, Ordering::SeqCst);
+    QUIT_ACKED.store(false, Ordering::SeqCst);
 }
 
 pub fn on_window_event(window: &Window, event: &tauri::WindowEvent) {
