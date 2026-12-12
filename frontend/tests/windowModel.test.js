@@ -45,10 +45,10 @@ const apply = (w, plan) => ({ ...w, ...plan.patch });
 const box = (w) => ({ x: w.x, y: w.y, w: w.w, h: w.h });
 
 describe('sabitler gerçek düzenle uyumlu', () => {
-  it('başlık 44 px (h-11), görünür başlıkta krom 46, gizlide yalnız kenarlık', () => {
-    expect(TITLEBAR_H_PX).toBe(44);
+  it('başlık 32 px (h-8), görünür başlıkta krom 34, gizlide yalnız kenarlık', () => {
+    expect(TITLEBAR_H_PX).toBe(32);
     expect(FRAME_CHROME_H_PX).toBe(FRAME_BORDER_PX + TITLEBAR_H_PX);
-    expect(chromeForMode('normal', false)).toEqual({ dw: 2, dh: 46 });
+    expect(chromeForMode('normal', false)).toEqual({ dw: 2, dh: 34 });
     expect(chromeForMode('snapped', true)).toEqual({ dw: 2, dh: 2 });
   });
 
@@ -100,7 +100,7 @@ describe('snap, başlık durumuna göre tuval hesaplar', () => {
     const hidden = canvasBoxFor(left, 'snapped', true);
     const shown = canvasBoxFor(left, 'snapped', false);
     expect(hidden.h).toBe(left.h - 2);
-    expect(shown.h).toBe(left.h - 46);
+    expect(shown.h).toBe(left.h - 34);
     expect(hidden.w).toBe(left.w - 2);
   });
 

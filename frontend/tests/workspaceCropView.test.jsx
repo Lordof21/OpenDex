@@ -265,7 +265,7 @@ describe('WorkspaceCropCanvas', () => {
       window.innerHeight = 300;
       vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
       rectSpy = vi.spyOn(HTMLCanvasElement.prototype, 'getBoundingClientRect').mockImplementation(() => ({
-        left: 0, top: 0, right: 800, bottom: 644, width: 800, height: 644, x: 0, y: 0, toJSON() {}, // başlık gizli: canvas 44 px uzun
+        left: 0, top: 0, right: 800, bottom: 644, width: 800, height: 644, x: 0, y: 0, toJSON() {}, // başlık gizli: canvas başlık kadar uzun
       }));
     });
     afterEach(() => {
@@ -276,7 +276,7 @@ describe('WorkspaceCropCanvas', () => {
     it('serbest pencerenin çerçevesi görevin 1:1 kutusuna çekilir (başlık dahil); görev boyutlanmaz', () => {
       render(<WorkspaceCropCanvas win={CROP} />);
       const win = useWindowStore.getState().windows.find((w) => w.id === CROP.id);
-      expect([win.w, win.h]).toEqual([802, 646]); // 800×600 canvas + kenarlık + başlık
+      expect([win.w, win.h]).toEqual([802, 634]); // 800×600 canvas + kenarlık + 32 px başlık
       expect(api.post.mock.calls.filter(([u]) => u === '/api/windows/workspace/resize-task')).toHaveLength(0);
     });
 

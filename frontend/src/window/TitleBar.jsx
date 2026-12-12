@@ -37,8 +37,8 @@ import { t } from '../i18n/index.js';
 //   medium   no "Reload page" (it is in the Hub too)
 //   narrow   no audio either; "Send to phone" goes as well outside a PiP (a right-click on the header still offers it)
 // Unmeasured (0) counts as full.
-const HEADER_FULL_PX = { dex: 400, pip: 310 };
-const HEADER_MEDIUM_PX = { dex: 330, pip: 250 };
+const HEADER_FULL_PX = { dex: 320, pip: 310 };
+const HEADER_MEDIUM_PX = { dex: 260, pip: 250 };
 export function headerDensity(width, isPip = false) {
   const kind = isPip ? 'pip' : 'dex';
   if (!(width > 0) || width >= HEADER_FULL_PX[kind]) return 'full';
@@ -141,10 +141,11 @@ export default function TitleBar({
       // Başlığın görünür/gizli olduğuna WindowFrame karar verir (isHeaderHidden — tek karar fonksiyonu); gizliyse bu
       // çubuk zaten üst-şerit hover kabuğunun İÇİNDE render edilir. Burada ayrıca opacity oynatmak "başlık görünmez
       // ama 44 px yer kaplıyor" hatasını doğuruyordu.
-      // PiP'in başlığı ince (32 px, 24 px düğmeler): küçük pencerede görüntüye daha çok yer kalır. Boyutlar CSS'ten gelir, düğmeler aynı bileşenlerdir.
+      // Başlık DeX'te ve PiP'te aynı, ince (32 px, 24 px düğmeler): görüntüye daha çok yer kalır. Boyutlar CSS'ten gelir; küçültme yalnız
+      // başlığın kendi düğmelerinedir — içinde açılan menü ve ses penceresi (role=menuitem / role=dialog) kendi boyutunda kalır.
       className={cn(
         'relative z-30 flex shrink-0 items-center justify-between border-b border-frame-border bg-frame pl-3 pr-1.5 select-none cursor-default',
-        isPip ? 'h-8 [&_button:not([role=menuitem])]:size-6 [&_svg]:size-3.5' : 'h-11',
+        'h-8 [&_button:not([role=menuitem]):not([role=dialog]_*)]:size-6 [&_svg:not([role=dialog]_*)]:size-3.5',
       )}
       // Kaplanmış / snap'li pencere de başlıktan taşınır (eski boyuta döner); mutlak tam ekran taşınmaz.
       // PiP'te (çerçevesiz işletim sistemi penceresi) sürüklemeyi PipApp'in onDragStart'ı işletim sistemine devreder.
@@ -161,7 +162,7 @@ export default function TitleBar({
       <div className="flex min-w-0 items-center gap-2.5 pointer-events-none">
         {/* Pencerenin kendi uygulama ikonu (baş harf değil): VD → uygulamanın ikonu, Dosyalar/Telefon/Çalışma Alanı → özel ikon; ikon alınamazsa
             AppIcon kendi harf yedeğine düşer. */}
-        <AppIcon pkg={iconPackageOf(win)} displayName={win.title} size={isPip ? 16 : 24} />
+        <AppIcon pkg={iconPackageOf(win)} displayName={win.title} size={16} />
         <span className="truncate font-mono text-[11px] text-frame-muted" title={win.title || win.package}>
           {win.title || win.package || 'lovable.motion'}
         </span>

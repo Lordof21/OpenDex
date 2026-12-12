@@ -442,10 +442,10 @@ export function getSavedAppGeometry(pkg) {
 }
 
 export const FRAME_BORDER_PX = 2; // 1px border, left + right (and top + bottom)
-// TitleBar.jsx is `h-11` = 44px (its own border-b is INSIDE that height). The old 38 assumed a 36px bar, so
-// every dynamic-fit size came out ~8px short vertically. Single source for the visible-header chrome.
-export const TITLEBAR_H_PX = 44;
-export const FRAME_CHROME_H_PX = FRAME_BORDER_PX + TITLEBAR_H_PX; // 46: frame borders + visible title bar
+// TitleBar.jsx is `h-8` = 32px (its own border-b is INSIDE that height), the same slim bar as the PiP's. Single source
+// for the visible-header chrome: a size computed with another height comes out short or tall by the difference.
+export const TITLEBAR_H_PX = 32;
+export const FRAME_CHROME_H_PX = FRAME_BORDER_PX + TITLEBAR_H_PX; // 34: frame borders + visible title bar
 
 export function canvasBoxForWindow(windowW, windowH, isHeaderAutoHidden = false) {
   const chromeH = isHeaderAutoHidden ? FRAME_BORDER_PX : FRAME_CHROME_H_PX;

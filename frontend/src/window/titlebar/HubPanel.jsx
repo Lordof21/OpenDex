@@ -55,8 +55,8 @@ export const HubPanel = forwardRef(function HubPanel(
     title,
     iconPkg,
     metrics,
-    // Başlığın yüksekliği (DeX 44 px, PiP 32 px): panel hemen altında açılır.
-    headerHeight = 44,
+    // Başlığın yüksekliği (DeX ve PiP'te 32 px): panel hemen altında açılır.
+    headerHeight = 32,
     // Görüntü ölçeği: pencerenin KENDİ seçimi ('auto' = genel ayar) ve "Oto"nun o an çözüldüğü mod.
     fitMode = 'auto',
     fitAuto = 'fit',

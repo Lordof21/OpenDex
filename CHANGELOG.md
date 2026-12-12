@@ -7,6 +7,7 @@ is in `git log` (mostly in Turkish).
 
 ### Changed
 
+- **DeX windows have the slim title bar.** It is 32 px like a popped-out window's (it was 44 px), so the picture gets the difference. The sound panel opened from the header keeps its normal button sizes, in popped-out windows too.
 - **Quitting keeps a launcher in the tray.** *Quit OpenDeX* ends the backend and closes every window, so nothing is left running but the tray icon. A click on it opens a small panel with **Start**; **Ctrl+Alt+Shift+O** starts it from anywhere, and opening OpenDeX the usual way does too. **Close completely** (in that panel and the icon's menu) ends the process.
 
 ### Fixed

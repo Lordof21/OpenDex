@@ -7,16 +7,16 @@ describe('headerDensity', () => {
   it('unmeasured (0) or wide enough: everything', () => {
     expect(headerDensity(0)).toBe('full');
     expect(headerDensity(800)).toBe('full');
-    expect(headerDensity(400)).toBe('full');
+    expect(headerDensity(320)).toBe('full');
   });
 
   it('DeX header: medium, then narrow', () => {
-    expect(headerDensity(399)).toBe('medium');
-    expect(headerDensity(330)).toBe('medium');
-    expect(headerDensity(329)).toBe('narrow');
+    expect(headerDensity(319)).toBe('medium');
+    expect(headerDensity(260)).toBe('medium');
+    expect(headerDensity(259)).toBe('narrow');
   });
 
-  it('the PiP header has smaller buttons, so it keeps everything down to a narrower width', () => {
+  it('the PiP header has fewer extras, so it keeps everything down to a slightly narrower width', () => {
     expect(headerDensity(320, true)).toBe('full');
     expect(headerDensity(300, true)).toBe('medium');
     expect(headerDensity(240, true)).toBe('narrow');
