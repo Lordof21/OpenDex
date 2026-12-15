@@ -33,7 +33,7 @@ export default function SnapLayoutMenu({ current, onPick }) {
       onClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => rovingKeys(e, '[role="menuitem"]', { orientation: 'both' })}
     >
-      <div className="rounded-lg border border-border bg-popover/95 p-2.5 shadow-window backdrop-blur-2xl">
+      <div className="rounded-[20px] border border-border/70 bg-popover/95 p-2.5 shadow-window backdrop-blur-2xl">
         <div className="grid grid-cols-2 gap-2">
           {LAYOUTS.map((zones, index) => (
             <div key={index} className="relative h-[52px] rounded-md bg-muted/60" role="group">
@@ -69,7 +69,7 @@ export default function SnapLayoutMenu({ current, onPick }) {
             onPick('max');
           }}
           aria-label={t('window.ekrani_kapla')}
-          className={`mt-2 h-[22px] w-full rounded-[3px] border border-border/60 bg-background/80 text-[10px] text-muted-foreground transition-colors hover:border-primary hover:bg-primary/70 hover:text-primary-foreground ${
+          className={`mt-2 h-7 w-full rounded-full border border-border/60 bg-background/80 text-[10.5px] font-semibold text-muted-foreground transition-colors hover:border-primary hover:bg-primary/70 hover:text-primary-foreground ${
             current === 'max' ? 'border-primary bg-primary/40' : ''
           } cursor-pointer`}
         >

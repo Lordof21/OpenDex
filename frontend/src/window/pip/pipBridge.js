@@ -10,6 +10,8 @@ import { inTauri } from '../../lib/isTauri.js';
 import { listenShell } from '../../lib/tauriShell.js';
 
 export const PIP_COMMAND_EVENT = 'opendex:pip-command';
+/** main → popped-out window: { winId, state } — what the main window changed for that window. */
+export const PIP_STATE_EVENT = 'opendex:pip-window-state';
 
 export const isTauriHost = inTauri;
 
@@ -63,6 +65,22 @@ export async function sendPipCommand(command) {
     return false;
   }
 }
+
+/** Ana pencere → PiP: pencerenin eşitlenen alanları değişti (tepsi paneli, görev çubuğu). */
+export async function sendPipState(winId, state) {
+  if (!isTauriHost()) return false;
+  try {
+    const { emit } = await import('@tauri-apps/api/event');
+    await emit(PIP_STATE_EVENT, { winId, state });
+    return true;
+  } catch (err) {
+    logger.warn('oswindow', 'pencere durumu PiP\'e gönderilemedi', err);
+    return false;
+  }
+}
+
+/** PiP: ana pencerenin yolladığı durumu dinler. */
+export const listenPipState = (handler) => listenShell(PIP_STATE_EVENT, handler);
 
 /** Ana pencere: PiP'ten gelen komutları dinler. Dönen işlev dinlemeyi bırakır. */
 export const listenPipCommands = (handler) => listenShell(PIP_COMMAND_EVENT, handler);

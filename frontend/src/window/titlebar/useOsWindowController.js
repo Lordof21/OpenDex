@@ -10,6 +10,8 @@ import { devicePixelRatioSafe, mirrorCanvasSize } from '../windowMath.js';
 import { getSettings } from '../../settings/settingsApi.js';
 import { logger } from '../../lib/logger.js';
 import { identifyAppWindow } from '../../links/appLinks.js';
+import { isFilesWindow } from '../filesWindow.js';
+import { isUpdatesWindow } from '../updatesWindow.js';
 import { isTauriHost, sendPipCommand } from '../pip/pipBridge.js';
 
 /** Tauri PiP penceresinin kendisini kapatır (PiP'in içinden çağrılır). */
@@ -69,14 +71,18 @@ export function useOsWindowController({ win, pipWindow, setPipWindow }) {
       if (isTauri) {
         try {
           const { WebviewWindow } = await import('@tauri-apps/api/webviewWindow');
-          const size = await pipInitialSize(win);
+          // OpenDeX's own apps have no phone picture: their page is themselves (window/OwnAppRoot.jsx), at their own size.
+          const own = isFilesWindow(win) || isUpdatesWindow(win);
+          const size = own ? { w: win.w || 960, h: win.h || 640 } : await pipInitialSize(win);
           newPip = new WebviewWindow(`os-window-${win.id}`, {
-            url: `/?pip=${encodeURIComponent(win.id)}&pin=${isPinned ? 1 : 0}`,
+            url: own
+              ? `/?app=${win.kind}&win=${encodeURIComponent(win.id)}`
+              : `/?pip=${encodeURIComponent(win.id)}&pin=${isPinned ? 1 : 0}`,
             title: win.title || 'OpenDex Window',
             width: size.w,
             height: size.h,
-            minWidth: 280,
-            minHeight: 200,
+            minWidth: own ? 520 : 280,
+            minHeight: own ? 360 : 200,
             alwaysOnTop: isPinned,
             // Çerçeve bizim: işletim sisteminin başlık çubuğu yok; küçült/büyüt/kapat, sürükleme ve kenardan boyutlandırma
             // PipApp'in kendi başlığı + tutamaçlarıyla (window/pip/) gelir. Gölge ve Windows'un kenara yapıştırması korunur.

@@ -23,6 +23,7 @@ import {
   Send,
 } from 'lucide-react';
 import AppIcon from '../../ui/AppIcon.jsx';
+import { Kick } from '../../ui/Kick.jsx';
 import { SegmentedControl } from '../../ui/SegmentedControl.jsx';
 import { Switch } from '../../ui/Switch.jsx';
 import { cn } from '../../lib/utils.js';
@@ -193,24 +194,26 @@ export const HubPanel = forwardRef(function HubPanel(
       exit={{ opacity: 0, y: -7, scale: 0.985 }}
       transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
       style={{ top: headerHeight + 4, maxHeight: `calc(100% - ${headerHeight + 12}px)` }}
-      className="absolute right-2 z-[120] flex w-[min(320px,calc(100%-16px))] origin-top-right isolate flex-col overflow-hidden rounded-md border border-border bg-popover/95 text-popover-foreground shadow-window select-none backdrop-blur-2xl"
+      className="absolute right-2 z-[120] flex w-[min(320px,calc(100%-16px))] origin-top-right isolate flex-col overflow-hidden rounded-[22px] border border-border/70 bg-popover/95 text-popover-foreground shadow-window select-none backdrop-blur-2xl"
       role="dialog"
       aria-label={t('window.pencere_hub_i')}
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
     >
-      <div className="flex shrink-0 items-center gap-2.5 border-b border-border bg-muted/30 px-3 py-2.5">
-        {(iconPkg || title) && <AppIcon pkg={iconPkg} displayName={title} size={24} />}
+      {/* The window's name and stream, then its settings as cards on the ground (the panels' language). */}
+      <div className="flex shrink-0 items-center gap-2.5 px-3.5 pb-2 pt-3">
+        {(iconPkg || title) && <AppIcon pkg={iconPkg} displayName={title} size={28} />}
         <div className="min-w-0 flex-1">
-          <p className="truncate text-xs font-semibold">{title || t('window.pencere_hub_i')}</p>
-          {metrics && <p className="truncate font-mono text-[10px] text-muted-foreground" data-testid="hub-metrics">{metrics}</p>}
+          <p className="truncate text-[12.5px] font-semibold tracking-[-0.01em]">{title || t('window.pencere_hub_i')}</p>
+          {metrics && <p className="truncate font-mono text-[10.5px] text-muted-foreground" data-testid="hub-metrics">{metrics}</p>}
         </div>
       </div>
 
-      <div className="dex-scroll min-h-0 overflow-y-auto overscroll-contain bg-background/50 p-2 [scrollbar-gutter:stable]">
+      <div className="dex-scroll min-h-0 overflow-y-auto overscroll-contain px-2.5 pb-2.5 [scrollbar-gutter:stable]">
         {!isCrop && (
           <>
             <HubSection>{t('common.goruntu')}</HubSection>
+            <HubCard>
             {onFitMode && (
               <HubChoice
                 testId="hub-fit"
@@ -254,19 +257,20 @@ export const HubPanel = forwardRef(function HubPanel(
                     <Switch
                       checked={keymapEnabled}
                       label={t('window.tus_duzeni')}
-                      size="sm"
+                      size="md"
                       onChange={(event) => { event?.stopPropagation?.(); onToggleKeymap(); }}
                     />
                   </span>
                 )}
               </div>
             )}
-            <HubDivider />
+            </HubCard>
           </>
         )}
 
         <HubSection>{t('common.pencere')}</HubSection>
-        <div className={cn('grid gap-1 px-1', windowTiles.length >= 4 ? 'grid-cols-4' : windowTiles.length === 3 ? 'grid-cols-3' : 'grid-cols-2')}>
+        <HubCard>
+        <div className={cn('grid gap-1', windowTiles.length >= 4 ? 'grid-cols-4' : windowTiles.length === 3 ? 'grid-cols-3' : 'grid-cols-2')}>
           {windowTiles}
         </div>
         {onHeaderMode && (
@@ -279,11 +283,12 @@ export const HubPanel = forwardRef(function HubPanel(
             options={['follow', 'pinned', 'hover'].map((mode) => ({ value: mode, label: HEADER_MODE_LABELS[mode] }))}
           />
         )}
+        </HubCard>
 
         {onPrelanding && !isCrop && (
           <>
-            <HubDivider />
             <HubSection>{t('window.telefona_aktarim')}</HubSection>
+            <HubCard>
             <HubChoice
               testId="hub-prelanding"
               label={t('common.on_inis')}
@@ -292,14 +297,12 @@ export const HubPanel = forwardRef(function HubPanel(
               onChange={onPrelanding}
               options={['follow', 'auto', 'on', 'off'].map((mode) => ({ value: mode, label: PRELANDING_LABELS[mode] }))}
             />
+            </HubCard>
           </>
         )}
 
         {actionTiles.length > 0 && (
-          <>
-            <HubDivider />
-            <div className={cn('grid gap-1 px-1', actionTiles.length >= 3 ? 'grid-cols-3' : 'grid-cols-2')}>{actionTiles}</div>
-          </>
+          <div className={cn('mt-2 grid gap-1', actionTiles.length >= 3 ? 'grid-cols-3' : 'grid-cols-2')}>{actionTiles}</div>
         )}
       </div>
     </motion.div>
@@ -308,24 +311,33 @@ export const HubPanel = forwardRef(function HubPanel(
 
 // ───────────────────────────────────────── ortak parçalar (WorkspaceTaskHub da kullanır)
 
+/** A group's name over its card: sentence case, like every panel's. */
 export function HubSection({ children }) {
-  return <p className="px-2 pb-1 pt-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{children}</p>;
+  return <p className="px-2 pb-1 pt-2 text-[11.5px] font-semibold text-muted-foreground">{children}</p>;
 }
 
+/** A group of settings on a card (16 px corners, the parts inside 12 px). */
+export function HubCard({ children }) {
+  return <div className="flex flex-col gap-0.5 rounded-2xl border border-border/70 bg-card p-1 shadow-xs">{children}</div>;
+}
+
+/** Groups are cards now; between two of them a little air is enough. */
 export function HubDivider() {
-  return <div className="mx-1 my-1.5 h-px bg-border" />;
+  return <div className="h-1.5" aria-hidden="true" />;
 }
 
 /**
  * A setting with a few named values, all visible (one click picks one). `stack`: the segments take a line of their own (many values);
  * otherwise they sit to the right of the name and wrap below it when the panel is narrow. `hint`: what applies now (shown under the name).
  */
-export function HubChoice({ label, hint, options, value, onChange, stack = false, testId }) {
+export function HubChoice({ label, hint, options, value, onChange, stack: stackAsked = false, testId }) {
+  // More than three values do not fit beside the name in a 300 px Hub ('Ö…', '→…'): they take a line of their own.
+  const stack = stackAsked || options.length > 3;
   return (
-    <div data-testid={testId} className={cn('flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md px-2 py-1.5', stack && 'flex-col items-stretch')}>
+    <div data-testid={testId} className={cn('flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-xl px-2 py-1.5', stack && 'flex-col items-stretch')}>
       <div className={cn('min-w-0', stack ? 'flex items-baseline justify-between gap-2' : 'flex-1')}>
-        <span className="block truncate text-[11px] font-medium leading-4">{label}</span>
-        {hint && <span className="block truncate text-[10px] leading-[13px] text-muted-foreground">{hint}</span>}
+        <span className="block truncate text-[12px] font-semibold leading-4">{label}</span>
+        {hint && <span className="block truncate text-[10.5px] leading-[14px] text-muted-foreground">{hint}</span>}
       </div>
       <SegmentedControl
         label={label}
@@ -352,7 +364,7 @@ export function HubAction({ icon, label, detail, onClick, trailing, emphasized =
       aria-pressed={choice ? checked : undefined}
       title={compact ? detail : undefined}
       className={cn(
-        'flex h-auto w-full items-center justify-start gap-2.5 rounded-md px-2 text-left transition-colors hover:bg-accent cursor-pointer disabled:cursor-progress disabled:opacity-70 disabled:hover:bg-transparent',
+        'group/action flex h-auto w-full items-center justify-start gap-2.5 rounded-xl px-2 text-left transition-colors hover:bg-accent cursor-pointer disabled:cursor-progress disabled:opacity-70 disabled:hover:bg-transparent',
         compact || dense ? 'py-1.5' : 'py-2.5',
         (emphasized || checked) && 'bg-secondary',
         destructive && 'hover:bg-destructive/10'
@@ -363,12 +375,12 @@ export function HubAction({ icon, label, detail, onClick, trailing, emphasized =
         onClick?.(e);
       }}
     >
-      <span className={cn('grid shrink-0 place-items-center rounded-sm bg-muted text-muted-foreground', dense || compact ? 'size-7' : 'size-8', destructive && 'bg-destructive/10 text-destructive')}>
+      <span className={cn('grid shrink-0 place-items-center rounded-full bg-muted text-muted-foreground transition-transform duration-200 group-hover/action:-rotate-6 group-hover/action:scale-105', dense || compact ? 'size-8' : 'size-9', destructive && 'bg-destructive/10 text-destructive')}>
         {icon}
       </span>
       <span className="min-w-0 flex-1">
-        <span className={cn('block text-xs font-medium', destructive && 'text-destructive')}>{label}</span>
-        {detail && !compact && <span className="block truncate text-[10px] font-normal text-muted-foreground">{detail}</span>}
+        <span className={cn('block text-[12px] font-semibold', destructive && 'text-destructive')}>{label}</span>
+        {detail && !compact && <span className="block truncate text-[10.5px] font-normal text-muted-foreground">{detail}</span>}
       </span>
       {checked && (
         <span className="grid size-4 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground" aria-hidden="true">
@@ -394,10 +406,10 @@ export function HubTile({ icon, label, hint, active = false, onClick, className,
       aria-busy={disabled || undefined}
       title={kind === 'mini' ? (hint ? `${label} — ${hint}` : label) : undefined}
       className={cn(
-        'relative flex min-w-0 overflow-hidden rounded-md text-center transition-all cursor-pointer disabled:cursor-progress disabled:opacity-70',
-        kind === 'row' && 'min-h-9 flex-row items-center justify-center gap-2 px-2 py-2',
+        'relative flex min-w-0 overflow-hidden rounded-xl text-center transition-[background-color,color,transform] duration-150 cursor-pointer active:scale-[0.97] disabled:cursor-progress disabled:opacity-70',
+        kind === 'row' && 'min-h-10 flex-row items-center justify-center gap-2 px-2 py-2',
         kind === 'tile' && 'min-h-[74px] flex-col items-center justify-center gap-1.5 px-2 py-2',
-        kind === 'mini' && 'min-h-[54px] flex-col items-center justify-center gap-1 px-1 py-1.5',
+        kind === 'mini' && 'min-h-[58px] flex-col items-center justify-center gap-1 px-1 py-1.5',
         toggle && active
           ? 'bg-primary text-primary-foreground shadow-sm hover:bg-primary/90 hover:text-primary-foreground'
           : 'bg-muted text-muted-foreground hover:bg-accent hover:text-accent-foreground',
@@ -411,19 +423,20 @@ export function HubTile({ icon, label, hint, active = false, onClick, className,
       aria-pressed={toggle ? active : undefined}
       aria-label={toggle ? `${label}: ${active ? t('common.acik') : t('common.kapali')}` : label}
     >
+      {/* A switch that turns on gives its icon a turn (the panels' moving icons). */}
       <span className={cn('grid shrink-0 place-items-center rounded-full bg-background/20', kind === 'tile' ? 'size-7' : 'size-6')}>
-        {icon}
+        {toggle ? <Kick on={active}>{icon}</Kick> : icon}
       </span>
       <span className={cn(
         'whitespace-normal font-semibold',
-        kind === 'row' ? 'min-w-0 truncate text-[10px] leading-[13px]' : 'line-clamp-2 w-full text-[10px] leading-[12px]',
+        kind === 'row' ? 'min-w-0 truncate text-[10.5px] leading-[14px]' : 'line-clamp-2 w-full text-[10.5px] leading-[13px]',
       )}
       >
         {label}
       </span>
-      {hint && kind === 'tile' && <span className="-mt-1 line-clamp-2 w-full whitespace-normal text-[9px] leading-[11px] opacity-80">{hint}</span>}
+      {hint && kind === 'tile' && <span className="-mt-1 line-clamp-2 w-full whitespace-normal text-[10.5px] leading-[13px] opacity-80">{hint}</span>}
       {badge != null && (
-        <span className="absolute left-1.5 top-1.5 min-w-4 rounded-full bg-background/30 px-1 text-center font-mono text-[9px] font-bold leading-4" aria-hidden="true">
+        <span className="absolute left-1.5 top-1.5 min-w-4 rounded-full bg-background/30 px-1 text-center font-mono text-[10px] font-bold leading-4" aria-hidden="true">
           {badge}
         </span>
       )}

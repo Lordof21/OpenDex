@@ -34,7 +34,7 @@ export default function AudioButton({ windowId, compact = false }) {
       <button
         type="button"
         className={cn(
-          'grid place-items-center rounded-sm text-frame-muted transition-colors hover:bg-accent hover:text-accent-foreground cursor-pointer',
+          'grid place-items-center rounded-full text-frame-muted transition-colors hover:bg-accent hover:text-accent-foreground cursor-pointer',
           compact ? 'size-6' : 'size-8',
           app.muted && !onPhone && 'text-destructive',
           open && 'bg-accent text-accent-foreground'
@@ -62,9 +62,9 @@ export default function AudioButton({ windowId, compact = false }) {
         <div
           role="dialog"
           aria-label={t('window.pencere_ses_ayarlari')}
-          className="absolute right-0 top-full z-50 mt-1 w-64 rounded-lg border border-border bg-popover p-2.5 text-popover-foreground shadow-window"
+          className="absolute right-0 top-full z-50 mt-1.5 w-64 rounded-2xl border border-border/70 bg-popover p-3 text-popover-foreground shadow-window"
         >
-          <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{t('window.ses_cikisi')}</p>
+          <p className="mb-1.5 text-[11.5px] font-semibold text-muted-foreground">{t('window.ses_cikisi')}</p>
           <RouteSelector
             value={route}
             onChange={(next) => setRoute(app.package, next)}
@@ -72,7 +72,7 @@ export default function AudioButton({ windowId, compact = false }) {
             className="w-full justify-between"
           />
           {onPhone ? (
-            <p className="mt-2 flex items-center gap-1.5 text-[10px] text-muted-foreground">
+            <p className="mt-2 flex items-center gap-1.5 text-[10.5px] text-muted-foreground">
               <PhoneSoundIcon className="size-3" />
               {app.on_phone ? 'Uygulama telefona devredildi; sesi telefonda.' : t('window.bu_uygulamanin_sesi_telefonda_caliyor')}
             </p>
@@ -88,7 +88,7 @@ export default function AudioButton({ windowId, compact = false }) {
               className="mt-1 border-b-0 pb-0"
             />
           )}
-          {errorText && <p className="mt-1.5 text-[9.5px] leading-snug text-destructive">{errorText}</p>}
+          {errorText && <p className="mt-1.5 text-[10.5px] leading-snug text-destructive">{errorText}</p>}
         </div>
       )}
     </div>

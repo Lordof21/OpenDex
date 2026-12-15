@@ -515,8 +515,8 @@ describe('PiP penceresi — pencereyi başka yere götüren eylemler ana pencere
   });
 
   it('ana pencereye ulaşılamazsa (olay köprüsü yok) eylem yerel yola düşer — kullanıcı eylemsiz kalmaz', async () => {
+    await mountPip();   // the page has already said hello: what fails next is the close command itself
     emit.mockRejectedValueOnce(new Error('no event bridge'));
-    await mountPip();
     fireEvent.click(screen.getByLabelText('Kapat'));
     await waitFor(() => expect(osWindow.close).toHaveBeenCalled());
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/windows/close', { window_id: 'w1' }, expect.anything()));

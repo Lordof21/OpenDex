@@ -38,10 +38,10 @@ const RESIZE_HANDLES = [
   { dir: 's', title: tt('window.asagi_boyutlandir'), className: '-bottom-1 left-3 right-3 h-2 cursor-ns-resize z-40' },
   { dir: 'w', title: tt('window.sola_boyutlandir'), className: 'top-3 bottom-3 -left-1 w-2 cursor-ew-resize z-40' },
   { dir: 'e', title: tt('window.saga_boyutlandir'), className: 'top-3 bottom-3 -right-1 w-2 cursor-ew-resize z-40' },
-  { dir: 'nw', title: tt('window.sol_ust_boyutlandir'), className: '-top-1.5 -left-1.5 size-3.5 cursor-nwse-resize z-50 rounded-sm' },
-  { dir: 'ne', title: tt('window.sag_ust_boyutlandir'), className: '-top-1.5 -right-1.5 size-3.5 cursor-nesw-resize z-50 rounded-sm' },
-  { dir: 'sw', title: tt('window.sol_alt_boyutlandir'), className: '-bottom-1.5 -left-1.5 size-3.5 cursor-nesw-resize z-50 rounded-sm' },
-  { dir: 'se', title: tt('window.sag_alt_boyutlandir'), className: '-bottom-1.5 -right-1.5 size-3.5 cursor-nwse-resize z-50 rounded-sm' },
+  { dir: 'nw', title: tt('window.sol_ust_boyutlandir'), className: '-top-1.5 -left-1.5 size-3.5 cursor-nwse-resize z-50 rounded-xl' },
+  { dir: 'ne', title: tt('window.sag_ust_boyutlandir'), className: '-top-1.5 -right-1.5 size-3.5 cursor-nesw-resize z-50 rounded-xl' },
+  { dir: 'sw', title: tt('window.sol_alt_boyutlandir'), className: '-bottom-1.5 -left-1.5 size-3.5 cursor-nesw-resize z-50 rounded-xl' },
+  { dir: 'se', title: tt('window.sag_alt_boyutlandir'), className: '-bottom-1.5 -right-1.5 size-3.5 cursor-nwse-resize z-50 rounded-xl' },
 ];
 
 export default function WorkspaceTaskFrame({
@@ -490,7 +490,7 @@ export default function WorkspaceTaskFrame({
         const liveWDp = Math.round((liveW * 160) / liveDpi);
         const liveHDp = Math.round((liveH * 160) / liveDpi);
         return (
-          <div className="absolute -bottom-8 left-1/2 -translate-x-1/2 px-2.5 py-1 rounded-md bg-popover/95 border border-border text-[11px] font-mono text-popover-foreground shadow-lg pointer-events-none whitespace-nowrap z-50 flex items-center gap-2 backdrop-blur-md">
+          <div className="absolute -bottom-8 left-1/2 -translate-x-1/2 px-2.5 py-1 rounded-xl bg-popover/95 border border-border text-[11px] font-mono text-popover-foreground shadow-lg pointer-events-none whitespace-nowrap z-50 flex items-center gap-2 backdrop-blur-md">
             <span className="font-semibold text-foreground">
              {tt('window.value_value2_px', { value: Math.round(liveW), value2: Math.round(liveH) })}
             </span>
@@ -498,7 +498,7 @@ export default function WorkspaceTaskFrame({
             <span className="text-primary font-medium">
              {tt('window.livewdp_livehdp_dp', { liveWDp, liveHDp })}
             </span>
-            <span className="text-muted-foreground text-[9px]">
+            <span className="text-muted-foreground text-[10.5px]">
              {tt('window.livedpi_dpi_value', { liveDpi, value: isManual ? '🔒' : '⚡' })}
             </span>
           </div>

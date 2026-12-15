@@ -24,6 +24,19 @@ if (new URLSearchParams(window.location.search).has('pipghost')) {
         </ThemeProvider>,
       );
     });
+} else if (new URLSearchParams(window.location.search).has('app')) {
+  // One of OpenDeX's own apps in its own OS window (window mode): without the desktop.
+  const params = new URLSearchParams(window.location.search);
+  initLanguage()
+    .catch(() => {})
+    .then(() => import('./window/OwnAppRoot.jsx'))
+    .then(({ default: OwnAppRoot }) => {
+      createRoot(document.getElementById('root')).render(
+        <ThemeProvider>
+          <OwnAppRoot kind={params.get('app')} winId={params.get('win')} />
+        </ThemeProvider>,
+      );
+    });
 } else if (new URLSearchParams(window.location.search).has('flyout')) {
   // The tray quick panel: its own small page, without the desktop, the video decoders or the keymapper.
   initLanguage()

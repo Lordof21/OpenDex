@@ -31,6 +31,7 @@ import { servePipThumbnails } from './pip/pipThumbnail.js';
 import { usePipHeaderGrow } from './pip/usePipHeaderGrow.js';
 import { usePipResizeGhost } from './pip/usePipResizeGhost.js';
 import { isPrimaryButtonDown, pickPipState, sendPipCommand } from './pip/pipBridge.js';
+import { usePipStateSync } from './pip/usePipStateSync.js';
 import { isHeaderHidden } from './windowModel.js';
 import { getSettings } from '../settings/settingsApi.js';
 import { useLiveSettings } from '../settings/liveSettings.js';
@@ -277,20 +278,19 @@ export default function PipApp({ winId }) {
     return () => clearTimeout(timer);
   }, [onPhone]);
 
-  // PiP'te Hub'dan değişen kalıcı pencere ayarları ana pencereye de gider: PiP kapanıp pencere masaüstüne dönünce eski değerlerle
-  // çizilmesin. İlk değer (açılış) gönderilmez — ana pencere zaten onu biliyor.
-  const syncedState = win ? JSON.stringify(pickPipState(win)) : null;
-  const lastSyncedRef = useRef(null);
-  useEffect(() => {
-    if (syncedState === null) return;
-    if (lastSyncedRef.current === null) {
-      lastSyncedRef.current = syncedState;
-      return;
-    }
-    if (lastSyncedRef.current === syncedState) return;
-    lastSyncedRef.current = syncedState;
-    sendPipCommand({ winId, name: 'state', state: JSON.parse(syncedState) });
-  }, [syncedState, winId]);
+  // Kalıcı pencere ayarları iki yönde eşitlenir (pip/usePipStateSync.js): PiP'in Hub'ından ana pencereye, ana pencereden (tepsi
+  // paneli, görev çubuğu) buraya. Gelen değişiklik için işletim sistemi penceresine düşen iş burada yapılır.
+  usePipStateSync({
+    winId,
+    win,
+    onRemote: (before, after) => {
+      if (Boolean(before.pinned) !== Boolean(after.pinned)) os.setAlwaysOnTop(Boolean(after.pinned));
+      // A density or lock chosen elsewhere was sized for the desktop's box: look once whether the stream fits THIS window.
+      if (['dpiPolicy', 'overrides', 'resolutionLocked'].some((key) => JSON.stringify(before[key]) !== JSON.stringify(after[key]))) {
+        setTimeout(() => lookRef.current?.(), RETURN_LOOK_DELAY_MS);
+      }
+    },
+  });
 
   // Pencereyi masaüstüne geri götürür (Hub "Masaüstüne geri al"): ayarlar ana pencereye gitmiş olur, sonra PiP kapanır.
   const backToDesktop = async () => {

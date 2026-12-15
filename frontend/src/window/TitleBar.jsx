@@ -163,7 +163,7 @@ export default function TitleBar({
         {/* Pencerenin kendi uygulama ikonu (baş harf değil): VD → uygulamanın ikonu, Dosyalar/Telefon/Çalışma Alanı → özel ikon; ikon alınamazsa
             AppIcon kendi harf yedeğine düşer. */}
         <AppIcon pkg={iconPackageOf(win)} displayName={win.title} size={16} />
-        <span className="truncate font-mono text-[11px] text-frame-muted" title={win.title || win.package}>
+        <span className="truncate text-[11.5px] font-semibold tracking-[-0.01em] text-foreground/80" title={win.title || win.package}>
           {win.title || win.package || 'lovable.motion'}
         </span>
       </div>
@@ -183,8 +183,9 @@ export default function TitleBar({
           type="button"
           onPointerDown={(e) => e.stopPropagation()}
           className={cn(
-            'grid size-8 place-items-center rounded-sm text-frame-muted transition-colors hover:bg-accent hover:text-accent-foreground cursor-pointer',
-            hubOpen && 'bg-accent text-accent-foreground'
+            'grid size-8 place-items-center rounded-full text-frame-muted transition-colors duration-200 hover:bg-accent hover:text-accent-foreground cursor-pointer [&_svg]:transition-transform [&_svg]:duration-300',
+            // Open: the gear is in ink and has turned (the panels' language: the chosen thing carries the ink).
+            hubOpen && 'bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground [&_svg]:rotate-90'
           )}
           onClick={(e) => {
             e.stopPropagation();

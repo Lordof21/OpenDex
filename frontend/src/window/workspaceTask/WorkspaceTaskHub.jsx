@@ -6,7 +6,7 @@
 //   Pencere     Kapla / Geri yükle · Ayrı PiP · DeX'te pencere · Masaüstüne çıkar   (tek sıra küçük karo)
 //   Yoğunluk    Oto + hazır DPI değerleri + ince ayar kaydırıcısı (yalnız canlı görevde)
 //
-// Görsel dil: pencere hub'ı (window/titlebar/HubPanel) ile AYNI — başlık bandı, büyük harf bölüm etiketi, aynı satır (HubAction) ve
+// Görsel dil: pencere hub'ı (window/titlebar/HubPanel) ile AYNI — başlık bandı, bölüm etiketi, aynı satır (HubAction) ve
 // döşeme (HubTile) bileşenleri, seçili = birincil renk. Panel kabuğu ui/FloatingPanel (konum, Esc, dışarı basış); yüzeyi burada
 // pencere hub'ınınkine çevrilir. Bu bileşen yalnız içeriktir: görevi bilmez, `actions` çağırır.
 
@@ -40,7 +40,7 @@ const HANDOFF_ROWS = [
 ];
 
 // Pencere hub'ının yüzeyi (HubPanel): popover/95 + bulanık arka plan, köşe 6, iç boşluk yok (başlık bandı kenara kadar uzanır).
-const PANEL_SURFACE = 'rounded-md border-border bg-popover/95 p-0 backdrop-blur-2xl';
+const PANEL_SURFACE = 'rounded-[22px] border-border/70 bg-popover/95 p-0 backdrop-blur-2xl';
 
 const SectionTitle = HubSection;
 
@@ -73,13 +73,13 @@ export function WorkspaceTaskHub({ anchor, boundary, compact = false, task, park
           <AppIcon pkg={task.package} displayName={task.title} size={28} />
           <span className="min-w-0 flex-1">
             <span className="block truncate text-xs font-semibold">{task.title || task.package}</span>
-            <span className="mt-0.5 block truncate font-mono text-[10px] text-muted-foreground" data-testid="workspace-task-hub-metrics">
+            <span className="mt-0.5 block truncate font-mono text-[10.5px] text-muted-foreground" data-testid="workspace-task-hub-metrics">
               {parked ? t('window.telefonun_ekraninda_calisiyor') : describeTask(task)}
             </span>
           </span>
         </div>
         {!parked && (
-          <span className="shrink-0 rounded-sm bg-muted px-2 py-1 font-mono text-[9px] font-semibold text-muted-foreground" title={t('window.gorevin_dp_cinsinden_en_kucuk_kenari')}>
+          <span className="shrink-0 rounded-xl bg-muted px-2 py-1 font-mono text-[10.5px] font-semibold text-muted-foreground" title={t('window.gorevin_dp_cinsinden_en_kucuk_kenari')}>
             {t('window.layout_swdpdp', { layout: metrics.layout, swDp: metrics.swDp })}
           </span>
         )}
@@ -196,7 +196,7 @@ export function WorkspaceTaskHub({ anchor, boundary, compact = false, task, park
                       }
                     }}
                     className={cn(
-                      'h-7 min-w-[38px] cursor-pointer rounded-md px-2 text-[11px] font-semibold outline-none transition-all focus-visible:ring-2 focus-visible:ring-ring',
+                      'h-7 min-w-[38px] cursor-pointer rounded-full px-2 text-[11px] font-semibold outline-none transition-all focus-visible:ring-2 focus-visible:ring-ring',
                       active
                         ? 'bg-primary text-primary-foreground shadow-sm hover:bg-primary/90'
                         : 'bg-muted text-muted-foreground hover:bg-accent hover:text-accent-foreground',
@@ -209,8 +209,8 @@ export function WorkspaceTaskHub({ anchor, boundary, compact = false, task, park
             </div>
             <div className="px-2 pb-1 pt-2">
               <div className="mb-1 flex items-center justify-between">
-                <span className="text-[10px] font-semibold text-muted-foreground">{t('window.ince_ayar')}</span>
-                <span className="font-mono text-[10px] text-foreground">{t('window.sliderdpi_dpi', { sliderDpi })}</span>
+                <span className="text-[10.5px] font-semibold text-muted-foreground">{t('window.ince_ayar')}</span>
+                <span className="font-mono text-[10.5px] text-foreground">{t('window.sliderdpi_dpi', { sliderDpi })}</span>
               </div>
               <PrecisionSlider
                 value={sliderDpi}
