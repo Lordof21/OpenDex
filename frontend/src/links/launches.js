@@ -129,7 +129,8 @@ function offerSendTo(state) {
   else if (state === 'disconnected') invokeShell('set_send_to', { title: null });
 }
 
-/** Starts carrying out launch requests. `openApp(app, where)` is the desktop host's open. Returns the stop function. */
+/** Starts carrying out launch requests. `openApp(app, where)` is the desktop host's open: a shortcut asks for a window of the
+ *  app's own, also when the DeX desktop had to be opened to connect the phone. Returns the stop function. */
 export function connectLaunches(openApp) {
   let queue = Promise.resolve(); // one at a time: the phone starts one app before the next
   const enqueue = (job) => {
@@ -153,7 +154,7 @@ export function connectLaunches(openApp) {
       display_name: launch.name || getCachedApp(launch.package)?.display_name || launch.package,
     };
     if (connected()) {
-      enqueue(() => openApp(app, 'pc'));
+      enqueue(() => openApp(app, 'window'));
       return;
     }
     if (!hold(app)) useSystemStore.getState().pushToast(t('links.waiting_full', { count: WAITING_MAX }), { tone: 'warning' });
@@ -171,7 +172,7 @@ export function connectLaunches(openApp) {
       if (state.connectionState !== 'connected') return;
       const { waiting } = useLaunchStore.getState();
       setWaiting([]);
-      waiting.forEach((app) => enqueue(() => openApp(app, 'pc')));
+      waiting.forEach((app) => enqueue(() => openApp(app, 'window')));
     }),
   ];
   take();

@@ -48,7 +48,7 @@ describe('launch requests', () => {
     stop = connectLaunches(openApp);
     await flush();
     expect(openApp.mock.calls.map(([a, where]) => [a.package, a.display_name, where])).toEqual([
-      ['com.example.app1', 'App 1', 'pc'], ['com.example.app2', 'App 2', 'pc'],
+      ['com.example.app1', 'App 1', 'window'], ['com.example.app2', 'App 2', 'window'],
     ]);
     expect(called('flyout_show')).toHaveLength(0);
   });

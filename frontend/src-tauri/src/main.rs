@@ -26,6 +26,7 @@ mod window_icon;
 use tauri::Manager;
 
 fn main() {
+    app_links::claim_shell_identity(); // before the first window exists
     // Before anything can create a webview: the user's graphics-card choice becomes a WebView2 switch (gpu.rs).
     gpu::apply_saved_preference();
     let args: Vec<String> = std::env::args().skip(1).collect();

@@ -12,6 +12,18 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
 const ID_PREFIX: &str = "OpenDeX.App.";
+
+/// OpenDeX's own identity: the bundle identifier, which is also what the installer's shortcut carries. Without one, a run
+/// started from a phone app's shortcut takes that shortcut's identity, and the DeX window wears the app's icon on the
+/// taskbar. App windows still set their own (identify_app_window).
+pub fn claim_shell_identity() {
+    #[cfg(windows)]
+    unsafe {
+        use windows::core::w;
+        use windows::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID;
+        let _ = SetCurrentProcessExplicitAppUserModelID(w!("com.opendex.desktop"));
+    }
+}
 /// The AppUserModelID limit.
 const ID_MAX: usize = 128;
 const NAME_MAX: usize = 80;
