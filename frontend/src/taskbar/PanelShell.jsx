@@ -5,6 +5,10 @@ import { Z_INDEX } from '../ui/zIndex.js';
 
 /** Inside a host that is already a panel (the tray flyout), a DeX panel is just its content filling the space. */
 export const EmbeddedPanel = createContext(false);
+/** The tray panel's LOOK (cards, ink, round back button) outside the tray panel: the taskbar's quick control centre speaks it
+ *  too. Sizing and placement still follow EmbeddedPanel. */
+export const PanelLook = createContext(false);
+export const usePanelLook = () => useContext(PanelLook) || useContext(EmbeddedPanel);
 
 export const PanelShell = forwardRef(function PanelShell({ children, className, style, ...motionProps }, ref) {
   if (useContext(EmbeddedPanel)) {

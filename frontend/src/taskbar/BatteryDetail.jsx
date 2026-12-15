@@ -8,6 +8,8 @@ import {
   Activity, BatteryCharging, BatteryMedium, Calendar, Cpu, HeartPulse, Info, Plug, RefreshCw, ShieldCheck, Thermometer, TriangleAlert, Zap,
 } from 'lucide-react';
 import { cn } from '../lib/utils.js';
+import { usePanelLook } from './PanelShell.jsx';
+import { Travel } from '../ui/travel.jsx';
 import { useSystemStore } from '../state/systemStore.js';
 import { batteryTemperatureC } from '../state/deviceThermal.js';
 import {
@@ -18,14 +20,16 @@ import { t } from '../i18n/index.js';
 
 const POLL_MS = 5000;
 
+/** In the tray panel (fixed height) the rows share what is left: taller when there are few, tighter when there are many. */
 function Row({ icon: Icon, label, value, tone, title }) {
+  const compact = usePanelLook();
   return (
-    <div className="flex items-center gap-3 border-b border-border/50 py-2 last:border-b-0" title={title}>
-      <span className={cn('grid size-7 shrink-0 place-items-center rounded-full bg-background/85 shadow-sm', tone)}>
+    <div className={cn('flex items-center border-b border-border/50 last:border-b-0', compact ? 'min-h-[30px] max-h-10 flex-1 gap-2.5 py-1' : 'gap-3 py-2')} title={title}>
+      <span className={cn('grid shrink-0 place-items-center rounded-full bg-background/85 shadow-sm', compact ? 'size-6' : 'size-7', tone)}>
         <Icon className="size-3.5" />
       </span>
-      <span className="shrink-0 text-[11px] text-muted-foreground">{label}</span>
-      <span className="ml-auto min-w-0 break-words text-right font-mono text-[11px] font-bold tabular-nums text-foreground" title={String(value)}>{value}</span>
+      <span className={cn('shrink-0 text-muted-foreground', compact ? 'text-[11.5px]' : 'text-[11px]')}>{label}</span>
+      <span className={cn('ml-auto min-w-0 break-words text-right font-mono font-bold tabular-nums text-foreground', compact ? 'text-[11.5px] leading-[14px]' : 'text-[11px]')} title={String(value)}>{value}</span>
     </div>
   );
 }
@@ -37,7 +41,7 @@ function Notice({ tone, children }) {
     <p
       role={warn ? 'alert' : 'status'}
       className={cn(
-        'mt-2 flex items-start gap-2 rounded-lg border px-2.5 py-2 text-[10px] leading-snug',
+        'mt-2 flex items-start gap-2 rounded-2xl border px-2.5 py-1.5 text-[10.5px] leading-snug',
         warn ? 'border-warning/40 bg-warning/10 text-foreground' : 'border-border/60 bg-muted/40 text-muted-foreground',
       )}
     >
@@ -47,7 +51,24 @@ function Notice({ tone, children }) {
   );
 }
 
+/** A block of rows. In the tray panel it takes its share of the height by the number of rows it holds. */
+function Group({ children }) {
+  const compact = usePanelLook();
+  const rows = React.Children.toArray(children).length;
+  return (
+    <div
+      className={cn('mt-2 overflow-hidden rounded-2xl border border-border/70', compact ? 'flex flex-col bg-card px-2.5 shadow-xs' : 'bg-muted/40 px-3')}
+      style={compact ? { flex: `${rows} 0 auto`, maxHeight: rows * 40 + 2 } : undefined}
+    >
+      {children}
+    </div>
+  );
+}
+
 export default function BatteryDetail() {
+  const compact = usePanelLook();
+  // In the tray panel the figure sits in the screen's one ink block.
+  const chip = compact ? 'bg-primary-foreground/15 text-primary-foreground' : 'bg-status-active/15 text-status-active';
   const info = useSystemStore((s) => s.batteryInfo);
   const report = useSystemStore((s) => s.batteryHealth);
   const fetchHealth = useSystemStore((s) => s.fetchBatteryHealth);
@@ -72,26 +93,29 @@ export default function BatteryDetail() {
   const capacity = report?.capacity;
 
   return (
-    <div className="dex-scroll min-h-0 flex-1 overflow-y-auto pb-1" data-testid="battery-detail">
-      <div className="mt-2 rounded-lg border border-border/70 bg-muted/50 p-3">
+    <div className={cn('dex-scroll min-h-0 flex-1 overflow-y-auto pb-1', compact && 'flex flex-col')} data-testid="battery-detail">
+      <div className={cn('mt-2 rounded-2xl border', compact ? 'shrink-0 border-transparent bg-primary px-3.5 py-3 text-primary-foreground' : 'border-border/70 bg-muted/50 p-3')}>
         <div className="flex items-center gap-2.5">
-          <span className="grid size-9 place-items-center rounded-full bg-status-active/15 text-status-active">
+          <span className={cn('grid size-9 place-items-center rounded-full', chip)}>
             {status === 'charging' ? <BatteryCharging className="size-[18px]" /> : <BatteryMedium className="size-[18px]" />}
           </span>
-          <span className="font-mono text-[26px] font-semibold leading-none tabular-nums">{level != null ? `%${level}` : MISSING}</span>
-          <span className="ml-auto rounded-full bg-status-active/15 px-2 py-1 text-[9px] font-semibold uppercase tracking-wide text-status-active">
+          {/* The figure arrives from the Phone tab's battery line: the same typeface at both ends. */}
+          <span className={cn('font-semibold leading-none tabular-nums', compact ? 'text-[32px]' : 'font-mono text-[26px]')}>
+            <Travel id="battery">{level != null ? `%${level}` : MISSING}</Travel>
+          </span>
+          <span className={cn('ml-auto rounded-full px-2 py-1 text-[10px] font-semibold', chip)}>
             {statusLabel(status)}
           </span>
         </div>
-        <div className="mt-3 h-2 overflow-hidden rounded-full bg-background/80">
+        <div className={cn('h-2 overflow-hidden rounded-full', compact ? 'mt-3 bg-primary-foreground/20' : 'mt-3 bg-background/80')}>
           <motion.div
-            className="h-full rounded-full bg-status-active"
+            className={cn('h-full rounded-full', compact ? 'bg-primary-foreground' : 'bg-status-active')}
             initial={{ width: 0 }}
             animate={{ width: `${level ?? 0}%` }}
             transition={{ type: 'spring', stiffness: 240, damping: 32 }}
           />
         </div>
-        <div className="mt-2 flex items-baseline justify-between gap-2 text-[9px] text-muted-foreground">
+        <div className={cn('mt-2 flex items-baseline justify-between gap-2', compact ? 'text-[10.5px] text-primary-foreground/60' : 'text-[10.5px] text-muted-foreground')}>
           <span data-testid="battery-capacity">
             {Number.isFinite(capacity?.now_mah) ? `${formatMah(capacity.now_mah)}${Number.isFinite(capacity?.full_mah) ? ` / ${formatMah(capacity.full_mah)}` : ''} mAh` : MISSING}
           </span>
@@ -103,7 +127,7 @@ export default function BatteryDetail() {
         <Notice key={d.code} tone={d.tone}>{d.text}</Notice>
       ))}
 
-      <div className="mt-2 overflow-hidden rounded-lg border border-border/70 bg-muted/40 px-3">
+      <Group>
         <Row icon={Plug} label={t('taskbar.sarj_kaynagi')} value={chargeSourceText(charging)} tone="text-status-active" />
         <Row icon={Activity} label={charging?.direction === 'out' ? t('taskbar.anlik_tuketim') : t('taskbar.sarj_gucu')} value={powerText(charging)} tone="text-window-expand" />
         <Row icon={Zap} label={t('taskbar.voltaj')} value={voltage ? `${voltage.toFixed(2)} V` : MISSING} tone="text-primary" />
@@ -118,9 +142,9 @@ export default function BatteryDetail() {
         )}
         {protection && <Row icon={ShieldCheck} label={t('taskbar.pil_korumasi')} value={protection} tone="text-status-active" title={t('taskbar.telefonun_ayari_sinirin_su_an')} />}
         {session && <Row icon={RefreshCw} label={t('taskbar.bu_oturumda')} value={session} tone="text-primary" title={t('taskbar.opendex_baglandigindan_beri_pilin')} />}
-      </div>
+      </Group>
 
-      <div className="mt-2 overflow-hidden rounded-lg border border-border/70 bg-muted/40 px-3">
+      <Group>
         <Row
           icon={HeartPulse}
           label={t('taskbar.pil_sagligi')}
@@ -139,7 +163,7 @@ export default function BatteryDetail() {
           />
         )}
         {report?.technology && <Row icon={Cpu} label={t('taskbar.pil_kimyasi')} value={report.technology} tone="text-muted-foreground" />}
-      </div>
+      </Group>
 
       {report?.limited && (
         <Notice tone="info">

@@ -98,23 +98,24 @@ describe('QuickSettings tiles', () => {
     const onBluetooth = vi.fn();
     render(<QuickSettings view="main" onView={onView} onWifi={onWifi} onBluetooth={onBluetooth} />);
 
-    fireEvent.click(screen.getByRole('button', { name: /^Wi.Fi Açık/ }));
+    // The round switch toggles; the rest of the pill opens the page (the tray panel's Phone tab, shared).
+    fireEvent.click(screen.getByRole('button', { name: /^Wi.Fi · Açık/ }));
     expect(onWifi).toHaveBeenCalledTimes(1);
     expect(onView).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Wi‑Fi ayrıntıları' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Wi.Fi: Ayrıntı/ }));
     expect(onView).toHaveBeenLastCalledWith('wifi');
-    fireEvent.click(screen.getByRole('button', { name: 'Bluetooth ayrıntıları' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Bluetooth: Ayrıntı/ }));
     expect(onView).toHaveBeenLastCalledWith('bluetooth');
     expect(onWifi).toHaveBeenCalledTimes(1);
     expect(onBluetooth).not.toHaveBeenCalled();
   });
 
-  it('names the connected network and device count once known', async () => {
+  it('names the connected network and device once known', async () => {
     useSystemStore.setState({ connectionState: 'connected' });
     render(<QuickSettings view="main" onView={() => {}} />);
-    expect(await screen.findByRole('button', { name: /^Wi.Fi Ev_5G/ })).toBeTruthy();
-    expect(await screen.findByRole('button', { name: /^Bluetooth 1 cihaz bağlı/ })).toBeTruthy();
+    expect(await screen.findByText('Ev_5G')).toBeTruthy();
+    expect(await screen.findByText('Buds Pro')).toBeTruthy();
   });
 
   it('the detail header switch toggles the radio', () => {

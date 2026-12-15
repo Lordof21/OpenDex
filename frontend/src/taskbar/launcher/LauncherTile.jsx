@@ -37,12 +37,12 @@ export const LauncherTile = memo(function LauncherTile({ app, section, letter, l
       <button
         {...common}
         className={cn(
-          'flex h-11 w-full min-w-0 cursor-pointer select-none items-center gap-3 rounded-lg px-2.5 text-left outline-none transition-colors hover:bg-accent/50',
-          active && 'bg-accent/70 ring-2 ring-inset ring-ring',
+          'group/tile flex h-12 w-full min-w-0 cursor-pointer select-none items-center gap-3 rounded-2xl px-2.5 text-left outline-none transition-[background-color,box-shadow,transform] duration-150 hover:bg-card hover:shadow-xs active:scale-[0.99]',
+          active && 'bg-card shadow-xs ring-2 ring-inset ring-ring',
         )}
       >
-        <span className="relative shrink-0">
-          <AppIcon app={app} size={28} />
+        <span className="relative shrink-0 transition-transform duration-200 group-hover/tile:scale-105">
+          <AppIcon app={app} size={30} />
           {isOpen && <span className="absolute -bottom-0.5 -right-0.5 size-2 rounded-full bg-status-active ring-2 ring-popover" aria-hidden="true" />}
         </span>
         <span className="min-w-0 flex-1">
@@ -59,11 +59,11 @@ export const LauncherTile = memo(function LauncherTile({ app, section, letter, l
     <button
       {...common}
       className={cn(
-        'group/tile relative flex min-h-[96px] min-w-0 cursor-pointer select-none flex-col items-center gap-1.5 rounded-xl px-1 pb-2 pt-2.5 outline-none transition-colors hover:bg-accent/60',
-        active && 'bg-accent/70 ring-2 ring-ring',
+        'group/tile relative flex min-h-[100px] min-w-0 cursor-pointer select-none flex-col items-center gap-1.5 rounded-2xl px-1 pb-2 pt-3 outline-none transition-[background-color,box-shadow] duration-200 hover:bg-card hover:shadow-xs',
+        active && 'bg-card shadow-xs ring-2 ring-ring',
       )}
     >
-      <span className="relative transition-transform duration-150 group-hover/tile:-translate-y-0.5 group-active/tile:scale-95">
+      <span className="relative transition-transform duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] group-hover/tile:-translate-y-1 group-hover/tile:scale-[1.04] group-active/tile:scale-95">
         <AppIcon app={app} size="launcher" />
         {favorite && (
           <span className="absolute -right-1.5 -top-1.5 grid size-4 place-items-center rounded-full bg-popover text-warning shadow-sm ring-1 ring-border" aria-hidden="true">

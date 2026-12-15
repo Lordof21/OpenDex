@@ -16,7 +16,7 @@ import {
   removeCustomResolution,
 } from '../window/customResolutions.js';
 
-const INPUT = 'h-7 w-[58px] rounded-[6px] border border-border/70 bg-background px-1.5 text-center text-[10px] font-medium tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring';
+const INPUT = 'h-7 w-[58px] rounded-full border border-border/70 bg-background px-1.5 text-center text-[10.5px] font-medium tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
 /** `active`: the window's current resolution mode; `onPick(mode)` applies a mode to the window. */
 export function CustomResolutionRow({ active, onPick }) {
@@ -42,7 +42,7 @@ export function CustomResolutionRow({ active, onPick }) {
 
   return (
     <div className="mt-2 border-t border-border/60 pt-2" data-window-setting="custom_resolution">
-      <p className="pb-1 text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">{tt('taskbar.ozel_boyut')}</p>
+      <p className="pb-1 text-[11.5px] font-semibold text-muted-foreground">{tt('taskbar.ozel_boyut')}</p>
       {presets.length > 0 && (
         <div className="mb-1.5 grid grid-cols-3 gap-1">
           {presets.map((preset) => {
@@ -71,7 +71,7 @@ export function CustomResolutionRow({ active, onPick }) {
           type="number" inputMode="numeric" min={CUSTOM_RESOLUTION_MIN} max={CUSTOM_RESOLUTION_MAX} step="2"
           value={w} onChange={(e) => setW(e.target.value)} placeholder="600" aria-label="W" className={INPUT}
         />
-        <span className="text-[10px] text-muted-foreground" aria-hidden="true">×</span>
+        <span className="text-[10.5px] text-muted-foreground" aria-hidden="true">×</span>
         <input
           type="number" inputMode="numeric" min={CUSTOM_RESOLUTION_MIN} max={CUSTOM_RESOLUTION_MAX} step="2"
           value={h} onChange={(e) => setH(e.target.value)} placeholder="700" aria-label="H" className={INPUT}
@@ -79,19 +79,19 @@ export function CustomResolutionRow({ active, onPick }) {
         <button
           type="submit"
           disabled={!mode}
-          className="ml-auto flex h-7 min-w-0 cursor-pointer items-center gap-1 rounded-[6px] border border-border/70 bg-background px-2 text-[10px] font-medium transition-colors hover:bg-accent/60 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-background"
+          className="ml-auto flex h-7 min-w-0 cursor-pointer items-center gap-1 rounded-full border border-border/70 bg-background px-2 text-[10.5px] font-medium transition-colors hover:bg-accent/60 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-background"
         >
           <Plus className="size-3 shrink-0" strokeWidth={2.2} aria-hidden="true" />
           <span className="truncate">{tt('taskbar.ozel_boyut_ekle')}</span>
         </button>
       </form>
       {rangeIssue && (
-        <p role="alert" className="mt-1 text-[9px] leading-[12px] text-destructive">
+        <p role="alert" className="mt-1 text-[10.5px] leading-[14px] text-destructive">
           {tt('taskbar.ozel_boyut_aralik', { min: CUSTOM_RESOLUTION_MIN, max: CUSTOM_RESOLUTION_MAX })}
         </p>
       )}
       {overLimit && (
-        <p role="status" className="mt-1 text-[9px] leading-[12px] text-warning">
+        <p role="status" className="mt-1 text-[10.5px] leading-[14px] text-warning">
           {tt('taskbar.ozel_boyut_sinir', { limit: (limit / 1e6).toFixed(1), size: `${size.w}×${size.h}` })}
         </p>
       )}

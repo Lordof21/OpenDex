@@ -9,7 +9,7 @@ export function EmptyStage({ disconnected }) {
   const Icon = disconnected ? Unplug : Music2;
   return (
     <div className="flex flex-col items-center px-8 pb-10 pt-10 text-center" data-testid="media-empty">
-      <span className="grid size-16 place-items-center rounded-[20px] bg-[var(--media-ink-faint)] ring-1 ring-foreground/[0.06]" aria-hidden="true">
+      <span className="grid size-16 place-items-center rounded-full bg-[var(--media-ink-faint)] ring-1 ring-foreground/[0.06]" aria-hidden="true">
         <Icon className="size-7 text-[var(--media-ink)]" strokeWidth={1.6} />
       </span>
       <p className="mt-6 font-display text-[30px] italic leading-[34px] tracking-[-0.01em] text-foreground">

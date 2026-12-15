@@ -37,7 +37,7 @@ function SkipButton({ dir, onClick }) {
   return (
     <button
       type="button"
-      className={cn(ROUND, 'size-9 text-muted-foreground hover:bg-foreground/[0.07] hover:text-foreground active:scale-[0.92]')}
+      className={cn(ROUND, 'size-10 text-muted-foreground hover:bg-foreground/[0.07] hover:text-foreground active:scale-[0.92]')}
       onClick={onClick}
       aria-label={label}
       data-tooltip={`${label} (${dir < 0 ? 'J' : 'L'})`}
@@ -58,7 +58,7 @@ function StepButton({ dir, onClick }) {
       type="button"
       className={cn(
         ROUND,
-        'size-11 text-foreground/85 hover:bg-foreground/[0.07] hover:text-foreground active:scale-[0.94]',
+        'size-12 text-foreground/85 hover:bg-foreground/[0.07] hover:text-foreground active:scale-[0.94]',
         dir < 0 ? 'active:-translate-x-0.5' : 'active:translate-x-0.5',
       )}
       onClick={onClick}

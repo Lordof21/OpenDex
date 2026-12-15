@@ -75,7 +75,7 @@ export default function MultiFocusNudge({ sessions }) {
       aria-label={t('audio_focus.nudge_baslik')}
       aria-live="polite"
       data-testid="multi-focus-nudge"
-      className="fixed right-3 w-[320px] rounded-md border border-border bg-popover/95 p-3 text-popover-foreground shadow-window backdrop-blur-2xl"
+      className="fixed right-3 w-[320px] rounded-xl border border-border bg-popover/95 p-3 text-popover-foreground shadow-window backdrop-blur-2xl"
       style={{ bottom: TASKBAR_CLEARANCE_PX, zIndex: Z_INDEX.toast }}
     >
       <div className="flex items-start gap-2">
@@ -103,7 +103,7 @@ export default function MultiFocusNudge({ sessions }) {
         data-testid="multi-focus-nudge-never"
         disabled={working}
         onClick={never}
-        className="mt-1.5 cursor-pointer text-[10px] text-muted-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="mt-1.5 cursor-pointer text-[10.5px] text-muted-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         {t('audio_focus.nudge_bir_daha_sorma')}
       </button>

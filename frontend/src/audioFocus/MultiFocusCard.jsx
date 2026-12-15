@@ -55,7 +55,7 @@ export default function MultiFocusCard() {
       data-setting-id="audioMultiFocus"
       data-testid="multi-focus-card"
       className={cn(
-        'rounded-xl border border-border/70 bg-muted/30 p-3.5 transition-colors',
+        'rounded-2xl border border-border/70 bg-card shadow-xs p-3.5 transition-colors',
         flashId === 'audioMultiFocus' && 'settings-flash',
       )}
     >

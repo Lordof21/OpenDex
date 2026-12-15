@@ -19,7 +19,7 @@ const TITLE_SIZE = {
 
 function StatusLine({ status }) {
   return (
-    <p className="flex h-3.5 items-center gap-2 text-[10.5px] font-semibold uppercase leading-none tracking-[0.14em] text-foreground/60" data-status={status}>
+    <p className="flex h-3.5 items-center gap-2 text-[11.5px] font-semibold leading-none text-muted-foreground" data-status={status}>
       {status === 'playing' && <Equalizer playing bars={3} className="h-2.5" />}
       {status === 'paused' && <Pause className="size-2.5 fill-current" aria-hidden="true" />}
       {status === 'buffering' && <span className="size-2.5 animate-spin rounded-full border-[1.5px] border-[var(--media-ink-soft)] border-t-[var(--media-ink)]" aria-hidden="true" />}

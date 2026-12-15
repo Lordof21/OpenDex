@@ -36,13 +36,14 @@ import { useWindowStore } from '../src/window/windowStore.js';
 import MultiFocusCard from '../src/audioFocus/MultiFocusCard.jsx';
 import MultiFocusChip from '../src/audioFocus/MultiFocusChip.jsx';
 import MultiFocusNudge from '../src/audioFocus/MultiFocusNudge.jsx';
-import { DexSettings } from '../src/taskbar/DexSettings.jsx';
+import { DexSettings, resetDexPanelMemory } from '../src/taskbar/DexSettings.jsx';
 import { ThemeProvider } from '../src/state/ThemeContext.jsx';
 
 const snap = (over = {}) => ({ ...UNKNOWN_SNAPSHOT, state: 'off', enabled: false, can_set: true, checked_at: 1_790_000_000, ...over });
 const seed = (over = {}, extra = {}) => act(() => useAudioFocusStore.setState({ snap: snap(over), pending: null, requestError: null, nudged: false, ...extra }));
 
 beforeEach(() => {
+  resetDexPanelMemory();
   vi.clearAllMocks();
   api.get.mockResolvedValue(null);
   api.post.mockResolvedValue(snap());
@@ -288,6 +289,7 @@ describe('bellek (RAM) notu', () => {
         <DexSettings onClose={() => {}} />
       </ThemeProvider>,
     );
-    expect(screen.getByTestId('dex-multi-focus-ram-tip')).toHaveTextContent(/RAM/);
+    // The tile has no room for it: the note is said on hover.
+    expect(screen.getByTestId('dex-multi-focus-open').getAttribute('data-tooltip')).toMatch(/RAM/);
   });
 });

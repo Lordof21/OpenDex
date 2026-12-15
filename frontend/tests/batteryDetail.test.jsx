@@ -166,9 +166,9 @@ describe('BatteryDetail — nothing is invented', () => {
     expect(screen.getByText('Pil ayrıntıları şu an okunamıyor.')).toBeInTheDocument();
   });
 
-  it('the Quick Settings tile and pill show dashes when the phone has said nothing', () => {
+  it('the Quick Settings battery control shows a dash when the phone has said nothing', () => {
     render(<QuickSettings view="main" onView={() => {}} />);
-    expect(screen.getByText('Telefon pili okunamıyor')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Pil · Telefon pili okunamıyor/ })).toHaveTextContent('—');
     expect(screen.queryByText(/%68/)).not.toBeInTheDocument();
   });
 });

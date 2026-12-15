@@ -916,7 +916,7 @@ export default function Taskbar({ windowSize = { width: 1920, height: 1080 } }) 
           {/* Digital Clock & Date */}
           <div
             className={cn(
-              'group/clock flex h-8 shrink-0 cursor-pointer items-center rounded-[9px] px-1.5 transition-colors hover:bg-accent/65',
+              'group/clock flex h-8 shrink-0 cursor-pointer items-center rounded-xl px-2 transition-colors hover:bg-accent/65',
               surface === 'clock' && 'bg-accent text-accent-foreground'
             )}
           >
@@ -1022,6 +1022,7 @@ export default function Taskbar({ windowSize = { width: 1920, height: 1080 } }) 
               onWifi={() => toggleHardwareState('wifi')}
               onBluetooth={() => toggleHardwareState('bluetooth')}
               onDex={openDex}
+              onMedia={() => toggleSurface('media')}
             />
           )}
 
@@ -1126,9 +1127,9 @@ export default function Taskbar({ windowSize = { width: 1920, height: 1080 } }) 
 //   kapsül     30 px = 1 px kenarlık + 2 px iç boşluk + 24 px düğme; yarıçap 10 = iç yarıçap 7 + 3 (kenarlık + boşluk) → eş merkezli
 //   küme içi   2 px aralık, ayraç 16 px yüksek · saat 32 px yüksek
 // (Önceki ölçüler: tek düğme 36, kapsül düğmesi 28, simge 17 → sağ küme ~60 px daha genişti.)
-const TRAY_PILL = 'flex h-[30px] shrink-0 items-center gap-px self-center rounded-[10px] border border-taskbar-border/50 bg-foreground/[0.03] p-0.5';
-const PILL_BUTTON = 'h-6 w-[26px] rounded-[7px]';
-const PILL_HEIGHT = 'h-6 rounded-[7px]'; // metin taşıyan kapsül düğmeleri (sıcaklık, cihaz): yükseklik sabit, genişlik içeriğe göre
+const TRAY_PILL = 'flex h-[30px] shrink-0 items-center gap-px self-center rounded-full border border-taskbar-border/50 bg-foreground/[0.03] p-0.5';
+const PILL_BUTTON = 'h-6 w-[26px] rounded-full';
+const PILL_HEIGHT = 'h-6 rounded-full px-2'; // metin taşıyan kapsül düğmeleri (sıcaklık, cihaz): yükseklik sabit, genişlik içeriğe göre
 
 function TrayDivider({ className }) {
   return <span aria-hidden="true" className={cn('mx-0 h-4 w-px shrink-0 self-center rounded-full bg-taskbar-border/70', className)} />;
@@ -1147,7 +1148,7 @@ function TaskbarButton({ label, active, className, onClick, children, ...rest })
     <button
       type="button"
       className={cn(
-        'relative flex h-[44px] w-[44px] shrink-0 cursor-pointer select-none items-center justify-center rounded-[10px] text-taskbar-foreground/75 outline-none transition-colors duration-150 hover:bg-accent/65 hover:text-taskbar-foreground focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-[20px] [&_svg]:stroke-[2.1]',
+        'relative flex h-[44px] w-[44px] shrink-0 cursor-pointer select-none items-center justify-center rounded-xl text-taskbar-foreground/75 outline-none transition-colors duration-150 hover:bg-accent/65 hover:text-taskbar-foreground focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-[20px] [&_svg]:stroke-[2.1]',
         active && 'bg-accent/80 text-taskbar-foreground shadow-xs',
         className
       )}
@@ -1168,7 +1169,7 @@ function SystemTrayButton({ label, active, className, onClick, children, ...rest
     <button
       type="button"
       className={cn(
-        'relative flex h-8 w-8 shrink-0 cursor-pointer select-none items-center justify-center self-center rounded-[9px] px-0 text-taskbar-foreground/85 outline-none transition-colors duration-150 hover:bg-accent/65 hover:text-taskbar-foreground focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-4 [&_svg]:stroke-[1.9]',
+        'relative flex h-8 w-8 shrink-0 cursor-pointer select-none items-center justify-center self-center rounded-full px-0 text-taskbar-foreground/85 outline-none transition-colors duration-150 hover:bg-accent/65 hover:text-taskbar-foreground focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-4 [&_svg]:stroke-[1.9]',
         active && 'bg-accent text-accent-foreground',
         className
       )}

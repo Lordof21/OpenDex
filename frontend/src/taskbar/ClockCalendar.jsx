@@ -33,6 +33,7 @@ import { PANEL_HEIGHT } from '../notifications/listWindow.js';
 import { appFacets, applyFilter, sortNewestFirst } from '../notifications/notificationModel.js';
 import { toCardModel } from '../notifications/notificationVisuals.js';
 import { cardSpring } from '../ui/motion.js';
+import { Kick } from '../ui/Kick.jsx';
 import { Z_INDEX } from '../ui/zIndex.js';
 import { t } from '../i18n/index.js';
 import CalendarDock from './CalendarDock.jsx';
@@ -51,7 +52,9 @@ export const INITIAL_NOTIFICATIONS = [
   { id: 'gallery-memory', appId: 'gallery', appName: t('common.galeri'), headline: t('taskbar.gecen_yildan_anilar'), detail: t('taskbar.bugun_cekilen_12_fotograf_sizin_icin'), time: t('taskbar.dun'), icon: Image },
 ];
 
-const HEADER_BUTTON = 'grid size-8 place-items-center rounded-lg text-notification-foreground/60 outline-none transition-colors hover:bg-notification-hover hover:text-notification-foreground focus-visible:ring-2 focus-visible:ring-ring cursor-pointer disabled:opacity-35 disabled:pointer-events-none';
+// Round, as in the tray panel. Each icon answers what its button did: the double tick ticks, the eye closes, the arrow turns once
+// round, the bin tips (moving icons, not a filling background).
+const HEADER_BUTTON = 'grid size-8 place-items-center rounded-full text-muted-foreground outline-none transition-[background-color,color,transform] duration-150 hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring active:scale-90 cursor-pointer disabled:opacity-35 disabled:pointer-events-none';
 
 export const ClockCalendar = forwardRef(function ClockCalendar({
   now,
@@ -134,7 +137,12 @@ export const ClockCalendar = forwardRef(function ClockCalendar({
     storeMarkRead([model.id]);
   };
 
+  // How many times each header button was pressed: a new value plays its icon's move once.
+  const [runs, setRuns] = useState({ read: 0, refresh: 0, clear: 0 });
+  const ran = (key) => setRuns((now) => ({ ...now, [key]: now[key] + 1 }));
+
   const handleRefresh = () => {
+    ran('refresh');
     storeRefresh();
     onRefresh?.();
   };
@@ -161,12 +169,12 @@ export const ClockCalendar = forwardRef(function ClockCalendar({
     >
       {/* Üst: bildirim merkezi */}
       <section
-        className="notification-panel relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-notification-border bg-notification-surface/95 shadow-none backdrop-blur-[36px] backdrop-saturate-150"
+        className="notification-panel relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-taskbar-border bg-popover/95 shadow-none backdrop-blur-2xl"
         aria-label={t('taskbar.bildirimler')}
       >
-        <header className="notification-header relative shrink-0 border-b border-notification-border/60 px-4 pb-2.5 pt-3">
+        <header className="relative shrink-0 px-4 pb-1 pt-3">
           <div className="flex items-center gap-2">
-            <h3 className="text-[16px] font-semibold leading-6 tracking-tight">{t('taskbar.bildirimler')}</h3>
+            <h3 className="text-[15px] font-semibold leading-6 tracking-[-0.015em]">{t('taskbar.bildirimler')}</h3>
             <AnimatePresence mode="popLayout" initial={false}>
               {unreadCount > 0 && (
                 <motion.span
@@ -175,7 +183,7 @@ export const ClockCalendar = forwardRef(function ClockCalendar({
                   animate={{ y: 0, opacity: 1, scale: 1 }}
                   exit={{ y: 6, opacity: 0, scale: 0.8 }}
                   transition={cardSpring}
-                  className="rounded-full bg-notification-accent px-2 py-0.5 text-[11px] font-semibold tabular-nums text-image-foreground"
+                  className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold tabular-nums text-primary-foreground"
                   aria-label={t('taskbar.count_bildirim_unreadcount_okunmamis', { count: present.length, unreadCount })}
                 >
                   {t('notifications.yeni_sayisi', { count: unreadCount })}
@@ -186,36 +194,43 @@ export const ClockCalendar = forwardRef(function ClockCalendar({
               <button
                 type="button"
                 className={HEADER_BUTTON}
-                onClick={() => storeMarkRead(present.filter((m) => m.unread).map((m) => m.id))}
+                onClick={() => { ran('read'); storeMarkRead(present.filter((m) => m.unread).map((m) => m.id)); }}
                 disabled={unreadCount === 0}
                 aria-label={t('notifications.tumunu_okundu_say')}
                 data-tooltip={t('notifications.tumunu_okundu_say')}
               >
-                <CheckCheck className="size-4" />
+                <Kick on={runs.read}><CheckCheck className="size-4" /></Kick>
               </button>
               <button
                 type="button"
-                className={cn(HEADER_BUTTON, privacy && 'bg-notification-hover text-notification-accent')}
+                className={cn(HEADER_BUTTON, 'relative', privacy && 'text-primary-foreground hover:text-primary-foreground')}
                 onClick={storeTogglePrivacy}
                 aria-label={privacy ? t('taskbar.bildirim_gizliligini_kapat') : t('taskbar.bildirim_gizliligini_ac')}
                 aria-pressed={privacy}
                 data-tooltip={privacy ? t('taskbar.bildirim_gizliligini_kapat') : t('taskbar.bildirim_gizliligini_ac')}
               >
-                {privacy ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                <AnimatePresence initial={false}>
+                  {privacy && <motion.span aria-hidden="true" className="absolute inset-0 rounded-full bg-primary" initial={{ scale: 0 }} animate={{ scale: 1 }} exit={{ scale: 0 }} transition={cardSpring} />}
+                </AnimatePresence>
+                <Kick on={privacy} className="relative">{privacy ? <EyeOff className="size-4" /> : <Eye className="size-4" />}</Kick>
               </button>
               <button type="button" className={HEADER_BUTTON} onClick={handleRefresh} aria-label={t('taskbar.bildirimleri_yenile')} data-tooltip={t('taskbar.bildirimleri_yenile')} data-tooltip-align="end">
-                <RotateCw className="size-4" />
+                <motion.span className="grid" initial={false} animate={{ rotate: runs.refresh * 360 }} transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}>
+                  <RotateCw className="size-4" />
+                </motion.span>
               </button>
               <button
                 type="button"
                 className={cn(HEADER_BUTTON, 'hover:text-destructive')}
-                onClick={() => undoable.hide(models.map((m) => m.id))}
+                onClick={() => { ran('clear'); undoable.hide(models.map((m) => m.id)); }}
                 disabled={models.length === 0}
                 aria-label={filtered ? t('notifications.gorunenleri_temizle') : t('taskbar.tumunu_temizle')}
                 data-tooltip={filtered ? t('notifications.gorunenleri_temizle') : t('taskbar.tumunu_temizle')}
                 data-tooltip-align="end"
               >
-                <Trash2 className="size-4" />
+                <motion.span key={runs.clear} className="grid" initial={runs.clear ? { rotate: -18, y: -2 } : false} animate={{ rotate: 0, y: 0 }} transition={{ type: 'spring', stiffness: 520, damping: 12, mass: 0.6 }}>
+                  <Trash2 className="size-4" />
+                </motion.span>
               </button>
             </div>
           </div>

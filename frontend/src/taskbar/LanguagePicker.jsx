@@ -3,6 +3,7 @@ import { Check, Languages, Search, X } from 'lucide-react';
 import { activeLocale, changeLanguage, currentLanguage, describeLanguages, systemLanguage, t } from '../i18n/index.js';
 import { cn } from '../lib/utils.js';
 import { isImeKey } from '../lib/ime.js';
+import { Kick } from '../ui/Kick.jsx';
 
 // Arama için büyük/küçük harf ve aksan farkı yok sayılır ("turkce" → "Türkçe", "espanol" → "Español").
 const fold = (text) => String(text).normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase();
@@ -30,8 +31,8 @@ export function filterLanguages(languages, query) {
 const CodeBadge = ({ code, active }) => (
   <span
     className={cn(
-      'grid h-6 w-9 shrink-0 place-items-center rounded-md text-[9px] font-bold tracking-wide',
-      active ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground',
+      'grid h-6 w-9 shrink-0 place-items-center rounded-full text-[9.5px] font-bold tracking-wide transition-colors duration-200',
+      active ? 'bg-primary-foreground/15 text-primary-foreground' : 'bg-muted text-muted-foreground group-hover:bg-card',
     )}
     aria-hidden="true"
   >
@@ -69,18 +70,18 @@ export function LanguageView() {
 
   return (
     <div onKeyDown={onKeyDown}>
-      <div className="mb-2 flex items-center gap-2 px-1">
-        <span className="grid size-6 shrink-0 place-items-center rounded-md bg-primary/10 text-primary">
-          <Languages className="size-3.5" aria-hidden="true" />
+      <div className="mb-2.5 flex items-center gap-2.5 px-0.5">
+        <span className="grid size-8 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground">
+          <Languages className="size-4" strokeWidth={1.8} aria-hidden="true" />
         </span>
-        <p className="flex-1 truncate text-xs font-semibold">{t('taskbar.dil')}</p>
-        <span className="rounded-full bg-muted px-1.5 py-0.5 text-[9px] font-semibold text-muted-foreground" aria-hidden="true">
+        <p className="flex-1 truncate text-[13.5px] font-semibold tracking-[-0.01em]">{t('taskbar.dil')}</p>
+        <span className="rounded-full bg-muted px-2 text-[10px] font-semibold leading-5 tabular-nums text-muted-foreground" aria-hidden="true">
           {languages.length}
         </span>
       </div>
 
       <div className="relative mb-2">
-        <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+        <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
         <input
           ref={searchRef}
           type="text"
@@ -92,7 +93,7 @@ export function LanguageView() {
           autoFocus
           spellCheck={false}
           autoComplete="off"
-          className="h-8 w-full rounded-md border border-border bg-background pl-7 pr-7 text-xs outline-none transition-colors placeholder:text-muted-foreground focus:border-primary"
+          className="h-9 w-full rounded-full bg-muted pl-8 pr-8 text-[12px] outline-none transition-shadow duration-150 placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
         />
         {query && (
           <button
@@ -102,7 +103,7 @@ export function LanguageView() {
               searchRef.current?.focus();
             }}
             aria-label={t('common.aramayi_temizle')}
-            className="absolute right-1 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded text-muted-foreground cursor-pointer hover:text-foreground"
+            className="absolute right-1.5 top-1/2 grid size-6 -translate-y-1/2 cursor-pointer place-items-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
           >
             <X className="size-3" aria-hidden="true" />
           </button>
@@ -113,7 +114,7 @@ export function LanguageView() {
         ref={listRef}
         role="listbox"
         aria-label={t('taskbar.dil')}
-        className="dex-scroll -mr-1 max-h-[min(18rem,calc(100vh-260px))] space-y-0.5 overflow-y-auto overscroll-contain pr-1"
+        className="dex-scroll -mr-1 max-h-[min(19rem,calc(100vh-260px))] space-y-0.5 overflow-y-auto overscroll-contain pr-1"
       >
         {visible.map(({ code, name, label }) => {
           const isActive = code === active;
@@ -129,27 +130,27 @@ export function LanguageView() {
               data-language-option
               onClick={() => changeLanguage(code)}
               className={cn(
-                'flex min-h-10 w-full items-center gap-2.5 rounded-md px-2 py-1 text-left transition-colors cursor-pointer hover:bg-accent focus-visible:bg-accent focus-visible:outline-none',
-                isActive && 'bg-accent text-accent-foreground',
+                'group flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-2xl px-2 py-1 text-left transition-[background-color,transform] duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                isActive ? 'bg-primary text-primary-foreground' : 'hover:bg-muted focus-visible:bg-muted',
               )}
             >
               <CodeBadge code={code} active={isActive} />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-xs font-medium leading-tight">{name}</span>
+                <span className="block truncate text-[12.5px] font-semibold leading-tight">{name}</span>
                 {sub && (
-                  <span className="block truncate text-[10px] leading-tight text-muted-foreground" lang={activeLocale()}>
+                  <span className={cn('block truncate text-[10.5px] leading-tight', isActive ? 'text-primary-foreground/70' : 'text-muted-foreground')} lang={activeLocale()}>
                     {sub}
                   </span>
                 )}
               </span>
-              {isActive && <Check className="size-3.5 shrink-0 text-primary" aria-hidden="true" />}
+              {isActive && <Kick on className="mr-1"><Check className="size-4 shrink-0" strokeWidth={2.4} aria-hidden="true" /></Kick>}
             </button>
           );
         })}
         {!visible.length && <p className="px-2 py-6 text-center text-[11px] text-muted-foreground">{t('taskbar.dil_bulunamadi')}</p>}
       </div>
 
-      <p className="mt-2 px-1 text-[10px] leading-snug text-muted-foreground">{t('taskbar.dil_degisince_yeniden_yuklenir')}</p>
+      <p className="mt-2.5 rounded-full bg-muted px-3 py-1.5 text-center text-[10.5px] leading-snug text-muted-foreground">{t('taskbar.dil_degisince_yeniden_yuklenir')}</p>
     </div>
   );
 }

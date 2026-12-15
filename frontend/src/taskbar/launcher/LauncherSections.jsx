@@ -10,12 +10,12 @@ import { LauncherTile, optionKey } from './LauncherTile.jsx';
 import { appId, letterOf } from './launcherModel.js';
 import { viewLabel } from './LauncherRail.jsx';
 
-const GRID_CLASS = '[grid-template-columns:repeat(auto-fill,minmax(92px,1fr))] grid gap-1';
+const GRID_CLASS = '[grid-template-columns:repeat(auto-fill,minmax(96px,1fr))] grid gap-1.5';
 
 function Heading({ children, action, className }) {
   return (
     <div className={cn('flex items-center justify-between gap-2 px-1', className)}>
-      <h3 className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">{children}</h3>
+      <h3 className="text-[12.5px] font-semibold tracking-[-0.01em] text-foreground">{children}</h3>
       {action}
     </div>
   );
@@ -24,7 +24,7 @@ function Heading({ children, action, className }) {
 function Empty({ icon: Icon, title, hint, action }) {
   return (
     <div className="mx-auto flex max-w-[420px] flex-col items-center gap-2 px-4 py-14 text-center">
-      <span className="grid size-12 place-items-center rounded-2xl bg-muted text-muted-foreground" aria-hidden="true">
+      <span className="grid size-12 place-items-center rounded-full bg-card text-muted-foreground shadow-xs ring-1 ring-border/70" aria-hidden="true">
         <Icon className="size-6" strokeWidth={1.6} />
       </span>
       <p className="text-[14px] font-semibold text-foreground">{title}</p>
@@ -47,7 +47,7 @@ const RefreshButton = ({ onRefresh, busy }) => (
     type="button"
     onClick={onRefresh}
     disabled={busy}
-    className="mt-1 cursor-pointer rounded-full border border-border/70 bg-background px-3 py-1 text-[11px] font-medium text-foreground outline-none transition-colors hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:opacity-60"
+    className="mt-1 h-8 cursor-pointer rounded-full bg-primary px-4 text-[11.5px] font-semibold text-primary-foreground outline-none transition-[transform,opacity] duration-150 active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:opacity-60"
   >
     {busy ? t('launcher.yenileniyor') : t('launcher.yenile')}
   </button>
@@ -104,7 +104,7 @@ export function LauncherSections({
     return (
       <section aria-label={t('launcher.sonuc_sayisi', { count: results.length })}>
         {banner}
-        <Heading action={<span className="text-[10px] text-muted-foreground">{t('launcher.enter_ac')}</span>}>
+        <Heading action={<span className="rounded-full bg-card px-2 text-[10px] font-semibold leading-5 text-muted-foreground shadow-xs ring-1 ring-border/70">{t('launcher.enter_ac')}</span>}>
           {t('launcher.sonuc_sayisi', { count: results.length })}
         </Heading>
         <div className={cn('mt-1.5', gridClass)}>{results.map((app) => tile(app, 'res', query))}</div>
@@ -141,7 +141,7 @@ export function LauncherSections({
               <button
                 type="button"
                 onClick={onToggleFrequent}
-                className="cursor-pointer rounded-md px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground outline-none transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                className="h-6 cursor-pointer rounded-full px-2.5 text-[10.5px] font-semibold text-muted-foreground outline-none transition-colors hover:bg-card hover:text-foreground hover:shadow-xs focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {t('launcher.sik_gizle')}
               </button>
@@ -166,7 +166,7 @@ export function LauncherSections({
         <button
           type="button"
           onClick={onToggleFrequent}
-          className="cursor-pointer rounded-md px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground outline-none transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          className="h-6 cursor-pointer rounded-full px-2.5 text-[10.5px] font-semibold text-muted-foreground outline-none transition-colors hover:bg-card hover:text-foreground hover:shadow-xs focus-visible:ring-2 focus-visible:ring-ring"
         >
           {t('launcher.sik_goster')}
         </button>
@@ -179,7 +179,7 @@ export function LauncherSections({
 export function LetterIndex({ groups, onJump }) {
   if (groups.length < 4) return null;
   return (
-    <nav aria-label={t('launcher.harf_dizini')} className="absolute right-[7px] top-1/2 z-[2] hidden -translate-y-1/2 flex-col items-center gap-px rounded-full bg-background/70 py-1 backdrop-blur md:flex">
+    <nav aria-label={t('launcher.harf_dizini')} className="absolute right-[7px] top-1/2 z-[2] hidden -translate-y-1/2 flex-col items-center gap-px rounded-full bg-card/90 p-0.5 shadow-xs ring-1 ring-border/70 backdrop-blur md:flex">
       {groups.map((group) => (
         <button
           key={group.key}
@@ -187,7 +187,7 @@ export function LetterIndex({ groups, onJump }) {
           tabIndex={-1}
           aria-label={group.key}
           onClick={() => onJump(group.key)}
-          className="grid size-4 cursor-pointer place-items-center rounded-full text-[9px] font-semibold leading-none text-muted-foreground outline-none transition-colors hover:bg-primary/15 hover:text-primary"
+          className="grid size-[18px] cursor-pointer place-items-center rounded-full text-[9.5px] font-semibold leading-none text-muted-foreground outline-none transition-[background-color,color,transform] duration-150 hover:scale-110 hover:bg-primary hover:text-primary-foreground"
         >
           {group.key}
         </button>

@@ -69,12 +69,12 @@ describe('QuickSettings ses mikseri', () => {
     expect(media).toHaveAttribute('aria-valuenow', '15');
   });
 
-  it('BOŞ track tıklaması sesi atlatmaz: telefona hiçbir istek gitmez', () => {
+  it('tıklama sesi atlatmaz: nereye basılırsa basılsın telefona hiçbir istek gitmez', () => {
     const { media } = renderMixer();
 
-    down(media, 20); // tutamaç x=100'de
-    move(media, 190);
-    up(media, 190);
+    down(media, 190); // düzey x=100'de; basılan yere ATLAMAZ
+    move(media, 192); // titrek bir tıklama sürükleme değildir
+    up(media, 192);
 
     expect(setStreamVolumeLevel).not.toHaveBeenCalled();
     expect(media).toHaveAttribute('aria-valuenow', '15');

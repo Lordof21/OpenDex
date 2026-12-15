@@ -74,7 +74,8 @@ describe('mixer: DeX\'teki uygulamalar', () => {
     fireEvent.click(row.querySelector('button[aria-label="Sesi kapat"]'));
     expect(api.put).toHaveBeenCalledWith('/api/audio/apps/com.google.android.youtube', { muted: true });
 
-    fireEvent.click(screen.getByRole('radio', { name: /Telefon/ }));
+    // The route is one round button beside the level: a click swaps DeX and the phone.
+    fireEvent.click(screen.getByRole('button', { name: 'YouTube ses çıkışı: DeX' }));
     expect(api.put).toHaveBeenCalledWith('/api/audio/apps/com.google.android.youtube', { route: 'phone' });
     // routed to the phone: the PC level control makes no sense any more
     expect(screen.getByText('Yalnız telefonda çalıyor')).toBeInTheDocument();
@@ -92,13 +93,13 @@ describe('mixer: DeX\'teki uygulamalar', () => {
     renderMixer();
     expect(screen.queryByText(/telefona devredildi/)).toBeNull();
     expect(screen.getByRole('slider', { name: 'YouTube ses düzeyi' })).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: /DeX/, checked: true })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'YouTube ses çıkışı: DeX' })).toBeInTheDocument();
   });
 
   it('a handed-off app: picking DeX in the mixer sends the route (the selector showed Telefon although the saved route is DeX)', () => {
     seed([app({ on_phone: true, route: 'phone', live_route: 'phone' })]);
     renderMixer();
-    fireEvent.click(screen.getByRole('radio', { name: /DeX/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'YouTube ses çıkışı: Telefon' }));
     expect(api.put).toHaveBeenCalledWith('/api/audio/apps/com.google.android.youtube', { route: 'pc' });
   });
 

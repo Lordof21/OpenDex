@@ -14,13 +14,16 @@
 //   yaşam               çalarken yavaş Ken Burns (CSS, tek compositor katmanı); duraklayınca donar + hafif kararır (opacity)
 // Kapak katmanlarında blur/filter yok; üst rozet şeridi `children` ile gelir (scrim zemin, backdrop-filter yok).
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useContext, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { EmbeddedPanel } from '../PanelShell.jsx';
+import { Travels } from '../../ui/travel.jsx';
 import { Music2 } from 'lucide-react';
 import AppIcon from '../../ui/AppIcon.jsx';
 import { cn } from '../../lib/utils.js';
 import { artEnter, artSlide } from './choreography.js';
 import { POSTER_BASE_RATIO, posterMaxHeight, posterRatioFor } from './mediaCenterModel.js';
+import { knownCover, rememberCover } from '../../ui/media/coverCache.js';
 import { t } from '../../i18n/index.js';
 
 export const HOLD_MAX_MS = 3200;      // yeni kapak bu sürede hazır olmazsa eski kapak bırakılır
@@ -51,11 +54,16 @@ export function preloadImage(src) {
  * Döner: { shown, holding } — `shown` = { kind: 'skeleton'|'image'|'fallback', key, src?, ratio, seq, dir }.
  * `seq` her gösterim değişiminde artar (ilk gösterimden sonra geçiş efektini tetikler); `dir` geçiş yönüdür.
  */
-export function useShownCover({ art, artPending, pkg, directionRef, preload = preloadImage }) {
+export function useShownCover({ art, artPending, pkg, directionRef, preload = preloadImage, instant = false }) {
   // Açılışta kapağı kesin olmayan oturum doğrudan simgeyle başlar (iskelet 0,3 sn çakmaz); kapak varsa/yoldaysa iskelet.
-  const [shown, setShown] = useState(() => (!art && !artPending
-    ? { ...FALLBACK(pkg), seq: 1, dir: 1 }
-    : { kind: 'skeleton', key: 'skeleton', ratio: null, seq: 0, dir: 1 }));
+  // `instant` (tepsi paneli): küçük karttan uçarak gelen kapak ilk karede, doğru oranıyla hazır olmalı.
+  const [shown, setShown] = useState(() => {
+    const cached = instant ? knownCover(art) : null;
+    if (cached) return { kind: 'image', key: `img:${art}`, src: art, ratio: posterRatioFor(cached.w, cached.h), seq: 1, dir: 1 };
+    return !art && !artPending
+      ? { ...FALLBACK(pkg), seq: 1, dir: 1 }
+      : { kind: 'skeleton', key: 'skeleton', ratio: null, seq: 0, dir: 1 };
+  });
   const [holding, setHolding] = useState(false);
   const shownRef = useRef(shown);
   shownRef.current = shown;
@@ -85,7 +93,10 @@ export function useShownCover({ art, artPending, pkg, directionRef, preload = pr
       } else {
         setHolding(shownRef.current.kind !== 'skeleton');
         preload(art)
-          .then(({ w, h }) => commit({ kind: 'image', key: `img:${art}`, src: art, ratio: posterRatioFor(w, h) }))
+          .then(({ w, h }) => {
+            rememberCover(art, { w, h });
+            commit({ kind: 'image', key: `img:${art}`, src: art, ratio: posterRatioFor(w, h) });
+          })
           .catch(() => commit(FALLBACK(pkg)));
         holdTimer = setTimeout(() => commit(FALLBACK(pkg)), HOLD_MAX_MS);
       }
@@ -139,10 +150,16 @@ function CoverLayer({ shown }) {
   );
 }
 
+const PANEL_POSTER_MAX = 'min(300px, 52vh)';
+
 export function PosterArt({ session, playing, directionRef, preload, children }) {
   const reduce = useReducedMotion();
+  const embedded = useContext(EmbeddedPanel);
+  // In the tray panel the small cover of the Phone tab grows into this one (and back).
+  const travels = useContext(Travels);
+  const Frame = travels ? motion.div : 'div';
   const { shown, holding } = useShownCover({
-    art: session.art, artPending: session.artPending, pkg: session.package, directionRef, preload,
+    art: session.art, artPending: session.artPending, pkg: session.package, directionRef, preload, instant: Boolean(travels),
   });
   const [hint, setHint] = useState(false);
   useEffect(() => {
@@ -163,16 +180,20 @@ export function PosterArt({ session, playing, directionRef, preload, children })
     // ayrıdır); üst sınır taban kutuda min(294 px, %34 ekran), kapaklıda %44 ekran. Hem oran hem sınır CSS ile yumuşakça geçilir.
     // Panel ekrana sığmazsa kapak alanı 152 px'e kadar kısalır (kapak object-cover: yanlar dolu kalır, üst/alt hafifçe kırpılır).
     <motion.div
-      variants={artEnter}
+      // A cover that arrives by flying does not fade and zoom in as well.
+      variants={travels ? undefined : artEnter}
       data-testid="media-poster-frame"
       data-poster-grown={grown ? 'true' : undefined}
       className="relative box-content min-h-[152px] shrink pb-12 transition-[aspect-ratio,max-height] duration-[480ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
-      style={{ aspectRatio: String(ratio ?? POSTER_BASE_RATIO), maxHeight: posterMaxHeight(grown) }}
+      // Inside the tray panel nothing shares the height: the art takes what the taskbar version leaves to the desktop.
+      style={{ aspectRatio: String(ratio ?? POSTER_BASE_RATIO), maxHeight: embedded ? PANEL_POSTER_MAX : posterMaxHeight(grown) }}
     >
-      <div className="absolute inset-x-0 top-0 bottom-12 overflow-hidden" data-testid="media-poster">
+      <Frame {...(travels ? { layoutId: 'nav-media-art', style: { borderRadius: 0 } } : {})} className="absolute inset-x-0 top-0 bottom-12 overflow-hidden" data-testid="media-poster">
         <AnimatePresence initial={false} custom={shown.dir}>
           <motion.div
             key={shown.key}
+            // Corrects the frame's scaling, so the cover is not squashed while it grows.
+            layout={travels}
             custom={shown.dir}
             variants={slide}
             initial="enter"
@@ -217,9 +238,20 @@ export function PosterArt({ session, playing, directionRef, preload, children })
             />
           </span>
         )}
+      </Frame>
 
-        {children && <div className="absolute inset-x-3 top-3 z-[3] flex items-start justify-between gap-2">{children}</div>}
-      </div>
+      {/* Beside the frame, not in it: the chips are not stretched while the cover grows. In the tray panel they start after
+          the floating back button. */}
+      {children && (
+        <motion.div
+          initial={travels ? { opacity: 0 } : false}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.2, delay: 0.18 }}
+          className={cn('absolute z-[3] flex items-start justify-between gap-2', embedded ? 'left-[3.5rem] right-3 top-4' : 'inset-x-3 top-3')}
+        >
+          {children}
+        </motion.div>
+      )}
     </motion.div>
   );
 }

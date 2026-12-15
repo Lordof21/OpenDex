@@ -32,6 +32,7 @@ import {
   viewCounts,
 } from './launcher/launcherModel.js';
 import { isImeKey } from '../lib/ime.js';
+import { Kick } from '../ui/Kick.jsx';
 
 export { SYSTEM_APP_PKGS };
 
@@ -355,21 +356,21 @@ export const AppLauncher = forwardRef(function AppLauncher({
         role="dialog"
         aria-modal="true"
         aria-label={t('taskbar.uygulamalar')}
-        className="relative flex h-[min(760px,calc(100vh-96px))] w-[min(1120px,100%)] flex-col overflow-hidden rounded-2xl border border-border bg-popover text-popover-foreground shadow-window backdrop-blur-3xl"
+        className="relative flex h-[min(760px,calc(100vh-96px))] w-[min(1120px,100%)] flex-col overflow-hidden rounded-[28px] border border-border/70 bg-popover text-popover-foreground shadow-window backdrop-blur-3xl"
       >
-        <header className="flex h-12 shrink-0 items-center gap-3 border-b border-border/70 bg-muted/40 px-3">
-          <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground" aria-hidden="true">
-            <LayoutGrid className="size-4" strokeWidth={2} />
+        <header className="flex h-16 shrink-0 items-center gap-3 px-4">
+          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground" aria-hidden="true">
+            <Kick on={layout === 'grid'}><LayoutGrid className="size-[18px]" strokeWidth={1.8} /></Kick>
           </span>
           <div className="hidden w-[150px] shrink-0 min-w-0 sm:block">
-            <p className="truncate text-[12.5px] font-semibold leading-none text-foreground">{t('taskbar.uygulamalar')}</p>
-            <p className="mt-1 truncate text-[9.5px] leading-none text-muted-foreground">{subtitle}</p>
+            <p className="truncate text-[15px] font-semibold leading-5 tracking-[-0.015em] text-foreground">{t('taskbar.uygulamalar')}</p>
+            <p className="truncate text-[11px] leading-4 text-muted-foreground">{subtitle}</p>
           </div>
 
           <div className="flex min-w-0 flex-1 justify-center">
-            <label className="relative flex w-full max-w-[420px] min-w-0 items-center">
+            <label className="relative flex w-full max-w-[440px] min-w-0 items-center">
               <span className="sr-only">{t('taskbar.uygulamalarda_ara')}</span>
-              <Search className="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground" aria-hidden="true" />
+              <Search className="pointer-events-none absolute left-3.5 size-4 text-muted-foreground" strokeWidth={2} aria-hidden="true" />
               <input
                 ref={inputRef}
                 autoFocus
@@ -384,7 +385,7 @@ export const AppLauncher = forwardRef(function AppLauncher({
                 placeholder={t('taskbar.uygulamalarda_ara')}
                 autoComplete="off"
                 spellCheck={false}
-                className="h-8 w-full rounded-lg border border-border/70 bg-background/80 pl-8 pr-14 text-[12px] text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary/50 focus:bg-background focus-visible:ring-2 focus-visible:ring-ring"
+                className="h-10 w-full rounded-full bg-muted pl-10 pr-16 text-[12.5px] text-foreground outline-none transition-shadow duration-150 placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
               />
               {query ? (
                 <button
@@ -394,35 +395,42 @@ export const AppLauncher = forwardRef(function AppLauncher({
                     onQuery?.('');
                     inputRef.current?.focus();
                   }}
-                  className="absolute right-1.5 grid size-5 cursor-pointer place-items-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                  className="absolute right-2 grid size-6 cursor-pointer place-items-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  <X className="size-3" />
+                  <X className="size-3.5" />
                 </button>
               ) : (
-                <kbd className="pointer-events-none absolute right-2 rounded border border-border/70 bg-muted/60 px-1 font-mono text-[9px] font-semibold text-muted-foreground">{t('settings.ctrl_k')}</kbd>
+                <kbd className="pointer-events-none absolute right-3 rounded-full bg-card px-2 font-mono text-[9.5px] font-semibold leading-5 text-muted-foreground shadow-xs ring-1 ring-border/70">{t('settings.ctrl_k')}</kbd>
               )}
             </label>
           </div>
 
-          <div className="flex shrink-0 items-center gap-0.5">
-            <div role="group" className="mr-1 flex rounded-lg border border-border/70 bg-background/60 p-0.5">
-              {[['grid', LayoutGrid, 'launcher.gorunum_izgara'], ['list', List, 'launcher.gorunum_liste']].map(([mode, Icon, label]) => (
-                <button
-                  key={mode}
-                  type="button"
-                  aria-pressed={layout === mode}
-                  aria-label={t(label)}
-                  data-tooltip={t(label)}
-                  data-tooltip-position="bottom"
-                  onClick={() => useLauncherStore.getState().setView(mode)}
-                  className={cn(
-                    'grid size-6 cursor-pointer place-items-center rounded-md outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
-                    layout === mode ? 'bg-primary/12 text-primary' : 'text-muted-foreground hover:text-foreground',
-                  )}
-                >
-                  <Icon className="size-3.5" aria-hidden="true" />
-                </button>
-              ))}
+          <div className="flex shrink-0 items-center gap-1">
+            {/* Grid | list: the ink slides to the way chosen. */}
+            <div role="group" className="relative mr-1 flex rounded-full bg-muted p-[3px]">
+              {[['grid', LayoutGrid, 'launcher.gorunum_izgara'], ['list', List, 'launcher.gorunum_liste']].map(([mode, Icon, label]) => {
+                const chosen = layout === mode;
+                return (
+                  <button
+                    key={mode}
+                    type="button"
+                    aria-pressed={chosen}
+                    aria-label={t(label)}
+                    data-tooltip={t(label)}
+                    data-tooltip-position="bottom"
+                    onClick={() => useLauncherStore.getState().setView(mode)}
+                    className={cn(
+                      'relative grid h-7 w-8 cursor-pointer place-items-center rounded-full outline-none transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-ring',
+                      chosen ? 'z-10 text-primary-foreground' : 'z-0 text-muted-foreground hover:text-foreground',
+                    )}
+                  >
+                    {chosen && (
+                      <motion.span layoutId="launcher-layout-ink" aria-hidden="true" className="absolute inset-0 rounded-full bg-primary" transition={{ type: 'spring', stiffness: 460, damping: 36 }} />
+                    )}
+                    <Kick on={chosen} className="relative"><Icon className="size-3.5" aria-hidden="true" /></Kick>
+                  </button>
+                );
+              })}
             </div>
             {onRefresh && (
               <button
@@ -432,9 +440,9 @@ export const AppLauncher = forwardRef(function AppLauncher({
                 data-tooltip-position="bottom"
                 disabled={refreshing}
                 onClick={handleRefresh}
-                className="grid size-8 cursor-pointer place-items-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default"
+                className="grid size-9 cursor-pointer place-items-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default"
               >
-                <RefreshCw className={cn('size-3.5', refreshing && 'animate-spin')} aria-hidden="true" />
+                <RefreshCw className={cn('size-4 transition-transform duration-500', refreshing && 'animate-spin')} strokeWidth={1.9} aria-hidden="true" />
               </button>
             )}
             <button
@@ -444,23 +452,24 @@ export const AppLauncher = forwardRef(function AppLauncher({
               data-tooltip-position="bottom"
               data-tooltip-align="end"
               onClick={onClose}
-              className="grid size-8 cursor-pointer place-items-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:ring-2 focus-visible:ring-ring"
+              className="group/x grid size-9 cursor-pointer place-items-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <X className="size-4" aria-hidden="true" />
+              <X className="size-4 transition-transform duration-200 group-hover/x:rotate-90" aria-hidden="true" />
             </button>
           </div>
         </header>
 
-        <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+        <div className="flex min-h-0 flex-1 flex-col gap-2 px-3 pb-3 md:flex-row">
           <LauncherRail view={view} counts={counts} onSelect={setView} />
-          <div className="relative min-h-0 min-w-0 flex-1">
+          {/* The apps stand on their own ground; the one under the pointer rises as a card. */}
+          <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden rounded-[22px] bg-muted/50">
             <div
               ref={scrollRef}
               id={listId}
               role="listbox"
               aria-label={t('taskbar.uygulamalar')}
               data-launcher-content=""
-              className="dex-scroll h-full overflow-y-auto px-5 pb-6 pt-3 [scrollbar-gutter:stable]"
+              className="dex-scroll h-full overflow-y-auto px-4 pb-6 pt-4 [scrollbar-gutter:stable]"
             >
               <LauncherSections
                 view={view}
@@ -483,7 +492,7 @@ export const AppLauncher = forwardRef(function AppLauncher({
           </div>
         </div>
 
-        <footer className="hidden h-8 shrink-0 items-center justify-center border-t border-border/60 bg-muted/20 text-[10px] text-muted-foreground md:flex">
+        <footer className="-mt-1 hidden h-7 shrink-0 items-center justify-center pb-1.5 text-[10.5px] text-muted-foreground md:flex">
           {t('launcher.ipucu')}
         </footer>
         <p className="sr-only" role="status" aria-live="polite">

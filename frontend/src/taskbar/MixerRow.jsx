@@ -1,10 +1,12 @@
 import React from 'react';
+import { usePanelLook } from './PanelShell.jsx';
 import { motion } from 'framer-motion';
 import { cn } from '../lib/utils.js';
 import { ECHO_HOLDOFF_MS, useRelativeDrag } from '../ui/useRelativeDrag.js';
 import { t } from '../i18n/index.js';
 
-// Ses kaydırıcısı: yalnız TUTAMAÇ sürüklenir, boş track tıklaması değeri atlatmaz (useRelativeDrag).
+// Ses kaydırıcısı: tutamağı yok. Yalnız içinde sağa sola SÜRÜKLENİNCE (göreli) değişir; tıklama hiçbir şey yapmaz —
+// değer asla basılan noktaya atlamaz (kulak güvenliği; useRelativeDrag `anywhere`).
 // Değer her adımda canlı uygulanır (ses anında duyulur; store 200 ms'de bir telefona gönderir). Bırakınca
 // ECHO_HOLDOFF_MS boyunca telefondan dönen gecikmeli `device_volumes_update` yok sayılır: tutamak geri sıçramaz.
 //
@@ -19,6 +21,7 @@ export function MixerRow({
   muted: mutedFlag,
   onToggleMute,
   className,
+  pill = false,          // the panels' 48 px row: a 40 px button and a 40 px track, 4 px from the pill's edge, no second frame
 }) {
   const { trackRef, value: shown, percentage, isDragging, applyValue, sliderProps } = useRelativeDrag({
     value,
@@ -27,8 +30,12 @@ export function MixerRow({
     step: 1,
     onChange,
     holdoffMs: ECHO_HOLDOFF_MS,
+    anywhere: true,
   });
   const percent = Math.round(percentage);
+  // The tray panel writes the level inside the track while the pointer is on it. The level in force, not the one under the
+  // pointer: a press here never moves it.
+  const readout = usePanelLook();
   const muted = onToggleMute ? Boolean(mutedFlag) : shown === 0;
   const glide = isDragging ? { duration: 0 } : { type: 'spring', stiffness: 380, damping: 38, mass: 0.65 };
   return (
@@ -36,7 +43,8 @@ export function MixerRow({
       <button
         type="button"
         className={cn(
-          'grid size-9 shrink-0 place-items-center rounded-full border border-border/60 bg-background shadow-sm transition-all hover:bg-accent active:scale-95 cursor-pointer [&_svg]:size-4',
+          'grid shrink-0 place-items-center rounded-full transition-all hover:bg-accent active:scale-95 cursor-pointer [&_svg]:size-4',
+          pill ? 'size-10 bg-muted' : 'size-9 border border-border/60 bg-background shadow-sm',
           muted && 'bg-muted text-muted-foreground shadow-none'
         )}
         onClick={() => (onToggleMute ? onToggleMute() : applyValue(muted ? Math.ceil(max / 3) : 0))}
@@ -50,9 +58,9 @@ export function MixerRow({
         {...sliderProps}
         aria-label={label}
         aria-valuetext={`%${percent}`}
-        className={cn('mixer-slider relative h-8 flex-1 touch-none select-none outline-none', muted && 'opacity-60')}
+        className={cn('mixer-slider group/level relative flex-1 touch-none select-none rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring', pill ? 'h-10' : 'h-8', isDragging ? 'cursor-grabbing' : 'cursor-ew-resize', muted && 'opacity-60')}
       >
-        <div className="mixer-track pointer-events-none absolute inset-0 overflow-hidden rounded-full border border-border/65 bg-background/70">
+        <div className={cn('mixer-track pointer-events-none absolute inset-0 overflow-hidden rounded-full', pill ? 'bg-muted' : 'border border-border/65 bg-background/70')}>
           <motion.div
             className="mixer-level absolute inset-y-0 left-0 rounded-full bg-primary"
             initial={false}
@@ -83,21 +91,18 @@ export function MixerRow({
             />
           </div>
         </div>
-        {/* Tutamaç: tek sürüklenebilir parça (kenarlarda rayın dışına taşabilir) */}
-        <motion.div
-          data-slider-thumb=""
-          className="absolute top-1/2 z-20 h-0 w-0"
-          initial={false}
-          animate={{ left: `${percentage}%` }}
-          transition={glide}
-        >
-          <div
+        {readout && (
+          <span
+            aria-hidden="true"
             className={cn(
-              'mixer-thumb absolute size-5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-border/70 transition-transform',
-              isDragging ? 'scale-110 cursor-grabbing' : 'cursor-grab'
+              'pointer-events-none absolute right-3 top-1/2 z-20 -translate-y-1/2 text-[11px] font-semibold tabular-nums opacity-0 transition-opacity duration-150 group-hover/level:opacity-100 group-focus-visible/level:opacity-100',
+              isDragging && 'opacity-100',
+              percent > 85 ? 'text-primary-foreground' : 'text-muted-foreground',
             )}
-          />
-        </motion.div>
+          >
+            %{percent}
+          </span>
+        )}
       </div>
     </div>
   );

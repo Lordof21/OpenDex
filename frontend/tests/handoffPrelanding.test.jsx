@@ -19,7 +19,7 @@ vi.mock('../src/settings/SettingsPanel.jsx', () => ({ openOpenDexSettings: vi.fn
 
 import { api } from '../src/lib/api.js';
 import { saveSettings } from '../src/settings/settingsApi.js';
-import { DexSettings } from '../src/taskbar/DexSettings.jsx';
+import { DexSettings, resetDexPanelMemory } from '../src/taskbar/DexSettings.jsx';
 import { ThemeProvider } from '../src/state/ThemeContext.jsx';
 import { HubPanel } from '../src/window/titlebar/HubPanel.jsx';
 import { useWindowHub } from '../src/window/titlebar/useWindowHub.js';
@@ -38,6 +38,7 @@ const MIRROR = { id: 'wm', package: 'com.opendex.screen_mirror', title: 'Telefon
 const windowOf = (id) => useWindowStore.getState().windows.find((w) => w.id === id);
 
 beforeEach(() => {
+  resetDexPanelMemory();
   useWindowStore.setState({ windows: [{ ...X }] });
   api.post.mockClear();
   saveSettings.mockClear();
@@ -136,7 +137,8 @@ describe('DeX Ayarları', () => {
   it('Pencere: Genele uy + üç seçenek; seçim bu pencerenin kendi değeri olur', async () => {
     const { container, getByRole } = renderPanel();
     await act(async () => {});
-    openTab(getByRole, 'Pencere');
+    openTab(getByRole, /Pencere/);
+    fireEvent.click(container.querySelector('[data-section="win-prelanding"]'));
     const group = container.querySelector('[data-window-setting="handoff_prelanding"]').closest('section');
     expect(group).toHaveTextContent('Genel: Otomatik');
     fireEvent.click(within(group).getByRole('button', { name: /^Açık/ }));
@@ -150,7 +152,7 @@ describe('DeX Ayarları', () => {
     useWindowStore.setState({ windows: [{ ...MIRROR }] });
     const { container, getByRole } = renderPanel();
     await act(async () => {});
-    openTab(getByRole, 'Pencere');
+    openTab(getByRole, /Pencere/);
     expect(container.querySelector('[data-window-setting="handoff_prelanding"]')).toBeNull();
   });
 
@@ -158,8 +160,9 @@ describe('DeX Ayarları', () => {
     const { container, getByRole } = renderPanel();
     await act(async () => {});
     openTab(getByRole, 'Sistem');
-    const heading = within(container.querySelector('#dex-pane-system')).getByText('Telefona Aktarırken Ön-İniş');
-    fireEvent.click(within(heading.closest('section')).getByRole('button', { name: /^Kapalı/ }));
+    const head = container.querySelector('#dex-pane-system [data-section="default-prelanding"]');
+    fireEvent.click(head);
+    fireEvent.click(within(head.closest('section')).getByRole('button', { name: /^Kapalı/ }));
     expect(saveSettings).toHaveBeenCalledWith({ handoff_prelanding: 'off' });
   });
 });

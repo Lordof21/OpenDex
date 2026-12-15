@@ -26,6 +26,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { Z_INDEX } from '../ui/zIndex.js';
+import { GlassBack } from '../ui/GlassBack.jsx';
 import { cn } from '../lib/utils.js';
 import { resolveAppDisplayName } from '../desktop/appRegistry.js';
 import { LOCUS_LABEL, appsByLocus, formatCores, formatPercent, startTelemetry, streamSummary, systemCpuResidual, useTelemetry } from '../media/telemetry.js';
@@ -100,7 +101,8 @@ export function DeviceTrayButton({ open, onOpen, className }) {
   );
 }
 
-export const DeviceCenter = forwardRef(function DeviceCenter(motionProps, ref) {
+/** `onBack`: inside the tray panel this header is the screen's back bar (one header, not two). */
+export const DeviceCenter = forwardRef(function DeviceCenter({ onBack, ...motionProps }, ref) {
   const embedded = useContext(EmbeddedPanel);
   useWatchKnownDevices();
   const devices = useDevices();
@@ -144,10 +146,18 @@ export const DeviceCenter = forwardRef(function DeviceCenter(motionProps, ref) {
           ? 'flex h-full w-full flex-col overflow-hidden'
           : 'absolute bottom-[calc(100%+16px)] right-4 z-flyout flex max-h-[min(640px,calc(100vh-82px))] w-[min(368px,calc(100vw-32px))] flex-col overflow-hidden rounded-2xl border border-taskbar-border bg-popover text-popover-foreground shadow-2xl sm:right-24 sm:bg-popover/95 sm:backdrop-blur-xl'}
       >
-        <header className="flex shrink-0 items-center gap-2 border-b border-border/60 px-3.5 py-2.5">
+        {/* Under the tray panel's floating back button there is no bar and no rule. */}
+        <header className={cn('flex shrink-0 items-center gap-2 pr-3.5', embedded ? 'h-12' : 'border-b border-border/60 py-2.5', onBack ? 'pl-2.5' : 'pl-3.5')}>
+          {onBack && <GlassBack onClick={onBack} />}
+          {embedded && onBack && (
+            <motion.span layoutId="nav-devices" aria-hidden="true" style={{ borderRadius: 9 }} className="grid size-7 shrink-0 place-items-center border border-border/70 bg-muted">
+              <Smartphone className="size-4" strokeWidth={1.8} />
+            </motion.span>
+          )}
           <span className="min-w-0 flex-1">
-            <h2 className="truncate text-[12.5px] font-semibold">{t('taskbar.cihaz_merkezi_2')}</h2>
-            {subtitle && <p className="truncate text-[10px] text-muted-foreground">{subtitle}</p>}
+            <h2 className={cn('truncate font-semibold', embedded ? 'text-[13px]' : 'text-[12.5px]')}>{t('taskbar.cihaz_merkezi_2')}</h2>
+            {/* In the tray panel the card right below says the same thing. */}
+            {subtitle && !embedded && <p className="truncate text-[10.5px] text-muted-foreground">{subtitle}</p>}
           </span>
           <IconButton
             label={t('taskbar.cihazlari_yeniden_tara')}
@@ -155,20 +165,21 @@ export const DeviceCenter = forwardRef(function DeviceCenter(motionProps, ref) {
             tooltipPosition="bottom"
             tooltipAlign="end"
             onClick={rescan}
-            className="rounded-[8px]"
           >
             <RotateCw className={cn(scanning && 'animate-spin')} />
           </IconButton>
-          <IconButton
-            label={t('devices.add_device')}
-            size="sm"
-            tooltipPosition="bottom"
-            tooltipAlign="end"
-            onClick={() => openConnectDialog('add')}
-            className="rounded-[8px]"
-          >
-            <Plus />
-          </IconButton>
+          {/* In the tray panel "add a phone" is the row under the list: once is enough. */}
+          {!embedded && (
+            <IconButton
+              label={t('devices.add_device')}
+              size="sm"
+              tooltipPosition="bottom"
+              tooltipAlign="end"
+              onClick={() => openConnectDialog('add')}
+              >
+              <Plus />
+            </IconButton>
+          )}
         </header>
 
         <div className="dex-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden p-2.5">
@@ -180,13 +191,13 @@ export const DeviceCenter = forwardRef(function DeviceCenter(motionProps, ref) {
             )}
           </AnimatePresence>
 
-          <DeviceSection className="mt-3" title={t('devices.section_nearby')} groups={nearby} />
-          <DeviceSection className="mt-3" title={t('taskbar.kayitli_cihazlar')} groups={saved} />
+          <DeviceSection className={cn('mt-3', embedded && 'rounded-2xl border border-border/70 bg-card p-1 shadow-xs')} title={t('devices.section_nearby')} groups={nearby} />
+          <DeviceSection className={cn('mt-3', embedded && 'rounded-2xl border border-border/70 bg-card p-1 shadow-xs')} title={t('taskbar.kayitli_cihazlar')} groups={saved} />
 
           <button
             type="button"
             onClick={() => openConnectDialog('add')}
-            className="mt-3 flex h-9 w-full cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-dashed border-border/80 text-[11px] font-semibold text-muted-foreground outline-none transition-colors duration-150 hover:border-foreground/25 hover:bg-foreground/[0.03] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            className="mt-3 flex h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-full border border-dashed border-border/80 text-[11px] font-semibold text-muted-foreground outline-none transition-colors duration-150 hover:border-foreground/25 hover:bg-foreground/[0.03] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
           >
             <Plus className="size-3.5" /> {t('devices.add_new_device')}
           </button>
@@ -204,7 +215,7 @@ const NoDeviceCard = forwardRef(function NoDeviceCard({ paused, onConnect }, ref
       animate={{ opacity: 1, scale: 1 }}
       exit={{ opacity: 0, scale: 0.98 }}
       transition={{ duration: 0.18 }}
-      className="flex flex-col items-center gap-2.5 rounded-[14px] border border-dashed border-border/70 bg-muted/30 px-4 py-5 text-center"
+      className="flex flex-col items-center gap-2.5 rounded-2xl border border-dashed border-border/70 bg-muted/30 px-4 py-5 text-center"
     >
       <span className="grid size-11 place-items-center rounded-full bg-background text-muted-foreground ring-1 ring-border/70">
         {paused ? <Unplug className="size-5" strokeWidth={1.8} /> : <WifiOff className="size-5" strokeWidth={1.8} />}
@@ -213,7 +224,7 @@ const NoDeviceCard = forwardRef(function NoDeviceCard({ paused, onConnect }, ref
       <p className="max-w-[250px] text-[10.5px] leading-relaxed text-muted-foreground">
         {paused ? t('devices.paused_body') : t('taskbar.telefonu_usb_ile_takin_veya_kablosuz')}
       </p>
-      <Button size="sm" onClick={onConnect} startIcon={<Plus className="size-3.5" />} className="mt-0.5 rounded-[9px]">
+      <Button size="sm" onClick={onConnect} startIcon={<Plus className="size-3.5" />} className="mt-0.5">
         {t('devices.connect_device')}
       </Button>
     </motion.section>
@@ -221,6 +232,7 @@ const NoDeviceCard = forwardRef(function NoDeviceCard({ paused, onConnect }, ref
 });
 
 const ActiveDeviceCard = forwardRef(function ActiveDeviceCard({ group }, ref) {
+  const embedded = useContext(EmbeddedPanel);
   const reduce = useReducedMotion();
   const ui = useDeviceInteractions();
   const busy = useDeviceHubStore((s) => s.busy);
@@ -268,7 +280,7 @@ const ActiveDeviceCard = forwardRef(function ActiveDeviceCard({ group }, ref) {
       exit={{ opacity: 0, scale: 0.98 }}
       transition={{ duration: 0.2, ease: EASE }}
       aria-label={t('devices.active_device', { name: group.name })}
-      className="relative overflow-hidden rounded-[14px] border border-border/70 bg-muted/35 p-3"
+      className={cn('relative overflow-hidden', embedded ? 'rounded-2xl' : 'rounded-2xl border border-border/70 bg-muted/35 p-3')}
     >
       <ProgressStrip active={switching || group.status === 'reconnecting'} className="absolute inset-x-0 top-0 rounded-none" />
 
@@ -278,15 +290,17 @@ const ActiveDeviceCard = forwardRef(function ActiveDeviceCard({ group }, ref) {
         aria-label={`${group.name} — ${status.text}`}
         onContextMenu={handlers.onContextMenu}
         onKeyDown={handlers.onKeyDown}
-        className="-m-1 flex items-start gap-2.5 rounded-[10px] p-1 outline-none focus-visible:ring-2 focus-visible:ring-ring/70"
+        className={cn('flex items-start gap-2.5 outline-none focus-visible:ring-2 focus-visible:ring-ring/70',
+          // Who is bound: a quiet card, the ink only on the phone's picture.
+          embedded ? 'rounded-2xl border border-border/70 bg-card p-3 shadow-xs' : '-m-1 rounded-xl p-1')}
       >
-        <DeviceGlyph group={group} size="lg" />
+        <DeviceGlyph group={group} size="lg" className={embedded ? 'bg-primary text-primary-foreground ring-0' : undefined} />
         <span className="min-w-0 flex-1 pt-0.5">
           <DeviceName group={group} className="block text-[13px] leading-5" fieldClassName="mb-0.5 text-[12.5px]" />
           <span className={cn('block truncate text-[10.5px] font-medium', TONE_TEXT[status.tone])}>
             {working ? BUSY_TEXT[working]?.() || status.text : status.text}
           </span>
-          <span className="mt-0.5 block truncate font-mono text-[9.5px] text-muted-foreground">{group.activeLink?.serial}</span>
+          <span className="mt-0.5 block truncate font-mono text-[10.5px] text-muted-foreground">{group.activeLink?.serial}</span>
         </span>
         <MoreButton group={group} />
       </div>
@@ -298,7 +312,7 @@ const ActiveDeviceCard = forwardRef(function ActiveDeviceCard({ group }, ref) {
         onPick={(link) => switchLink(group, link)}
       />
       <div className="mt-1.5 flex h-8 items-center gap-1.5 px-0.5">
-        <p className={cn('line-clamp-2 min-w-0 flex-1 text-[10px] leading-snug', suggestsUsb(group) && !switching ? 'text-foreground' : 'text-muted-foreground')}>
+        <p className={cn('line-clamp-2 min-w-0 flex-1 text-[10.5px] leading-snug', suggestsUsb(group) && !switching ? 'text-foreground' : 'text-muted-foreground')}>
           {footnote}
         </p>
         {onUsb && !switching && group.wifiLink?.state !== 'device' && <PortChip port={port} onChange={setPort} />}
@@ -329,7 +343,7 @@ const ActiveDeviceCard = forwardRef(function ActiveDeviceCard({ group }, ref) {
         loading={working === 'disconnect'}
         startIcon={<Unplug className="size-3.5" />}
         onClick={() => ui.perform('disconnect', group)}
-        className="mt-3 w-full rounded-[9px] border-border/70 bg-background/70 text-foreground shadow-none transition-[background-color,color,border-color,transform] hover:border-destructive/40 hover:bg-destructive/[0.07] hover:text-destructive active:scale-[0.99]"
+        className="mt-3 w-full rounded-full border-border/70 bg-background/70 text-foreground shadow-none transition-[background-color,color,border-color,transform] hover:border-destructive/40 hover:bg-destructive/[0.07] hover:text-destructive active:scale-[0.99]"
       >
         {t('taskbar.baglantiyi_kes')}
       </Button>
@@ -369,12 +383,12 @@ function CpuBreakdown({ cpuGroups, systemCpu, device }) {
         type="button"
         aria-expanded={open}
         onClick={toggle}
-        className="flex w-full cursor-pointer items-center gap-1.5 rounded-[7px] px-1 py-1 text-left outline-none transition-colors hover:bg-foreground/[0.04] focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex w-full cursor-pointer items-center gap-1.5 rounded-xl px-1 py-1 text-left outline-none transition-colors hover:bg-foreground/[0.04] focus-visible:ring-2 focus-visible:ring-ring"
       >
         <ChevronRight className={cn('size-3 shrink-0 text-muted-foreground transition-transform duration-200', open && 'rotate-90')} />
-        <span className="flex-1 text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">{t('taskbar.islemci_dagilimi')}</span>
+        <span className="flex-1 text-[11.5px] font-semibold text-muted-foreground">{t('taskbar.islemci_dagilimi')}</span>
         {device?.cpu_pct != null && (
-          <span className="font-mono text-[9px] font-semibold text-muted-foreground/90">
+          <span className="font-mono text-[10.5px] font-semibold text-muted-foreground/90">
             {t('taskbar.toplam_formatpercent', { formatPercent: formatPercent(device.cpu_pct) })}
           </span>
         )}
@@ -393,7 +407,7 @@ function CpuBreakdown({ cpuGroups, systemCpu, device }) {
             <div className="pt-1">
               {cpuGroups.map((cpuGroup) => (
                 <div key={cpuGroup.locus} className="mb-1.5 last:mb-0">
-                  <p className="mb-0.5 px-0.5 text-[8px] font-semibold uppercase tracking-wide text-muted-foreground/80">
+                  <p className="mb-0.5 px-0.5 text-[11.5px] font-semibold text-muted-foreground/80">
                     {LOCUS_LABEL[cpuGroup.locus] || cpuGroup.locus}
                   </p>
                   {cpuGroup.apps.map((app) => (
@@ -404,15 +418,15 @@ function CpuBreakdown({ cpuGroups, systemCpu, device }) {
               {systemCpu != null && systemCpu > 0 && (
                 <div className="mt-1.5 border-t border-border/40 pt-1.5">
                   <div
-                    className="flex items-center justify-between gap-2 px-1 py-0.5 text-[10px]"
+                    className="flex items-center justify-between gap-2 px-1 py-0.5 text-[10.5px]"
                     title={t('taskbar.surfaceflinger_ekran_birlestirici_ses')}
                   >
                     <span className="truncate font-medium text-muted-foreground">
                       {t('taskbar.sistem_ekran_yansitma')}
                     </span>
-                    <span className="flex shrink-0 items-center gap-1.5 font-mono text-[9.5px]">
+                    <span className="flex shrink-0 items-center gap-1.5 font-mono text-[10.5px]">
                       {device?.cores && (
-                        <span className="font-sans text-[8.5px] text-muted-foreground/75">
+                        <span className="font-sans text-[10.5px] text-muted-foreground/75">
                           {formatCores(systemCpu, device.cores)}
                         </span>
                       )}
@@ -423,7 +437,7 @@ function CpuBreakdown({ cpuGroups, systemCpu, device }) {
                   </div>
                 </div>
               )}
-              <p className="mt-1 px-0.5 text-[8px] leading-snug text-muted-foreground">
+              <p className="mt-1 px-0.5 text-[10.5px] leading-snug text-muted-foreground">
                 {t('taskbar.pay_telefonun_tum_cekirdeklerinin')}
               </p>
             </div>
@@ -440,21 +454,22 @@ function AppCpuRow({ app, cores }) {
   return (
     <div className="flex items-center gap-2 py-0.5" title={detail.join(' · ')}>
       <AppIcon pkg={app.package} size={16} />
-      <span className="min-w-0 flex-1 truncate text-[10px] text-foreground">{resolveAppDisplayName(app.package)}</span>
+      <span className="min-w-0 flex-1 truncate text-[10.5px] text-foreground">{resolveAppDisplayName(app.package)}</span>
       <span className="h-1 w-14 shrink-0 overflow-hidden rounded-full bg-muted" aria-hidden="true">
         <span className="block h-full rounded-full bg-primary" style={{ width: `${pct == null ? 0 : Math.min(100, Math.max(pct, pct > 0 ? 2 : 0))}%` }} />
       </span>
-      <span className="w-12 shrink-0 text-right font-mono text-[10px] tabular-nums text-foreground">{formatPercent(pct)}</span>
+      <span className="w-12 shrink-0 text-right font-mono text-[10.5px] tabular-nums text-foreground">{formatPercent(pct)}</span>
     </div>
   );
 }
 
 function Metric({ icon: Icon, label, value, title, tone }) {
+  const embedded = useContext(EmbeddedPanel);
   return (
-    <span title={title} className="flex flex-col items-center gap-0.5 rounded-[9px] bg-background/85 px-1 py-1.5 ring-1 ring-border/55">
+    <span title={title} className={cn('flex flex-col items-center gap-0.5 px-1 py-1.5', embedded ? 'rounded-xl border border-border/70 bg-card shadow-xs' : 'rounded-xl bg-background/85 ring-1 ring-border/55')}>
       <Icon className={cn('size-3', tone || 'text-muted-foreground')} />
-      <span className={cn('font-mono text-[10px] font-semibold tabular-nums', tone || 'text-foreground')}>{value}</span>
-      <span className="text-[8px] text-muted-foreground">{label}</span>
+      <span className={cn('font-mono text-[10.5px] font-semibold tabular-nums', tone || 'text-foreground')}>{value}</span>
+      <span className="text-[10.5px] text-muted-foreground">{label}</span>
     </span>
   );
 }

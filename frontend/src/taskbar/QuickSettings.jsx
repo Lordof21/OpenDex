@@ -1,32 +1,19 @@
-import React, { useEffect, forwardRef } from 'react';
+// The taskbar's quick control centre, in the tray panel's language: Wi-Fi and Bluetooth as a phone draws them, six round
+// controls whose icons move, the media volume, then where the sound goes and the clipboard. Its pages (mixer, Wi-Fi,
+// Bluetooth, battery) are the tray panel's own, with the round back button. The tray panel shows only those pages.
+import React, { useContext, useEffect, useState, forwardRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import ClipboardRow from '../clipboard/ClipboardRow.jsx';
-import {
-  AlarmClock,
-  BatteryCharging,
-  BatteryMedium,
-  Bell,
-  BellRing,
-  Bluetooth,
-  ChevronDown,
-  ChevronRight,
-  Flashlight,
-  Monitor,
-  MonitorCog,
-  Music4,
-  Phone,
-  Signal,
-  SlidersHorizontal,
-  Thermometer,
-  Volume2,
-  VolumeX,
-  Wifi,
-  WifiOff,
-} from 'lucide-react';
-import { PanelShell } from './PanelShell.jsx';
-import { cn } from '../lib/utils.js';
+import { AlarmClock, Bell, MonitorCog, Music4, Phone } from 'lucide-react';
+import { EmbeddedPanel, PanelLook, PanelShell } from './PanelShell.jsx';
+import { Travel } from '../ui/travel.jsx';
+import { Segmented } from '../flyout/parts.jsx';
+import SubBar from '../flyout/SubBar.jsx';
+import { PhoneControls } from '../flyout/panes/PhonePane.jsx';
+import { MediaWidget } from './MediaWidget.jsx';
+import { useMediaDeck } from '../state/useMediaDeck.js';
+import { CARD } from '../flyout/parts.jsx';
 import { useSystemStore } from '../state/systemStore.js';
-import { batteryTemperatureC, formatTemperature } from '../state/deviceThermal.js';
 import { updateSettings, useLiveSettings } from '../settings/liveSettings.js';
 import { useAudioMixerStore } from '../state/audioMixerStore.js';
 import { appNameOf } from '../state/mediaSessions.js';
@@ -38,14 +25,21 @@ import SyncFineTune from './SyncFineTune.jsx';
 import BatteryDetail from './BatteryDetail.jsx';
 import WifiDetail from './WifiDetail.jsx';
 import BluetoothDetail from './BluetoothDetail.jsx';
-import { Switch } from '../ui/Switch.jsx';
-import { RouteSelector, routeOption } from '../ui/audioRouting.jsx';
-import { IconTile } from '../ui/Choice.jsx';
-import { PanelHeader } from '../ui/Typography.jsx';
+import { Switch, SwitchThumb } from '../ui/Switch.jsx';
+import { IconButton } from '../ui/IconButton.jsx';
+import { ROUTE_OPTIONS, routeOption } from '../ui/audioRouting.jsx';
 import { subviewMotion } from '../ui/motion.js';
 import { useConnectivityStore } from '../state/connectivityStore.js';
 import MultiFocusChip from '../audioFocus/MultiFocusChip.jsx';
+import { cn } from '../lib/utils.js';
 import { t as tt } from '../i18n/index.js';
+
+const PHONE_SOUNDS = [
+  { id: 'media', icon: Music4, label: 'taskbar.medya_sesi' },
+  { id: 'ring', icon: Phone, label: 'taskbar.zil_sesi' },
+  { id: 'notification', icon: Bell, label: 'taskbar.bildirim_sesi' },
+  { id: 'alarm', icon: AlarmClock, label: 'taskbar.alarm_sesi' },
+];
 
 export const QuickSettings = forwardRef(function QuickSettings({
   view = 'main',
@@ -55,50 +49,29 @@ export const QuickSettings = forwardRef(function QuickSettings({
   onWifi,
   onBluetooth,
   onDex,
+  onMedia,
   ...motionProps
 }, ref) {
   const setView = onView || (() => {});
+  // The tray panel is a fixed 376×560: its mixer uses tighter rows so it fits without scrolling.
+  const embedded = useContext(EmbeddedPanel);
+  const rowClass = embedded ? 'py-0.5' : undefined;
   const systemStore = useSystemStore();
-  const batteryInfo = systemStore?.batteryInfo;
   const hardwareStates = systemStore?.hardwareStates || {};
   const volumeStreams = systemStore?.volumeStreams || [];
 
-  // Live hardware states
-  const flashlight = Boolean(hardwareStates.torch);
-  const silent = Boolean(hardwareStates.mute);
-  const ring = !silent;
-  // Phone panel state is read from the phone by the backend: true | false | null = unknown.
-  // It is never guessed, and a tap only ever sends "on" when the panel is KNOWN to be dark.
-  const screenState = hardwareStates.screen_on;
-  const screenKnown = screenState === true || screenState === false;
-  const screenPower = screenState === true;
-  const screenPending = Boolean(systemStore?.displayPowerPending);
-  const screenStatus = screenPending ? tt('taskbar.degisiyor') : !screenKnown ? tt('taskbar.bilinmiyor') : screenPower ? tt('common.acik_2') : tt('common.kapali_2');
-  const toggleScreenPower = () => {
-    if (screenPending) return;
-    systemStore?.setDisplayPowerState?.(screenState === false);
-  };
-  const mobileData = Boolean(hardwareStates.mobile_data);
-
-  // Wi-Fi / Bluetooth tiles: a tap toggles, the › opens the detail page. The tile names the
-  // connected network / device count once the detail data is known.
+  // The detail pages' own switches.
   const wifiOn = hardwareStates.wifi !== false && wifi;
   const btOn = hardwareStates.bluetooth !== false && bluetooth;
   const toggleWifi = onWifi || (() => systemStore?.toggleHardwareState?.('wifi'));
   const toggleBluetooth = onBluetooth || (() => systemStore?.toggleHardwareState?.('bluetooth'));
-  const wifiStatus = useConnectivityStore((s) => s.wifi);
-  const btStatus = useConnectivityStore((s) => s.bt);
-  const connectionState = systemStore?.connectionState;
-  const wifiSummary = wifiStatus?.connected ? wifiStatus.ssid : null;
-  const btConnectedCount = btStatus?.ok && !btStatus.readonly ? (btStatus.devices || []).filter((d) => d.connected).length : 0;
-  const btSummary = btConnectedCount ? tt('taskbar.btconnectedcount_cihaz_bagli', { btConnectedCount }) : null;
-
+  // The icons of what is on play when the panel opens (the first paint never moves; the next value replays them).
+  const [play, setPlay] = useState(0);
+  const media = useMediaDeck();
   useEffect(() => {
-    if (view !== 'main' || connectionState !== 'connected') return;
-    const store = useConnectivityStore.getState();
-    store.loadWifi();
-    store.loadBt();
-  }, [view, connectionState]);
+    const frame = requestAnimationFrame(() => setPlay(1));
+    return () => cancelAnimationFrame(frame);
+  }, []);
 
   // A toggle changes what the detail page shows: re-read shortly after (the radio needs a moment).
   const toggleFromDetail = (key) => {
@@ -150,139 +123,78 @@ export const QuickSettings = forwardRef(function QuickSettings({
     alarmMax: alarmStream?.max ?? 15,
   };
 
+  // The same four streams as the mixer's, keyed for the controls page.
+  const sounds = {
+    media: { stream: 3, value: channelVolumes.media, max: channelVolumes.mediaMax },
+    ring: { stream: 2, value: channelVolumes.ring, max: channelVolumes.ringMax },
+    notification: { stream: 5, value: channelVolumes.notification, max: channelVolumes.notificationMax },
+    alarm: { stream: 4, value: channelVolumes.alarm, max: channelVolumes.alarmMax },
+  };
+
   const handleStreamChange = (streamId, val) => {
     systemStore?.setStreamVolumeLevel?.(streamId, val);
   };
-
-  // The pill shows what the phone last said; before its first answer (or without a phone) there is nothing to show — never a stand-in.
-  const batteryLevel = batteryInfo?.level ?? null;
-  const batteryTemp = formatTemperature(batteryTemperatureC(batteryInfo));
-  const batteryDetail =
-    [
-      batteryLevel != null && `%${batteryLevel}`,
-      batteryInfo && (batteryInfo.is_charging ? tt('common.sarj_oluyor') : tt('taskbar.pilde')),
-      batteryTemp !== '—' && batteryTemp,
-    ]
-      .filter(Boolean)
-      .join(' · ') || tt('taskbar.telefon_pili_okunamiyor');
 
   const direction = view === 'main' ? -1 : 1;
 
   return (
     <PanelShell
       ref={ref} {...motionProps}
-      // One height for every page, so switching between them never makes the panel jump; the main page keeps its controls at
-      // their natural size from the top and leaves the spare room at the bottom.
+      // One height for every page: going to the mixer or Wi-Fi and back never makes the panel jump. The controls page fills it
+      // (the phone's sounds take what is left), so it has no empty middle either.
       className="right-4 h-[min(580px,calc(100vh-82px))] w-[min(380px,calc(100vw-32px))] overflow-hidden p-2.5"
     >
+      <PanelLook.Provider value>
       <AnimatePresence initial={false} mode="wait" custom={direction}>
         {view === 'main' && (
           <motion.div
             key="quick-main"
-            className="flex h-full flex-col"
+            className="flex h-full flex-col gap-2"
             {...subviewMotion(-1)}
           >
-            <div className="mb-2 flex h-7 shrink-0 items-center justify-between px-1">
-              <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-               {tt('taskbar.hizli_kontrol_merkezi')}
-              </span>
-              <BatteryPill
-                level={batteryLevel}
-                temp={batteryTemp}
-                onClick={() => setView('battery')}
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-1.5">
-              <QuickWideTile
-                icon={wifiOn ? Wifi : WifiOff}
-                title={tt('taskbar.wi_fi')}
-                status={wifiOn ? wifiSummary || tt('common.acik_2') : tt('common.kapali_2')}
-                active={wifiOn}
-                onClick={toggleWifi}
-                onDetail={() => setView('wifi')}
-                detailLabel={tt('taskbar.wi_fi_ayrintilari')}
-              />
-              <QuickWideTile
-                icon={Bluetooth}
-                title={tt('taskbar.bluetooth')}
-                status={btOn ? btSummary || tt('common.acik_2') : tt('common.kapali_2')}
-                active={btOn}
-                onClick={toggleBluetooth}
-                onDetail={() => setView('bluetooth')}
-                detailLabel={tt('taskbar.bluetooth_ayrintilari')}
-              />
-            </div>
-
-            <div className="mt-2 grid shrink-0 auto-rows-[68px] grid-cols-3 gap-1">
-              <IconTile
-                icon={Flashlight}
-                title={tt('taskbar.fener')}
-                status={flashlight ? tt('common.acik_2') : tt('common.kapali_2')}
-                active={flashlight}
-                onClick={() => systemStore?.toggleHardwareState?.('torch')}
-              />
-              <IconTile
-                icon={silent ? VolumeX : Volume2}
-                title={tt('taskbar.sessiz_mod')}
-                status={silent ? tt('common.acik_2') : tt('common.kapali_2')}
-                active={silent}
-                onClick={() => systemStore?.toggleHardwareState?.('mute')}
-              />
-              <IconTile
-                icon={BellRing}
-                title={tt('taskbar.zil_sesi_2')}
-                status={ring ? tt('common.acik_2') : tt('common.kapali_2')}
-                active={ring}
-                onClick={() => systemStore?.toggleHardwareState?.('mute')}
-              />
-              <IconTile
-                icon={Monitor}
-                title={tt('taskbar.ekran_gucu')}
-                status={screenStatus}
-                active={screenPower}
-                onClick={toggleScreenPower}
-              />
-              <IconTile
-                icon={MonitorCog}
-                title={tt('taskbar.ekran_uyanik')}
-                status={screenStatus}
-                active={screenPower}
-                onClick={toggleScreenPower}
-              />
-              <IconTile
-                icon={Signal}
-                title={tt('taskbar.mobil_veri')}
-                status={mobileData ? tt('common.acik_2') : tt('common.kapali_2')}
-                active={mobileData}
-                onClick={() => systemStore?.toggleHardwareState?.('mobile_data')}
-              />
-            </div>
-
-            <div className="mt-2 grid shrink-0 gap-1.5">
+            <header className="flex h-9 shrink-0 items-center gap-2 pl-1.5">
+              <h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold tracking-[-0.015em]">{tt('taskbar.hizli_kontrol_merkezi')}</h2>
+              {/* The DeX panel is about the windows, not the phone: a way there in the header, not among the phone's controls. */}
               {onDex && (
-                <QuickNavRow
-                  icon={MonitorCog}
-                  title={tt('taskbar.dex_hizli_ayarlari')}
-                  detail={tt('taskbar.masaustu_modu_cozunurluk_dpi_goruntu')}
-                  onClick={onDex}
-                />
+                <IconButton label={tt('taskbar.dex_hizli_ayarlari')} tooltipPosition="bottom" tooltipAlign="end" onClick={onDex}>
+                  <MonitorCog />
+                </IconButton>
               )}
-              <QuickNavRow
-                icon={SlidersHorizontal}
-                title={tt('taskbar.cok_kanalli_mikser')}
-                detail={tt('taskbar.medya_zil_bildirim_alarm_canli')}
-                onClick={() => setView('mixer')}
+            </header>
+            <PhoneControls play={play} onView={setView} onRadio={(key) => (key === 'wifi' ? toggleWifi : toggleBluetooth)()} />
+            {/* What is playing, as a phone's control centre shows it; pressing it opens the media centre. */}
+            {media.active && (
+              <MediaWidget
+                wide
+                media={media.active}
+                playing={media.playing}
+                count={media.sessions.length}
+                onOpen={onMedia}
+                onToggle={media.toggle}
+                onStep={media.step}
+                onSeek={(percent) => media.seek(media.active.id, percent)}
               />
-              <OutputSelector value={output} onChange={handleOutputChange} isDefault={perAppSupported} />
-              <ClipboardRow />
-              <QuickNavRow
-                icon={BatteryCharging}
-                title={tt('taskbar.pil_durumu_teshis')}
-                detail={batteryDetail}
-                onClick={() => setView('battery')}
-              />
-            </div>
+            )}
+            {/* The phone's sounds, knobless (a click never jumps them): the rows share the height that is left. */}
+            <section aria-label={tt('taskbar.telefon_android_akislari')} className={cn(CARD, 'flex min-h-0 flex-1 flex-col px-3 py-1.5')}>
+              <p className="shrink-0 pt-0.5 text-[11.5px] font-semibold text-muted-foreground">{tt('taskbar.telefon_android_akislari')}</p>
+              <div className="flex min-h-0 flex-1 flex-col justify-evenly">
+                {PHONE_SOUNDS.map(({ id, icon, label }) => (
+                  <MixerRow
+                    key={id}
+                    icon={icon}
+                    label={tt(label)}
+                    value={sounds[id].value}
+                    max={sounds[id].max}
+                    onChange={(val) => handleStreamChange(sounds[id].stream, val)}
+                    className="border-b-0 py-0.5"
+                  />
+                ))}
+              </div>
+            </section>
+            {/* What the PC does with the phone's sound and clipboard, under the controls. */}
+            <OutputSelector value={output} onChange={handleOutputChange} isDefault={perAppSupported} />
+            <ClipboardRow className="rounded-full bg-card pl-3" />
           </motion.div>
         )}
 
@@ -293,12 +205,8 @@ export const QuickSettings = forwardRef(function QuickSettings({
             {...subviewMotion(1)}
           >
             <QuickSubHeader
-              title={tt('taskbar.cok_kanalli_mikser')}
-              subtitle={
-                perAppSupported
-                  ? tt('taskbar.dex_teki_uygulamalar_ve_telefonun_ses')
-                  : tt('taskbar.android_sistem_ses_akislari_ve')
-              }
+              // In the tray panel the title is the word that was pressed.
+              title={<Travel id="mixer">{tt('flyout.mikser')}</Travel>}
               onBack={() => setView('main')}
             />
             <div className="dex-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden pb-1">
@@ -311,6 +219,7 @@ export const QuickSettings = forwardRef(function QuickSettings({
                   value={channelVolumes.media}
                   max={channelVolumes.mediaMax}
                   onChange={(val) => handleStreamChange(3, val)}
+                  className={rowClass}
                 />
                 <MixerRow
                   icon={Phone}
@@ -318,6 +227,7 @@ export const QuickSettings = forwardRef(function QuickSettings({
                   value={channelVolumes.ring}
                   max={channelVolumes.ringMax}
                   onChange={(val) => handleStreamChange(2, val)}
+                  className={rowClass}
                 />
                 <MixerRow
                   icon={Bell}
@@ -325,6 +235,7 @@ export const QuickSettings = forwardRef(function QuickSettings({
                   value={channelVolumes.notification}
                   max={channelVolumes.notificationMax}
                   onChange={(val) => handleStreamChange(5, val)}
+                  className={rowClass}
                 />
                 <MixerRow
                   icon={AlarmClock}
@@ -332,6 +243,7 @@ export const QuickSettings = forwardRef(function QuickSettings({
                   value={channelVolumes.alarm}
                   max={channelVolumes.alarmMax}
                   onChange={(val) => handleStreamChange(4, val)}
+                  className={rowClass}
                 />
               </MixerSection>
               <div className="mt-2">
@@ -348,11 +260,10 @@ export const QuickSettings = forwardRef(function QuickSettings({
             {...subviewMotion(1)}
           >
             <QuickSubHeader
-              title={tt('taskbar.wi_fi')}
-              subtitle={tt('taskbar.bagli_ag_cevredeki_ve_kayitli_aglar')}
+              title={<Travel id="wifi">{tt('taskbar.wi_fi')}</Travel>}
               onBack={() => setView('main')}
               action={
-                <Switch checked={wifiOn} label={tt('taskbar.wi_fi_ac_kapat')} onChange={() => toggleFromDetail('wifi')} />
+                <Switch size="lg" checked={wifiOn} label={tt('taskbar.wi_fi_ac_kapat')} onChange={() => toggleFromDetail('wifi')} />
               }
             />
             <div className="dex-scroll min-h-0 flex-1 overflow-y-auto">
@@ -368,11 +279,11 @@ export const QuickSettings = forwardRef(function QuickSettings({
             {...subviewMotion(1)}
           >
             <QuickSubHeader
-              title={tt('taskbar.bluetooth')}
-              subtitle={tt('taskbar.bagli_ve_eslesmis_cihazlar')}
+              title={<Travel id="bluetooth">{tt('taskbar.bluetooth')}</Travel>}
               onBack={() => setView('main')}
               action={
                 <Switch
+                  size="lg"
                   checked={btOn}
                   label={tt('taskbar.bluetooth_ac_kapat')}
                   onChange={() => toggleFromDetail('bluetooth')}
@@ -393,126 +304,23 @@ export const QuickSettings = forwardRef(function QuickSettings({
           >
             <QuickSubHeader
               title={tt('common.pil')}
-              subtitle={tt('taskbar.saglik_sarj_ve_sicaklik')}
               onBack={() => setView('main')}
             />
             <BatteryDetail />
           </motion.div>
         )}
       </AnimatePresence>
+      </PanelLook.Provider>
     </PanelShell>
   );
 });
 
-// A tap on the tile toggles; the › area (when `onDetail` is given) opens the detail page — two sibling buttons, never
-// nested, so each has its own focus stop and accessible name.
-function QuickWideTile({ icon: Icon, title, status, active, onClick, onDetail, detailLabel }) {
+/** The round frosted back button and the page's name, as on a phone (no header bar). */
+function QuickSubHeader({ title, onBack, action }) {
   return (
-    <div
-      className={cn(
-        'flex h-14 overflow-hidden rounded-md border border-transparent bg-muted/70 transition-colors',
-        active && 'border-primary/20 bg-primary text-primary-foreground'
-      )}
-    >
-      <button
-        type="button"
-        className={cn(
-          'flex min-w-0 flex-1 items-center justify-start gap-3 px-3 text-left transition-colors hover:bg-accent/70 cursor-pointer',
-          active && 'hover:bg-primary-foreground/10 hover:text-primary-foreground'
-        )}
-        onClick={onClick}
-        aria-pressed={active}
-      >
-        <span
-          className={cn(
-            'grid size-8 shrink-0 place-items-center rounded-full bg-background/65 text-foreground',
-            active && 'bg-primary-foreground text-primary'
-          )}
-        >
-          <Icon className="size-4" />
-        </span>
-        <span className="min-w-0">
-          <span className="block text-[11px] font-semibold leading-tight">{title}</span>
-          <span
-            className={cn(
-              'block truncate text-[9px] leading-tight',
-              active ? 'text-primary-foreground/70' : 'text-muted-foreground'
-            )}
-            title={status}
-          >
-            {status}
-          </span>
-        </span>
-      </button>
-      {onDetail && (
-        <button
-          type="button"
-          className={cn(
-            'grid w-8 shrink-0 place-items-center border-l border-foreground/10 transition-colors hover:bg-accent/70 cursor-pointer',
-            active && 'border-primary-foreground/20 hover:bg-primary-foreground/10'
-          )}
-          onClick={onDetail}
-          aria-label={detailLabel || tt('taskbar.title_ayrintilari', { title })}
-          title={detailLabel || tt('taskbar.title_ayrintilari', { title })}
-        >
-          <ChevronRight className="size-4" />
-        </button>
-      )}
+    <div className="-mx-2.5 -mt-2.5 shrink-0">
+      <SubBar title={title} onBack={onBack} backLabel={tt('taskbar.hizli_ayarlara_don')} action={action} />
     </div>
-  );
-}
-
-function QuickNavRow({ icon: Icon, title, detail, onClick }) {
-  return (
-    <button
-      type="button"
-      aria-label={title}
-      className="flex h-11 w-full items-center justify-start gap-3 rounded-md border border-border/60 bg-muted/55 px-3 transition-colors hover:bg-accent/65 cursor-pointer"
-      onClick={onClick}
-    >
-      <span className="grid size-7 shrink-0 place-items-center rounded-full bg-background">
-        <Icon className="size-3.5" />
-      </span>
-      <span className="min-w-0 text-left">
-        <span className="block text-[10px] font-semibold">{title}</span>
-        <span className="block truncate text-[8px] text-muted-foreground">{detail}</span>
-      </span>
-      <ChevronDown className="ml-auto size-3 -rotate-90 text-muted-foreground" />
-    </button>
-  );
-}
-
-function QuickSubHeader({ title, subtitle, onBack, action }) {
-  return (
-    <PanelHeader
-      size="sm"
-      title={title}
-      subtitle={subtitle}
-      onBack={onBack}
-      backLabel={tt('taskbar.hizli_ayarlara_don')}
-      action={action}
-      className="h-11 shrink-0 gap-2 border-b border-border/70 px-1 pb-2"
-    />
-  );
-}
-
-function BatteryPill({ level, temp, onClick }) {
-  const formattedTemp = typeof temp === 'string' ? temp.replace(' °C', '°') : `${temp}°`;
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={tt('taskbar.pil_ayrintilari')}
-      className="flex shrink-0 items-center gap-1.5 rounded-full border border-border/60 bg-muted/60 px-2 py-1 transition-colors hover:bg-accent/70 cursor-pointer"
-    >
-      <BatteryMedium className="size-3.5 text-status-active" />
-      <span className="font-mono text-[9px] font-semibold tabular-nums">{level != null ? `%${level}` : '—'}</span>
-      <span className="size-0.5 rounded-full bg-muted-foreground/50" />
-      <Thermometer className="size-3 text-window-close" />
-      <span className="font-mono text-[9px] font-medium tabular-nums text-muted-foreground">
-        {formattedTemp}
-      </span>
-    </button>
   );
 }
 
@@ -526,7 +334,7 @@ function AppAudioSection({ mode }) {
 
   if (mode === 'legacy') {
     return (
-      <p className="mt-2 rounded-lg border border-border/60 bg-muted/35 px-3 py-2 text-[10px] text-muted-foreground">
+      <p className="mt-2 rounded-2xl border border-border/60 bg-muted/35 px-3 py-2 text-[10.5px] text-muted-foreground">
        {tt('taskbar.uygulama_basina_ses_android_13')}
       </p>
     );
@@ -548,21 +356,16 @@ function AppAudioSection({ mode }) {
       {rows.length ? (
         rows.map((app) => <AppMixerRow key={app.package} app={app} label={titleFor(app.package) || appNameOf(app.package)} />)
       ) : (
-        <p className="py-2.5 text-[10px] text-muted-foreground">
+        <p className="py-2.5 text-[10.5px] text-muted-foreground">
          {tt('taskbar.acik_uygulama_penceresi_yok_pencerede')}
         </p>
       )}
       {rows.some((a) => a.live_route === 'both') && <SyncFineTune className="border-t border-border/55" />}
       {rows.length > 1 && (
-        <label className="flex cursor-pointer items-center gap-2 border-t border-border/55 py-2 text-[10px] text-muted-foreground">
-          <input
-            type="checkbox"
-            className="accent-primary"
-            checked={duckOthers}
-            onChange={(e) => setDuckOthers(e.target.checked)}
-          />
-         {tt('taskbar.odaktaki_pencere_disindakilerin')}
-        </label>
+        <button type="button" role="switch" aria-checked={duckOthers} onClick={() => setDuckOthers(!duckOthers)} className="flex w-full cursor-pointer items-center gap-2 border-t border-border/55 py-1.5 text-left text-[10.5px] text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <span className="min-w-0 flex-1">{tt('taskbar.odaktaki_pencere_disindakilerin')}</span>
+          <SwitchThumb checked={duckOthers} />
+        </button>
       )}
     </MixerSection>
   );
@@ -570,17 +373,10 @@ function AppAudioSection({ mode }) {
 
 function OutputSelector({ value, onChange, isDefault = false }) {
   return (
-    <div className="flex items-center gap-2 rounded-md border border-border/60 bg-muted/55 px-2 py-2">
-      <span className="flex min-w-0 flex-1 items-center gap-2">
-        <Volume2 className="size-3.5 shrink-0 text-muted-foreground" />
-        <span
-          className="truncate text-[10px] font-semibold"
-          title={isDefault ? tt('taskbar.kendi_cikisi_secilmemis_uygulamalar') : undefined}
-        >
-          {isDefault ? tt('taskbar.varsayilan_cikis') : tt('common.ses_cikisi')}
-        </span>
-      </span>
-      <RouteSelector label={tt('taskbar.ses_cikisi_hedefi')} semantics="toggle" value={routeOption(value).value} onChange={onChange} />
+    // Name above, choices across the whole width: beside the name "Phone" did not fit.
+    <div className="rounded-2xl border border-border/70 bg-card p-2 shadow-xs">
+      <p className="px-1 pb-1.5 text-[11.5px] font-semibold text-muted-foreground" title={isDefault ? tt('taskbar.kendi_cikisi_secilmemis_uygulamalar') : undefined}>{isDefault ? tt('taskbar.varsayilan_cikis') : tt('common.ses_cikisi')}</p>
+      <Segmented ink label={tt('taskbar.ses_cikisi_hedefi')} value={routeOption(value).value} onChange={onChange} options={ROUTE_OPTIONS.map(({ value: route, label, icon }) => ({ value: route, label, icon }))} />
     </div>
   );
 }

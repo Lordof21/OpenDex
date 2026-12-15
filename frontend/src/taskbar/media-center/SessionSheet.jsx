@@ -33,7 +33,7 @@ function SessionRow({ session, onSelect, onToggle, onSeek }) {
   return (
     <div
       className={cn(
-        'media-row group/row relative flex h-14 items-center gap-2 rounded-xl pl-1.5 pr-1.5 transition-colors duration-150',
+        'media-row group/row relative flex h-12 items-center gap-2 rounded-full pl-1 pr-1 transition-colors duration-150',
         playing ? 'bg-[var(--media-ink-faint)]' : 'hover:bg-foreground/[0.05]',
       )}
       data-playing={playing ? 'true' : 'false'}
@@ -41,7 +41,7 @@ function SessionRow({ session, onSelect, onToggle, onSeek }) {
       <button
         type="button"
         onClick={() => onSelect?.(session.id)}
-        className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-full text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
         aria-label={t('taskbar.title_artist_ana_oynaticiya_tasi', { title, artist })}
         data-tooltip={t('taskbar.ana_oynaticiya_tasi')}
       >
@@ -49,9 +49,9 @@ function SessionRow({ session, onSelect, onToggle, onSeek }) {
           src={session.art}
           pkg={session.package}
           pending={session.artPending}
-          size={44}
-          iconSize={28}
-          className="rounded-[10px] shadow-sm transition-transform duration-150 ease-out group-active/row:scale-[0.96]"
+          size={40}
+          iconSize={26}
+          className="rounded-full shadow-sm transition-transform duration-150 ease-out group-active/row:scale-[0.96]"
         >
           {playing && (
             <span className="absolute inset-x-0 bottom-0 flex justify-center bg-gradient-to-t from-scrim/70 to-transparent pb-1 pt-3" aria-hidden="true">
@@ -62,14 +62,15 @@ function SessionRow({ session, onSelect, onToggle, onSeek }) {
         {/* Metin iki katman: dinlenirken ad + "sanatçı · uygulama"; üzerine gelince ad 4 px yükselir, alt satır yukarı
             kayıp söner ve yerine kaydırıcı gelir (index.css .media-row-*). Satır yüksekliği değişmez. */}
         <span className="relative h-full min-w-0 flex-1">
-          <span className="media-row-title absolute inset-x-0 top-[11px] block truncate text-[13px] font-semibold leading-[17px] text-foreground">{title}</span>
-          <span className="media-row-sub absolute inset-x-0 top-[30px] block truncate text-[11.5px] leading-[15px] text-muted-foreground">{artist} · {session.source}</span>
+          <span className="media-row-title absolute inset-x-0 top-[7px] block truncate text-[12.5px] font-semibold leading-[17px] text-foreground">{title}</span>
+          <span className="media-row-sub absolute inset-x-0 top-[25px] block truncate text-[10.5px] leading-[15px] text-muted-foreground">{artist} · {session.source}</span>
         </span>
       </button>
 
       {/* Konum kaydırıcısı: seçme düğmesinin KARDEŞİ (iç içe etkileşim yok); alt satırın yerine oturur. Sol kenar =
-          satır iç boşluğu 6 + kapak 44 + aralık 12 = 62 px; sağ kenar = oynat düğmesi 36 + aralık 8 + iç boşluk 6 = 50 px. */}
-      <div className="media-row-scrub absolute left-[62px] right-[50px] top-[28px]" data-testid="session-row-scrubber">
+          satır iç boşluğu 4 + kapak 40 + aralık 12 = 56 px; sağ kenar = oynat düğmesi 40 + aralık 8 + iç boşluk 4 = 52 px
+          (48 px'lik ana satır: kapak ve düğme kenardan 4 px). */}
+      <div className="media-row-scrub absolute left-[56px] right-[52px] top-[24px]" data-testid="session-row-scrubber">
         <Scrubber
           size="sm"
           showTimes
@@ -80,7 +81,7 @@ function SessionRow({ session, onSelect, onToggle, onSeek }) {
           durationMs={clock.durationMs}
           live={playing && !(clock.durationMs > 0)}
           onCommit={(percent) => onSeek?.(session.id, percent)}
-          className="gap-2 text-[10px] leading-[16px]"
+          className="gap-2 text-[10.5px] leading-[16px]"
         />
       </div>
 
@@ -90,7 +91,7 @@ function SessionRow({ session, onSelect, onToggle, onSeek }) {
         aria-label={label}
         data-tooltip={label}
         data-tooltip-align="end"
-        className="relative grid size-9 shrink-0 cursor-pointer place-items-center rounded-full outline-none transition-transform duration-150 ease-out hover:scale-105 active:scale-[0.92] focus-visible:ring-2 focus-visible:ring-ring"
+        className="relative grid size-10 shrink-0 cursor-pointer place-items-center rounded-full outline-none transition-transform duration-150 ease-out hover:scale-105 active:scale-[0.92] focus-visible:ring-2 focus-visible:ring-ring"
       >
         <svg viewBox="0 0 36 36" className="absolute inset-0 size-full -rotate-90" aria-hidden="true">
           <circle cx="18" cy="18" r={RING_R} fill="none" strokeWidth="2" className="stroke-foreground/[0.12]" />
@@ -101,7 +102,7 @@ function SessionRow({ session, onSelect, onToggle, onSeek }) {
             strokeDashoffset={RING_C * (1 - Math.min(100, Math.max(0, clock.percent)) / 100)}
           />
         </svg>
-        <span className={cn('grid size-6 place-items-center rounded-full', playing ? 'bg-[var(--media-ink)] text-[var(--media-on-ink)]' : 'bg-foreground/[0.08] text-foreground')}>
+        <span className={cn('grid size-7 place-items-center rounded-full', playing ? 'bg-[var(--media-ink)] text-[var(--media-on-ink)]' : 'bg-foreground/[0.08] text-foreground')}>
           {playing ? <Pause className="size-3 fill-current" /> : <Play className="ml-px size-3 fill-current" />}
         </span>
       </button>
@@ -114,15 +115,15 @@ export function SessionSheet({ sessions, showPauseAll, onSelect, onToggle, onSee
   return (
     <section aria-label={t('taskbar.diger_aktif_akislar')}>
       <div className="flex h-6 items-center justify-between">
-        <h3 className="flex items-center gap-2 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-foreground/60">
+        <h3 className="flex items-center gap-2 text-[11.5px] font-semibold text-muted-foreground">
           {t('taskbar.diger_akislar')}
-          <span className="grid h-4 min-w-4 place-items-center rounded-full bg-foreground/[0.08] px-1 text-[9.5px] tracking-normal text-foreground/70">{sessions.length}</span>
+          <span className="grid h-4 min-w-4 place-items-center rounded-full bg-foreground/[0.08] px-1 text-[10px] tracking-normal text-foreground/70">{sessions.length}</span>
         </h3>
         {showPauseAll && (
           <button
             type="button"
             onClick={onPauseAll}
-            className="-mr-2 inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-full px-2 text-[11.5px] font-semibold text-foreground/70 outline-none transition-colors hover:bg-foreground/[0.07] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            className="-mr-2 inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full px-3 text-[11.5px] font-semibold text-foreground/70 outline-none transition-colors hover:bg-foreground/[0.07] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
           >
             <Pause className="size-3 fill-current" />
             {t('taskbar.tumunu_duraklat')}

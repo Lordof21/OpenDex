@@ -8,12 +8,16 @@ import AppIcon from '../ui/AppIcon.jsx';
 import { LevelMeter, RouteSelector, audioErrorText } from '../ui/audioRouting.jsx';
 import { effectiveRoute, useAudioMixerStore } from '../state/audioMixerStore.js';
 import { MixerRow } from './MixerRow.jsx';
+import { usePanelLook } from './PanelShell.jsx';
+import { RouteDot } from '../ui/RouteDot.jsx';
 import { t } from '../i18n/index.js';
 
 export default function AppMixerRow({ app, label }) {
   const setRoute = useAudioMixerStore((s) => s.setRoute);
   const setVolume = useAudioMixerStore((s) => s.setVolume);
   const toggleMuted = useAudioMixerStore((s) => s.toggleMuted);
+  // The tray panel: the route is one round button beside the level (a click swaps, a right click or long press lists).
+  const compact = usePanelLook();
   const name = label || app.package;
   const errorText = audioErrorText(app.error);
 
@@ -29,14 +33,18 @@ export default function AppMixerRow({ app, label }) {
         <span className="min-w-0 flex-1 truncate text-[11px] font-semibold" title={app.package}>
           {name}
         </span>
-        <RouteSelector
-          value={route}
-          onChange={(next) => setRoute(app.package, next)}
-          label={t('taskbar.name_ses_cikisi', { name })}
-        />
+        {!compact && (
+          <RouteSelector
+            value={route}
+            onChange={(next) => setRoute(app.package, next)}
+            label={t('taskbar.name_ses_cikisi', { name })}
+          />
+        )}
       </div>
+      <div className={compact ? 'flex items-center gap-2' : undefined}>
+      <div className="min-w-0 flex-1">
       {phoneNote ? (
-        <p className="mt-1.5 flex items-center gap-1.5 pl-7 text-[10px] text-muted-foreground">
+        <p className="mt-1.5 flex items-center gap-1.5 pl-7 text-[10.5px] text-muted-foreground">
           <PhoneSoundIcon className="size-3" />
           {phoneNote}
         </p>
@@ -55,8 +63,11 @@ export default function AppMixerRow({ app, label }) {
           <LevelMeter windowIds={app.windows} className="ml-12" />
         </>
       )}
+      </div>
+      {compact && <RouteDot value={route} onChange={(next) => setRoute(app.package, next)} label={t('taskbar.name_ses_cikisi', { name })} className="size-9" />}
+      </div>
       {errorText && (
-        <p className="mt-1 pl-7 text-[9.5px] leading-snug text-destructive" title={app.error}>
+        <p className="mt-1 pl-7 text-[10.5px] leading-snug text-destructive" title={app.error}>
           {errorText}
         </p>
       )}

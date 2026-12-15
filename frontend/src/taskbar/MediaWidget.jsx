@@ -16,6 +16,7 @@ import { useArtAccent } from '../ui/media/mediaAccent.js';
 import { useSessionClock } from '../ui/media/useSessionClock.js';
 import { cn, getAlbumArtUrl } from '../lib/utils.js';
 import { t } from '../i18n/index.js';
+import { Travel } from '../ui/travel.jsx';
 
 export function MediaWidget({
   media,
@@ -42,9 +43,10 @@ export function MediaWidget({
       role="group"
       aria-label={t('taskbar.medya_oynatici')}
       className={cn(
-        'media-scope group/media relative h-11 select-none items-center gap-1 rounded-[14px] border pl-1 pr-1.5 shadow-sm transition-colors duration-200',
-        wide ? 'flex w-full' : 'hidden self-center justify-self-start min-[430px]:flex',
-        active ? 'border-[var(--media-ink-soft)]' : 'border-taskbar-border/50 hover:border-taskbar-border/80',
+        'media-scope group/media relative select-none items-center gap-1 border transition-colors duration-200',
+        // The panels' row: a 48 px pill whose cover and play disc (40 px) sit 4 px from its edge, like every other row there.
+        wide ? 'flex h-12 w-full gap-2 rounded-full p-[3px] shadow-xs' : 'hidden h-11 self-center justify-self-start rounded-full pl-1 pr-1 shadow-sm min-[430px]:flex',
+        active ? 'border-[var(--media-ink-soft)]' : wide ? 'border-border/70' : 'border-taskbar-border/50 hover:border-taskbar-border/80',
       )}
       data-accent={accent ? 'on' : undefined}
       style={accent ? { '--media-accent': accent } : undefined}
@@ -60,7 +62,7 @@ export function MediaWidget({
             className="absolute inset-0 size-full scale-150 object-cover opacity-25 blur-xl saturate-150"
           />
         )}
-        <span className="absolute inset-0 bg-taskbar/55" />
+        <span className={cn('absolute inset-0', wide ? 'bg-card/80' : 'bg-taskbar/55')} />
         <span className="absolute inset-0 bg-[radial-gradient(120px_60px_at_18px_50%,var(--media-ink-faint),transparent)]" />
         <span className="absolute inset-x-0 bottom-0 h-[2px] bg-taskbar-foreground/10 lg:hidden" hidden={wide}>
           <span className="block h-full bg-[var(--media-ink)] transition-[width] duration-[250ms] ease-linear" style={{ width: `${clock.percent}%` }} />
@@ -69,21 +71,23 @@ export function MediaWidget({
 
       <button
         type="button"
-        className="relative z-10 grid size-9 shrink-0 cursor-pointer place-items-center rounded-[10px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className={cn('relative z-10 grid shrink-0 cursor-pointer place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring', wide ? 'size-10' : 'size-9')}
         onClick={onOpen}
         aria-label={openLabel}
         aria-haspopup="dialog"
         aria-expanded={Boolean(active)}
         data-tooltip={active ? undefined : t('taskbar.medya_merkezi')}
       >
+        <Travel id="media-art" className="block overflow-hidden leading-none" style={{ borderRadius: 999 }}>
         <MediaArt
           src={artUrl}
           pkg={media.package}
           pending={media.artPending}
           paused={!playing}
-          size={36}
-          className="rounded-[10px] shadow-md ring-taskbar-foreground/15"
+          size={wide ? 40 : 36}
+          className="rounded-full shadow-md ring-taskbar-foreground/15"
         />
+        </Travel>
         {count > 1 && (
           <span
             className="absolute right-[3px] top-[3px] z-20 grid h-[14px] min-w-[14px] place-items-center rounded-full bg-primary px-[3px] text-[9px] font-bold leading-none text-primary-foreground ring-[1.5px] ring-taskbar"
@@ -103,8 +107,8 @@ export function MediaWidget({
           aria-label={openLabel}
           title={`${title} — ${artist}`}
         >
-          <span className={cn('truncate text-[11px] font-semibold leading-[13px] text-taskbar-foreground', wide ? 'max-w-full' : 'max-w-[152px]')}>{title}</span>
-          <span className={cn('flex items-center gap-1 text-[9px] font-medium leading-[11px] text-muted-foreground', wide ? 'max-w-full' : 'max-w-[152px]')}>
+          <span className={cn('truncate font-semibold text-taskbar-foreground', wide ? 'max-w-full text-[12px] leading-[15px]' : 'max-w-[152px] text-[11px] leading-[13px]')}>{title}</span>
+          <span className={cn('flex items-center gap-1 font-medium text-muted-foreground', wide ? 'max-w-full text-[10.5px] leading-[13px]' : 'max-w-[152px] text-[9px] leading-[11px]')}>
             {playing && <Equalizer playing bars={3} className="h-2 shrink-0" />}
             <span className="truncate">{artist}</span>
           </span>
@@ -122,7 +126,7 @@ export function MediaWidget({
         />
       </span>
 
-      <TransportControls playing={playing} onToggle={onToggle} onStep={onStep} className={wide ? undefined : 'max-md:hidden'} />
+      <TransportControls playing={playing} onToggle={onToggle} onStep={onStep} size={wide ? 'lg' : undefined} className={wide ? undefined : 'max-md:hidden'} />
     </div>
   );
 }
