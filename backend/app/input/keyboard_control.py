@@ -32,6 +32,8 @@ _TYPE_SET_CLIPBOARD = 9
 
 _CLIPBOARD_SEQUENCE_NONE = 0  # no ack requested
 
+KEYCODE_PASTE = 279  # pastes the phone's clipboard into the focused field
+
 
 class KeyAction(IntEnum):
     DOWN = 0
@@ -57,7 +59,7 @@ _ANDROID_KEYCODES: dict[str, int] = {
 _NAMED_KEYCODES: dict[str, int] = {
     "enter": 66, "backspace": 67, "delete": 112, "escape": 111, "back": 4, "app_switch": 187, "android_home": 3,
     "arrowup": 19, "arrowdown": 20, "arrowleft": 21, "arrowright": 22,
-    "home": 3, "end": 123, "pageup": 92, "pagedown": 93, "tab": 61,
+    "home": 122, "end": 123, "pageup": 92, "pagedown": 93, "tab": 61,
 }
 
 _MODIFIER_META: dict[str, MetaState] = {
@@ -65,6 +67,10 @@ _MODIFIER_META: dict[str, MetaState] = {
     "shift": MetaState.SHIFT_ON,
     "alt": MetaState.ALT_ON,
 }
+
+
+# The modifier KEYS themselves: an EditText extends a selection only when it saw Shift go down, not from the meta bits alone.
+_MODIFIER_KEYCODES: dict[str, int] = {"ctrl": 113, "shift": 59, "alt": 57}
 
 
 class ControlWriter(Protocol):
@@ -119,7 +125,6 @@ async def inject_keycode(
 async def inject_key_press(
     control: ControlWriter, keycode: int, meta_state: int = MetaState.NONE
 ) -> None:
-    log.info("🔌 [Keyboard:WIRE] Injecting keycode=%d meta=0x%x to scrcpy control", keycode, meta_state)
     await inject_keycode(control, keycode, KeyAction.DOWN, meta_state)
     await asyncio.sleep(0.005)
     await inject_keycode(control, keycode, KeyAction.UP, meta_state)
@@ -129,7 +134,7 @@ async def inject_special_char(control: ControlWriter, char: str) -> None:
     """Clipboard path — writes ONE character and triggers paste.
     Supports all Unicode characters including Extended-A Turkish characters (ğ, ş, ı, Ğ, Ş, İ)."""
     if classify_char(char) != "special":
-        raise ValueError(f"{char!r} has a keycode; use inject_key_press instead")
+        raise ValueError("this character has a keycode; use inject_key_press instead")
     # Never the character itself: this path carries typed text (passwords with ş/ğ/ı included) into a persistent log.
     log.debug("📋 [Keyboard:CLIPBOARD] Injecting one Unicode character via clipboard paste")
     await control.send(serialize_set_clipboard(char, paste=True))
@@ -151,13 +156,23 @@ async def inject_text(control: ControlWriter, text: str) -> None:
 async def inject_shortcut(
     control: ControlWriter, modifiers: list[str], key: str
 ) -> None:
-    """In-app shortcuts (Ctrl+C/V/A/Z): supported framework-wide by Android's own
-    EditText; app-specific shortcuts work exactly as they would with a physical
-    Bluetooth keyboard — no more, no less."""
-    meta = MetaState.NONE
-    for mod in modifiers:
-        meta |= _MODIFIER_META.get(mod.lower(), MetaState.NONE)
+    """In-app shortcuts and caret movement (Ctrl+C/A/Z, Ctrl+←/→ by word, Shift to select): sent the way a physical
+    Bluetooth keyboard sends them — the modifiers go down, the key is pressed, the modifiers come up."""
     keycode = keycode_for(key)
     if keycode is None:
-        raise ValueError(f"no Android keycode for {key!r}")
-    await inject_key_press(control, keycode, meta)
+        raise ValueError("no Android keycode for this key")
+    meta = MetaState.NONE
+    held: list[str] = []
+    try:
+        for mod in (m.lower() for m in modifiers):
+            if mod not in _MODIFIER_META or mod in held:
+                continue
+            meta |= _MODIFIER_META[mod]
+            held.append(mod)
+            await inject_keycode(control, _MODIFIER_KEYCODES[mod], KeyAction.DOWN, meta)
+        await inject_key_press(control, keycode, meta)
+    finally:
+        # Also after a failure: a modifier left down would turn every later letter into a shortcut.
+        for mod in reversed(held):
+            meta &= ~_MODIFIER_META[mod]
+            await inject_keycode(control, _MODIFIER_KEYCODES[mod], KeyAction.UP, meta)

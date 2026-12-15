@@ -1,8 +1,12 @@
 """ASCII↔special split + clipboard path only for genuinely special chars."""
+import logging
 import struct
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from fastapi import HTTPException
 
+from app.api.v1.endpoints.input import KeyRequest, input_key
 from app.input.keyboard_control import (
     KeyAction,
     MetaState,
@@ -80,6 +84,46 @@ class TestInjection:
     async def test_shortcut_combines_modifier_meta(self):
         control = _Capture()
         await inject_shortcut(control, ["ctrl"], "c")
-        _, _, keycode, _, meta = struct.unpack("!BBiii", control.sent[0])
-        assert keycode == keycode_for("c")
-        assert meta == MetaState.CTRL_ON
+        sent = [struct.unpack("!BBiii", raw) for raw in control.sent]
+        assert [(action, keycode, meta) for _, action, keycode, _, meta in sent] == [
+            (0, 113, MetaState.CTRL_ON),                    # Ctrl goes down
+            (0, keycode_for("c"), MetaState.CTRL_ON),
+            (1, keycode_for("c"), MetaState.CTRL_ON),
+            (1, 113, MetaState.NONE),                       # … and comes up
+        ]
+
+    async def test_word_selection_holds_both_modifiers_and_releases_them_in_reverse(self):
+        control = _Capture()
+        await inject_shortcut(control, ["ctrl", "shift"], "arrowleft")
+        sent = [struct.unpack("!BBiii", raw) for raw in control.sent]
+        both = MetaState.CTRL_ON | MetaState.SHIFT_ON
+        assert [(action, keycode, meta) for _, action, keycode, _, meta in sent] == [
+            (0, 113, MetaState.CTRL_ON), (0, 59, both), (0, 21, both), (1, 21, both),
+            (1, 59, MetaState.CTRL_ON), (1, 113, MetaState.NONE),
+        ]
+
+    async def test_the_pc_home_key_is_the_caret_not_the_android_home_button(self):
+        assert keycode_for("home") == 122
+        assert keycode_for("android_home") == 3
+
+
+@pytest.mark.asyncio
+async def test_nothing_typed_reaches_the_log(caplog):
+    """Passwords are typed through /api/input/key and INFO goes to the log file."""
+    session = MagicMock(control=AsyncMock())
+    session.state.package = "com.example"
+    ctx = MagicMock(clipboard=AsyncMock(typed=MagicMock(), copying=MagicMock()))
+    ctx.window_manager.get_session.return_value = session
+    caplog.set_level(logging.DEBUG, logger="app")
+    for body in (
+        {"kind": "char", "char": "ş"},
+        {"kind": "char", "char": "Q"},
+        {"kind": "text", "text": "Zx9qğ"},
+        {"kind": "keycode", "key": "enter"},
+    ):
+        await input_key(KeyRequest(window_id="w", **body), ctx)
+    with pytest.raises(HTTPException) as refused:
+        await input_key(KeyRequest(window_id="w", kind="shortcut", key="ş", modifiers=["ctrl"]), ctx)
+    said = "\n".join(record.getMessage() for record in caplog.records) + str(refused.value.detail)
+    for typed in ("ş", "Zx9q", "char=", "keycode=", "enter", "meta="):
+        assert typed not in said

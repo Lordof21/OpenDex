@@ -4,6 +4,9 @@
 other; content its owner marked private stays where it is. Nothing of the content is logged or stored.
 
 An echo (our own write seen as a new copy) is stopped by comparing: a side that already holds the content is not written.
+
+Ctrl+V in a DeX window (:meth:`ClipboardSync.paste`) pastes what was copied last on either side, in both modes. For that
+both sides are watched by their change counters only; in "manual" no content is moved until the user asks.
 """
 from __future__ import annotations
 
@@ -14,6 +17,7 @@ import logging
 import time
 from dataclasses import dataclass
 
+from ..input import keyboard_control
 from . import pc as pc_clipboard
 from .pc import Content
 
@@ -21,6 +25,10 @@ log = logging.getLogger(__name__)
 
 LIMIT_BYTES = 10 * 1024 * 1024
 TICK_S = 1.0
+#: scrcpy's largest SET_CLIPBOARD text; anything longer goes to the phone as a file.
+CONTROL_TEXT_BYTES = (1 << 18) - 14
+#: A change on the phone this soon after our own write there (a typed "ş", a paste) is that write, not a copy.
+OWN_WRITE_S = 1.5
 
 
 class ClipboardError(Exception):
@@ -42,14 +50,17 @@ def _digest(content: Content) -> str:
 
 
 class ClipboardSync:
-    def __init__(self, phone, events, mode_getter, *, pc=pc_clipboard) -> None:
+    def __init__(self, phone, events, mode_getter, *, pc=pc_clipboard, clock=time.monotonic) -> None:
         self._phone, self._events, self._mode_getter, self._pc = phone, events, mode_getter, pc
+        self._clock = clock
         self.last: Synced | None = None
         self._lock = asyncio.Lock()
         self._task: asyncio.Task | None = None
         self._pc_seen: int | None = None        # None: not watching yet — what is there now is old, not "just copied"
         self._phone_seen: int | None = None
         self._digest: str | None = None         # what both sides hold, as far as we know
+        self._newest = "pc"                     # the side copied on last; what Ctrl+V pastes
+        self._own_write_at: float | None = None
 
     # ------------------------------------------------------------------ on a button
 
@@ -116,25 +127,77 @@ class ClipboardSync:
         await self._events.emit("clipboard_synced", direction=direction, kind=content.kind)
         return self.last
 
-    # ------------------------------------------------------------------ automatic
+    # ------------------------------------------------------------------ from the keyboard
+
+    def typed(self) -> None:
+        """The keyboard put one letter on the phone's clipboard: it no longer holds what was copied there."""
+        self._own_write_at = self._clock()
+        self._newest = "pc"
+
+    def copying(self) -> None:
+        """Ctrl+C / Ctrl+X went to the phone: its next change is a copy, however soon after a write of ours."""
+        self._own_write_at = None
+
+    async def paste(self, control) -> None:
+        """Ctrl+V: this PC's clipboard when it was copied on last, else the phone's own."""
+        async with self._lock:
+            if self._phone.supported():
+                try:
+                    await self._look(transfer=await self._mode_getter() == "auto")
+                except Exception as exc:  # noqa: BLE001 — a paste must still happen
+                    log.debug("[clipboard] look before paste failed: %s", type(exc).__name__)
+            if self._newest == "pc" and await self._paste_from_pc(control):
+                return
+            await keyboard_control.inject_key_press(control, keyboard_control.KEYCODE_PASTE)
+
+    async def _paste_from_pc(self, control) -> bool:
+        """True once pasted. False: the paste key is still to be pressed."""
+        try:
+            content = await asyncio.to_thread(self._pc.read)
+        except OSError as exc:
+            log.info("[clipboard] PC clipboard not read: %s", type(exc).__name__)
+            return False
+        if content.kind == "text" and len(content.data) <= CONTROL_TEXT_BYTES:
+            text = content.data.decode("utf-8", "replace").replace("\r\n", "\n")
+            self._own_write_at = self._clock()
+            await control.send(keyboard_control.serialize_set_clipboard(text, paste=True))
+            return True
+        if content.kind in ("text", "image") and len(content.data) <= LIMIT_BYTES and self._phone.supported():
+            try:
+                self._phone_seen = await self._phone.write(content)
+            except Exception as exc:  # noqa: BLE001
+                log.info("[clipboard] not put on the phone: %s", type(exc).__name__)
+        return False
+
+    # ------------------------------------------------------------------ watching
 
     async def tick(self) -> None:
         """One look at both sides. The first look only notes what is there."""
-        if await self._mode_getter() != "auto" or not self._phone.supported():
+        if not self._phone.supported():
             self._pc_seen = self._phone_seen = None
             return
+        transfer = await self._mode_getter() == "auto"
         async with self._lock:
-            pc_now = self._pc.sequence()
-            phone_now, _sensitive = await self._phone.stamp()
-            if self._pc_seen is None or self._phone_seen is None:
-                self._pc_seen, self._phone_seen = pc_now, phone_now
-                return
-            # The newest copy wins; both changed within one tick: the PC's (the user is at the PC).
-            if pc_now != self._pc_seen:
-                self._pc_seen, self._phone_seen = pc_now, phone_now
+            await self._look(transfer=transfer)
+
+    async def _look(self, *, transfer: bool) -> None:
+        pc_now = self._pc.sequence()
+        phone_now, _sensitive = await self._phone.stamp()
+        if self._pc_seen is None or self._phone_seen is None:
+            self._pc_seen, self._phone_seen = pc_now, phone_now
+            return
+        # The newest copy wins; both changed within one tick: the PC's (the user is at the PC).
+        if pc_now != self._pc_seen:
+            self._pc_seen, self._phone_seen = pc_now, phone_now
+            self._newest = "pc"
+            if transfer:
                 await self._send(manual=False)
-            elif phone_now != self._phone_seen:
-                self._phone_seen = phone_now
+        elif phone_now != self._phone_seen:
+            self._phone_seen = phone_now
+            if self._own_write_at is not None and self._clock() - self._own_write_at < OWN_WRITE_S:
+                return
+            self._newest = "phone"
+            if transfer:
                 await self._fetch(manual=False)
 
     async def _run(self) -> None:

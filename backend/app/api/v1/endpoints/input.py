@@ -127,23 +127,16 @@ async def input_key(body: KeyRequest, ctx: AppContextDep):
                 }
         return {"ok": True, "at_root": False}
 
-    log.info(
-        "⌨️ [Keyboard:API 📥] win=%s (%s) kind=%s key=%s char=%s text=%s mod=%s",
-        body.window_id,
-        session.state.package,
-        body.kind,
-        body.key,
-        body.char,
-        body.text,
-        body.modifiers,
-    )
+    # Never what was typed (passwords come through here), and one line per key only when tracing: their count and timing
+    # say something too.
+    log.debug("⌨️ [Keyboard:API 📥] win=%s (%s) kind=%s", body.window_id, session.state.package, body.kind)
     try:
         if body.kind == "keycode":
             if not body.key:
                 raise HTTPException(status_code=422, detail="key gerekli.")
             keycode = keyboard_control.keycode_for(body.key)
             if keycode is None:
-                raise HTTPException(status_code=422, detail=f"Keycode yok: {body.key}")
+                raise HTTPException(status_code=422, detail="Bu tuş için keycode yok.")
             await keyboard_control.inject_key_press(control, keycode)
         elif body.kind == "char":
             if not body.char:
@@ -158,18 +151,27 @@ async def input_key(body: KeyRequest, ctx: AppContextDep):
                 )
                 await keyboard_control.inject_key_press(control, keycode, meta)
             else:
+                ctx.clipboard.typed()
                 await keyboard_control.inject_special_char(control, body.char)
         elif body.kind == "text":
             if body.text is None:
                 raise HTTPException(status_code=422, detail="text gerekli.")
+            if any(keyboard_control.classify_char(c) == "special" for c in body.text):
+                ctx.clipboard.typed()
             await keyboard_control.inject_text(control, body.text)
         elif body.kind == "shortcut":
             if not body.key:
                 raise HTTPException(status_code=422, detail="key gerekli.")
-            await keyboard_control.inject_shortcut(control, body.modifiers, body.key)
-        log.info("✅ [Keyboard:SUCCESS] Key injected successfully into %s", session.state.package)
+            modifiers, key = [m.lower() for m in body.modifiers], body.key.lower()
+            if modifiers == ["ctrl"] and key == "v":
+                await ctx.clipboard.paste(control)
+            else:
+                if "ctrl" in modifiers and key in ("c", "x"):
+                    ctx.clipboard.copying()
+                await keyboard_control.inject_shortcut(control, body.modifiers, body.key)
+        log.debug("✅ [Keyboard:SUCCESS] Key injected successfully into %s", session.state.package)
     except Exception as exc:
-        log.error("❌ [Keyboard:FAILED] Injection error for %s: %s", session.state.package, exc)
+        log.error("❌ [Keyboard:FAILED] Injection error for %s: %s", session.state.package, type(exc).__name__)
         if isinstance(exc, HTTPException):
             raise
         raise HTTPException(status_code=422, detail=str(exc)) from exc

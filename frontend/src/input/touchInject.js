@@ -173,7 +173,7 @@ export class WindowTouchSocket {
       if (!this.destroyed && (!this.ws || this.ws.readyState === WebSocket.CLOSED)) {
         this.connect();
       }
-      console.warn(`[OpenDeX:TOUCH-SOCKET ⚠️] Dropped ${message.type} event (socket readyState=${this.ws?.readyState ?? 'null'}) for window ${this.windowId}`, message);
+      console.warn(`[OpenDeX:TOUCH-SOCKET ⚠️] Dropped ${message.type} event (socket readyState=${this.ws?.readyState ?? 'null'}) for window ${this.windowId}`); // never the message: it may carry pasted text
     }
   }
 

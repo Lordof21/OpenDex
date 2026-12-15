@@ -6,7 +6,6 @@
 // (window/wmShortcuts.js), so a shortcut can never be applied AND forwarded to the phone.
 
 import { api } from '../lib/api.js';
-import { logger } from '../lib/logger.js';
 import { matchWmShortcut } from '../window/wmShortcuts.js';
 
 export const NAMED_KEYS = new Set([
@@ -25,15 +24,21 @@ export function isWindowManagerShortcut(domEvent, options) {
   return matchWmShortcut(domEvent, options) !== null;
 }
 
+/** AltGr arrives as Ctrl+Alt on Windows: "@", "€", "{" are typed with it — characters, not shortcuts. */
+const isAltGr = (e) => Boolean(e.getModifierState?.('AltGraph')) || (e.ctrlKey && e.altKey && !/^[a-z0-9]$/i.test(e.key));
+
 export function resolveKeyEvent(domEvent) {
-  if (domEvent.ctrlKey && domEvent.key.length === 1) {
-    return {
-      type: 'shortcut',
-      payload: { modifiers: ['ctrl'], key: domEvent.key.toLowerCase() },
-    };
+  const altGr = domEvent.key.length === 1 && isAltGr(domEvent);
+  const held = altGr ? [] : [['ctrl', domEvent.ctrlKey], ['shift', domEvent.shiftKey], ['alt', domEvent.altKey]]
+    .filter(([, on]) => on)
+    .map(([name]) => name);
+  if (domEvent.ctrlKey && !altGr && domEvent.key.length === 1) {
+    return { type: 'shortcut', payload: { modifiers: held, key: domEvent.key.toLowerCase() } };
   }
   if (NAMED_KEYS.has(domEvent.key)) {
-    return { type: 'keycode', payload: { key: domEvent.key.toLowerCase() } };
+    const key = domEvent.key.toLowerCase();
+    // With a modifier the key means something else: Ctrl+← a word back, Shift+← select, Ctrl+Backspace delete the word.
+    return held.length ? { type: 'shortcut', payload: { modifiers: held, key } } : { type: 'keycode', payload: { key } };
   }
   if (domEvent.key.length === 1) {
     return ASCII_RE.test(domEvent.key)
@@ -64,27 +69,19 @@ export async function sendShortcut(windowId, modifiers, key) {
 
 /** Routes a DOM keydown to the right injection call. Real-time: one call per
  *  keystroke, never batched. Tek bir yol var,
- *  transport-özel bir "fast path" yok. */
+ *  transport-özel bir "fast path" yok.
+ *
+ *  Nothing about a key is logged: the log ring goes into the diagnostics report and, on errors, into the backend's log
+ *  file, and passwords are typed through here. */
 export async function injectDomKeyEvent(windowId, domEvent) {
   const resolved = resolveKeyEvent(domEvent);
-  if (!resolved) {
-    logger.trace('[Keyboard:UNRESOLVED]', domEvent.key);
-    return false;
-  }
+  if (!resolved) return false;
 
   const { type, payload } = resolved;
   try {
-    let res;
-    if (type === 'shortcut') res = await sendShortcut(windowId, payload.modifiers, payload.key);
-    else if (type === 'keycode') res = await sendKeycode(windowId, payload.key);
-    else res = await sendChar(windowId, payload.char);
-    logger.trace(
-      `%c[Keyboard:SENT ✅]%c win=${windowId} type=${type} payload=`,
-      'color: #10b981; font-weight: bold;',
-      'color: inherit;',
-      payload,
-      res
-    );
+    if (type === 'shortcut') await sendShortcut(windowId, payload.modifiers, payload.key);
+    else if (type === 'keycode') await sendKeycode(windowId, payload.key);
+    else await sendChar(windowId, payload.char);
     return true;
   } catch (err) {
     console.error(
