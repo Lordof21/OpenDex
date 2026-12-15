@@ -157,6 +157,12 @@ def public_schema(app: FastAPI) -> dict[str, Any]:
     """The documented API: `/api/v1/*` only, enriched with the rules the middleware enforces."""
     spec = copy.deepcopy(app.openapi())
 
+    # Newer FastAPI releases add `input` and `ctx` to the built-in ValidationError schema; older ones do not. The published
+    # document must not depend on which release generated it (the CI runner installs the newest, a workstation may not).
+    validation_error = spec.get("components", {}).get("schemas", {}).get("ValidationError", {})
+    for extra in ("input", "ctx"):
+        validation_error.get("properties", {}).pop(extra, None)
+
     spec["info"] = {
         "title": "OpenDeX Backend API",
         "version": spec["info"]["version"],

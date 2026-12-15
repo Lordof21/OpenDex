@@ -218,6 +218,9 @@ async def test_waiting_for_a_phone_is_shown_as_such(monkeypatch):
     """No phone attached: the boot screen must not spin forever — `waiting` lets it hand over to pairing."""
     ctx = AppContext(Settings(DEVICE_POLL_INTERVAL_S=0.01))
     ctx.device_manager.list_devices = AsyncMock(return_value=[])
+    # An adb is "found" whatever this computer has: a machine without one (a CI runner) would wait at the boot screen's adb step.
+    ctx.adb_setup.inspect = AsyncMock()
+    ctx.adb_setup.wait_until_found = AsyncMock()
     task = asyncio.create_task(ctx.device_bootstrap())
     for _ in range(50):
         await asyncio.sleep(0.01)

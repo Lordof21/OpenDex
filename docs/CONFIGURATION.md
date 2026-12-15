@@ -12,8 +12,8 @@ Every tunable of the backend is an environment variable with the prefix `OPENDEX
 | Variable | Type | Default | Description |
 |---|---|---|---|
 | `OPENDEX_ADB_PATH` | `str` | `adb` | The adb executable: a name found on PATH, or a full path. Left as "adb", OpenDeX looks for one by itself at start (PATH, the file you picked in the boot screen, its own copy, the Android SDK) and offers to install it when there is none. |
-| `OPENDEX_ADB_CHOICE_FILE` | `Path` | `~\.opendex\adb-path` | The adb you picked in the boot screen ("Dosya seç"): one line, the full path. Read at start, before PATH. |
-| `OPENDEX_ADB_MANAGED_DIR` | `Path` | `~\.opendex\platform-tools` | Where "Otomatik kur" puts Google's platform-tools (nothing outside this folder is touched: no PATH, no registry). |
+| `OPENDEX_ADB_CHOICE_FILE` | `Path` | `~/.opendex/adb-path` | The adb you picked in the boot screen ("Dosya seç"): one line, the full path. Read at start, before PATH. |
+| `OPENDEX_ADB_MANAGED_DIR` | `Path` | `~/.opendex/platform-tools` | Where "Otomatik kur" puts Google's platform-tools (nothing outside this folder is touched: no PATH, no registry). |
 | `OPENDEX_ADB_MANAGED_ONLY` | `bool` | `false` | True: only OpenDeX's own adb (the folder above) and the file picked in the boot screen count — PATH, the Android SDK and OPENDEX_ADB_PATH are ignored. To see (and try) the "adb gerekli" start-up screen on a computer that has adb, or to run with one known adb that no other tool on the machine can swap. |
 | `OPENDEX_ADB_SERIAL` | `str \| None` | *(unset)* | The default device serial for adb commands that name none (a USB serial or `host:port`); unset: adb's own default. |
 | `OPENDEX_SCRCPY_CLIENT_VERSION` | `str` | `4.1` | The scrcpy protocol version the backend speaks; it selects vendor/scrcpy-server-v<version>[-opendex]. |
@@ -36,8 +36,8 @@ Every tunable of the backend is an environment variable with the prefix `OPENDEX
 | Variable | Type | Default | Description |
 |---|---|---|---|
 | `OPENDEX_API_TOKEN` | `str \| None` | *(unset)* | The bearer token every /api and /ws call must present. Empty: the per-user file below is used (created 0600 on first start). Set it explicitly when the API must be reachable from another machine. |
-| `OPENDEX_API_TOKEN_FILE` | `Path` | `~\.opendex\api-token` | The per-user token file, used when API_TOKEN is empty. |
-| `OPENDEX_DAEMON_TOKEN_FILE` | `Path` | `~\.opendex\daemon-token` | The secret the on-device daemon is started with and the backend answers its challenge with (device/daemon_auth.py). A different file from the API token on purpose: that one reaches the browser UI, this one never leaves the backend. |
+| `OPENDEX_API_TOKEN_FILE` | `Path` | `~/.opendex/api-token` | The per-user token file, used when API_TOKEN is empty. |
+| `OPENDEX_DAEMON_TOKEN_FILE` | `Path` | `~/.opendex/daemon-token` | The secret the on-device daemon is started with and the backend answers its challenge with (device/daemon_auth.py). A different file from the API token on purpose: that one reaches the browser UI, this one never leaves the backend. |
 | `OPENDEX_DAEMON_SHELL` | `bool` | `true` | Device shell commands go to the daemon first (device/adb.py). False is the way back: every command runs on adb, as before — for comparing the two paths on a device, or if a phone's daemon misbehaves. The daemon itself (media, volume, tasks, …) is unaffected. |
 | `OPENDEX_ALLOW_REMOTE` | `bool` | `false` | Listening beyond loopback is refused unless this is true AND API_TOKEN is set explicitly. |
 | `OPENDEX_TOKEN_BOOTSTRAP` | `bool` | `false` | GET /api/auth/bootstrap hands the token to a browser page from one of the app's own origins. Only for the nginx/Docker deployment, where nothing else can give the page the token; the desktop build leaves it off. |
@@ -57,12 +57,12 @@ Every tunable of the backend is an environment variable with the prefix `OPENDEX
 | `OPENDEX_FS_ADB_PORT` | `int` | `5037` | the adb server's port |
 | `OPENDEX_FS_TRANSFER_WORKERS` | `int` | `3` | files in flight per job |
 | `OPENDEX_FS_MAX_JOBS` | `int` | `2` | jobs running at once; the rest wait, queued |
-| `OPENDEX_FS_CACHE_DIR` | `Path` | `~\.opendex\cache\fs` | the OLD on-disk preview cache: only ever cleaned up |
+| `OPENDEX_FS_CACHE_DIR` | `Path` | `~/.opendex/cache/fs` | the OLD on-disk preview cache: only ever cleaned up |
 | `OPENDEX_FS_CACHE_MB` | `int` | `256` | RAM kept for previewed phone files (never written to the disk) |
 | `OPENDEX_FS_THUMB_CACHE_MB` | `int` | `48` | RAM kept for thumbnails |
 | `OPENDEX_FS_PREVIEW_MAX_MB` | `int` | `96` | a bigger phone file is copied, not previewed (also capped by FS_CACHE_MB) |
 | `OPENDEX_FS_TRASH_DAYS` | `int` | `30` | the phone's Recycle Bin keeps items this long (0: for ever) |
-| `OPENDEX_FS_SHELL_TOKEN_FILE` | `Path` | `~\.opendex\shell-token` | Only the Tauri shell can read this file: it proves a drag-and-drop / file-picker grant came from native UI. |
+| `OPENDEX_FS_SHELL_TOKEN_FILE` | `Path` | `~/.opendex/shell-token` | Only the Tauri shell can read this file: it proves a drag-and-drop / file-picker grant came from native UI. |
 
 ## Video defaults
 
@@ -118,7 +118,7 @@ Every tunable of the backend is an environment variable with the prefix `OPENDEX
 
 | Variable | Type | Default | Description |
 |---|---|---|---|
-| `OPENDEX_DB_PATH` | `Path` | `~\.opendex\settings.db` | The SQLite file that holds the project settings and window layouts. |
+| `OPENDEX_DB_PATH` | `Path` | `~/.opendex/settings.db` | The SQLite file that holds the project settings and window layouts. |
 
 ## Update check
 
@@ -128,7 +128,7 @@ Every tunable of the backend is an environment variable with the prefix `OPENDEX
 | `OPENDEX_UPDATE_REPO` | `str` | `Lordof21/OpenDex` | The GitHub repository whose releases are read ("owner/name"). |
 | `OPENDEX_UPDATE_API_BASE` | `str` | `https://api.github.com` | Developer only (ignored in a shipped build): another API root, e.g. http://127.0.0.1:9000 with a fake GitHub that answers 403 / 500 / a bad body, to see every error screen of the Güncellemeler app without waiting for GitHub to misbehave. |
 | `OPENDEX_UPDATE_FAKE_CURRENT` | `str` | `""` | Developer only (ignored in a shipped build): pretend this version is installed (e.g. 0.9.0) to see the "new version" screen against the real releases. |
-| `OPENDEX_UPDATE_STATE_FILE` | `Path` | `~\.opendex\update-state.json` | What the checker remembers between runs (last answer, ETag, skipped version, "privacy notice answered"). |
+| `OPENDEX_UPDATE_STATE_FILE` | `Path` | `~/.opendex/update-state.json` | What the checker remembers between runs (last answer, ETag, skipped version, "privacy notice answered"). |
 | `OPENDEX_UPDATE_FIRST_DELAY_S` | `float` | `30.0` | the first automatic look after start-up (the boot is never slowed down by it) |
 | `OPENDEX_UPDATE_INTERVAL_S` | `float` | `86400.0` | then once a day while the app stays open |
 

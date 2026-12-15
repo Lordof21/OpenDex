@@ -23,7 +23,7 @@ import ast
 import json
 import re
 import sys
-from pathlib import Path
+from pathlib import Path, PurePath
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -377,9 +377,9 @@ def _fmt_default(value: Any) -> str:
     if isinstance(value, (list, tuple, set)):
         text = json.dumps([str(v) for v in value], ensure_ascii=False)
         return f"`{text}`" if len(text) < 80 else f"*({len(value)} entries)*"
-    text = str(value)
-    home = str(Path.home())
-    text = text.replace(home, "~")                          # the generating machine's home must not leak into the docs
+    # Forward slashes always: the file must come out the same on Windows (where the docs were written) and on Linux (the CI runner).
+    text = value.as_posix() if isinstance(value, PurePath) else str(value)
+    text = text.replace(Path.home().as_posix(), "~")        # the generating machine's home must not leak into the docs
     return f"`{text}`" if text else "`\"\"`"
 
 

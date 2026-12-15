@@ -8,6 +8,7 @@ import errno
 import json
 import socket
 import ssl
+import sys
 import urllib.error
 from types import SimpleNamespace
 
@@ -548,6 +549,7 @@ async def test_the_api_root_is_https_or_this_computer_only(tmp_path):
 
 # ---------------------------------------------------------------- how it is installed
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Program Files / drive-letter paths only mean something to Windows' path rules")
 def test_install_kind():
     assert detect(packaged=False).kind == "dev"
     pf = [r"C:\Program Files"]
