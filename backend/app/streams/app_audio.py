@@ -138,6 +138,8 @@ class AppAudioRouter:
     MAX_PHONE_TARGET_MS = 1500    # = PhoneRender.MAX_TARGET_MS on the phone
     LATE_BUMP_AFTER = 2           # late chunks in one report that raise the margin (every late chunk is an audible click) …
     LATE_BUMP_MS = 30             # … by this much (up to LATE_BUMP_MAX_MS)
+    # When the phone's output is asked about its floor, after a "both" capture starts (seconds between the checks).
+    FLOOR_CHECKS_S = (1.5, 3.0, 6.0)
     LATE_BUMP_MAX_MS = 300
     CALM_REPORTS_TO_RELAX = 45    # calm reports (one per 4 s) before the margin gives a step back: 3 min — a faster give-back made the glitches return
     RELAX_STEP_MS = 10
@@ -184,6 +186,7 @@ class AppAudioRouter:
         self._link_ms: float | None = None                 # one-way link latency, from the daemon ping
         self._late_extra_ms = 0                            # jitter margin earned from late chunks the page reported
         self._calm_reports = 0
+        self._phone_floor_ms = 0                           # the earliest the phone's output can present (0: it meets the target)
 
         self._mode: Mode = "off"
         self._serial: str | None = None
@@ -246,7 +249,7 @@ class AppAudioRouter:
         self._standalone.clear()
         self._gone_since.clear()
         self._link_ms = None
-        self._late_extra_ms = self._calm_reports = 0
+        self._late_extra_ms = self._calm_reports = self._phone_floor_ms = 0
         self._cancel_background()
         await self._set_mode("off")
 
@@ -440,6 +443,8 @@ class AppAudioRouter:
         old = state.stream_id
         if old is not None:
             self._retiring.add(old)          # the daemon ends it (FLAG_END) — not a lost capture
+        if target == "both" and state.live_route != "both":
+            self._phone_floor_ms = 0         # a new capture, maybe on a different output: measured again
         align = await self._alignment(daemon) if target == "both" else None
         if align is None:
             res = await daemon.audio_route(state.package, target)
@@ -470,6 +475,38 @@ class AppAudioRouter:
                  else (", telefon kopyası eşlenemedi" if align is not None else ""))
         if tearing_down and self._after_teardown is not None:
             self._spawn_after_teardown(state.package)
+        if state.synced and target == "both":
+            self._spawn_floor_watch(state.package)
+
+    def _spawn_floor_watch(self, package: str) -> None:
+        """The phone may not reach the target (a Bluetooth headset adds far more than the speaker): it says how early it can,
+        and both sides follow, so nobody has to calibrate by hand to stop the sound breaking up."""
+        async def _run() -> None:
+            for delay in self.FLOOR_CHECKS_S:
+                await asyncio.sleep(delay)
+                if not await self._follow_phone_floor(package):
+                    return
+
+        task = asyncio.create_task(_run(), name="app-audio-phone-floor")
+        self._timers.add(task)
+        task.add_done_callback(self._timers.discard)
+
+    async def _follow_phone_floor(self, package: str) -> bool:
+        """Asks the phone once. False: this capture is gone, stop asking."""
+        async with self._lock:
+            state = self._apps.get(package)
+            daemon = self._daemon()
+            if (self._mode != "per_app" or daemon is None or not daemon.is_connected
+                    or state is None or state.live_route != "both" or not state.synced or state.phone_ms is None):
+                return False
+            res = await daemon.audio_target(package, state.phone_ms)     # unchanged value: only the answer matters
+            floor = int(res.get("floor_ms") or 0) if res.get("ok") else 0
+            if floor < state.phone_ms + self.RETUNE_MIN_MS:
+                return True
+            log.info("🔊 [AppAudio] telefonun çıkışı %d ms'den erken çalamıyor (hedef %d ms): ortak gecikme yükseltiliyor", floor, state.phone_ms)
+            self._phone_floor_ms = floor
+        await self.on_sync_changed()
+        return True
 
     def _spawn_after_teardown(self, package: str) -> None:
         """The app's capture just ended: its player gets a few seconds' watch (it may pause itself) without holding the route lock."""
@@ -513,7 +550,10 @@ class AppAudioRouter:
         if not getattr(daemon, "supports_audio_playout", False):
             return None
         common = self._common_target_ms(await self._link_one_way_ms(daemon))
-        phone = int(max(0, min(self.MAX_PHONE_TARGET_MS, common + await self._sync_offset())))
+        offset = await self._sync_offset()
+        if self._phone_floor_ms:             # the DeX copy waits for the phone, not the other way round
+            common = max(common, min(self.MAX_TARGET_MS, self._phone_floor_ms - offset))
+        phone = int(max(0, min(self.MAX_PHONE_TARGET_MS, common + offset)))
         return common, phone
 
     async def report_pc(self, output_ms: int | None = None, late_chunks: int = 0) -> None:

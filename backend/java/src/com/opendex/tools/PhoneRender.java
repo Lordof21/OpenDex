@@ -46,6 +46,7 @@ final class PhoneRender {
     private final AudioTimestamp timestamp = new AudioTimestamp();
     private volatile boolean running = true;
     private volatile long targetNanos;
+    private final PlayoutClock.Floor floor = new PlayoutClock.Floor();
     private long framesWritten;
     private volatile long lastErrorNanos;                              // the last measured misalignment, for the log/diagnosis
 
@@ -81,11 +82,14 @@ final class PhoneRender {
                     AudioFormat.ENCODING_PCM_16BIT);
             // The silence that lines the track up with the PC (up to the target) sits in this buffer, plus headroom.
             int bufferBytes = Math.max(Math.max(min, 0), (MAX_TARGET_MS + 300) * (BYTES_PER_FRAME * AudioRouter.SAMPLE_RATE / 1000));
+            // Low latency: without it Android plays media through the DEEP BUFFER — 250 ms and more on the speaker, far over
+            // the target, so every chunk was "late" and the phone's copy came out in pieces (measured: 63 ms vs 166–346 ms).
             track = new AudioTrack.Builder()
                     .setAudioAttributes(attrs)
                     .setAudioFormat(format)
                     .setBufferSizeInBytes(bufferBytes)
                     .setTransferMode(AudioTrack.MODE_STREAM)
+                    .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
                     .build();
             if (track.getState() != AudioTrack.STATE_INITIALIZED) {
                 throw new IllegalStateException("AudioTrack not initialized");
@@ -146,7 +150,15 @@ final class PhoneRender {
 
     /** Retunes in place: the next chunk is placed against the new target (silence inserted, or audio skipped, once). */
     void setTargetMs(int targetMs) {
-        targetNanos = Math.max(0, Math.min(MAX_TARGET_MS, targetMs)) * 1_000_000L;
+        long next = Math.max(0, Math.min(MAX_TARGET_MS, targetMs)) * 1_000_000L;
+        if (next == targetNanos) return;                              // asked again, not changed: the floor still holds
+        targetNanos = next;
+        floor.reset();
+    }
+
+    /** The earliest this output can present a chunk (ms after capture) when the target is below it; 0 = the target is met. */
+    int floorMs() {
+        return (int) ((floor.nanos() + 999_999L) / 1_000_000L);
     }
 
     int targetMs() {
@@ -182,8 +194,9 @@ final class PhoneRender {
         long head = track.getPlaybackHeadPosition() & 0xFFFFFFFFL;
         long predicted = PlayoutClock.predictPresentNanos(now, framesWritten, rate, haveTimestamp,
                 timestamp.framePosition, timestamp.nanoTime, head);
-        long desired = chunk.ptsNanos + targetNanos;
+        long desired = chunk.ptsNanos + floor.apply(targetNanos);
         lastErrorNanos = predicted - desired;
+        floor.observe(lastErrorNanos, predicted - chunk.ptsNanos, MAX_TARGET_MS * 1_000_000L);
         long correction = PlayoutClock.correctionFrames(desired, predicted, rate);
 
         int chunkFrames = chunk.data.length / BYTES_PER_FRAME;

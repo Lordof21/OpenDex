@@ -144,6 +144,18 @@ public final class PureClassesSelfTest {
         eq(-2880L, PlayoutClock.correctionFrames(desired, 1180 * ms, rate), "60 ms late against pts+target → skip 2880 frames");
         // …and once corrected the same chunk is in step (the loop converges, it does not oscillate).
         eq(0L, PlayoutClock.correctionFrames(desired, 1180 * ms - 2880L * 1_000_000_000L / rate, rate), "after the correction: in step");
+
+        // An output that cannot meet the target: after a run of late chunks its floor becomes the target; a hiccup does not.
+        PlayoutClock.Floor floor = new PlayoutClock.Floor();
+        for (int i = 0; i < PlayoutClock.LATE_STREAK - 1; i++) floor.observe(190 * ms, 270 * ms, 1500 * ms);
+        floor.observe(0L, 80 * ms, 1500 * ms);
+        for (int i = 0; i < PlayoutClock.LATE_STREAK - 1; i++) floor.observe(190 * ms, 270 * ms, 1500 * ms);
+        eq(80 * ms, floor.apply(80 * ms), "late only in short runs: the target stands");
+        floor.observe(190 * ms, 260 * ms, 1500 * ms);
+        eq(260 * ms + PlayoutClock.FLOOR_HEADROOM_NANOS, floor.apply(80 * ms), "always late: the earliest it managed, plus headroom");
+        eq(600 * ms, floor.apply(600 * ms), "a later target than the floor is kept");
+        floor.reset();
+        eq(80 * ms, floor.apply(80 * ms), "a new target measures again");
     }
 
 

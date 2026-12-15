@@ -24,6 +24,7 @@ class _Daemon:
         self.fail: dict[str, str] = {}
         self.sync_works = True                        # False: the phone cannot build its playback track
         self.target_error: str | None = None
+        self.floor_ms = 0                             # > 0: the phone's output cannot present earlier than this
         self.rtt_ms = rtt_ms
         self._next_stream = 1
 
@@ -49,7 +50,10 @@ class _Daemon:
         self.retunes.append((package, target_ms))
         if self.target_error:
             return {"ok": False, "error": self.target_error}
-        return {"ok": True, "sync": True, "target_ms": target_ms}
+        res = {"ok": True, "sync": True, "target_ms": target_ms}
+        if self.floor_ms > target_ms:
+            res["floor_ms"] = self.floor_ms
+        return res
 
     async def audio_list(self):
         return {"ok": True, "supported": self.supported, "sdk": 34 if self.supported else 32}
@@ -105,6 +109,7 @@ class _Harness:
             teardown_guard=lambda package: self.guard(package),
             after_teardown=lambda package: self.after(package),
         )
+        self.router.FLOOR_CHECKS_S = ()                  # the floor is asked by hand in the test that is about it
 
     async def _sync_getter(self):
         return self.sync_offset
@@ -909,3 +914,23 @@ async def test_a_failed_route_change_or_a_failing_watch_never_blocks_the_router(
     for _ in range(10):
         await asyncio.sleep(0)
     assert h.daemon.calls[-1] == ("com.a", "phone")
+
+
+async def test_a_phone_that_cannot_meet_the_target_raises_the_common_one():
+    h = _Harness(daemon=_Daemon(sync=True, rtt_ms=20.0))
+    await h.per_app()
+    await h.router.set_prefs(YT, route="both", standalone=True)
+    h.daemon.retunes.clear()
+    h.daemon.floor_ms = COMMON + 150                                   # a Bluetooth headset on the phone
+
+    assert await h.router._follow_phone_floor(YT) is True
+
+    app = h.router.list_apps()[0]
+    assert (app["target_ms"], app["phone_ms"]) == (COMMON + 150, COMMON + 150)      # the DeX copy waits for the phone
+    assert h.daemon.retunes[-1] == (YT, COMMON + 150)
+    calls = len(h.daemon.retunes)
+    assert await h.router._follow_phone_floor(YT) is True              # met now: asked, nothing retuned
+    assert len(h.daemon.retunes) == calls + 1
+
+    await h.router.set_prefs(YT, route="pc")
+    assert await h.router._follow_phone_floor(YT) is False             # the capture is no longer "both"

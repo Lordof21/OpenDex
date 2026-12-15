@@ -22,7 +22,53 @@ final class PlayoutClock {
     /** One correction never inserts/skips more than this: a runaway estimate must not blank a whole stream. */
     static final long MAX_CORRECTION_NANOS = 2_000_000_000L;
 
+    /** This many late chunks in a row (200 ms) means the output CANNOT meet the target; fewer is a hiccup. */
+    static final int LATE_STREAK = 10;
+    /** Kept over a measured floor so the track never runs dry. */
+    static final long FLOOR_HEADROOM_NANOS = 25_000_000L;
+
     private PlayoutClock() {}
+
+    /**
+     * The earliest presentation time (after capture) this output can really meet. A target below it would make every chunk
+     * "late": each one skipped, nothing written, the track starving — sound in pieces. Continuity wins: the floor is learnt
+     * and becomes the target, and the host is told so it can delay the other output to match.
+     */
+    static final class Floor {
+        private long nanos;
+        private long lowest = Long.MAX_VALUE;
+        private int streak;
+
+        /** @param errNanos predicted − desired (+: late); @param offsetNanos predicted − the chunk's PTS */
+        synchronized void observe(long errNanos, long offsetNanos, long maxNanos) {
+            if (errNanos <= TOLERANCE_NANOS) {
+                streak = 0;
+                lowest = Long.MAX_VALUE;
+                return;
+            }
+            lowest = Math.min(lowest, offsetNanos);
+            if (++streak < LATE_STREAK) return;
+            nanos = Math.min(maxNanos, lowest + FLOOR_HEADROOM_NANOS);
+            streak = 0;
+            lowest = Long.MAX_VALUE;
+        }
+
+        /** The target in force: what was asked, or the floor when that is later. */
+        synchronized long apply(long targetNanos) {
+            return Math.max(targetNanos, nanos);
+        }
+
+        synchronized long nanos() {
+            return nanos;
+        }
+
+        /** A new target (or output): measure again. */
+        synchronized void reset() {
+            nanos = 0;
+            streak = 0;
+            lowest = Long.MAX_VALUE;
+        }
+    }
 
     /**
      * When a frame written NOW would be presented.

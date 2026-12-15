@@ -177,8 +177,11 @@ final class AudioRouter {
     static synchronized JSONObject setTarget(String pkg, int targetMs) {
         AppCapture c = captures.get(pkg);
         if (c == null || !c.isSyncing()) return failure(pkg, "not_syncing");
+        int floor = c.floorMs();                       // read first: a new target measures again
         c.setTargetMs(targetMs);
-        return result(pkg, c, c.route);
+        JSONObject o = result(pkg, c, c.route);
+        if (floor > 0) Json.put(o, "floor_ms", floor);
+        return o;
     }
 
     /**
@@ -365,6 +368,11 @@ final class AudioRouter {
         void setTargetMs(int ms) {
             PhoneRender r = render;
             if (r != null) r.setTargetMs(ms);
+        }
+
+        int floorMs() {
+            PhoneRender r = render;
+            return r != null ? r.floorMs() : 0;
         }
 
         boolean isLive() {
