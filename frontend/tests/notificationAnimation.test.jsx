@@ -69,6 +69,7 @@ describe('Notification Animation System (Principle UI/UX & Apple/Samsung fluidit
     expect(launchAppMock).toHaveBeenCalledWith('com.whatsapp');
 
     // Verify notification text is rendered cleanly
-    expect(screen.getByText(/Merhaba, proje güncellemelerini test edebildiniz mi\?/i)).toBeInTheDocument();
+    // (in a closed group the text's beginning sits beside the title; its own line waits folded under it)
+    expect(screen.getAllByText(/Merhaba, proje güncellemelerini test edebildiniz mi\?/i).length).toBeGreaterThan(0);
   });
 });

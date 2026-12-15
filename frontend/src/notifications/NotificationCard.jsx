@@ -228,7 +228,7 @@ function NotificationCard({
       }}
       className={cn(
         'notif-card group/card relative cursor-pointer select-none overflow-hidden text-notification-foreground outline-none',
-        isToast ? 'notif-card--toast rounded-2xl p-3.5' : 'rounded-[14px] px-3 py-2.5',
+        isToast ? 'notif-card--toast rounded-2xl p-3.5' : 'notif-card--center rounded-2xl px-3 py-2.5',
       )}
     >
       {/* Content fades out when the card is only a plate of a stack (its surface stays) */}

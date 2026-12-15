@@ -44,47 +44,8 @@ export const heightPresence = {
   },
 };
 
-/** Grup açılınca arkadaki kartların alanı (height 0 ↔ auto). */
-export const restPresence = {
-  initial: { height: 0, opacity: 0, overflow: 'hidden' },
-  animate: {
-    height: 'auto',
-    opacity: 1,
-    transition: { height: { duration: MS.open, ease: EASE_SLIDE }, opacity: { duration: 0.22 } },
-    transitionEnd: { overflow: 'visible' },
-  },
-  exit: {
-    height: 0,
-    opacity: 0,
-    overflow: 'hidden',
-    transition: { height: { duration: MS.close, ease: EASE_IN_OUT }, opacity: { duration: 0.16 } },
-  },
-};
-
 /**
- * Grup açılınca kartlar en öndeki kartın ARKASINDAN sırayla çıkar: biraz yukarıdan, hafif küçük ve saydam başlar.
- * Anahtar kare (keyframe) olarak verilir: alan ilk kez belirdiğinde de çalışsın (AnimatePresence initial=false bastırmaz).
+ * Bildirim kartının açılıp kapanma yayı: hızlı kalkar, uzun süzülür, TAŞMAZ (sönüm oranı ≈0,94). Metinlerin açılması, ok ve
+ * kartın büyümesi aynı yayla gider: açılıp kapanma tek bir hareket olarak okunur, alttaki her şey onunla akar.
  */
-export function emerge(index, reduce) {
-  if (reduce) return { animate: { opacity: [0, 1] }, transition: { duration: 0.12 } };
-  return {
-    animate: { opacity: [0, 1], y: [-16, 0], scale: [0.96, 1] },
-    transition: { duration: 0.38, ease: EASE_SLIDE, delay: 0.05 + Math.min(index, 6) * 0.05 },
-  };
-}
-
-/** Kapalı grubun arkasında görünen tabaklar: açılınca kartın arkasına saklanır, kapanınca kartlar toplandıktan sonra döner. */
-export function platePose(index, visible, reduce) {
-  if (!visible) {
-    return { opacity: 0, y: reduce ? 0 : -6, scale: 0.98, transition: { duration: 0.16, ease: EASE_IN_OUT } };
-  }
-  return {
-    opacity: index === 0 ? 1 : 0.7,
-    y: 0,
-    scale: 1,
-    transition: { duration: 0.22, ease: EASE_OUT, delay: reduce ? 0 : 0.12 },
-  };
-}
-
-/** Tabakların altında ayrılan pay (px): 1 tabak 6, 2 tabak 12. Açıkken 0. */
-export const PLATE_PEEK_PX = 6;
+export const GLIDE = { type: 'spring', stiffness: 360, damping: 34, mass: 0.9 };

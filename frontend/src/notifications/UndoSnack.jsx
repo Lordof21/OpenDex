@@ -17,21 +17,21 @@ export default function UndoSnack({ count, round, onUndo }) {
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 10, scale: 0.97 }}
           transition={{ duration: 0.22, ease: EASE_OUT }}
-          className="absolute inset-x-3 bottom-3 z-30 overflow-hidden rounded-xl border border-notification-border bg-notification-foreground text-notification-surface shadow-lg"
+          className="absolute inset-x-3 bottom-3 z-30 overflow-hidden rounded-full bg-primary text-primary-foreground shadow-lg"
         >
-          <div className="flex h-10 items-center gap-2 pl-3.5 pr-1.5">
+          <div className="flex h-11 items-center gap-2 pl-4 pr-1.5">
             <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{t('notifications.temizlendi_count', { count })}</span>
             <button
               type="button"
               onClick={onUndo}
-              className="flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-semibold outline-none transition-colors hover:bg-notification-surface/15 focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+              className="group flex h-8 items-center gap-1.5 rounded-full bg-primary-foreground/12 px-3 text-[12px] font-semibold outline-none transition-colors hover:bg-primary-foreground/20 focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
             >
-              <Undo2 className="size-3.5" aria-hidden="true" />
+              <Undo2 className="size-3.5 transition-transform duration-300 group-hover:-rotate-45" aria-hidden="true" />
               {t('notifications.geri_al')}
             </button>
           </div>
           {/* key = silme turu: yeni silmede geri sayım baştan başlar */}
-          <span key={round} className="notif-countdown block h-0.5 bg-notification-accent" style={{ animationDuration: `${UNDO_MS}ms` }} />
+          <span key={round} className="notif-countdown absolute inset-x-5 bottom-0 block h-0.5 rounded-full bg-primary-foreground/45" style={{ animationDuration: `${UNDO_MS}ms` }} />
         </motion.div>
       )}
     </AnimatePresence>

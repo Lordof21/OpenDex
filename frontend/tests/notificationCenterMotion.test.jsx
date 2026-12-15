@@ -1,82 +1,134 @@
-// Bildirim merkezi hareketi: uzun metin sıçramasız açılır/kapanır (kapanışta "…" EN SONDA gelir), grup açılınca kartlar
-// öndekinin arkasından çıkar ve tabaklar saklanır, kart çıkışı nedenine göre (kapatma ⇄ yığına batma), merkezde FLIP yok.
+// Bildirim merkezi: bir uygulamanın bildirimleri TEK karttır (ikon bir kez, mesajlar yapışık satırlar). Kapalıyken en yeni iki
+// mesaj okunur; açınca metinler kayarak açılır ve saklı mesajlar karta akarak katılır. Kart çıkışı nedenine göre; FLIP yok.
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import NotificationCenterList from '../src/notifications/NotificationCenterList.jsx';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import NotificationCenterList, { PEEK_MESSAGES } from '../src/notifications/NotificationCenterList.jsx';
 import { toCardModel } from '../src/notifications/notificationVisuals.js';
 import { centerCardVariants } from '../src/ui/motion.js';
-import { heightPresence, platePose, restPresence } from '../src/notifications/notificationMotion.js';
+import { GLIDE, heightPresence } from '../src/notifications/notificationMotion.js';
 
 const LONG = 'Merhaba, bu metin iki satıra sığmayacak kadar uzun bir bildirim gövdesidir; açılınca tamamı görünmeli ve kapanınca yeniden kısalmalı.';
+let clock = 0;
 const n = (id, extra = {}) => toCardModel({
-  id, package: 'com.google.android.gm', app_name: 'Gmail', title: `Konu ${id}`, text: `Metin ${id}`, timestamp: Date.now(), read: false, ...extra,
+  id, package: 'com.google.android.gm', app_name: 'Gmail', title: `Konu ${id}`, text: `Metin ${id}`, timestamp: Date.now() / 1000 - (clock += 1), read: false, ...extra,
 });
-const mount = (models) => render(<NotificationCenterList models={models} onOpen={vi.fn()} onDismiss={vi.fn()} onDismissMany={vi.fn()} />);
+const mount = (models, handlers = {}) => render(<NotificationCenterList models={models} onOpen={vi.fn()} onDismiss={vi.fn()} onDismissMany={vi.fn()} {...handlers} />);
+const row = (name) => screen.queryByRole('button', { name: new RegExp(`Gmail, ${name}`) });
 
-describe('bildirim merkezi hareketi', () => {
-  afterEach(() => {
-    cleanup();
-    vi.useRealTimers();
+describe('bildirim merkezi: tek kartta toplanan bildirimler', () => {
+  afterEach(cleanup);
+
+  it('bir uygulamanın bildirimleri TEK kart: ad bir kez, kapalıyken en yeni iki mesaj tek satırda, sayı hapta', () => {
+    mount([n('a'), n('b'), n('c'), n('d')]);
+    const card = screen.getByLabelText('Gmail, 4 bildirim');
+    expect(card.textContent.split('Gmail').length - 1).toBe(1);
+    expect(PEEK_MESSAGES).toBe(2);
+    expect(row('Konu a')).not.toBeNull();
+    expect(row('Konu b')).not.toBeNull();
+    expect(row('Konu c')).toBeNull();
+    const pill = within(card).getByRole('button', { name: 'Grubu genişlet' });
+    expect(pill).toHaveTextContent('4');
+    // one line per message: its text sits beside the title — the same element that later glides down to its own line
+    expect(within(row('Konu a')).getAllByText('Metin a')).toHaveLength(1);
+    expect(within(card).queryByRole('button', { name: 'Metnin tamamını göster' })).toBeNull();
   });
 
-  it('uzun metin: açarken içerik hemen tam metne geçer; kapanırken tam metin kalır, "…" geçiş BİTİNCE gelir', () => {
-    vi.useFakeTimers();
-    mount([n('a', { text: LONG, big_text: `${LONG} Devamı: ayrıntılı açıklama.` })]);
-    const body = document.querySelector('[data-text-state]');
-    expect(body).toHaveAttribute('data-text-state', 'clamped');
-    expect(body.querySelector('p')).toHaveClass('line-clamp-2');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Metnin tamamını göster' }));
-    expect(body).toHaveAttribute('data-text-state', 'full');
-    expect(screen.getByText(/Devamı: ayrıntılı açıklama/)).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Metni daralt' }));
-    expect(body).toHaveAttribute('data-text-state', 'full');        // önce alan iner
-    act(() => { vi.advanceTimersByTime(400); });
-    expect(body).toHaveAttribute('data-text-state', 'clamped');     // sonra iki satır + "…"
-    expect(body.style.height).toBe('');                             // kilit kalktı (yükseklik yeniden doğal)
+  it('hap açılınca her mesaj kendi satırına iner, saklılar AYNI karta katılır; sayı söner, hap ⌃ olur', () => {
+    mount([n('a', { text: LONG }), n('b'), n('c', { text: LONG })]);
+    const card = screen.getByLabelText('Gmail, 3 bildirim');
+    fireEvent.click(within(card).getByRole('button', { name: 'Grubu genişlet' }));
+    expect(card.contains(row('Konu c'))).toBe(true);
+    const pill = within(card).getByRole('button', { name: 'Grubu daralt' });
+    expect(pill).toHaveAttribute('aria-expanded', 'true');
+    // the messages with more to say get their own pill; their texts are not opened by the group's
+    expect(within(card).getAllByRole('button', { name: 'Metnin tamamını göster' })).toHaveLength(2);
+    expect(within(card).queryByRole('button', { name: 'Metni daralt' })).toBeNull();
   });
 
-  it('grup: kapalıyken tabaklar görünür; açılınca arkadaki kartlar gelir, "+N" "Daralt" olur', () => {
-    mount([n('a'), n('b'), n('c')]);
-    const group = screen.getByLabelText('Gmail, 3 bildirim');
-    expect(within(group).queryByRole('button', { name: /Konu b/ })).toBeNull();
-    const plates = group.querySelectorAll('.notif-plate');
-    expect(plates).toHaveLength(2);
-    expect([...plates].map((p) => p.style.pointerEvents)).toEqual(['auto', 'auto']);
-    expect(within(group).getByText('+2')).toBeInTheDocument();
-
-    fireEvent.click(within(group).getByRole('button', { name: 'Grubu genişlet' }));
-    expect(within(group).getByRole('button', { name: /Konu b/ })).toBeInTheDocument();
-    expect(within(group).getByRole('button', { name: /Konu c/ })).toBeInTheDocument();
-    expect([...plates].map((p) => p.style.pointerEvents)).toEqual(['none', 'none']);
-    expect(within(group).getByRole('button', { name: 'Grubu daralt' })).toHaveAttribute('aria-expanded', 'true');
+  it('başlığın yanında yer yoksa metin yana gitmez: kendi satırında katlanır, grup açılınca aynı yerden açılır', () => {
+    // a test DOM lays nothing out: no room beside any title, as with a very long one
+    mount([n('a'), n('b')]);
+    const card = screen.getByLabelText('Gmail, 2 bildirim');
+    const text = () => row('Konu a').querySelectorAll('[data-text-state]')[1];
+    expect(text()).toHaveAttribute('aria-hidden', 'true');
+    fireEvent.click(within(card).getByRole('button', { name: 'Grubu genişlet' }));
+    expect(text()).not.toHaveAttribute('aria-hidden');
   });
 
-  it('iki bildirimli grupta tek tabak; tek bildirimde başlık ve grup etiketi yok', () => {
-    const { unmount } = mount([n('a'), n('b')]);
-    const plates = screen.getByLabelText('Gmail, 2 bildirim').querySelectorAll('.notif-plate');
-    expect([...plates].map((p) => p.style.pointerEvents)).toEqual(['auto', 'none']);
-    unmount();
-    mount([n('a')]);
+  it('bir mesajın metni YALNIZ kendi okuyla açılır; öteki mesajlar olduğu gibi kalır', () => {
+    mount([n('a', { text: LONG }), n('b', { text: LONG })]);
+    const card = screen.getByLabelText('Gmail, 2 bildirim');
+    fireEvent.click(within(card).getByRole('button', { name: 'Grubu genişlet' }));
+    const [first, second] = within(card).getAllByRole('button', { name: 'Metnin tamamını göster' });
+    fireEvent.click(first);
+    expect(first).toHaveAttribute('aria-expanded', 'true');
+    expect(first).toHaveAccessibleName('Metni daralt');
+    expect(second).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('tek bildirim: grup başlığı yok; uzunsa kendi hapı metni açar, kısaysa hap yok', () => {
+    const { unmount } = mount([n('a')]);
     expect(screen.queryByLabelText(/bildirim$/)).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Grubu genişlet' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Metnin tamamını göster' })).toBeNull();
+    unmount();
+    mount([n('a', { text: LONG })]);
+    fireEvent.click(screen.getByRole('button', { name: 'Metnin tamamını göster' }));
+    expect(screen.getByRole('button', { name: 'Metni daralt' })).toHaveAttribute('aria-expanded', 'true');
   });
 
-  it('çıkış nedenine göre: kapatılan kart sağa kayar, yığına geçen kart geriye "batar"', () => {
+  it('bir mesaja basmak onu açar; hapı ve ✕ onu açmaz; kartın ✕\'i hepsini kapatır', () => {
+    const onOpen = vi.fn();
+    const onDismiss = vi.fn();
+    const onDismissMany = vi.fn();
+    const models = [n('a'), n('b')];
+    mount(models, { onOpen, onDismiss, onDismissMany });
+    fireEvent.click(row('Konu b'));
+    expect(onOpen).toHaveBeenCalledWith(models[1]);
+    fireEvent.click(within(row('Konu b')).getByRole('button', { name: 'Bildirimi kapat' }));
+    expect(onDismiss).toHaveBeenCalledWith(models[1]);
+    fireEvent.click(screen.getByRole('button', { name: 'Grubu genişlet' }));
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Gmail bildirimlerinin tümünü temizle' }));
+    expect(onDismissMany).toHaveBeenCalledWith(models);
+  });
+
+  it('çıkış nedenine göre: kapatılan kart sağa kayar', () => {
     expect(centerCardVariants.exit(0)).toEqual(expect.objectContaining({ x: 36, opacity: 0 }));
     expect(centerCardVariants.exit('dismiss')).toEqual(expect.objectContaining({ x: 36 }));
-    expect(centerCardVariants.exit('sink')).toEqual(expect.objectContaining({ y: 6, scale: 0.95, opacity: 0 }));
-    expect(centerCardVariants.exit('sink').x).toBeUndefined();
   });
 
-  it('yükseklik akışla açılır/kapanır; tabaklar kapanışta kartlardan SONRA döner', () => {
+  it('yeni/kapanan mesajın yeri akışla açılır/kapanır; açılma yayı taşmadan süzülür', () => {
     expect(heightPresence.initial.height).toBe(0);
     expect(heightPresence.animate.height).toBe('auto');
-    expect(heightPresence.exit.transition.height.delay).toBeGreaterThan(0);   // önce kart kayar, sonra yeri kapanır
-    expect(restPresence.animate.transition.height.duration).toBeGreaterThan(restPresence.exit.transition.height.duration);
-    expect(platePose(0, true, false).transition.delay).toBeGreaterThan(0);
-    expect(platePose(0, false, false).opacity).toBe(0);
+    expect(heightPresence.exit.transition.height.delay).toBeGreaterThan(0);
+    const ratio = GLIDE.damping / (2 * Math.sqrt(GLIDE.stiffness * GLIDE.mass));
+    expect(ratio).toBeGreaterThan(0.85);      // no bounce
+    expect(ratio).toBeLessThanOrEqual(1);     // and no crawl
+  });
+});
+
+describe('bildirim merkezi: kapalı metin iki satır, açma düğmesi ölçüye göre', () => {
+  afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+  // jsdom lays nothing out: a text's laid-out height is given here (title one line; the text N lines of 16 px).
+  const laidOut = (bodyLines) => vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function height() {
+    const p = this.querySelector?.('p');
+    return this.querySelector?.('h4') ? 18 : p ? (p.textContent === LONG ? bodyLines : 1) * 16 : 0;
+  });
+  const open = () => fireEvent.click(within(screen.getByLabelText('Gmail, 2 bildirim')).getByRole('button', { name: 'Grubu genişlet' }));
+
+  it('iki satıra sığan metin açma düğmesi almaz (bir sözcük taşıyor diye açtırılmaz); kendi satırında satır kırar', () => {
+    laidOut(2);
+    mount([n('a', { text: LONG }), n('b')]);
+    open();
+    expect(screen.queryByRole('button', { name: 'Metnin tamamını göster' })).toBeNull();
+    expect(within(row('Konu a')).getByText(LONG)).not.toHaveClass('whitespace-nowrap');
+  });
+
+  it('iki satıra sığmayan metin açma düğmesi alır', () => {
+    laidOut(4);
+    mount([n('a', { text: LONG }), n('b')]);
+    open();
+    expect(screen.getAllByRole('button', { name: 'Metnin tamamını göster' })).toHaveLength(1);
   });
 });

@@ -74,11 +74,11 @@ describe('bildirim paneli boyu', () => {
     expect(ends).toHaveLength(2);
   });
 
-  it('liste kalan yeri doldurur (flex-1) ve kartlar uzatılmaz: iç boşluğu sabit', () => {
+  it('liste kalan yeri doldurur (flex-1) ve mesaj satırları uzatılmaz: iç boşluğu sabit', () => {
     const { container } = render(<ClockCalendar now={new Date()} />);
     expect(container.querySelector('.notification-scroll').className).toContain('flex-1');
     for (const card of container.querySelectorAll('[data-notif-card]')) {
-      expect(card.className).toContain('py-2.5');
+      expect(card.className).toMatch(/\bpy-[\d.]+\b/);
       expect(card.getAttribute('style') || '').not.toMatch(/padding/);
     }
   });
