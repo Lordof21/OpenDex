@@ -1,8 +1,9 @@
-// The tray quick panel's page (`/?flyout=1`): header, three tabs, detail views, keyboard. Phone data comes straight from
-// the backend; windows are mirrored from the main window (desktopMirror.js).
+// The tray quick panel's page (`/?flyout=1`). A tab screen has the phone header and three tabs; a sub-screen replaces both
+// with its own back bar, so there are never more than two rows of chrome. Phone data comes straight from the backend;
+// windows are mirrored from the main window (desktopMirror.js).
 import React, { useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
-import { AppWindow, ChevronLeft, LayoutGrid, Smartphone } from 'lucide-react';
+import { AnimatePresence, LayoutGroup, motion, MotionConfig } from 'framer-motion';
+import { AppWindow, LayoutGrid, Smartphone } from 'lucide-react';
 import { ensureApiToken } from '../lib/apiToken.js';
 import { connectEventStream } from '../events/eventStream.js';
 import { useSystemStore } from '../state/systemStore.js';
@@ -17,12 +18,18 @@ import WifiSafetyDialog from '../devices/wifiSafety/WifiSafetyDialog.jsx';
 import PortExitDialog from '../devices/wifiSafety/PortExitDialog.jsx';
 import LaunchBanner from './LaunchBanner.jsx';
 import Toasts from '../ui/Toasts.jsx';
+import FlyoutTooltips from '../ui/FlyoutTooltips.jsx';
 import AppIcon from '../ui/AppIcon.jsx';
-import { UnderlineTabs } from '../ui/UnderlineTabs.jsx';
-import { IconButton } from '../ui/IconButton.jsx';
+import { PillTabs } from '../ui/PillTabs.jsx';
+import { PANE_SHIFT_PX, paneTransition } from '../ui/motion.js';
+import { PAGER_EASE, PAGER_MS, Page } from './Pager.jsx';
+import { Travels } from '../ui/travel.jsx';
+import { SPRING } from './Expandable.jsx';
+import { PhoneFootprintView } from '../taskbar/PhoneFootprint.jsx';
 import { invokeShell, listenShell } from '../lib/tauriShell.js';
 import { t } from '../i18n/index.js';
 import { TABS, useFlyoutStore } from './flyoutStore.js';
+import { useLauncherStore } from '../taskbar/launcher/launcherStore.js';
 import { askForState, connectDesktopMirror, sendCommand } from './desktopMirror.js';
 import { DESKTOP_VISIBLE_EVENT, PANEL_VISIBILITY_EVENT } from './protocol.js';
 import { needsAttention, targetWindow } from './flyoutModel.js';
@@ -31,8 +38,15 @@ import PhonePane from './panes/PhonePane.jsx';
 import AppsPane from './panes/AppsPane.jsx';
 import WindowPane from './panes/WindowPane.jsx';
 import MediaView from './panes/MediaView.jsx';
+import SettingsView from './panes/SettingsView.jsx';
+import { usePanelEntrance } from './usePanelEntrance.js';
+
+/** Sub-screens that are about this computer, not about the phone: they work without one. */
+const WITHOUT_PHONE = ['devices', 'settings'];
 
 const hide = () => invokeShell('flyout_hide');
+/** The tab pill moves in step with the pages under it: one gesture, not two. */
+const PILL_WITH_PAGE = { duration: PAGER_MS / 1000, ease: PAGER_EASE };
 const isTextField = (el) => el?.tagName === 'INPUT' || el?.tagName === 'TEXTAREA' || el?.isContentEditable;
 
 /** What every opening re-reads: the panel was not watching while it was hidden. */
@@ -114,10 +128,38 @@ function onKeyDown(event) {
 export default function FlyoutApp() {
   useLiveSettings(useFlyoutSession());
   const connectionState = useSystemStore((s) => s.connectionState);
+  const device = useSystemStore((s) => s.activeDevice);
   const tab = useFlyoutStore((s) => s.tab);
   const view = useFlyoutStore((s) => s.view);
   const connected = connectionState === 'connected';
-  const root = useRef(null);
+  // A short drop keeps the screens (greyed out) instead of swapping them for the connect page.
+  const reconnecting = connectionState === 'reconnecting' && Boolean(device);
+  const phone = connected || reconnecting;
+  const stranded = Boolean(view) && !phone && !WITHOUT_PHONE.includes(view);
+  const shownView = stranded ? null : view;
+  const appsView = useLauncherStore((s) => s.view);
+  // The phone went away under one of its screens: forget it, or Escape would first close something invisible.
+  useEffect(() => {
+    if (stranded) useFlyoutStore.getState().setView(null);
+  }, [stranded]);
+  const content = useRef(null);
+  usePanelEntrance(content, useFlyoutStore((s) => s.opening), useFlyoutStore((s) => s.hiddenAt));
+  // The media screen is entered and left by its cover flying between the two places: a screen sliding and fading under it
+  // would take the cover with it.
+  const previous = useRef(shownView);
+  const overCover = shownView === 'media' || previous.current === 'media';
+  useEffect(() => { previous.current = shownView; }, [shownView]);
+  // Into a sub-screen from the right, back to the tabs from the left; no movement on the first paint.
+  const visited = useRef(false);
+  if (shownView) visited.current = true;
+  const from = shownView ? 1 : visited.current ? -1 : 0;
+
+  // The panel's own shapes (rounder cards, its own tooltips: index.css); its colours follow the chosen kit like every window's.
+  // The class sits on <html> so menus portalled to <body> get them too.
+  useEffect(() => {
+    document.documentElement.classList.add('flyout-mono');
+    return () => document.documentElement.classList.remove('flyout-mono');
+  }, []);
 
   useEffect(() => {
     window.addEventListener('keydown', onKeyDown);
@@ -126,25 +168,47 @@ export default function FlyoutApp() {
 
   return (
     <EmbeddedPanel.Provider value>
+      <Travels.Provider value={shownView ?? 'tabs'}>
+      <MotionConfig reducedMotion="user" transition={SPRING}>
       <div
-        ref={root}
         role="dialog"
         aria-label={t('flyout.panel_adi')}
         onContextMenu={(e) => { if (!isTextField(e.target)) e.preventDefault(); }}
-        className="relative flex h-screen w-screen select-none flex-col overflow-hidden bg-popover text-popover-foreground"
+        className="relative flex h-screen w-screen select-none flex-col overflow-hidden bg-background text-foreground"
       >
-        <FlyoutHeader />
-        <LaunchBanner />
-        {view ? <Detail view={view} /> : connected ? <Tabbed tab={tab} /> : <Disconnected />}
-        <Toasts />
+        <div ref={content} className="flex min-h-0 flex-1 flex-col">
+          {/* One group: what carries a name from one screen to the next is matched across them. */}
+          <LayoutGroup id="fly">
+          {/* First in the group: just before a screen (or the app list's shape) changes, everyone's place is noted. Without
+              it the first element to leave has no "from" and does not travel (the cover, going back). */}
+          <motion.span layout layoutDependency={`${shownView}|${appsView}`} aria-hidden="true" className="pointer-events-none absolute size-0" />
+          {!shownView && <FlyoutHeader />}
+          {!shownView && <LaunchBanner />}
+          <motion.div
+            key={shownView ?? 'tabs'}
+            // Not from zero: what travels into this screen must be seen on its way.
+            initial={from && !overCover ? { opacity: 0.35, x: PANE_SHIFT_PX * from } : false}
+            animate={{ opacity: 1, x: 0 }}
+            transition={paneTransition}
+            className="flex min-h-0 flex-1 flex-col"
+          >
+            {shownView ? <Detail view={shownView} /> : phone ? <Tabbed tab={tab} stale={reconnecting} /> : <Disconnected />}
+          </motion.div>
+          </LayoutGroup>
+        </div>
+        {/* The header says the link state; islands rise from the bottom, never over it. */}
+        <Toasts connection={false} place="bottom" />
+        <FlyoutTooltips />
         <WifiSafetyDialog />
         <PortExitDialog />
       </div>
+      </MotionConfig>
+      </Travels.Provider>
     </EmbeddedPanel.Provider>
   );
 }
 
-function Tabbed({ tab }) {
+function Tabbed({ tab, stale }) {
   const windows = useWindowStore((s) => s.windows);
   const attention = useSystemStore((s) => needsAttention({ battery: s.batteryInfo, thermal: s.thermalLevel, linkWeak: s.linkWeak }));
   const target = targetWindow(windows);
@@ -153,44 +217,40 @@ function Tabbed({ tab }) {
   useEffect(() => {
     setOpened((current) => (current.has(tab) ? current : new Set(current).add(tab)));
   }, [tab]);
+  // The other pages are built while nothing moves, so the first slide to them does not stutter.
+  useEffect(() => {
+    if (typeof window.requestIdleCallback !== 'function') return undefined;
+    const idle = window.requestIdleCallback(() => setOpened(new Set(TABS)), { timeout: 1200 });
+    return () => window.cancelIdleCallback?.(idle);
+  }, []);
 
   const tabs = [
     { id: 'phone', label: t('flyout.telefon'), icon: Smartphone, badge: attention },
     { id: 'apps', label: t('flyout.uygulamalar'), icon: LayoutGrid },
-    // The third tab says what it would manage before it is opened.
-    target
-      ? { id: 'window', label: target.title, icon: <AppIcon pkg={target.package} displayName={target.title} size={14} /> }
-      : { id: 'window', label: t('flyout.pencere'), icon: AppWindow },
+    // The third tab shows which app it would manage.
+    { id: 'window', label: t('flyout.pencere'), icon: target ? <AppIcon pkg={target.package} displayName={target.title} size={14} /> : AppWindow },
   ];
   const panes = { phone: PhonePane, apps: AppsPane, window: WindowPane };
 
   return (
     <>
-      <UnderlineTabs
+      <PillTabs
         tabs={tabs}
         active={tab}
         onChange={useFlyoutStore.getState().setTab}
         idPrefix="fly"
         label={t('flyout.panel_adi')}
-        className="h-10 shrink-0 border-b border-border/70 px-2"
-        tabClassName="h-10 text-[11px]"
+        className="mx-3"
+        transition={PILL_WITH_PAGE}
       />
-      <div className="relative min-h-0 flex-1">
+      {/* React 18 knows no `inert` prop: the attribute is written as a string. */}
+      <div className={`relative min-h-0 flex-1 overflow-hidden ${stale ? 'opacity-50' : ''}`} inert={stale ? '' : undefined}>
         {TABS.filter((id) => id === tab || opened.has(id)).map((id) => {
-          const Pane = panes[id];
+          const Body = panes[id];
           return (
-            <motion.div
-              key={id}
-              role="tabpanel"
-              id={`fly-pane-${id}`}
-              aria-labelledby={`fly-tab-${id}`}
-              hidden={id !== tab}
-              initial={false}
-              animate={{ opacity: id === tab ? 1 : 0 }}
-              className="absolute inset-0"
-            >
-              <Pane />
-            </motion.div>
+            <Page key={id} offset={TABS.indexOf(id) - TABS.indexOf(tab)} role="tabpanel" id={`fly-pane-${id}`} aria-labelledby={`fly-tab-${id}`}>
+              <Body />
+            </Page>
           );
         })}
       </div>
@@ -198,34 +258,30 @@ function Tabbed({ tab }) {
   );
 }
 
-/** Wi-Fi, Bluetooth, battery and the mixer are the control centre's own pages; media and phones have theirs. */
+/** Wi-Fi, Bluetooth, battery and the mixer are the control centre's own pages (with their own back bar); the rest have theirs. */
 function Detail({ view }) {
-  const { setView } = useFlyoutStore.getState();
-  const back = () => setView(null);
-  if (view === 'media') return <MediaView onBack={back} />;
-  if (view === 'devices') return <DeviceList onBack={back} />;
+  const { setView, back } = useFlyoutStore.getState();
+  const home = () => setView(null);
+  if (view === 'media') return <MediaView onBack={home} />;
+  if (view === 'settings') return <SettingsView onBack={home} />;
+  if (view === 'footprint') {
+    return (
+      <div className="dex-scroll min-h-0 flex-1 overflow-y-auto p-3">
+        <PhoneFootprintView onBack={back} />
+      </div>
+    );
+  }
+  if (view === 'devices') {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col">
+        <DeviceCenter onBack={home} />
+      </div>
+    );
+  }
   return (
-    <div className="min-h-0 flex-1 border-t border-border/70 p-1">
-      <QuickSettings view={view} onView={(next) => (next === 'main' ? back() : setView(next))} />
+    <div className="min-h-0 flex-1 px-2 pb-1">
+      <QuickSettings view={view} onView={(next) => (next === 'main' ? home() : setView(next))} />
     </div>
-  );
-}
-
-function BackBar({ title, onBack }) {
-  return (
-    <div className="flex h-10 shrink-0 items-center gap-1 px-2">
-      <IconButton label={t('flyout.geri')} size="sm" onClick={onBack}><ChevronLeft /></IconButton>
-      <h2 className="text-[12px] font-semibold">{title}</h2>
-    </div>
-  );
-}
-
-function DeviceList({ onBack }) {
-  return (
-    <section className="flex min-h-0 flex-1 flex-col border-t border-border/70">
-      <BackBar title={t('flyout.telefonlar')} onBack={onBack} />
-      <div className="min-h-0 flex-1"><DeviceCenter /></div>
-    </section>
   );
 }
 

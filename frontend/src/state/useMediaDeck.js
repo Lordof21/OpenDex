@@ -26,7 +26,9 @@ export function useMediaDeck() {
   useEffect(() => {
     if (nextId !== selectedId) setSelectedId(nextId);
   });
-  const active = sessions.find((s) => s.id === selectedId) || null;
+  // `nextId`, not the state: on a screen that has just mounted the state is still empty, and a frame without media made
+  // the card pop in (and left the travelling cover nowhere to go).
+  const active = sessions.find((s) => s.id === nextId) || null;
   const playing = active ? Boolean(active.is_playing) : (hasLiveMedia ? Boolean(mediaStatus.is_playing) : false);
 
   const packageOf = (sessionOrPkg) => (typeof sessionOrPkg === 'string'

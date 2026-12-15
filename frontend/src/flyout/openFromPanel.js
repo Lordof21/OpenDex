@@ -1,4 +1,5 @@
-// Opening something from the panel: OpenDeX's own apps live on the desktop, phone apps get their own window (or the phone).
+// Opening something from the panel: phone apps get their own window (or the phone), OpenDeX's own apps too when the DeX
+// desktop is not on screen.
 import { useLauncherStore } from '../taskbar/launcher/launcherStore.js';
 import { isFilesPackage } from '../window/filesWindow.js';
 import { UPDATES_PACKAGE } from '../window/updatesWindow.js';
@@ -10,6 +11,7 @@ export function openFromPanel(app, where = 'pc') {
   useLauncherStore.getState().recordLaunch(pkg);
   if (pkg === 'com.opendex.settings') return invokeShell('show_desktop', { view: 'settings' });
   if (isFilesPackage(pkg) || pkg === UPDATES_PACKAGE) {
+    invokeShell('flyout_hide');
     return sendCommand({ type: 'openOnDesktop', package: pkg });
   }
   if (where === 'pc') invokeShell('flyout_hide');

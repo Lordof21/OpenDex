@@ -1,30 +1,42 @@
-// The Phone tab: how is the phone, its switches (icons only, with one live line naming the pointed one), what is playing,
-// two shortcuts. It never scrolls.
-import React, { useEffect, useRef, useState } from 'react';
-import { BatteryCharging, Bluetooth, ChevronRight, ArrowUpDown, Flashlight, FolderClosed, MonitorOff, SlidersHorizontal, Smartphone, Volume2, VolumeX, Wifi } from 'lucide-react';
+// The Phone tab: Wi-Fi and Bluetooth as a phone's control centre draws them (a round switch, the name of what is connected),
+// six round controls, the phone's media volume, what is playing, where you were, two
+// shortcuts. It never scrolls: "jump back in" takes two rows when nothing plays, so no hole is left either way.
+import React, { useEffect } from 'react';
+import { motion } from 'framer-motion';
+import { BatteryCharging, ChevronRight, FolderClosed, Smartphone, Volume2, VolumeX } from 'lucide-react';
+import { useConnectivityStore } from '../../state/connectivityStore.js';
+import { BluetoothGlyph, DataGlyph, MixerGlyph, ScreenGlyph, SoundGlyph, TorchGlyph, WifiGlyph } from '../../ui/icons/StateGlyphs.jsx';
 import { useSystemStore } from '../../state/systemStore.js';
 import { batteryTemperatureC, formatTemperature } from '../../state/deviceThermal.js';
 import { useMediaDeck } from '../../state/useMediaDeck.js';
+import { useWindowStore } from '../../window/windowStore.js';
+import { useLauncherStore } from '../../taskbar/launcher/launcherStore.js';
+import { useLaunchStore } from '../../links/launches.js';
 import { MediaWidget } from '../../taskbar/MediaWidget.jsx';
 import { MixerRow } from '../../taskbar/MixerRow.jsx';
 import { FILES_PACKAGE } from '../../window/filesWindow.js';
 import { cn } from '../../lib/utils.js';
 import { t } from '../../i18n/index.js';
 import { useFlyoutStore } from '../flyoutStore.js';
+import { continueItems } from '../flyoutModel.js';
+import { useApps } from '../useApps.js';
+import ContinueGrid from '../ContinueGrid.jsx';
 import { openFromPanel } from '../openFromPanel.js';
 import ClipboardRow from '../../clipboard/ClipboardRow.jsx';
+import { Travel } from '../../ui/travel.jsx';
+import { CARD } from '../parts.jsx';
 
 const MEDIA_STREAM = 3;
-const HOVER_MS = 120;
+const ROW = 5;
 
 export default function PhonePane() {
   const media = useMediaDeck();
-  // Each opening starts the switches fresh: a hidden panel never gets the "pointer left" that would close their balloon.
   const opening = useFlyoutStore((s) => s.opening);
+  // What room is left is shared out evenly between the rows (never one hole above or below 'jump back in').
   return (
-    <div className="flex h-full flex-col gap-2.5 p-3">
-      <StatusCard />
-      <Switches key={opening} />
+    <div className="flex h-full flex-col justify-between gap-2 p-3 pt-2">
+      <PhoneControls play={opening} onView={(name) => useFlyoutStore.getState().setView(name)} />
+      <MediaVolume />
       {media.active && (
         <MediaWidget
           wide
@@ -37,148 +49,204 @@ export default function PhonePane() {
           onSeek={(percent) => media.seek(media.active.id, percent)}
         />
       )}
-      <div className="mt-auto flex flex-col gap-2">
-        <ClipboardRow />
+      <Continue rows={media.active ? 1 : 2} />
+      <div className="flex shrink-0 flex-col gap-2">
+        <ClipboardRow className="h-10 rounded-full bg-card pl-3.5 pr-[3px] shadow-xs" />
         <div className="grid grid-cols-2 gap-2">
-        <Shortcut icon={FolderClosed} label={t('common.dosyalar')} onClick={() => openFromPanel({ package: FILES_PACKAGE })} />
-        <Shortcut
-          icon={Smartphone}
-          label={t('flyout.telefon_ekrani')}
-          onClick={() => openFromPanel({ package: 'com.opendex.screen_mirror', display_name: t('common.telefon_ekranini_yansit') })}
-        />
+          <Shortcut icon={FolderClosed} label={t('common.dosyalar')} onClick={() => openFromPanel({ package: FILES_PACKAGE })} />
+          <Shortcut
+            icon={Smartphone}
+            label={t('flyout.telefon_ekrani')}
+            onClick={() => openFromPanel({ package: 'com.opendex.screen_mirror', display_name: t('common.telefon_ekranini_yansit') })}
+          />
         </div>
       </div>
     </div>
   );
 }
 
-function StatusCard() {
-  const battery = useSystemStore((s) => s.batteryInfo);
-  const level = battery?.level ?? null;
-  const filled = level == null ? 0 : Math.round(level / 10);
-  const tone = level != null && level < 10 ? 'bg-destructive' : level != null && level < 20 ? 'bg-warning' : 'bg-foreground';
+/** The phone's media volume, the same line as a window's sound. */
+export function MediaVolume() {
+  const volume = useSystemStore((s) => s.volumeStreams.find((v) => v.id === MEDIA_STREAM));
+  if (!volume) return null;
   return (
-    <button
-      type="button"
-      onClick={() => useFlyoutStore.getState().setView('battery')}
-      className="w-full cursor-pointer rounded-md border border-border/70 bg-muted/50 px-3 py-2.5 text-left outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      <span className="flex items-baseline justify-between">
-        <span className="text-[22px] font-semibold tabular-nums leading-7">{level == null ? '—' : `%${level}`}</span>
-        <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
-          {battery?.is_charging && <BatteryCharging className="size-3.5" />}
-          {battery ? (battery.is_charging ? t('common.sarj_oluyor') : t('taskbar.pilde')) : t('taskbar.telefon_pili_okunamiyor')}
-          <ChevronRight className="size-3.5" />
-        </span>
-      </span>
-      <span className="mt-1.5 grid grid-cols-10 gap-0.5" aria-hidden="true">
-        {Array.from({ length: 10 }, (_, i) => <span key={i} className={cn('h-1.5 rounded-[2px]', i < filled ? tone : 'bg-border')} />)}
-      </span>
-      <span className="mt-1.5 block text-[11px] text-muted-foreground">{formatTemperature(batteryTemperatureC(battery))}</span>
-    </button>
+    <div className={cn(CARD, 'flex h-12 shrink-0 items-center rounded-full p-[3px]')}>
+      <MixerRow
+        pill
+        icon={volume.current === 0 ? VolumeX : Volume2}
+        label={t('taskbar.medya_sesi')}
+        value={volume.current}
+        max={volume.max}
+        onChange={(value) => useSystemStore.getState().setStreamVolumeLevel(MEDIA_STREAM, value)}
+        className="w-full gap-1 border-b-0 py-0"
+      />
+    </div>
   );
 }
 
-/** One round switch. `on`: true | false | null (the phone has not said). */
-function Toggle({ icon: Icon, label, state, on, onClick, onDetail, onHover, disabled, ...props }) {
-  const hover = () => onHover({ label, state });
+function Continue({ rows }) {
+  const apps = useApps();
+  const windows = useWindowStore((s) => s.windows);
+  const { usage, favorites, hidden } = useLauncherStore();
+  // Apps waiting for the phone are announced above the tabs and need that room.
+  const crowded = useLaunchStore((s) => s.waiting.length > 0 || Boolean(s.send));
+  const items = continueItems({ windows, apps, usage, favorites, hidden, limit: rows * ROW });
+  if (crowded || !items.length) return null;
   return (
-    <div className="relative flex justify-center">
+    <section aria-label={t('flyout.devam_et')} className="shrink-0">
+      <h2 className="px-1 pb-1 text-[12px] font-semibold tracking-[-0.01em] text-foreground">{t('flyout.devam_et')}</h2>
+      <ContinueGrid items={items} />
+    </section>
+  );
+}
+
+/** Wi-Fi and Bluetooth: the round button switches, the rest of the pill says what is connected and opens the page. */
+function Radio({ id, title, status, on, onToggle, onDetail, children }) {
+  return (
+    <div className="flex h-12 min-w-0 items-center gap-2 rounded-full border border-border/70 bg-card pl-[3px] shadow-xs">
+      <button
+        type="button"
+        aria-label={`${title} · ${on ? t('common.acik_2') : t('common.kapali_2')}`}
+        aria-pressed={on}
+        onClick={onToggle}
+        className="relative grid size-10 shrink-0 cursor-pointer place-items-center rounded-full outline-none transition-transform duration-150 focus-visible:ring-2 focus-visible:ring-ring active:scale-90"
+      >
+        <span aria-hidden="true" className={cn('absolute inset-0 rounded-full transition-colors duration-150', on ? 'bg-primary' : 'bg-muted')} />
+        <span className={cn('relative transition-colors duration-200', on ? 'text-primary-foreground' : 'text-muted-foreground')}>{children}</span>
+      </button>
+      <button
+        type="button"
+        aria-label={`${title}: ${t('flyout.ayrinti')}`}
+        onClick={onDetail}
+        className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-r-full pr-2 text-left outline-none hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[12px] font-semibold leading-[15px]"><Travel id={id}>{title}</Travel></span>
+          <span className="block truncate text-[10.5px] leading-[14px] text-muted-foreground" title={status}>{status}</span>
+        </span>
+        <ChevronRight className="size-3.5 shrink-0 text-muted-foreground/70" />
+      </button>
+    </div>
+  );
+}
+
+/** A round control with its name under it. `on`: true | false | null (not a switch). `tone`: a warning fill. */
+function Round({ label, state, name, on, tone, onClick, disabled, children }) {
+  return (
+    <div className="flex min-w-0 flex-col items-center gap-1">
       <button
         type="button"
         aria-label={`${label} · ${state}`}
         aria-pressed={on === null || on === undefined ? undefined : on}
         disabled={disabled}
-        onClick={() => { onClick(); hover(); }}
-        onContextMenu={(e) => { if (!onDetail) return; e.preventDefault(); onDetail(); }}
-        onPointerEnter={hover}
-        onFocus={hover}
-        className={cn(
-          'flex size-11 cursor-pointer items-center justify-center rounded-full outline-none transition-[background-color,transform] duration-150 focus-visible:ring-2 focus-visible:ring-ring active:scale-95 disabled:cursor-default disabled:opacity-40',
-          on ? 'bg-primary text-primary-foreground' : 'bg-accent text-foreground hover:bg-accent/70',
-        )}
-        {...props}
+        onClick={onClick}
+        className="group relative grid size-12 cursor-pointer place-items-center rounded-full outline-none transition-transform duration-150 focus-visible:ring-2 focus-visible:ring-ring active:scale-90 disabled:cursor-default disabled:opacity-40"
       >
-        <Icon className="size-[18px]" strokeWidth={1.75} />
+        <span aria-hidden="true" className={cn('absolute inset-0 rounded-full border shadow-xs transition-colors duration-150', on ? 'border-transparent bg-primary' : 'border-border/70 bg-card group-hover:bg-accent', tone)} />
+        <span className={cn('relative grid place-items-center transition-colors duration-200', on && 'text-primary-foreground', tone)}>{children}</span>
       </button>
-      {onDetail && (
-        <button
-          type="button"
-          aria-label={`${label}: ${t('flyout.ayrinti')}`}
-          onClick={onDetail}
-          className="absolute bottom-0 right-1 flex size-4 cursor-pointer items-center justify-center rounded-full border border-border bg-popover text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <ChevronRight className="size-3" />
-        </button>
-      )}
+      <span aria-hidden="true" className="w-full truncate text-center text-[10.5px] font-semibold leading-[13px] text-muted-foreground">{name}</span>
     </div>
   );
 }
 
-function Switches() {
-  const states = useSystemStore((s) => s.hardwareStates);
-  const volume = useSystemStore((s) => s.volumeStreams.find((v) => v.id === MEDIA_STREAM));
-  const pending = useSystemStore((s) => s.displayPowerPending);
-  const [pointed, setPointed] = useState(null);
-  const [balloon, setBalloon] = useState(false);
-  const timer = useRef(null);
-  const volumeWrap = useRef(null);
-  const system = useSystemStore.getState();
-  const view = (name) => () => useFlyoutStore.getState().setView(name);
-  const word = (value) => (value === true ? t('common.acik_2') : value === false ? t('common.kapali_2') : t('taskbar.bilinmiyor'));
+function loadRadios() {
+  const store = useConnectivityStore.getState();
+  store.loadWifi();
+  store.loadBt();
+}
 
-  const openSoon = () => { clearTimeout(timer.current); timer.current = setTimeout(() => setBalloon(true), HOVER_MS); };
-  const closeSoon = () => { clearTimeout(timer.current); timer.current = setTimeout(() => setBalloon(false), HOVER_MS * 2); };
-  useEffect(() => () => clearTimeout(timer.current), []);
-  // After a mouse drag: drop the focus ring, and close the balloon when the button was let go away from it (while the slider
-  // holds the pointer no "leave" arrives).
-  const dragEnded = (event) => {
-    document.activeElement?.blur();
-    const under = document.elementFromPoint?.(event.clientX, event.clientY);
-    if (under && !volumeWrap.current?.contains(under)) closeSoon();
+/** Wi-Fi and Bluetooth pills and six round controls: the phone's control centre, shared by the tray panel and the taskbar's
+ *  quick control centre. `play`: a new value replays the icons of what is on (each opening of the panel). `onView(name)`:
+ *  open one of the pages (wifi, bluetooth, battery, mixer). `onRadio(key)`: the host's own Wi-Fi / Bluetooth switch. */
+export function PhoneControls({ play = 0, onView, onRadio }) {
+  const states = useSystemStore((s) => s.hardwareStates);
+  const pending = useSystemStore((s) => s.displayPowerPending);
+  const battery = useSystemStore((s) => s.batteryInfo);
+  const connected = useSystemStore((s) => s.connectionState === 'connected');
+  const wifiInfo = useConnectivityStore((s) => s.wifi);
+  const btInfo = useConnectivityStore((s) => s.bt);
+  const opening = play;
+  const system = useSystemStore.getState();
+  const view = (name) => () => onView?.(name);
+  // The names under Wi-Fi and Bluetooth are read when the panel opens, and again after a switch (the radio needs a moment).
+  useEffect(() => {
+    if (connected) loadRadios();
+  }, [connected, opening]);
+  const radio = (key) => () => {
+    if (onRadio) onRadio(key);
+    else system.toggleHardwareState(key);
+    setTimeout(loadRadios, 1500);
   };
 
-  const level = volume?.current ?? null;
-  const setVolume = (value) => system.setStreamVolumeLevel(MEDIA_STREAM, Math.max(0, Math.min(volume?.max ?? 30, value)));
+  const word = (value) => (value === true ? t('common.acik_2') : value === false ? t('common.kapali_2') : t('taskbar.bilinmiyor'));
   const wifi = states.wifi !== false;
   const bluetooth = states.bluetooth !== false;
+  const data = Boolean(states.mobile_data);
+  const mute = Boolean(states.mute);
+  const torch = Boolean(states.torch);
   const screen = states.screen_on;
-
-  const switches = [
-    { key: 'wifi', icon: Wifi, label: t('flyout.wifi'), on: wifi, state: word(wifi), onClick: () => system.toggleHardwareState('wifi'), onDetail: view('wifi') },
-    { key: 'bluetooth', icon: Bluetooth, label: t('flyout.bluetooth'), on: bluetooth, state: word(bluetooth), onClick: () => system.toggleHardwareState('bluetooth'), onDetail: view('bluetooth') },
-    { key: 'data', icon: ArrowUpDown, label: t('flyout.mobil_veri'), on: Boolean(states.mobile_data), state: word(Boolean(states.mobile_data)), onClick: () => system.toggleHardwareState('mobile_data') },
-    { key: 'mute', icon: VolumeX, label: t('flyout.sessiz'), on: Boolean(states.mute), state: word(Boolean(states.mute)), onClick: () => system.toggleHardwareState('mute') },
-    { key: 'torch', icon: Flashlight, label: t('flyout.fener'), on: Boolean(states.torch), state: word(Boolean(states.torch)), onClick: () => system.toggleHardwareState('torch') },
-    // A tap only ever turns the panel on when it is KNOWN to be dark (never guessed).
-    { key: 'screen', icon: MonitorOff, label: t('flyout.telefon_ekranini_kapat'), on: screen === false, state: screen === false ? t('common.acik_2') : word(screen === true ? false : null), disabled: pending, onClick: () => system.setDisplayPowerState(screen === false) },
-    { key: 'mixer', icon: SlidersHorizontal, label: t('flyout.mikser'), on: null, state: t('flyout.ayrinti'), onClick: view('mixer') },
-  ];
+  const linked = bluetooth && btInfo?.ok ? (btInfo.devices || []).filter((d) => d.connected === true) : [];
+  const linkedName = linked.length ? `${linked[0].name || t('taskbar.adsiz_cihaz')}${linked.length > 1 ? ` +${linked.length - 1}` : ''}` : null;
+  const network = wifi && wifiInfo?.connected ? wifiInfo.ssid : null;
+  const level = battery?.level ?? null;
+  const temperature = formatTemperature(batteryTemperatureC(battery));
+  const low = level != null && level < 10 ? 'bg-destructive text-destructive-foreground' : level != null && level < 20 ? 'bg-warning text-warning-foreground' : undefined;
 
   return (
-    <div>
-      <div className="grid grid-cols-4 gap-y-2" onPointerLeave={() => setPointed(null)}>
-        <div ref={volumeWrap} className="relative flex justify-center" onPointerEnter={openSoon} onPointerLeave={closeSoon}>
-          <Toggle
-            icon={states.mute ? VolumeX : Volume2}
-            label={t('flyout.ses')}
-            state={level == null ? t('taskbar.bilinmiyor') : String(level)}
-            on={!states.mute}
-            onClick={() => system.toggleHardwareState('mute')}
-            onHover={setPointed}
-            onWheel={(e) => level != null && setVolume(level + (e.deltaY < 0 ? 1 : -1))}
-          />
-          {balloon && level != null && (
-            <div onPointerUp={dragEnded} className="absolute bottom-[calc(100%+6px)] left-0 z-20 w-56 rounded-md border border-border bg-popover px-3 shadow-window">
-              <MixerRow icon={Volume2} label={t('taskbar.medya_sesi')} value={level} max={volume.max} onChange={setVolume} />
-            </div>
-          )}
-        </div>
-        {switches.map(({ key, ...item }) => <Toggle key={key} {...item} onHover={setPointed} />)}
+    <div className="flex shrink-0 flex-col gap-2">
+      <div className="grid grid-cols-2 gap-2">
+        <Radio id="wifi" title={t('flyout.wifi')} status={network ?? word(wifi)} on={wifi} onToggle={radio('wifi')} onDetail={view('wifi')}>
+          <WifiGlyph on={wifi} play={opening} />
+        </Radio>
+        <Radio id="bluetooth" title={t('flyout.bluetooth')} status={linkedName ?? word(bluetooth)} on={bluetooth} onToggle={radio('bluetooth')} onDetail={view('bluetooth')}>
+          <BluetoothGlyph on={bluetooth} connected={linked.length > 0} play={opening} />
+        </Radio>
       </div>
-      <p className="mt-1.5 h-4 truncate text-[11px] text-muted-foreground" aria-live="polite">
-        {pointed ? `${pointed.label} · ${pointed.state}` : ''}
-      </p>
+      <div className="grid grid-cols-6">
+        <Round label={t('flyout.mobil_veri')} name={t('flyout.mobil_veri')} state={word(data)} on={data} onClick={() => system.toggleHardwareState('mobile_data')}>
+          <DataGlyph on={data} play={opening} />
+        </Round>
+        <Round label={t('flyout.sessiz')} name={t('flyout.sessiz')} state={word(mute)} on={mute} onClick={() => system.toggleHardwareState('mute')}>
+          <SoundGlyph muted={mute} play={opening} />
+        </Round>
+        <Round label={t('flyout.fener')} name={t('flyout.fener')} state={word(torch)} on={torch} onClick={() => system.toggleHardwareState('torch')}>
+          <TorchGlyph on={torch} play={opening} />
+        </Round>
+        {/* A tap only ever turns the panel on when it is KNOWN to be dark (never guessed). */}
+        <Round
+          label={t('flyout.telefon_ekranini_kapat')}
+          name={t('flyout.ekran')}
+          state={screen === false ? t('common.acik_2') : word(screen === true ? false : null)}
+          on={screen === false}
+          disabled={pending}
+          onClick={() => system.setDisplayPowerState(screen === false)}
+        >
+          <ScreenGlyph off={screen === false} play={opening} />
+        </Round>
+        <Round
+          label={t('common.pil')}
+          name={temperature !== '—' ? temperature : t('common.pil')}
+          state={level == null ? t('taskbar.telefon_pili_okunamiyor') : `%${level} · ${battery.is_charging ? t('common.sarj_oluyor') : t('taskbar.pilde')}`}
+          on={null}
+          tone={low}
+          onClick={view('battery')}
+        >
+          {/* The figure travels to the battery page's big one. */}
+          <span className="flex flex-col items-center">
+            {/* The bolt breathes while the phone charges. */}
+            {battery?.is_charging && (
+              <motion.span className="flex" animate={{ opacity: [1, 0.35, 1], y: [0, -1, 0] }} transition={{ duration: 1.6, repeat: Infinity, ease: 'easeInOut' }}>
+                <BatteryCharging className="size-3.5" strokeWidth={2} />
+              </motion.span>
+            )}
+            <span className="text-[13px] font-semibold leading-none tabular-nums"><Travel id="battery">{level == null ? '—' : `%${level}`}</Travel></span>
+          </span>
+        </Round>
+        <Round label={t('flyout.mikser')} name={t('flyout.mikser')} state={t('flyout.ayrinti')} on={null} onClick={view('mixer')}>
+          <MixerGlyph play={opening} />
+        </Round>
+      </div>
     </div>
   );
 }
@@ -188,9 +256,9 @@ function Shortcut({ icon: Icon, label, onClick }) {
     <button
       type="button"
       onClick={onClick}
-      className="flex h-9 min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-border/80 px-2 text-[11.5px] font-semibold outline-none transition-colors hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring"
+      className="group flex h-10 min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-border/70 bg-card px-3 text-[12px] font-semibold shadow-xs outline-none transition-[background-color,transform] duration-150 hover:bg-accent/50 active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-ring"
     >
-      <Icon className="size-4 shrink-0" strokeWidth={1.75} />
+      <Icon className="size-4 shrink-0 transition-transform duration-200 group-hover:-rotate-6 group-hover:scale-110" strokeWidth={1.75} />
       <span className="truncate">{label}</span>
     </button>
   );

@@ -14,7 +14,7 @@ export default function LaunchBanner() {
   const send = useLaunchStore((s) => s.send);
   if (!waiting.length && !send) return null;
   return (
-    <div role="status" className="shrink-0 border-t border-border/70 px-3 py-2 text-[11px]">
+    <div role="status" className="mx-3 mb-2 shrink-0 rounded-2xl border border-border/70 bg-card px-3 py-2 text-[11px] shadow-xs">
       {waiting.length > 0 && (
         <>
           <p className="text-muted-foreground">{t('links.waiting_title')}</p>

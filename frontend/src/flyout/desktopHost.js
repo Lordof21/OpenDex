@@ -7,7 +7,7 @@ import { usePortExitStore } from '../devices/wifiSafety/portExitStore.js';
 import { connectLaunches, dropWaiting, useLaunchStore } from '../links/launches.js';
 import { connectTaskbar } from '../links/taskbar.js';
 import { useWindowStore } from '../window/windowStore.js';
-import { isFrontendOnlyWindow } from '../window/frontendOnly.js';
+import { isCropWindow } from '../window/cropWindow.js';
 import { openOpenDexSettings } from '../settings/SettingsPanel.jsx';
 import { emitShell, invokeShell, listenShell } from '../lib/tauriShell.js';
 import { inTauri } from '../lib/isTauri.js';
@@ -51,6 +51,16 @@ async function reveal(id) {
   useWindowStore.getState().focusWindow(id);
 }
 
+/** What a Windows shortcut asks for: the app in its own window, whether or not the DeX desktop is on screen. */
+async function popOut(id) {
+  const win = useWindowStore.getState().windows.find((w) => w.id === id);
+  // No window of its own to give (a crop of the workspace, the shared workspace), or it has one already: show it where it is.
+  if (!win || win.isEcoWorkspace || isCropWindow(win) || (await osWindowOf(id))) return reveal(id);
+  patchWindow(id, { popOutRequested: true });
+  if (win.minimized) await useWindowStore.getState().restoreWindow(id);
+  return useWindowStore.getState().focusWindow(id);
+}
+
 export async function open(app, where) {
   const store = () => useWindowStore.getState();
   let win = store().windows.find((w) => w.package === app.package);
@@ -61,7 +71,8 @@ export async function open(app, where) {
   }
   if (where === 'phone') await store().handoffWindowToPhone(win.id);
   else if (win.handoffToPhone) await store().reclaimWindow(win.id);
-  if (where !== 'phone') await reveal(win.id);
+  if (where === 'window') await popOut(win.id);
+  else if (where !== 'phone') await reveal(win.id);
 }
 
 // Entering and leaving DeX move the windows between the desktop and their own OS windows. It is only a change of where the picture
@@ -82,8 +93,8 @@ async function leaveDesktop() {
   onDesktop = false;
   const origin = await desktopOrigin().catch(() => null);
   for (const win of useWindowStore.getState().windows) {
-    // Minimised stays minimised, a window on the phone stays there, OpenDeX's own apps draw no phone picture.
-    if (win.minimized || win.handoffToPhone || isFrontendOnlyWindow(win) || (await osWindowOf(win.id))) continue;
+    // Minimised stays minimised, a window on the phone stays there, a crop belongs to the workspace it is cut from.
+    if (win.minimized || win.handoffToPhone || isCropWindow(win) || (await osWindowOf(win.id))) continue;
     if (win.isEcoWorkspace) {
       parked.add(win.id);
       await useWindowStore.getState().minimizeWindow(win.id);
@@ -135,9 +146,14 @@ export async function runCommand(command) {
       const pinned = Boolean(useWindowStore.getState().windows.find((w) => w.id === command.id)?.pinned);
       return (await osWindowOf(command.id))?.setAlwaysOnTop(pinned);
     }
-    case 'openOnDesktop':                                       // OpenDeX's own apps (Files, Updates) live on the desktop
-      await invokeShell('show_desktop');
-      return useWindowStore.getState().openWindow({ package: command.package });
+    case 'openOnDesktop': {                                     // OpenDeX's own apps (Files, Updates)
+      // With the DeX desktop on screen they open there; in window mode they get their own window, the desktop stays away.
+      const windowMode = (await invokeShell('desktop_visible')) === false;
+      if (!windowMode) await invokeShell('show_desktop');
+      await useWindowStore.getState().openWindow({ package: command.package });
+      const win = windowMode && useWindowStore.getState().windows.find((w) => w.package === command.package);
+      return win ? popOut(win.id) : undefined;
+    }
     case 'connect':
       await invokeShell('show_desktop');
       return useDeviceHubStore.getState().openConnectDialog(command.mode);

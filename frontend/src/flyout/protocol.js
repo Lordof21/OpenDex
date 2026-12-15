@@ -13,6 +13,7 @@ export const MIRRORED_ACTIONS = Object.freeze([
   'setHeaderMode',
   'setWindowDpiPolicy',
   'setWindowPrelanding',
+  'setWindowOverride',           // resolution strategy and Flex DP lock of one window
   'applyDynamicResolutionToOpenWindows',
   'closeWindow',
   'handoffWindowToPhone',

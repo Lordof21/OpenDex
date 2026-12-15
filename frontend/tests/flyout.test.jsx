@@ -9,6 +9,7 @@ vi.mock('../src/lib/tauriShell.js', () => ({
   emitShell: vi.fn().mockResolvedValue(true),
   listenShell: vi.fn(() => () => {}),
 }));
+vi.mock('@tauri-apps/api/webviewWindow', () => ({ WebviewWindow: { getByLabel: vi.fn().mockResolvedValue(null) } }));   // no window of its own yet
 vi.mock('../src/lib/apiToken.js', async (orig) => ({ ...(await orig()), ensureApiToken: vi.fn().mockResolvedValue('t') }));
 vi.mock('../src/events/eventStream.js', async (orig) => ({ ...(await orig()), connectEventStream: vi.fn() }));
 vi.mock('../src/lib/api.js', async (orig) => ({ ...(await orig()), api: { get: vi.fn().mockResolvedValue([]), post: vi.fn().mockResolvedValue({ ok: true }), put: vi.fn().mockResolvedValue({}), patch: vi.fn().mockResolvedValue({}), delete: vi.fn().mockResolvedValue({}) } }));
@@ -45,10 +46,13 @@ describe('panel rules', () => {
     expect(store.back()).toBe(false);
   });
 
-  it('opening starts on the phone tab and keeps only a fresh search', () => {
+  it('opens where it was left and keeps only a fresh search', () => {
     useFlyoutStore.setState({ tab: 'window', search: 'wh', hiddenAt: Date.now() });
     useFlyoutStore.getState().shown();
-    expect(useFlyoutStore.getState()).toMatchObject({ tab: 'phone', search: 'wh' });
+    expect(useFlyoutStore.getState()).toMatchObject({ tab: 'window', search: 'wh' });     // where it was left
+    useFlyoutStore.getState().setView('mixer');
+    useFlyoutStore.getState().shown();
+    expect(useFlyoutStore.getState()).toMatchObject({ tab: 'window', view: 'mixer' });
     useFlyoutStore.setState({ hiddenAt: Date.now() - 60_000 });
     useFlyoutStore.getState().shown();
     expect(useFlyoutStore.getState().search).toBe('');
@@ -88,12 +92,24 @@ describe('commands from the panel', () => {
     expect(openFilesWindow).not.toHaveBeenCalled();
   });
 
-  it('OpenDeX’s own apps open on the desktop', async () => {
+  it('OpenDeX’s own apps open on the desktop while DeX is on screen', async () => {
+    invokeShell.mockResolvedValueOnce(true);                        // desktop_visible
     const openWindow = vi.fn();
     useWindowStore.setState({ windows: [], openWindow });
     await runCommand({ type: 'openOnDesktop', package: 'com.opendex.files' });
     expect(invokeShell).toHaveBeenCalledWith('show_desktop');
     expect(openWindow).toHaveBeenCalledWith({ package: 'com.opendex.files' });
+  });
+
+  it('in window mode they get their own window and the desktop stays away', async () => {
+    invokeShell.mockClear();
+    invokeShell.mockResolvedValueOnce(false);                       // desktop_visible
+    const files = { id: 'files-1', kind: 'files', package: 'com.opendex.files', minimized: false };
+    const openWindow = vi.fn(async () => { useWindowStore.setState({ windows: [files] }); });
+    useWindowStore.setState({ windows: [], openWindow, focusWindow: vi.fn() });
+    await runCommand({ type: 'openOnDesktop', package: 'com.opendex.files' });
+    expect(invokeShell).not.toHaveBeenCalledWith('show_desktop');
+    expect(useWindowStore.getState().windows[0].popOutRequested).toBe(true);
   });
 });
 
