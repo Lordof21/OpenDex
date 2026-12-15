@@ -384,6 +384,25 @@
   }
   .notif-chip:hover { background: var(--notification-hover); }
   .notif-chip[aria-pressed='true'] { background: var(--notification-foreground); color: var(--notification-surface); border-color: transparent; }
+  /* Bildirim merkezi, tepsi panelinin dilinde: kart yüzeyi, ince çerçeve, sakin gölge; seçim mürekkep (toast kendi camında kalır). */
+  .notif-card--center {
+    background: var(--card);
+    border: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+    box-shadow: 0 1px 2px var(--window-shadow-tight);
+  }
+  .notif-card--center:hover {
+    background: color-mix(in oklab, var(--accent) 28%, var(--card));
+    border-color: var(--border);
+    box-shadow: 0 1px 2px var(--window-shadow-tight), 0 10px 24px color-mix(in oklab, var(--window-shadow) 35%, transparent);
+  }
+  .notification-panel .notif-plate {
+    background: var(--card);
+    border: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+    box-shadow: 0 2px 6px var(--window-shadow-tight);
+  }
+  .notification-panel .notif-badge { box-shadow: 0 0 0 2px var(--card), 0 1px 3px var(--window-shadow-tight); }
+  .notification-panel .notif-pill { background: var(--muted); border-color: transparent; }
+  .notification-panel .notif-pill:hover { background: var(--accent); border-color: transparent; }
   .notif-countdown { transform-origin: left center; animation-name: notif-countdown; animation-timing-function: linear; animation-fill-mode: forwards; }
   .notif-progress { background: linear-gradient(to right, color-mix(in oklab, var(--notification-accent) 85%, transparent), color-mix(in oklab, var(--notification-accent) 35%, transparent)); }
 
@@ -410,13 +429,6 @@
   .mixer-surface { box-shadow: inset 0 1px 0 var(--mixer-track-highlight); }
   .mixer-track { box-shadow: inset 0 1px 3px var(--mixer-track-shadow), inset 0 1px 0 var(--mixer-track-highlight); }
   .mixer-level { box-shadow: inset 0 1px 0 var(--mixer-track-highlight), 2px 0 10px var(--mixer-track-shadow); }
-  .mixer-thumb {
-    background: var(--mixer-thumb);
-    box-shadow: 0 0 0 2px var(--mixer-thumb-ring), 0 1px 4px var(--mixer-track-shadow);
-  }
-  .mixer-slider:focus-visible .mixer-thumb {
-    box-shadow: 0 0 0 2px var(--mixer-thumb-ring), 0 0 0 4px var(--ring);
-  }
   .no-scrollbar::-webkit-scrollbar {
     display: none;
   }
@@ -865,3 +877,125 @@
   .device-progress::after { animation: none; width: 100%; opacity: 0.45; }
   .device-await::before { animation: none; opacity: 0; }
 }
+
+/* ── Mono palette (view.md's black and white): `html.palette-mono`, set by state/ThemeContext.jsx (the default; Settings ›
+   Appearance offers the beige one above). Every window follows it, the tray panel too. Content keeps its colour: app icons,
+   cover art, status. Every text pair here is checked to WCAG AA. ── */
+html.palette-mono {
+  --background: oklch(0.952 0.003 106.4);
+  --workspace: oklch(0.924 0.004 106.5);
+  --card: oklch(0.991 0 0);
+  --popover: oklch(0.991 0 0);
+  --foreground: oklch(0.182 0 0);
+  --card-foreground: oklch(0.182 0 0);
+  --popover-foreground: oklch(0.182 0 0);
+  --primary: oklch(0.182 0 0);
+  --primary-foreground: oklch(0.973 0.003 106.4);
+  --secondary: oklch(0.918 0.004 106.5);
+  --secondary-foreground: oklch(0.182 0 0);
+  --muted: oklch(0.949 0.003 106.5);
+  --muted-foreground: oklch(0.448 0.01 106.8);
+  --accent: oklch(0.918 0.004 106.5);
+  --accent-foreground: oklch(0.182 0 0);
+  --border: oklch(0.899 0.005 106.5);
+  --input: oklch(0.612 0.009 106.7);
+  --ring: oklch(0.182 0 0);
+  --frame: oklch(0.967 0.003 106.4);
+  --frame-border: oklch(0.881 0.005 106.5);
+  --frame-muted: oklch(0.448 0.01 106.8);
+  --destructive: oklch(0.525 0.169 28.9);
+  --destructive-foreground: oklch(1 0 0);
+  --warning: oklch(0.498 0.102 73.4);
+  --warning-foreground: oklch(1 0 0);
+  --status-active: oklch(0.486 0.088 167.3);
+  --info: oklch(0.512 0.167 258.7);
+  --window-shadow: oklch(0 0 0 / 0.18);
+  --window-shadow-tight: oklch(0 0 0 / 0.12);
+  /* the desktop's own surfaces, without the beige hue */
+  --taskbar: oklch(0.962 0.002 106 / 0.82);
+  --taskbar-foreground: oklch(0.182 0 0);
+  --taskbar-border: oklch(0.6 0.004 106 / 0.3);
+  --taskbar-shadow: oklch(0.2 0 0 / 0.12);
+  --taskbar-upper-fade: oklch(0.962 0.002 106 / 0.5);
+  --notification-surface: oklch(0.985 0.001 106 / 0.98);
+  --notification-raised: oklch(1 0 0 / 0.96);
+  --notification-hover: oklch(0.93 0.003 106 / 0.92);
+  --notification-border: oklch(0.72 0.004 106 / 0.6);
+  --notification-foreground: oklch(0.182 0 0);
+  --notification-accent: oklch(0.182 0 0);
+  --notification-shadow: oklch(0.2 0 0 / 0.22);
+  --scrim: oklch(0.12 0 0 / 0.82);
+  --scrim-foreground: oklch(0.95 0.002 106);
+  --image-foreground: oklch(0.991 0 0);
+  --grid-line: oklch(0.6 0 0 / 0.2);
+  --mixer-thumb: oklch(0.991 0 0);
+  --mixer-thumb-ring: oklch(0.18 0 0 / 0.18);
+  --mixer-track-shadow: oklch(0.15 0 0 / 0.16);
+  --app-icon-shadow: oklch(0.15 0 0 / 0.22);
+  --image-shade-start: oklch(0.12 0 0 / 0);
+  --image-shade-end: oklch(0.12 0 0 / 0.72);
+}
+html.palette-mono.dark {
+  --background: oklch(0.164 0 0);
+  --workspace: oklch(0.134 0 0);
+  --card: oklch(0.213 0 0);
+  --popover: oklch(0.213 0 0);
+  --foreground: oklch(0.946 0.003 106.5);
+  --card-foreground: oklch(0.946 0.003 106.5);
+  --popover-foreground: oklch(0.946 0.003 106.5);
+  --primary: oklch(0.946 0.003 106.5);
+  --primary-foreground: oklch(0.178 0 0);
+  --secondary: oklch(0.285 0 0);
+  --secondary-foreground: oklch(0.946 0.003 106.5);
+  --muted: oklch(0.256 0 0);
+  --muted-foreground: oklch(0.734 0.006 106.5);
+  --accent: oklch(0.309 0 0);
+  --accent-foreground: oklch(0.946 0.003 106.5);
+  --border: oklch(0.301 0 0);
+  --input: oklch(0.537 0.006 106.6);
+  --ring: oklch(0.946 0.003 106.5);
+  --frame: oklch(0.2 0 0);
+  --frame-border: oklch(0.301 0 0);
+  --frame-muted: oklch(0.734 0.006 106.5);
+  --destructive: oklch(0.7 0.161 30.3);
+  --destructive-foreground: oklch(0.178 0 0);
+  --warning: oklch(0.818 0.12 84.3);
+  --warning-foreground: oklch(0.178 0 0);
+  --status-active: oklch(0.796 0.108 168.6);
+  --info: oklch(0.752 0.091 241.4);
+  --window-shadow: oklch(0 0 0 / 0.62);
+  --window-shadow-tight: oklch(0 0 0 / 0.42);
+  --taskbar: oklch(0.19 0 0 / 0.82);
+  --taskbar-foreground: oklch(0.946 0.003 106.5);
+  --taskbar-border: oklch(0.5 0 0 / 0.34);
+  --taskbar-shadow: oklch(0 0 0 / 0.4);
+  --taskbar-upper-fade: oklch(0.19 0 0 / 0.5);
+  --taskbar-inset: oklch(1 0 0 / 0.06);
+  --notification-surface: oklch(0.18 0 0 / 0.98);
+  --notification-raised: oklch(0.24 0 0 / 0.96);
+  --notification-hover: oklch(0.31 0 0 / 0.92);
+  --notification-border: oklch(0.42 0 0 / 0.7);
+  --notification-foreground: oklch(0.946 0.003 106.5);
+  --notification-accent: oklch(0.946 0.003 106.5);
+  --notification-shadow: oklch(0.02 0 0 / 0.7);
+  --grid-line: oklch(0.6 0 0 / 0.18);
+  --mixer-thumb: oklch(0.213 0 0);
+  --mixer-thumb-ring: oklch(0.95 0 0 / 0.2);
+  --app-icon-shadow: oklch(0 0 0 / 0.4);
+}
+
+/* The panel's slider: a thin rail filled up to the value (--fill), a ringed knob. */
+.fly-range { appearance: none; -webkit-appearance: none; width: 100%; height: 28px; margin: 0; background: transparent; cursor: pointer; }
+.fly-range::-webkit-slider-runnable-track { height: 6px; border-radius: 999px; background: linear-gradient(to right, var(--primary) var(--fill), var(--muted) var(--fill)); }
+.fly-range::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: -6px; border-radius: 50%; background: var(--card); border: 2px solid var(--primary); box-shadow: 0 1px 4px var(--window-shadow-tight); transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1); }
+.fly-range:active::-webkit-slider-thumb { transform: scale(1.18); }
+.fly-range:focus-visible { outline: none; }
+.fly-range:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px color-mix(in oklab, var(--ring) 30%, transparent); }
+.fly-range:disabled { opacity: 0.4; cursor: default; }
+
+/* The tray panel's cards share one corner (taskbar pages shown inside it use rounded-lg). */
+html.flyout-mono .rounded-lg { border-radius: 14px; }
+html.flyout-mono [data-testid="footprint-view"] .rounded-md { border-radius: 14px; }
+/* The tray panel draws its tooltips itself (ui/FlyoutTooltips.jsx): the element-drawn ones are cut at its edges. */
+html.flyout-mono [data-tooltip]::after,
+html.flyout-mono [data-tooltip]::before { content: none; }

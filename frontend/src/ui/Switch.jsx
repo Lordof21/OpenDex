@@ -7,8 +7,8 @@ import { motion } from 'framer-motion';
 import { cn } from '../lib/utils.js';
 import { switchSpring } from './motion.js';
 
-const TRACK = { sm: 'h-4.5 w-8', md: 'h-5 w-9' };
-const THUMB = { sm: 'size-3.5', md: 'size-4' };
+const TRACK = { sm: 'h-4.5 w-8', md: 'h-5 w-9', lg: 'h-7 w-12' };   // lg: a page header's switch (28 px, as a value pill)
+const THUMB = { sm: 'size-3.5', md: 'size-4', lg: 'size-6' };
 
 export function SwitchThumb({ checked, size = 'md', className }) {
   return (

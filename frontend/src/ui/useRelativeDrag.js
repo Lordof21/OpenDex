@@ -19,6 +19,8 @@ import { pushEscapeHandler } from '../lib/escapeStack.js';
 export const THUMB_GRAB_RADIUS_PX = 18;
 /** Ses gibi, değeri telefonun geri yansıttığı kaydırıcılar için önerilen yankı bekletme süresi. */
 export const ECHO_HOLDOFF_MS = 800;
+/** `anywhere` sliders: movement under this is a click, not a drag — a shaky click must not change a volume. */
+export const DRAG_SLOP_PX = 4;
 
 const NAV_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End']);
 const EPS = 1e-9;
@@ -81,6 +83,7 @@ export function useRelativeDrag({
   pageSteps = 5,
   holdoffMs = 0,
   grabRadius = THUMB_GRAB_RADIUS_PX,
+  anywhere = false,           // no knob: a drag may start anywhere on the track (the value still moves relatively)
 }) {
   const trackRef = useRef(null);
   const [draft, setDraft] = useState(null);
@@ -91,9 +94,9 @@ export function useRelativeDrag({
   const percentage = max > min ? clamp(((shown - min) / (max - min)) * 100, 0, 100) : 0;
 
   // Olay işleyicileri en güncel prop'ları okur (ref) — interval/klavye tekrarında bayat değer kalmaz.
-  const latest = useRef({ min, max, step, disabled, onChange, onCommit, pageSteps, holdoffMs, grabRadius, external });
+  const latest = useRef({ min, max, step, disabled, onChange, onCommit, pageSteps, holdoffMs, grabRadius, anywhere, external });
   useLayoutEffect(() => {
-    latest.current = { min, max, step, disabled, onChange, onCommit, pageSteps, holdoffMs, grabRadius, external };
+    latest.current = { min, max, step, disabled, onChange, onCommit, pageSteps, holdoffMs, grabRadius, anywhere, external };
   });
 
   const draftRef = useRef(null); // `draft`'ın eşzamanlı aynası (bir render'ı beklemeden okunur)
@@ -187,7 +190,7 @@ export function useRelativeDrag({
     const rect = el.getBoundingClientRect();
     const v0 = current();
     const pct = L.max > L.min ? ((v0 - L.min) / (L.max - L.min)) * 100 : 0;
-    if (!isThumbHit(e.clientX, rect, pct, L.grabRadius)) return; // boş track: hiçbir şey yapma
+    if (!L.anywhere && !isThumbHit(e.clientX, rect, pct, L.grabRadius)) return; // boş track: hiçbir şey yapma
     e.preventDefault();
     try {
       el.setPointerCapture?.(e.pointerId);
@@ -196,7 +199,7 @@ export function useRelativeDrag({
     }
     clearHold();
     gestureBaseRef.current = null;
-    sessionRef.current = { pointerId: e.pointerId, x0: e.clientX, v0, width: rect.width, last: v0, el };
+    sessionRef.current = { pointerId: e.pointerId, x0: e.clientX, v0, width: rect.width, last: v0, el, moving: !L.anywhere };
     setIsDragging(true);
     el.focus?.({ preventScroll: true });
   };
@@ -205,6 +208,8 @@ export function useRelativeDrag({
     const s = sessionRef.current;
     if (!s || e.pointerId !== s.pointerId) return;
     const L = latest.current;
+    if (!s.moving && Math.abs(e.clientX - s.x0) < DRAG_SLOP_PX) return;
+    s.moving = true;
     const next = valueFromDrag({ startValue: s.v0, dx: e.clientX - s.x0, width: s.width, min: L.min, max: L.max, step: L.step });
     if (next !== s.last) {
       s.last = next;

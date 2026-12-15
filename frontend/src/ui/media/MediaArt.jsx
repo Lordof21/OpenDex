@@ -8,6 +8,7 @@ import React, { useState } from 'react';
 import { Music4 } from 'lucide-react';
 import AppIcon from '../AppIcon.jsx';
 import { cn } from '../../lib/utils.js';
+import { knownCover, rememberCover } from './coverCache.js';
 
 export function MediaArt({
   src,
@@ -21,7 +22,8 @@ export function MediaArt({
   children,
 }) {
   // `status.src` ile eşleşmeyen durum "yükleniyor" sayılır: kapak değiştiğinde eski sonuç yeni kapağa sızmaz.
-  const [status, setStatus] = useState({ src: null, state: 'loading' });
+  // A cover this page already loaded is there at once (it may be flying back from the big poster): no fade from nothing.
+  const [status, setStatus] = useState(() => (knownCover(src) ? { src, state: 'loaded' } : { src: null, state: 'loading' }));
   const state = src && status.src === src ? status.state : 'loading';
   const failed = state === 'error';
   const showImage = Boolean(src) && !failed;
@@ -52,7 +54,10 @@ export function MediaArt({
           src={src}
           alt=""
           draggable={false}
-          onLoad={() => setStatus({ src, state: 'loaded' })}
+          onLoad={(event) => {
+            rememberCover(src, { w: event.currentTarget.naturalWidth, h: event.currentTarget.naturalHeight });
+            setStatus({ src, state: 'loaded' });
+          }}
           onError={() => setStatus({ src, state: 'error' })}
           className={cn(
             'absolute inset-0 size-full object-cover transition-[opacity,filter,transform] duration-500',

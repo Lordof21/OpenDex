@@ -36,7 +36,7 @@ export const MenuSurface = forwardRef(function MenuSurface({ className, children
       initial="initial"
       animate="animate"
       exit="exit"
-      className={cn('overflow-hidden rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-window outline-none backdrop-blur-2xl', className)}
+      className={cn('overflow-hidden rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-window outline-none backdrop-blur-2xl', className)}
       {...props}
     >
       {children}
@@ -45,7 +45,7 @@ export const MenuSurface = forwardRef(function MenuSurface({ className, children
 });
 
 export function MenuLabel({ children }) {
-  return <p className="truncate px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{children}</p>;
+  return <p className="truncate px-2 py-1 text-[11.5px] font-semibold text-muted-foreground">{children}</p>;
 }
 
 export function MenuSeparator() {
@@ -59,7 +59,7 @@ export function MenuItem({ icon, label, hint, active, destructive, right, onClic
       role="menuitem"
       onClick={onClick}
       className={cn(
-        'flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs font-medium transition-colors hover:bg-accent hover:text-accent-foreground cursor-pointer',
+        'flex min-h-8 w-full items-center gap-2 rounded-xl px-2 py-1.5 text-left text-xs font-medium transition-colors hover:bg-accent hover:text-accent-foreground cursor-pointer disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent',
         destructive && 'text-destructive hover:bg-destructive/10 hover:text-destructive',
         className,
       )}
@@ -67,7 +67,7 @@ export function MenuItem({ icon, label, hint, active, destructive, right, onClic
     >
       {icon && <span className="grid size-4 shrink-0 place-items-center text-muted-foreground">{icon}</span>}
       <span className="min-w-0 flex-1 truncate">{label}</span>
-      {hint && <span className="text-[10px] text-muted-foreground">{hint}</span>}
+      {hint && <span className="text-[10.5px] text-muted-foreground">{hint}</span>}
       {right}
       {active && <Check className="size-3.5 shrink-0 text-primary" />}
     </button>

@@ -15,6 +15,14 @@ export const easeInExit = [0.4, 0, 1, 1];
 export const DURATION_ENTER = 0.22;
 export const DURATION_EXIT = 0.14;
 
+// ── Kayan hap ve yönlü sayfa: tek süre/eğri tablosu; taşma (overshoot) yok ─────────────────────────────────
+export const EASE = { enter: easeOutEnter, move: [0.65, 0, 0.35, 1], calm: [0.22, 1, 0.36, 1], exit: easeInExit };
+export const DUR = { instant: 0.09, fast: 0.15, base: 0.22, slow: 0.32 };
+/** Kayan hap: yöne bakan kenar önce varır, öteki yetişir — hap uzar, asla ölçeklenmez. */
+export const PILL = { lead: { duration: 0.24, ease: EASE.calm }, trail: { duration: 0.38, ease: EASE.move } };
+export const PANE_SHIFT_PX = 14;
+export const paneTransition = { duration: DUR.base, ease: EASE.enter };
+
 export const windowVariants = {
   initial: { opacity: 0, scale: 0.96, y: 8 },
   animate: {

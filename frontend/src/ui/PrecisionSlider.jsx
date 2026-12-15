@@ -47,6 +47,8 @@ export function PrecisionSlider({
     onCommit,
     holdoffMs,
   });
+  // The value bubble: centred on the knob, leaning inwards within 12 % of either end.
+  const bubbleX = percentage > 88 ? 'calc(-100% + 9px)' : percentage < 12 ? '-9px' : '-50%';
 
   const clearHoldTimers = useCallback(() => {
     if (holdRef.current.timer) clearTimeout(holdRef.current.timer);
@@ -93,10 +95,10 @@ export function PrecisionSlider({
             aria-haspopup={onAutoContextMenu ? 'menu' : undefined}
             {...(autoHint ? { 'data-tooltip': autoHint } : null)}
             className={cn(
-              'flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[11px] font-semibold transition-all cursor-pointer shadow-sm active:scale-95',
+              'flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[11px] font-semibold transition-[background-color,color,transform] duration-150 cursor-pointer active:scale-95 outline-none focus-visible:ring-2 focus-visible:ring-ring',
               auto
-                ? 'bg-primary text-primary-foreground shadow-primary/20 ring-1 ring-primary/30'
-                : 'bg-muted/90 text-muted-foreground hover:bg-accent/70 hover:text-foreground border border-border/60'
+                ? 'bg-primary text-primary-foreground'
+                : 'bg-muted text-muted-foreground hover:bg-accent hover:text-foreground'
             )}
           >
             {auto ? <Check className="size-3.5" strokeWidth={2.5} /> : <Sparkles className="size-3.5" strokeWidth={2} />}
@@ -111,7 +113,7 @@ export function PrecisionSlider({
             {...holdButtonProps(-1)}
             disabled={shown <= min}
             aria-label={tt('ui.degeri_azalt')}
-            className="grid size-8 shrink-0 place-items-center rounded-lg border border-border/70 bg-muted/80 text-muted-foreground transition-all hover:bg-accent hover:text-foreground active:scale-90 disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
+            className="grid size-8 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground transition-[background-color,color,transform] duration-150 hover:bg-accent hover:text-foreground active:scale-90 disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
           >
             <Minus className="size-3.5" strokeWidth={2.5} />
           </button>
@@ -128,12 +130,12 @@ export function PrecisionSlider({
           className="relative flex h-8 flex-1 touch-none items-center outline-none group py-1"
         >
           {/* Background Track */}
-          <div className="relative h-2.5 w-full overflow-hidden rounded-full bg-muted/90 border border-border/50 shadow-inner">
+          <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-muted">
             {/* Active Level Bar */}
             <div
               className={cn(
                 'absolute inset-y-0 left-0 rounded-full transition-[width]',
-                auto ? 'bg-primary/40' : 'bg-primary shadow-[0_0_12px_var(--ring)]',
+                auto ? 'bg-primary/45' : 'bg-primary',
                 isDragging ? 'duration-0' : 'duration-150'
               )}
               style={{ width: `${percentage}%` }}
@@ -150,7 +152,7 @@ export function PrecisionSlider({
                     key={t}
                     className={cn(
                       'absolute top-1/2 size-1 -translate-x-1/2 -translate-y-1/2 rounded-full pointer-events-none',
-                      isPassed ? 'bg-primary-foreground/70' : 'bg-muted-foreground/30'
+                      isPassed ? 'bg-primary-foreground/60' : 'bg-muted-foreground/35'
                     )}
                     style={{ left: `${tickPct}%` }}
                   />
@@ -171,25 +173,26 @@ export function PrecisionSlider({
             {/* Knob visual circle */}
             <div
               className={cn(
-                'size-4.5 rounded-full border-2 border-background bg-primary shadow-md ring-2 transition-all',
+                'size-[18px] rounded-full border-2 bg-card shadow-[0_1px_4px_var(--window-shadow-tight)] transition-[box-shadow,border-color]',
+                auto ? 'border-muted-foreground' : 'border-primary',
                 isDragging
-                  ? 'ring-primary/50 shadow-lg shadow-primary/30'
-                  : 'ring-primary/20 group-hover:ring-primary/40 group-focus-visible:ring-primary',
-                auto && 'bg-muted-foreground/80'
+                  ? 'shadow-[0_0_0_5px_color-mix(in_oklab,var(--primary)_18%,transparent)]'
+                  : 'group-focus-visible:shadow-[0_0_0_4px_color-mix(in_oklab,var(--ring)_30%,transparent)]'
               )}
-            >
-              <div className="size-full rounded-full bg-primary-foreground/30" />
-            </div>
+            />
 
             {/* Floating Live Value Tooltip Pill during drag/hover */}
             <AnimatePresence>
               {(isDragging || isHovered) && (
+                // Centred over the knob, but never past the track's ends (it was cut off, and scrolled its box sideways, at the far
+                // right): near an end it leans inwards. `x` lives in the animation, a translate class would be overwritten by it.
                 <motion.div
-                  initial={{ opacity: 0, y: 4, scale: 0.85 }}
-                  animate={{ opacity: 1, y: -24, scale: 1 }}
-                  exit={{ opacity: 0, y: 4, scale: 0.85 }}
-                  transition={{ duration: 0.12 }}
-                  className="absolute bottom-full left-1/2 -translate-x-1/2 pointer-events-none whitespace-nowrap rounded-md bg-popover/95 backdrop-blur-md border border-border/80 px-2 py-0.5 text-[10px] font-mono font-bold text-foreground shadow-lg"
+                  initial={{ opacity: 0, y: 4, scale: 0.85, x: bubbleX }}
+                  animate={{ opacity: 1, y: -8, scale: 1, x: bubbleX }}
+                  exit={{ opacity: 0, y: 4, scale: 0.85, x: bubbleX }}
+                  transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
+                  data-testid="precision-bubble"
+                  className="absolute bottom-full left-1/2 pointer-events-none whitespace-nowrap rounded-full bg-primary px-2 text-[11px] font-semibold leading-5 tabular-nums text-primary-foreground shadow-md"
                 >
                   {shown} {unit}
                 </motion.div>
@@ -204,7 +207,7 @@ export function PrecisionSlider({
             {...holdButtonProps(1)}
             disabled={shown >= max}
             aria-label={tt('ui.degeri_artir')}
-            className="grid size-8 shrink-0 place-items-center rounded-lg border border-border/70 bg-muted/80 text-muted-foreground transition-all hover:bg-accent hover:text-foreground active:scale-90 disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
+            className="grid size-8 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground transition-[background-color,color,transform] duration-150 hover:bg-accent hover:text-foreground active:scale-90 disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
           >
             <Plus className="size-3.5" strokeWidth={2.5} />
           </button>

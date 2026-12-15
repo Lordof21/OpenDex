@@ -29,7 +29,7 @@ export const IconButton = forwardRef(function IconButton(
     size = 'md',
     iconSize = true,
     tone = 'default',
-    shape = 'md',
+    shape = 'full',
     danger, // 'destructive' | 'close'
     active = false,
     tooltip = true,
@@ -89,7 +89,7 @@ export function WindowControl({ label, onClick, destructive = false, compact = f
       title={nativeTitle ? label : undefined}
       onClick={onClick}
       size={compact ? 'xs' : 'md'}
-      shape="sm"
+      shape="full"
       tone="frame"
       danger={destructive ? 'destructive' : undefined}
       tooltipPosition="bottom"

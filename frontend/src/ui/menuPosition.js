@@ -72,3 +72,21 @@ export function placeFloating({ anchor, width, height = 0, vw, vh, bounds = null
     originY: flipUp ? height : 0,
   };
 }
+
+/** Room a dropdown needs below its row before turning upward is better (about three 28 px rows). */
+export const MIN_DROP_PX = 92;
+
+/**
+ * A dropdown under the row that opened it (right edges aligned): it stays BELOW and scrolls inside, and turns upward only when
+ * the room below is too small to be useful and there is more above. It never covers its own row. Returns the `maxHeight` too.
+ */
+export function placeDropdown({ anchor, width, height = 0, vw, vh, gap = 4, edge = EDGE_PX }) {
+  const rect = anchor.getBoundingClientRect();
+  const below = vh - edge - (rect.bottom + gap);
+  const above = rect.top - gap - edge;
+  const down = height <= below || below >= MIN_DROP_PX || below >= above;
+  const maxHeight = Math.max(0, down ? below : above);
+  const shown = Math.min(height, maxHeight);
+  const left = clamp(rect.right - width, edge, Math.max(edge, vw - edge - width));
+  return { left, top: down ? rect.bottom + gap : rect.top - gap - shown, maxHeight, originX: rect.right - left, originY: down ? 0 : shown };
+}

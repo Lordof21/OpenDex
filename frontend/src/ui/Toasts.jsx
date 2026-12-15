@@ -54,7 +54,9 @@ function renderIsland({ key, tone, title, text, spinning = false, onClick, reduc
   );
 }
 
-export default function Toasts() {
+/** `connection={false}`: the surface already says the link state itself (the tray panel's header). `place="bottom"`: islands
+ *  rise from the bottom instead of covering a header. */
+export default function Toasts({ connection = true, place = 'top' }) {
   const toasts = useSystemStore((s) => s.toasts);
   const connectionState = useSystemStore((s) => s.connectionState);
   const linkWeak = useSystemStore((s) => s.linkWeak);
@@ -62,9 +64,9 @@ export default function Toasts() {
   const reduced = useReducedMotion();
 
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-4 z-toast flex flex-col items-center gap-2 px-4">
+    <div className={`pointer-events-none absolute inset-x-0 z-toast flex flex-col items-center gap-2 px-4 ${place === 'bottom' ? 'bottom-4' : 'top-4'}`}>
       <AnimatePresence mode="popLayout">
-        {connectionState === 'reconnecting' && (
+        {connection && connectionState === 'reconnecting' && (
           renderIsland({
             key: "reconnecting",
             tone: "warning",
@@ -74,7 +76,7 @@ export default function Toasts() {
             reduced,
           })
         )}
-        {linkWeak && connectionState === 'connected' && (
+        {connection && linkWeak && connectionState === 'connected' && (
           renderIsland({ key: "link-weak", tone: "warning", title: tt('ui.baglanti_zayif'), text: tt('ui.telefon_yanit_vermiyor_goruntu'), spinning: true, reduced })
         )}
         {toasts.slice(-3).map((t) => {

@@ -8,7 +8,7 @@ import { t } from '../i18n/index.js';
 export function SectionLabel({ children, action, className }) {
   return (
     <div className={cn('mt-2.5 mb-1 flex h-5 items-center justify-between px-1', className)}>
-      <h3 className="text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">{children}</h3>
+      <h3 className="text-[11.5px] font-semibold text-muted-foreground">{children}</h3>
       {action}
     </div>
   );
@@ -34,13 +34,13 @@ export function PanelHeader({ icon: Icon, iconTone = 'solid', size = 'lg', title
         </IconButton>
       )}
       {Icon && (
-        <span className={cn('grid shrink-0 place-items-center rounded-md', ICON_BOX[iconTone] || ICON_BOX.solid)}>
+        <span className={cn('grid shrink-0 place-items-center rounded-full', ICON_BOX[iconTone] || ICON_BOX.solid)}>
           <Icon />
         </span>
       )}
       <div className="min-w-0">
         <h2 className={cn('truncate font-semibold text-foreground', TITLE_SIZE[size] || TITLE_SIZE.lg)}>{title}</h2>
-        {subtitle && <p className={cn('truncate text-muted-foreground', size === 'sm' ? 'text-[9px]' : 'text-[10px]')}>{subtitle}</p>}
+        {subtitle && <p className={cn('truncate text-muted-foreground', 'text-[10.5px]')}>{subtitle}</p>}
       </div>
       {action && <div className="ml-auto flex shrink-0 items-center pr-1">{action}</div>}
     </div>

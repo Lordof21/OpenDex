@@ -1,8 +1,8 @@
 // Kompakt "birini seç" kartı — medya merkezindeki ses yolu menüsünün (RouteMenu) dili, her yerde kullanılsın diye genel.
 // Rozete/tuşa basılı tutunca ya da sağ tıklayınca açılır; seçim, Esc ya da başka yere basış kapatır.
 //
-//   ölçü     228 px · köşe 14 · iç boşluk 4 · seçenek satırı 42 (simge kutusu 26 r8, ad 12/600, açıklama 10.5)
-//   seçili   satır zemini ink-faint, simge kutusu ink + on-ink simge, sağda 16 px ink renkli onay dairesi
+//   ölçü     248 px · köşe 16 · iç boşluk 6 · seçenek satırı 44 (simge dairesi 36, kenardan 4; ad 12/600, açıklama 10.5)
+//   seçili   satır zemini ink-faint ve basılan satıra KAYAR, simge dairesi ink + on-ink simge, onay dönerek gelir
 //   hareket  bağlantı noktasından iner: opacity + y −4 + scale .97 → 1, 180 ms ease-out (yalnız transform/opacity)
 //
 // `anchor`: bir DOM öğesi (menü onun altında ortalanır) ya da `{ x, y }` (sağ tık: menü imlecin yanında açılır, ekrana
@@ -11,7 +11,8 @@
 
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { motion, useReducedMotion } from 'framer-motion';
+import { LayoutGroup, motion, useReducedMotion } from 'framer-motion';
+import { Kick } from './Kick.jsx';
 import { Check, Info } from 'lucide-react';
 import { useDismiss } from '../lib/useDismiss.js';
 import { Z_INDEX } from './zIndex.js';
@@ -19,7 +20,7 @@ import { isPoint, placeFloating } from './menuPosition.js';
 import { cn } from '../lib/utils.js';
 import { EASE_OUT } from '../taskbar/media-center/choreography.js';
 
-export const CHOICE_MENU_WIDTH_PX = 228;
+export const CHOICE_MENU_WIDTH_PX = 248;
 
 /** Bağlantı öğesinin içinde bulunduğu medya kapsamının ortam rengi (yoksa boş): portal aynı renkle boyansın. */
 function scopeOf(anchor) {
@@ -37,31 +38,32 @@ function ChoiceRow({ option, checked, onPick }) {
       aria-checked={checked}
       onClick={() => onPick(value)}
       className={cn(
-        'flex h-[42px] w-full cursor-pointer items-center gap-2.5 rounded-[10px] px-1.5 text-left outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring',
-        checked ? 'bg-[var(--media-ink-faint)]' : 'hover:bg-foreground/[0.05] focus-visible:bg-foreground/[0.05]',
+        'relative flex h-11 w-full cursor-pointer items-center gap-2.5 rounded-xl pl-1 pr-2.5 text-left outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring',
+        checked ? 'z-10' : 'z-0 hover:bg-foreground/[0.05] focus-visible:bg-foreground/[0.05]',
       )}
     >
+      {checked && <motion.span layoutId="choice-ink" aria-hidden="true" className="absolute inset-0 rounded-xl bg-[var(--media-ink-faint)]" transition={{ type: 'spring', stiffness: 440, damping: 36 }} />}
       <span
         className={cn(
-          'grid size-[26px] shrink-0 place-items-center rounded-lg transition-colors duration-150',
+          'relative grid size-9 shrink-0 place-items-center rounded-full transition-colors duration-200',
           checked ? 'bg-[var(--media-ink)] text-[var(--media-on-ink)]' : 'bg-foreground/[0.06] text-foreground/70',
         )}
         aria-hidden="true"
       >
-        <Icon className="size-3.5" strokeWidth={1.9} />
+        <Kick on={checked}><Icon className="size-4" strokeWidth={1.8} /></Kick>
       </span>
-      <span className="min-w-0 flex-1">
+      <span className="relative min-w-0 flex-1">
         <span className="block text-[12px] font-semibold leading-[15px] text-foreground">{label}</span>
         <span className="block truncate text-[10.5px] leading-[13px] text-muted-foreground">{detail}</span>
       </span>
       <span
         className={cn(
-          'grid size-4 shrink-0 place-items-center rounded-full transition-[opacity,transform] duration-150 ease-out',
+          'relative grid size-5 shrink-0 place-items-center rounded-full transition-[opacity,transform] duration-200 ease-out',
           checked ? 'scale-100 bg-[var(--media-ink)] text-[var(--media-on-ink)] opacity-100' : 'scale-75 opacity-0',
         )}
         aria-hidden="true"
       >
-        <Check className="size-2.5" strokeWidth={3.5} />
+        <Check className="size-3" strokeWidth={3.2} />
       </span>
     </button>
   );
@@ -69,7 +71,7 @@ function ChoiceRow({ option, checked, onPick }) {
 
 /**
  * @param anchor   Element | { x, y }
- * @param title    küçük büyük harfli başlık
+ * @param title    başlık (normal yazı)
  * @param label    erişilebilir menü adı (verilmezse başlık)
  * @param options  [{ value, label, icon, detail }]
  * @param current  işaretli seçeneğin değeri
@@ -127,18 +129,20 @@ export function ChoiceMenu({ anchor, title, label, options, current, notice, onP
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: reduce ? 0.1 : 0.18, ease: EASE_OUT }}
         style={{ transformOrigin: `${pos?.originX ?? CHOICE_MENU_WIDTH_PX / 2}px ${pos?.originY ?? 0}px` }}
-        className="select-none overflow-hidden rounded-[14px] border border-taskbar-border/80 bg-[color:var(--media-surface)] p-1 text-popover-foreground shadow-window"
+        className="select-none overflow-hidden rounded-2xl border border-taskbar-border/80 bg-[color:var(--media-surface)] p-1.5 text-popover-foreground shadow-window"
       >
-        <p className="px-2 pb-1 pt-1.5 text-[9.5px] font-semibold uppercase leading-none tracking-[0.14em] text-foreground/60">
+        <p className="px-2 pb-1.5 pt-1 text-[11.5px] font-semibold leading-4 text-muted-foreground">
           {title}
         </p>
-        <div className="flex flex-col gap-px">
-          {options.map((option) => (
-            <ChoiceRow key={option.value} option={option} checked={current === option.value} onPick={onPick} />
-          ))}
-        </div>
+        <LayoutGroup id="choice-menu">
+          <div className="flex flex-col gap-0.5">
+            {options.map((option) => (
+              <ChoiceRow key={option.value} option={option} checked={current === option.value} onPick={onPick} />
+            ))}
+          </div>
+        </LayoutGroup>
         {notice && (
-          <p className="mx-0.5 mb-0.5 mt-1 flex gap-1.5 rounded-lg bg-foreground/[0.05] px-2 py-1.5 text-[10.5px] leading-[14px] text-muted-foreground">
+          <p className="mx-0.5 mb-0.5 mt-1.5 flex gap-1.5 rounded-xl bg-foreground/[0.05] px-2.5 py-2 text-[10.5px] leading-[14px] text-muted-foreground">
             <Info className="mt-px size-3 shrink-0" aria-hidden="true" />
             {notice}
           </p>
