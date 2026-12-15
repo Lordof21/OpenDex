@@ -50,7 +50,7 @@ export function AudioSection({ ctl }) {
       <MultiFocusCard />
       <div
         data-setting-id="audioSync"
-        className={cn('overflow-hidden rounded-xl border border-border/70 bg-muted/30 transition-colors', flashId === 'audioSync' && 'settings-flash')}
+        className={cn('overflow-hidden rounded-2xl border border-border/70 bg-card shadow-xs transition-colors', flashId === 'audioSync' && 'settings-flash')}
       >
         <SyncFineTune className="px-3.5 py-3" />
       </div>

@@ -9,12 +9,11 @@
 // Arama (Ctrl/⌘+K): tüm ayarlarda başlık, açıklama, anahtar sözcük ve kartların İÇİNDEKİ seçeneklerde ("16 Mbps", "200 DPI")
 // aksan duyarsız arar; sonuca basınca ilgili bölüme gider, satıra (seçenek bulunduysa o karta) kayar ve kısa süre vurgular.
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   AppWindow,
   BatteryCharging,
-  ChevronLeft,
   ChevronRight,
   Info,
   LayoutDashboard,
@@ -32,13 +31,16 @@ import {
 } from 'lucide-react';
 
 import { IconButton } from '../ui/IconButton.jsx';
+import { GlassBack } from '../ui/GlassBack.jsx';
+import { Kick } from '../ui/Kick.jsx';
+import { EASE } from '../ui/motion.js';
 import { pushEscapeHandler } from '../lib/escapeStack.js';
 import { cn } from '../lib/utils.js';
 import { windowStackZ } from '../ui/zIndex.js';
 import { useSystemStore } from '../state/systemStore.js';
 import { useWindowStore } from '../window/windowStore.js';
 import { TASKBAR_H } from '../window/windowMath.js';
-import { Chip, Highlight, SettingsUiProvider } from './controls.jsx';
+import { Chip, Highlight, SETTINGS_CARD, SettingsUiProvider } from './controls.jsx';
 import { useSettingsController } from './useSettingsController.js';
 import { useLiveSettings } from './liveSettings.js';
 import {
@@ -134,11 +136,14 @@ function SectionBody({ section, ctl, go }) {
 
 // ───────────────────────────────────────────────────────────────────────────────────────── Arama
 
-function SearchField({ value, onChange, inputRef, onSubmit, compact = false, autoFocus = false }) {
+/** `summoned`: how many times Ctrl+K brought the pointer here — each one gives the magnifier a turn, so the jump is seen. */
+function SearchField({ value, onChange, inputRef, onSubmit, compact = false, autoFocus = false, summoned = 0 }) {
   return (
     <label className={cn('relative flex min-w-0 items-center', compact ? 'w-full' : 'w-full max-w-[400px]')}>
       <span className="sr-only">{t('settings.ayarlarda_ara')}</span>
-      <Search className="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground" aria-hidden="true" />
+      <Kick on={summoned} className="pointer-events-none absolute left-3.5 text-muted-foreground">
+        <Search className="size-3.5" />
+      </Kick>
       <input
         ref={inputRef}
         type="search"
@@ -152,19 +157,19 @@ function SearchField({ value, onChange, inputRef, onSubmit, compact = false, aut
         placeholder={t('settings.ayarlarda_ara_2')}
         autoComplete="off"
         spellCheck={false}
-        className="h-8 w-full rounded-lg border border-border/70 bg-background/80 pl-8 pr-14 text-[12px] text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary/50 focus:bg-background focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-search-cancel-button]:hidden"
+        className="h-10 w-full rounded-full border border-transparent bg-muted pl-9 pr-14 text-[12px] text-foreground outline-none transition-[background-color,border-color] duration-150 placeholder:text-muted-foreground hover:bg-accent focus:border-border focus:bg-card focus:ring-2 focus:ring-ring/70 [&::-webkit-search-cancel-button]:hidden"
       />
       {value ? (
         <button
           type="button"
           aria-label={t('common.aramayi_temizle')}
           onClick={() => onChange('')}
-          className="absolute right-1.5 grid size-5 cursor-pointer place-items-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          className="absolute right-2 grid size-6 cursor-pointer place-items-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
         >
           <X className="size-3" />
         </button>
       ) : (
-        !compact && <kbd className="pointer-events-none absolute right-2 rounded border border-border/70 bg-muted/60 px-1 font-mono text-[9px] font-semibold text-muted-foreground">{t('settings.ctrl_k')}</kbd>
+        !compact && <kbd className="pointer-events-none absolute right-2.5 rounded-full bg-background/80 px-1.5 font-mono text-[10px] font-semibold leading-4 text-muted-foreground">{t('settings.ctrl_k')}</kbd>
       )}
     </label>
   );
@@ -178,7 +183,7 @@ function SearchResults({ query, results, onOpen, onSuggest }) {
   if (!results.length) {
     return (
       <div className="mx-auto flex max-w-[460px] flex-col items-center gap-2 px-4 py-12 text-center">
-        <span className="grid size-12 place-items-center rounded-2xl bg-muted text-muted-foreground" aria-hidden="true">
+        <span className="grid size-12 place-items-center rounded-full bg-muted text-muted-foreground" aria-hidden="true">
           <SearchX className="size-6" strokeWidth={1.6} />
         </span>
         <p className="text-[14px] font-semibold text-foreground">{t('settings.trim_icin_sonuc_yok', { trim: query.trim() })}</p>
@@ -189,7 +194,7 @@ function SearchResults({ query, results, onOpen, onSuggest }) {
               key={word}
               type="button"
               onClick={() => onSuggest(word)}
-              className="cursor-pointer rounded-full border border-border/70 bg-background px-2.5 py-1 text-[11px] font-medium text-muted-foreground outline-none transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              className="h-7 cursor-pointer rounded-full bg-muted px-3 text-[11px] font-semibold text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
             >
               {word}
             </button>
@@ -203,7 +208,7 @@ function SearchResults({ query, results, onOpen, onSuggest }) {
       <p className="px-1 text-[11px] text-muted-foreground" role="status">
         {t('settings.count_sonuc', { count: results.length })}
       </p>
-      <ul className="divide-y divide-border/60 overflow-hidden rounded-xl border border-border/70 bg-muted/30">
+      <ul className={cn(SETTINGS_CARD, 'divide-y divide-border/60 overflow-hidden')}>
         {results.map((result) => {
           const Icon = SECTION_ICONS[result.section];
           return (
@@ -213,8 +218,8 @@ function SearchResults({ query, results, onOpen, onSuggest }) {
                 onClick={() => onOpen(result)}
                 className="flex w-full cursor-pointer items-start gap-3 px-3.5 py-2.5 text-left outline-none transition-colors hover:bg-accent/40 focus-visible:bg-accent/40 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
               >
-                <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg bg-background/80 text-muted-foreground" aria-hidden="true">
-                  <Icon className="size-3.5" strokeWidth={1.8} />
+                <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground" aria-hidden="true">
+                  <Icon className="size-4" strokeWidth={1.8} />
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block text-[12.5px] font-semibold leading-[17px] text-foreground">
@@ -228,7 +233,7 @@ function SearchResults({ query, results, onOpen, onSuggest }) {
                       {result.options.slice(0, OPTION_CHIPS_SHOWN).map((option) => (
                         <span
                           key={String(option.value)}
-                          className="inline-flex items-center rounded-md border border-primary/25 bg-primary/[0.07] px-1.5 py-px text-[10.5px] font-medium leading-[15px] text-foreground"
+                          className="inline-flex items-center rounded-full bg-muted px-2 py-px text-[10.5px] font-semibold leading-[15px] text-foreground"
                         >
                           <Highlight text={option.label} query={query} />
                         </span>
@@ -251,6 +256,7 @@ function SearchResults({ query, results, onOpen, onSuggest }) {
 
 // ───────────────────────────────────────────────────────────────────────────────────────── Gezinti
 
+/** One section in the side bar. The chosen one sits on the side bar's ink (SideNav), which travels to the next chosen one. */
 function NavButton({ id, active, layout, badge, onSelect }) {
   const Icon = SECTION_ICONS[id];
   const label = SECTIONS[id].label;
@@ -263,18 +269,18 @@ function NavButton({ id, active, layout, badge, onSelect }) {
       aria-current={active ? 'page' : undefined}
       onClick={() => onSelect(id)}
       className={cn(
-        'relative flex shrink-0 cursor-pointer items-center rounded-lg text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
-        rail ? 'size-9 justify-center' : 'h-9 w-full gap-2.5 px-2.5',
-        active ? 'bg-primary/10 font-semibold text-foreground' : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
+        'group relative flex shrink-0 cursor-pointer items-center rounded-full text-left outline-none transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-ring',
+        active ? 'z-10' : 'z-0',   // the ink travels over the other sections, up and down alike
+        rail ? 'size-10 justify-center' : 'h-10 w-full gap-2.5 px-3',
+        active ? 'font-semibold text-primary-foreground' : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
       )}
     >
-      {active && <span className="absolute inset-y-2 left-0 w-0.5 rounded-full bg-primary" aria-hidden="true" />}
-      <Icon className={cn('size-4 shrink-0', active && 'text-primary')} strokeWidth={active ? 2 : 1.8} aria-hidden="true" />
-      {!rail && <span className="min-w-0 flex-1 truncate text-[12px] leading-[16px]">{label}</span>}
+      <Kick on={active} className="relative shrink-0"><Icon className="size-4" strokeWidth={active ? 2 : 1.8} /></Kick>
+      {!rail && <span className="relative min-w-0 flex-1 truncate text-[12px] leading-[16px]">{label}</span>}
       {badge > 0 && (
         <span
           className={cn(
-            'grid min-w-4 place-items-center rounded-full bg-warning/20 px-1 text-[9px] font-bold leading-4 text-warning',
+            'relative grid min-w-4 place-items-center rounded-full bg-warning px-1 text-[10px] font-bold leading-4 text-warning-foreground',
             rail && 'absolute -right-0.5 -top-0.5',
           )}
           aria-label={t('settings.badge_oneri', { badge })}
@@ -286,7 +292,34 @@ function NavButton({ id, active, layout, badge, onSelect }) {
   );
 }
 
+const NAV_INK_SPRING = { type: 'spring', stiffness: 420, damping: 40, mass: 0.8 };
+
+/**
+ * The side bar's ink: ONE element that slides to the chosen section. Its place is read from the button's own box inside the
+ * side bar (offsetLeft/Top), not from the screen: the window's opening scale or a drag cannot leave it a few pixels off the
+ * icon, and it scrolls with the list.
+ */
+function useNavInk(trackRef, key) {
+  const [box, setBox] = useState(null);
+  useLayoutEffect(() => {
+    const track = trackRef.current;
+    if (!track) return undefined;
+    const place = () => {
+      const el = track.querySelector('[aria-current="page"]');
+      setBox(el ? { x: el.offsetLeft, y: el.offsetTop, width: el.offsetWidth, height: el.offsetHeight } : null);
+    };
+    place();
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(place) : null;
+    observer?.observe(track);
+    return () => observer?.disconnect();
+  }, [trackRef, key]);
+  return box;
+}
+
 function SideNav({ layout, section, tipCount, onSelect }) {
+  const track = useRef(null);
+  const ink = useNavInk(track, `${section}|${layout}`);
+  const reduce = useReducedMotion();
   const onKeyDown = (event) => {
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
     const items = [...event.currentTarget.querySelectorAll('button[aria-label]')];
@@ -297,19 +330,29 @@ function SideNav({ layout, section, tipCount, onSelect }) {
   };
   return (
     <nav
+      ref={track}
       aria-label={t('settings.ayar_bolumleri')}
       onKeyDown={onKeyDown}
       className={cn(
-        'flex shrink-0 flex-col overflow-y-auto overflow-x-hidden overscroll-contain border-r border-border/60 bg-muted/20 select-none',
+        'relative flex shrink-0 flex-col overflow-y-auto overflow-x-hidden overscroll-contain select-none',
         // The 52 px rail has no room for a scrollbar beside its icons (it would push them into a horizontal scroll): it scrolls
         // without one; the full list gets the app's thin scrollbar.
         layout === 'rail' ? 'no-scrollbar w-[52px] items-center gap-1 p-1.5' : 'dex-scroll w-[232px] gap-3 p-2.5',
       )}
     >
+      {ink && (
+        <motion.span
+          aria-hidden="true"
+          className="pointer-events-none absolute left-0 top-0 rounded-full bg-primary shadow-xs"
+          initial={false}
+          animate={ink}
+          transition={reduce ? { duration: 0 } : NAV_INK_SPRING}
+        />
+      )}
       {SECTION_GROUPS.map((group) => (
         <div key={group.id} className={cn('flex flex-col', layout === 'rail' ? 'items-center gap-1' : 'gap-0.5')}>
           {group.label && layout !== 'rail' && (
-            <p className="px-2.5 pb-1 pt-1 text-[9.5px] font-semibold uppercase tracking-[0.14em] text-muted-foreground/80">{group.label}</p>
+            <p className="px-2.5 pb-1 pt-1 text-[11.5px] font-semibold text-muted-foreground/80">{group.label}</p>
           )}
           {group.label && layout === 'rail' && <span className="my-0.5 h-px w-5 bg-border/70" aria-hidden="true" />}
           {group.sections.map((id) => (
@@ -318,7 +361,7 @@ function SideNav({ layout, section, tipCount, onSelect }) {
         </div>
       ))}
       {layout === 'wide' && (
-        <p className="mt-auto px-2.5 pt-2 text-[10px] leading-[14px] text-muted-foreground/80">{t('settings.opendex_engine_v4_2_scrcpy_v4_1')}</p>
+        <p className="mt-auto px-2.5 pt-2 text-[10.5px] leading-[14px] text-muted-foreground/80">{t('settings.opendex_engine_v4_2_scrcpy_v4_1')}</p>
       )}
     </nav>
   );
@@ -330,8 +373,8 @@ function MobileList({ live, tipCount, onSelect }) {
     <div className="space-y-4">
       {SECTION_GROUPS.map((group) => (
         <section key={group.id} aria-label={group.label || t('settings.ayarlar')} className="space-y-1.5">
-          {group.label && <h3 className="px-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">{group.label}</h3>}
-          <ul className="divide-y divide-border/60 overflow-hidden rounded-xl border border-border/70 bg-muted/30">
+          {group.label && <h3 className="px-1 text-[11.5px] font-semibold text-muted-foreground">{group.label}</h3>}
+          <ul className={cn(SETTINGS_CARD, 'divide-y divide-border/60 overflow-hidden')}>
             {group.sections.map((id) => {
               const Icon = SECTION_ICONS[id];
               const summary = id === 'overview' ? (tipCount ? t('settings.tipcount_oneri', { tipCount }) : SECTIONS[id].subtitle) : sectionSummary(id, live) || SECTIONS[id].subtitle;
@@ -342,7 +385,7 @@ function MobileList({ live, tipCount, onSelect }) {
                     onClick={() => onSelect(id)}
                     className="flex min-h-[52px] w-full cursor-pointer items-center gap-3 px-3.5 py-2 text-left outline-none transition-colors active:bg-accent/60 hover:bg-accent/40 focus-visible:bg-accent/40 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                   >
-                    <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-background/80 text-muted-foreground" aria-hidden="true">
+                    <span className="grid size-9 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground" aria-hidden="true">
                       <Icon className="size-4" strokeWidth={1.8} />
                     </span>
                     <span className="min-w-0 flex-1">
@@ -456,20 +499,34 @@ export default function SettingsPanel() {
     });
   }, [settingsOpen, settingsMinimized, closeSettings]);
 
-  // Ctrl/⌘+K: aramaya odaklan (pencere odaktayken; App.jsx o an başlatıcıyı açmaz). Başlatıcı açıksa kısayol onu kapatır.
+  // Ctrl/⌘+K: aramaya odaklan. Kısayol, kullanıcı Ayarlar'dayken Ayarlar'ındır: pencere odakta sayılıyorsa, klavye odağı
+  // içindeyse ya da son tıklama içindeyse. Yakalama evresinde ve ilk dinlenir; alındıysa başka hiçbir dinleyiciye geçmez (App.jsx
+  // başlatıcıyı açmaz). Başlatıcı açıksa kısayol onundur (onu kapatır).
+  const [summoned, setSummoned] = useState(0);
+  const pointerInside = useRef(false);
   useEffect(() => {
     if (!settingsOpen || settingsMinimized) return undefined;
+    const onPointer = (event) => { pointerInside.current = Boolean(windowRef.current?.contains(event.target)); };
     const onKey = (event) => {
       if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'k') return;
       const sys = useSystemStore.getState();
-      if (!sys.settingsFocused || sys.launchpadOpen) return;
+      if (sys.launchpadOpen) return;
+      const here = sys.settingsFocused || windowRef.current?.contains(document.activeElement) || pointerInside.current;
+      if (!here) return;
       event.preventDefault();
+      event.stopImmediatePropagation();
+      if (!sys.settingsFocused) focusSettings();
       searchRef.current?.focus();
       searchRef.current?.select?.();
+      setSummoned((n) => n + 1);
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [settingsOpen, settingsMinimized]);
+    window.addEventListener('pointerdown', onPointer, true);
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('pointerdown', onPointer, true);
+      window.removeEventListener('keydown', onKey, true);
+    };
+  }, [settingsOpen, settingsMinimized, focusSettings]);
 
   // Odak bir uygulama penceresine geçince (tıklama, Alt+Tab, yeni pencere: hepsi z sırasını artırır) ya da pencerenin dışına
   // (masaüstü) tıklanınca ayarlar odağı bırakır; Ctrl+K o andan sonra başlatıcıyı açar. Görev çubuğu tıklamaları odağı
@@ -641,6 +698,19 @@ export default function SettingsPanel() {
 
   const narrow = layout === 'narrow';
   const showList = narrow && mobileScreen === 'list' && !searching;
+  // Which way the page arrives: by the section's place in the side bar (or list ⇄ detail on a narrow window).
+  const order = useMemo(() => SECTION_GROUPS.flatMap((group) => group.sections), []);
+  const shownPage = searching ? 'search' : showList ? 'list' : section;
+  const lastPage = useRef(shownPage);
+  const entrance = useMemo(() => {
+    const from = lastPage.current;
+    if (from === shownPage) return false;
+    if (shownPage === 'search' || from === 'search') return { opacity: 0, y: 8 };
+    if (narrow) return { opacity: 0.35, x: shownPage === 'list' ? -28 : 28 };
+    const step = Math.sign(order.indexOf(shownPage) - order.indexOf(from)) || 1;
+    return { opacity: 0.35, y: 22 * step };
+  }, [shownPage, narrow, order]);
+  useEffect(() => { lastPage.current = shownPage; }, [shownPage]);
   const connected = connectionState === 'connected';
 
   return (
@@ -663,7 +733,7 @@ export default function SettingsPanel() {
             onPointerDown={focusSettings}
             className={cn(
               'pointer-events-auto absolute flex flex-col overflow-hidden border border-border/80 bg-popover/95 backdrop-blur-2xl transition-shadow duration-200 select-none shadow-none',
-              sheet ? 'rounded-none' : 'rounded-xl',
+              sheet ? 'rounded-none' : 'rounded-2xl',
               settingsFocused ? 'ring-1 ring-primary/20' : 'opacity-95',
             )}
             style={{ left: frame.x, top: frame.y, width: frame.width, height: frame.height }}
@@ -675,22 +745,22 @@ export default function SettingsPanel() {
             {/* Üst çubuk: marka · (geniş/orta) arama · pencere denetimleri */}
             <header
               onPointerDown={startMove}
-              className="flex h-12 shrink-0 items-center gap-3 border-b border-border/70 bg-muted/40 px-3 select-none cursor-default"
+              className="flex h-14 shrink-0 items-center gap-3 px-3.5 select-none cursor-default"
             >
-              <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-primary text-[11px] font-bold text-primary-foreground" aria-hidden="true">
+              <span className="grid size-8 shrink-0 place-items-center rounded-full bg-primary text-[12px] font-bold text-primary-foreground" aria-hidden="true">
                 {t('common.d')}
               </span>
               <div className={cn('min-w-0 select-none', narrow ? 'flex-1' : layout === 'rail' ? 'w-[110px] shrink-0' : 'w-[170px] shrink-0')}>
                 <p className="truncate text-[12.5px] font-semibold leading-none text-foreground">{narrow ? t('common.ayarlar') : t('common.opendex_ayarlari')}</p>
-                {!narrow && <p className="mt-1 truncate text-[9.5px] leading-none text-muted-foreground">{t('settings.zero_apk_saf_adb_koprusu')}</p>}
+                {!narrow && <p className="mt-1 truncate text-[10.5px] leading-none text-muted-foreground">{t('settings.zero_apk_saf_adb_koprusu')}</p>}
               </div>
               {!narrow && (
                 <div className="flex min-w-0 flex-1 justify-center">
-                  <SearchField value={query} onChange={setQuery} inputRef={searchRef} onSubmit={() => results[0] && openResult(results[0])} />
+                  <SearchField value={query} onChange={setQuery} inputRef={searchRef} summoned={summoned} onSubmit={() => results[0] && openResult(results[0])} />
                 </div>
               )}
               {layout === 'wide' && (
-                <span className="hidden shrink-0 items-center gap-1.5 rounded-full bg-background px-2.5 py-1 text-[10px] font-medium text-muted-foreground lg:inline-flex">
+                <span className="hidden shrink-0 items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-[10px] font-semibold text-muted-foreground lg:inline-flex">
                   <span className={cn('size-1.5 rounded-full', connected ? 'bg-status-active' : 'bg-muted-foreground')} />
                   {connected ? t('common.bagli') : t('settings.bagli_degil')}
                 </span>
@@ -721,19 +791,14 @@ export default function SettingsPanel() {
 
               <div className="flex min-h-0 min-w-0 flex-1 flex-col">
                 {narrow && (
-                  <div className="shrink-0 space-y-2 border-b border-border/60 bg-muted/20 px-3 py-2">
+                  <div className="shrink-0 space-y-2 px-3 pb-2">
                     {!showList && !searching && (
-                      <button
-                        type="button"
-                        onClick={() => setMobileScreen('list')}
-                        className="-ml-1 inline-flex cursor-pointer items-center gap-1 rounded-md px-1 py-0.5 text-[12px] font-semibold text-primary outline-none transition-colors hover:bg-primary/10 focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        <ChevronLeft className="size-4" aria-hidden="true" />
-                        {t('settings.ayarlar')}
-                        <span className="ml-1 font-normal text-muted-foreground">/ {SECTIONS[section].label}</span>
-                      </button>
+                      <div className="flex items-center gap-2.5">
+                        <GlassBack label={t('settings.ayarlar')} onClick={() => setMobileScreen('list')} />
+                        <h2 className="min-w-0 flex-1 truncate text-[16px] font-semibold tracking-[-0.01em]">{SECTIONS[section].label}</h2>
+                      </div>
                     )}
-                    <SearchField value={query} onChange={setQuery} inputRef={searchRef} compact onSubmit={() => results[0] && openResult(results[0])} />
+                    <SearchField value={query} onChange={setQuery} inputRef={searchRef} summoned={summoned} compact onSubmit={() => results[0] && openResult(results[0])} />
                   </div>
                 )}
 
@@ -742,12 +807,13 @@ export default function SettingsPanel() {
                   className={cn('dex-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain [scrollbar-gutter:stable]', narrow ? 'p-3' : 'p-4 sm:p-6')}
                 >
                   <SettingsUiProvider value={{ layout, flashId, flashOptions }}>
-                    {/* Yalnız giriş animasyonu (opaklık + 6 px): çıkış beklenmez, geçiş anında yanıt verir. */}
+                    {/* Yalnız giriş: çıkış beklenmez, geçiş anında yanıt verir. Listede aşağıdaki bölüm aşağıdan, yukarıdaki yukarıdan
+                        gelir; dar pencerede ayrıntı sağdan, liste soldan (telefon gibi). Opaklık sıfırdan değil: gelen sayfa yolda görünür. */}
                     <motion.div
                       key={searching ? 'search' : showList ? 'list' : section}
-                      initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.16, ease: 'easeOut' }}
+                      initial={reduceMotion ? { opacity: 0 } : entrance}
+                      animate={{ opacity: 1, x: 0, y: 0 }}
+                      transition={{ duration: 0.34, ease: EASE.enter }}
                     >
                       {searching ? (
                         <SearchResults query={query} results={results} onOpen={openResult} onSuggest={setQuery} />

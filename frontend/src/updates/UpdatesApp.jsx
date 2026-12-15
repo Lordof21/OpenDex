@@ -7,33 +7,27 @@
 //   ├ Ayarlar (otomatik denetim, kanal)┤
 //   └ Sürüm · kurulum biçimi · bağlantılar
 import React, { useCallback, useEffect, useState } from 'react';
+import { motion, useReducedMotion } from 'framer-motion';
 import {
-  ArrowDownToLine, CheckCircle2, CircleAlert, ExternalLink, Loader2, RefreshCw, ShieldAlert, ShieldCheck, TriangleAlert, WifiOff,
+  ArrowDownToLine, CheckCircle2, CircleAlert, ExternalLink, FlaskConical, Loader2, RefreshCw, ShieldAlert, ShieldCheck, TriangleAlert, WifiOff,
 } from 'lucide-react';
 import Button from '../ui/Button.jsx';
-import { Switch } from '../ui/Switch.jsx';
 import { cn } from '../lib/utils.js';
 import { openExternal } from '../lib/openExternal.js';
 import { useContainerSize, useLayoutMode } from '../files/useContainerSize.js';
 import { updateSettings, useLiveSettings } from '../settings/liveSettings.js';
-import { Callout, Chip } from '../settings/controls.jsx';
+import { Callout, Chip, Group, SETTINGS_CARD, ToggleRow } from '../settings/controls.jsx';
 import ReleaseNotes from './ReleaseNotes.jsx';
 import { useUpdatesStore } from './updatesStore.js';
 import { heroModel, installKindLabel, notesFor, timeAgo } from './updatesModel.js';
 import { t } from '../i18n/index.js';
 
 const REPO_RELEASES = 'https://github.com/Lordof21/OpenDex/releases';
-const TONE_BOX = {
-  primary: 'from-primary/[0.12] border-primary/25',
-  success: 'from-status-active/[0.12] border-status-active/25',
-  warning: 'from-warning/[0.14] border-warning/30',
-  danger: 'from-destructive/[0.10] border-destructive/30',
-  neutral: 'from-muted/50 border-border/70',
-};
+// The state's icon sits on ink; only a warning or a failure keeps its own (reserved) status colour.
 const TONE_ICON = {
   primary: 'bg-primary text-primary-foreground',
-  success: 'bg-status-active text-image-foreground',
-  warning: 'bg-warning text-image-foreground',
+  success: 'bg-primary text-primary-foreground',
+  warning: 'bg-warning text-warning-foreground',
   danger: 'bg-destructive text-destructive-foreground',
   neutral: 'bg-muted text-muted-foreground',
 };
@@ -68,19 +62,29 @@ function useNow(step = 30_000) {
 
 function Hero({ hero, narrow, onAction }) {
   const Icon = heroIcon(hero);
+  const reduce = useReducedMotion();
   return (
     <section
       aria-live="polite"
       data-testid="updates-hero"
       data-state={hero.id}
-      className={cn('relative overflow-hidden rounded-2xl border bg-gradient-to-br to-transparent p-4', TONE_BOX[hero.tone] || TONE_BOX.neutral)}
+      className={cn(SETTINGS_CARD, 'relative overflow-hidden p-4')}
     >
       <div className={cn('flex gap-3.5', narrow ? 'flex-col' : 'items-center')}>
-        <span className={cn('grid size-12 shrink-0 place-items-center rounded-2xl shadow-xs', TONE_ICON[hero.tone] || TONE_ICON.neutral)} aria-hidden="true">
-          <Icon className={cn('size-6', hero.checking && 'animate-spin')} strokeWidth={1.8} />
+        <span className={cn('grid size-12 shrink-0 place-items-center rounded-full shadow-xs transition-colors duration-300', TONE_ICON[hero.tone] || TONE_ICON.neutral)} aria-hidden="true">
+          {/* The icon itself answers a new state: it turns in and springs (checking: it spins). */}
+          <motion.span
+            key={hero.checking ? 'checking' : hero.id}
+            className="grid place-items-center"
+            initial={reduce ? false : { rotate: -40, scale: 0.55, opacity: 0 }}
+            animate={{ rotate: 0, scale: 1, opacity: 1 }}
+            transition={{ type: 'spring', stiffness: 460, damping: 15, mass: 0.7 }}
+          >
+            <Icon className={cn('size-6', hero.checking && 'animate-spin')} strokeWidth={1.8} />
+          </motion.span>
         </span>
         <div className="min-w-0 flex-1">
-          <h2 className="text-[16px] font-semibold leading-[22px] text-foreground" data-testid="updates-hero-title">{hero.title}</h2>
+          <h2 className="text-[18px] font-semibold leading-[24px] tracking-[-0.015em] text-foreground" data-testid="updates-hero-title">{hero.title}</h2>
           {hero.detail && <p className="mt-0.5 text-[12px] leading-[17px] text-muted-foreground" data-testid="updates-hero-detail">{hero.detail}</p>}
           {hero.error?.detail && hero.error.code !== 'disabled_by_policy' && (
             <p className="mt-1 select-text break-all font-mono text-[10px] text-muted-foreground/80" data-testid="updates-hero-technical">{hero.error.detail}</p>
@@ -99,7 +103,7 @@ function Hero({ hero, narrow, onAction }) {
                   loading={busy}
                   disabled={hero.checking && (id === 'check' || id === 'retry')}
                   startIcon={id === 'open_download' || id === 'open_release' ? <ExternalLink className="size-3.5" aria-hidden="true" /> : undefined}
-                  className={narrow ? 'flex-1' : undefined}
+                  className={cn('rounded-full px-4', narrow && 'flex-1')}
                   onClick={() => onAction(id)}
                 >
                   {busy ? t('updates.action_checking') : ACTION_LABEL[id]()}
@@ -113,14 +117,11 @@ function Hero({ hero, narrow, onAction }) {
   );
 }
 
-function SettingRow({ title, description, checked, onChange, disabled, testId }) {
+/** A switch row of the settings window's kit: its icon fills with ink and moves when switched. */
+function SettingRow({ icon, title, description, checked, onChange, disabled, testId }) {
   return (
-    <div className="flex items-start gap-3 px-3.5 py-3" data-testid={testId}>
-      <div className="min-w-0 flex-1">
-        <p className="text-[12px] font-medium leading-[16px] text-foreground">{title}</p>
-        <p className="mt-0.5 text-[11px] leading-[16px] text-muted-foreground">{description}</p>
-      </div>
-      <Switch checked={checked} onChange={onChange} label={title} disabled={disabled} />
+    <div data-testid={testId}>
+      <ToggleRow asSwitch icon={icon} title={title} description={description} checked={checked} onToggle={onChange} disabled={disabled} />
     </div>
   );
 }
@@ -185,7 +186,7 @@ export default function UpdatesApp() {
         {hero.banner && (
           <Callout tone="warn" title={hero.banner.title} className="-mt-1" action={
             hero.banner.retryable ? (
-              <Button size="xs" variant="outline" loading={checking} onClick={() => onAction('retry')}>{t('updates.action_retry')}</Button>
+              <Button size="xs" variant="outline" className="rounded-full" loading={checking} onClick={() => onAction('retry')}>{t('updates.action_retry')}</Button>
             ) : null
           }>
             {hero.banner.hint} {t('updates.banner_known')}
@@ -196,10 +197,9 @@ export default function UpdatesApp() {
 
         <ReleaseNotes heading={notes.heading} releases={notes.releases} />
 
-        <section aria-label={t('updates.settings_title')} className="space-y-1.5">
-          <h3 className="px-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">{t('updates.settings_title')}</h3>
-          <div className="divide-y divide-border/60 overflow-hidden rounded-xl border border-border/70 bg-muted/30">
+        <Group title={t('updates.settings_title')}>
             <SettingRow
+              icon={RefreshCw}
               testId="updates-auto"
               title={t('updates.auto_title')}
               description={snap?.policy_disabled ? t('updates.auto_policy') : t('updates.auto_desc')}
@@ -208,6 +208,7 @@ export default function UpdatesApp() {
               onChange={() => change({ update_check_enabled: !autoOn })}
             />
             <SettingRow
+              icon={FlaskConical}
               testId="updates-beta"
               title={t('updates.beta_title')}
               description={t('updates.beta_desc')}
@@ -217,20 +218,19 @@ export default function UpdatesApp() {
             {snap?.skipped_version && (
               <div className="flex items-center justify-between gap-3 px-3.5 py-2.5" data-testid="updates-skipped">
                 <p className="text-[11.5px] text-muted-foreground">{t('updates.skipped_label', { version: snap.skipped_version })}</p>
-                <Button size="xs" variant="ghost" onClick={() => onAction('unskip')}>{t('updates.action_unskip')}</Button>
+                <Button size="xs" variant="ghost" className="rounded-full" onClick={() => onAction('unskip')}>{t('updates.action_unskip')}</Button>
               </div>
             )}
-          </div>
-        </section>
+        </Group>
 
-        <footer className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-border/60 pt-3 text-[11px] text-muted-foreground" data-testid="updates-footer">
+        <footer className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-1 pt-1 text-[11px] text-muted-foreground" data-testid="updates-footer">
           <span className="flex min-w-0 flex-wrap items-center gap-1.5">
-            <span className="font-mono font-semibold tabular-nums text-foreground">{t('updates.footer_version', { version: snap?.current ?? '…' })}</span>
+            <span className="rounded-full bg-primary px-2.5 font-semibold leading-6 tabular-nums text-primary-foreground">{t('updates.footer_version', { version: snap?.current ?? '…' })}</span>
             {snap?.install?.kind && <Chip>{installKindLabel(snap.install.kind)}</Chip>}
             {snap?.last_checked_at != null && <span>{t('updates.footer_checked', { when: timeAgo(snap.last_checked_at, now) })}</span>}
           </span>
           <span className="flex items-center gap-1">
-            <Button size="2xs" variant="ghost" startIcon={<ExternalLink className="size-3" aria-hidden="true" />} onClick={() => openExternal(releasesUrl)}>
+            <Button size="2xs" variant="ghost" className="group rounded-full px-2.5" startIcon={<ExternalLink className="size-3 transition-transform duration-200 group-hover:-translate-y-px group-hover:translate-x-px" aria-hidden="true" />} onClick={() => openExternal(releasesUrl)}>
               {t('updates.footer_all_versions')}
             </Button>
           </span>

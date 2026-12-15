@@ -103,7 +103,7 @@ function SeverityChip({ severity, className }) {
   const Icon = SEVERITY_ICON[severity] || Info;
   if (!meta) return null;
   return (
-    <span className={cn('inline-flex items-center gap-1 rounded-full bg-background px-1.5 py-0.5 text-[9px] font-semibold text-foreground ring-1 ring-border/70', className)}>
+    <span className={cn('inline-flex items-center gap-1 rounded-full bg-background px-1.5 py-0.5 text-[10px] font-semibold text-foreground ring-1 ring-border/70', className)}>
       <Icon className="size-3" style={{ color: meta.color }} strokeWidth={2.4} aria-hidden="true" />
       {meta.label}
     </span>
@@ -133,7 +133,7 @@ const Section = React.forwardRef(function Section({ title, icon: Icon, aside, ch
 });
 
 function Aside({ children }) {
-  return <span className="shrink-0 text-[9px] text-muted-foreground">{children}</span>;
+  return <span className="shrink-0 text-[10.5px] text-muted-foreground">{children}</span>;
 }
 
 /** The CPU legend is a control: hover (or focus) brings an owner's band forward, a click hides / shows it. */
@@ -154,12 +154,12 @@ function Legend({ items, values, hidden, onHighlight, onToggle }) {
               onBlur={() => onHighlight(null)}
               onClick={() => onToggle(it.key)}
               className={cn(
-                'flex cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-0.5 text-[10px] outline-none transition-colors hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring',
+                'flex cursor-pointer items-center gap-1.5 rounded-xl px-1.5 py-0.5 text-[10.5px] outline-none transition-colors hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring',
                 off ? 'text-muted-foreground/60' : 'text-muted-foreground',
               )}
             >
               <span
-                className="size-2.5 shrink-0 rounded-[3px] transition-opacity"
+                className="size-2.5 shrink-0 rounded-xl transition-opacity"
                 style={off ? { boxShadow: `inset 0 0 0 1.5px ${it.color}` } : { background: it.color }}
                 aria-hidden="true"
               />
@@ -182,7 +182,7 @@ function StatTile({ icon: Icon, label, value, unit, sub, trend, onClick }) {
       aria-label={t('telemetry.bolume_git', { name: label })}
       className="group flex min-w-0 cursor-pointer flex-col justify-between gap-1 rounded-xl border border-border/70 bg-card/70 p-2.5 text-left outline-none transition-colors hover:border-border hover:bg-card focus-visible:ring-2 focus-visible:ring-ring"
     >
-      <span className="flex items-center gap-1.5 text-[10px] font-medium text-muted-foreground">
+      <span className="flex items-center gap-1.5 text-[10.5px] font-medium text-muted-foreground">
         <Icon className="size-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
         <span className="truncate">{label}</span>
         <ArrowDown className="ml-auto size-3 shrink-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" aria-hidden="true" />
@@ -194,7 +194,7 @@ function StatTile({ icon: Icon, label, value, unit, sub, trend, onClick }) {
         </span>
         {trend && <Sparkline values={trend} />}
       </span>
-      <span className="truncate text-[10px] text-muted-foreground">{sub}</span>
+      <span className="truncate text-[10.5px] text-muted-foreground">{sub}</span>
     </button>
   );
 }
@@ -203,7 +203,7 @@ function StatTile({ icon: Icon, label, value, unit, sub, trend, onClick }) {
  *  they wrap and the last one stretches across. A "normal" finding is one line. */
 function Findings({ insights, onGo }) {
   if (!insights.length) {
-    return <p className="text-[10px] text-muted-foreground">{t('telemetry.ilk_olcumler_bekleniyor')}</p>;
+    return <p className="text-[10.5px] text-muted-foreground">{t('telemetry.ilk_olcumler_bekleniyor')}</p>;
   }
   const cols = findingColumns(insights.length);
   return (
@@ -219,7 +219,7 @@ function Findings({ insights, onGo }) {
               <p className="min-w-0 text-[11px] leading-4 text-foreground">
                 <span className="sr-only">{SEVERITY[f.severity]?.label}: </span>
                 <span className="font-semibold">{f.title}</span>
-                {f.detail && <span className="text-[10px] text-muted-foreground"> · {f.detail}</span>}
+                {f.detail && <span className="text-[10.5px] text-muted-foreground"> · {f.detail}</span>}
               </p>
             ) : (
               <div className="min-w-0">
@@ -227,7 +227,7 @@ function Findings({ insights, onGo }) {
                   <span className="sr-only">{SEVERITY[f.severity]?.label}: </span>
                   {f.title}
                 </p>
-                <p className="mt-0.5 text-[10px] leading-[15px] text-muted-foreground">{f.detail}</p>
+                <p className="mt-0.5 text-[10.5px] leading-[15px] text-muted-foreground">{f.detail}</p>
               </div>
             )}
             {target && <ArrowDown className="ml-auto mt-0.5 size-3 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" aria-hidden="true" />}
@@ -236,7 +236,7 @@ function Findings({ insights, onGo }) {
         return (
           <li
             key={f.id}
-            className="min-w-[210px] rounded-lg bg-background/70 ring-1 ring-border/50"
+            className="min-w-[210px] rounded-2xl bg-background/70 ring-1 ring-border/50"
             style={{ flex: `1 1 calc(${100 / cols}% - 6px)` }}
           >
             {target ? (
@@ -244,7 +244,7 @@ function Findings({ insights, onGo }) {
                 type="button"
                 onClick={() => onGo(target)}
                 title={t('telemetry.bulgu_kanit_ipucu')}
-                className="group flex w-full cursor-pointer gap-2 rounded-lg px-2.5 py-2 text-left outline-none transition-colors hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring"
+                className="group flex w-full cursor-pointer gap-2 rounded-2xl px-2.5 py-2 text-left outline-none transition-colors hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {body}
               </button>
@@ -280,7 +280,7 @@ function RangeStats({ stats, unit, digits = 1, onPeak }) {
       >
         <span className="text-muted-foreground">{t('telemetry.tepe')}</span>
         <span className="font-semibold tabular-nums text-foreground">{fmt(stats.max, digits)}{unit}</span>
-        <span className="font-mono text-[9px] tabular-nums text-muted-foreground">{fmtClock(stats.maxT)}</span>
+        <span className="font-mono text-[10.5px] tabular-nums text-muted-foreground">{fmtClock(stats.maxT)}</span>
       </button>
     </div>
   );
@@ -290,8 +290,8 @@ function RangeStats({ stats, unit, digits = 1, onPeak }) {
  *  horizontal scrollbar — long text is cut and reveals itself on hover). `onRowHover(row | null)`. */
 function DataTable({ columns, rows, caption, empty = t('telemetry.veri_yok'), maxHeight = 'max-h-[260px]', fixed = false, sort, onSort, onRowHover }) {
   return (
-    <div className={cn('dex-scroll rounded-lg ring-1 ring-border/60', fixed ? 'overflow-x-hidden overflow-y-auto' : 'overflow-auto', maxHeight)}>
-      <table className={cn('w-full border-collapse text-[10px]', fixed && 'table-fixed')}>
+    <div className={cn('dex-scroll rounded-2xl ring-1 ring-border/60', fixed ? 'overflow-x-hidden overflow-y-auto' : 'overflow-auto', maxHeight)}>
+      <table className={cn('w-full border-collapse text-[10.5px]', fixed && 'table-fixed')}>
         <caption className="sr-only">{caption}</caption>
         <thead className="sticky top-0 z-[1] bg-card">
           <tr>
@@ -309,7 +309,7 @@ function DataTable({ columns, rows, caption, empty = t('telemetry.veri_yok'), ma
                       type="button"
                       onClick={() => onSort(c.sortKey)}
                       className={cn(
-                        'inline-flex cursor-pointer items-center gap-0.5 rounded outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring',
+                        'inline-flex cursor-pointer items-center gap-0.5 rounded-xl outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring',
                         sorted && 'text-foreground',
                       )}
                     >
@@ -611,7 +611,7 @@ export function DeviceLoadPanel(motionProps) {
             <Activity className="size-4 text-muted-foreground" strokeWidth={2} aria-hidden="true" />
             {t('telemetry.telefon_yuku_2')}
           </h2>
-          <p className="mt-0.5 flex items-center gap-1.5 text-[10px] text-muted-foreground">
+          <p className="mt-0.5 flex items-center gap-1.5 text-[10.5px] text-muted-foreground">
             <span
               className={cn(
                 'inline-block size-1.5 rounded-full',
@@ -678,7 +678,7 @@ export function DeviceLoadPanel(motionProps) {
           <div
             data-pin-bar
             role="status"
-            className="sticky top-0 z-20 -mx-3.5 flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border/70 bg-popover/95 px-3.5 py-2 text-[10px] backdrop-blur"
+            className="sticky top-0 z-20 -mx-3.5 flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border/70 bg-popover/95 px-3.5 py-2 text-[10.5px] backdrop-blur"
           >
             <span className="flex items-center gap-1.5 font-semibold text-foreground">
               <Crosshair className="size-3.5" strokeWidth={2.2} aria-hidden="true" />
@@ -700,14 +700,14 @@ export function DeviceLoadPanel(motionProps) {
         )}
 
         {error && !samples.length && (
-          <p className="rounded-lg bg-destructive/10 px-3 py-2 text-[10px] text-destructive">{error}</p>
+          <p className="rounded-2xl bg-destructive/10 px-3 py-2 text-[10.5px] text-destructive">{error}</p>
         )}
         {lastError && (
-          <div role="alert" className="flex gap-2 rounded-lg bg-background px-3 py-2 ring-1 ring-border/70">
+          <div role="alert" className="flex gap-2 rounded-2xl bg-background px-3 py-2 ring-1 ring-border/70">
             <AlertTriangle className="mt-0.5 size-3.5 shrink-0" style={{ color: 'var(--viz-warning)' }} strokeWidth={2.2} aria-hidden="true" />
-            <div className="min-w-0 text-[10px] leading-[15px]">
+            <div className="min-w-0 text-[10.5px] leading-[15px]">
               <p className="font-semibold text-foreground">{t('telemetry.telefon_olcum_komutunu_reddetti')}</p>
-              <p className="mt-0.5 break-words font-mono text-[9px] text-muted-foreground">{lastError}</p>
+              <p className="mt-0.5 break-words font-mono text-[10.5px] text-muted-foreground">{lastError}</p>
             </div>
           </div>
         )}
@@ -720,7 +720,7 @@ export function DeviceLoadPanel(motionProps) {
             aria-label={t('telemetry.bolume_git', { name: t('telemetry.sicaklik_hissedilen') })}
             className="group flex cursor-pointer flex-col justify-between gap-2 rounded-xl border border-border/70 bg-card/70 p-3 text-left outline-none transition-colors hover:border-border hover:bg-card focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <span className="flex items-center justify-between gap-2 text-[10px] font-medium text-muted-foreground">
+            <span className="flex items-center justify-between gap-2 text-[10.5px] font-medium text-muted-foreground">
               <span className="flex items-center gap-1.5">
                 <Thermometer className="size-3.5" strokeWidth={2} aria-hidden="true" />
                 {t('telemetry.sicaklik_hissedilen')}
@@ -731,14 +731,14 @@ export function DeviceLoadPanel(motionProps) {
               {fmt(temp, 1)}
               <span className="ml-1 text-[16px] font-medium text-muted-foreground">{t('telemetry.c')}</span>
             </span>
-            <span className="text-[10px] text-muted-foreground">
+            <span className="text-[10.5px] text-muted-foreground">
               {slope == null
                 ? t('telemetry.egilim_icin_en_az_1_dk_veri_gerekiyor')
                 : t('telemetry.egilim_son_5_dk', { value: `${slope >= 0 ? '+' : ''}${fmt(slope, 2)}` })}
               {latest?.temp?.soc != null && t('telemetry.islemci_value_c', { value: fmt(latest.temp.soc, 0) })}
             </span>
             {thermal && (
-              <span className="flex items-center gap-1.5 text-[10px] text-muted-foreground" title={t('telemetry.android_termal_ipucu')}>
+              <span className="flex items-center gap-1.5 text-[10.5px] text-muted-foreground" title={t('telemetry.android_termal_ipucu')}>
                 <span className="size-1.5 shrink-0 rounded-full" style={{ background: SEVERITY[thermal.severity]?.color }} aria-hidden="true" />
                 {t('telemetry.android_termal', { value: thermal.label })}
               </span>
@@ -836,7 +836,7 @@ export function DeviceLoadPanel(motionProps) {
                 height={170}
               />
               {thermalBands.length > 0 && (
-                <p className="mt-1 flex items-center gap-1.5 text-[9px] leading-[13px] text-muted-foreground">
+                <p className="mt-1 flex items-center gap-1.5 text-[10.5px] leading-[13px] text-muted-foreground">
                   <span className="h-1 w-3 shrink-0 rounded-full" style={{ background: thermalBands[thermalBands.length - 1].color }} aria-hidden="true" />
                   {t('telemetry.termal_bant_not')}
                 </p>
@@ -863,7 +863,7 @@ export function DeviceLoadPanel(motionProps) {
                 detail={cpuDetail}
                 height={170}
               />
-              <p className="mt-1.5 text-[9px] leading-[13px] text-muted-foreground">
+              <p className="mt-1.5 text-[10.5px] leading-[13px] text-muted-foreground">
                 {t('telemetry.telefonun_tum_cekirdeklerinin_toplam')}
               </p>
             </Section>
@@ -902,10 +902,10 @@ export function DeviceLoadPanel(motionProps) {
                     label: t('telemetry.surec'),
                     render: (r) => (
                       <span className="flex min-w-0 items-center gap-1.5">
-                        <span className="size-2 shrink-0 rounded-[3px]" style={{ background: groupMeta[r.group]?.color }} aria-hidden="true" />
+                        <span className="size-2 shrink-0 rounded-xl" style={{ background: groupMeta[r.group]?.color }} aria-hidden="true" />
                         <MarqueeText text={r.label} className="flex-1" />
                         {r.where === 'phone' && (
-                          <span className="shrink-0 rounded-full bg-background px-1.5 py-px text-[8px] font-semibold text-muted-foreground ring-1 ring-border/70" title={t('telemetry.telefonda_ipucu')}>
+                          <span className="shrink-0 rounded-full bg-background px-1.5 py-px text-[10px] font-semibold text-muted-foreground ring-1 ring-border/70" title={t('telemetry.telefonda_ipucu')}>
                             {t('telemetry.telefonda')}
                           </span>
                         )}
@@ -957,18 +957,18 @@ export function DeviceLoadPanel(motionProps) {
               aside={<Aside>{t('telemetry.komut_toplam_dakikada', { total: fmt(totalRate, 0), heavy: fmt(heavyRate, 0) })}</Aside>}
             >
               {adb.length === 0 ? (
-                <p className="text-[10px] text-muted-foreground">{t('telemetry.son_1_dakikada_komut_yok')}</p>
+                <p className="text-[10.5px] text-muted-foreground">{t('telemetry.son_1_dakikada_komut_yok')}</p>
               ) : (
                 <ul className="space-y-1.5" aria-label={t('telemetry.komut_hizlari')}>
                   {adb.map((r) => (
                     <li key={r.key} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5">
-                      <span className="flex min-w-0 items-center gap-1.5 text-[10px] text-foreground">
+                      <span className="flex min-w-0 items-center gap-1.5 text-[10.5px] text-foreground">
                         <span className="truncate" title={r.label}>{r.label}</span>
                         {r.heavy && (
-                          <span className="shrink-0 rounded-full bg-background px-1.5 py-px text-[8px] font-semibold text-muted-foreground ring-1 ring-border/70">{t('telemetry.agir')}</span>
+                          <span className="shrink-0 rounded-full bg-background px-1.5 py-px text-[10px] font-semibold text-muted-foreground ring-1 ring-border/70">{t('telemetry.agir')}</span>
                         )}
                       </span>
-                      <span className="text-[10px] font-semibold tabular-nums text-foreground">{fmt(r.per_min, 0)}</span>
+                      <span className="text-[10.5px] font-semibold tabular-nums text-foreground">{fmt(r.per_min, 0)}</span>
                       <span className="col-span-2 h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
                         <span className="block h-full rounded-full" style={{ width: `${(r.per_min / maxRate) * 100}%`, background: 'var(--viz-opendex)' }} />
                       </span>
@@ -978,12 +978,12 @@ export function DeviceLoadPanel(motionProps) {
               )}
               {adbTop.length > 0 && (
                 <div className="mt-2.5 border-t border-border/60 pt-2">
-                  <p className="pb-1 text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">{t('telemetry.en_sik_komutlar')}</p>
+                  <p className="pb-1 text-[11.5px] font-semibold text-muted-foreground">{t('telemetry.en_sik_komutlar')}</p>
                   <ul className="space-y-0.5" aria-label={t('telemetry.en_sik_komutlar')}>
                     {adbTop.map((c) => (
-                      <li key={`${c.via}|${c.command}`} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-baseline gap-x-2 text-[10px]">
-                        <code className="truncate font-mono text-[9.5px] text-foreground" title={c.command}>{c.command}</code>
-                        <span className="rounded-full bg-background px-1.5 py-px text-[8px] font-semibold text-muted-foreground ring-1 ring-border/70" title={c.via === 'daemon' ? t('telemetry.telefondaki_yardimci_calistirdi_adb') : t('telemetry.adb_ile_gonderildi')}>
+                      <li key={`${c.via}|${c.command}`} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-baseline gap-x-2 text-[10.5px]">
+                        <code className="truncate font-mono text-[10.5px] text-foreground" title={c.command}>{c.command}</code>
+                        <span className="rounded-full bg-background px-1.5 py-px text-[10px] font-semibold text-muted-foreground ring-1 ring-border/70" title={c.via === 'daemon' ? t('telemetry.telefondaki_yardimci_calistirdi_adb') : t('telemetry.adb_ile_gonderildi')}>
                           {c.via === 'daemon' ? t('telemetry.yardimci') : c.via === 'adb' ? 'adb' : '—'}
                         </span>
                         <span className="font-semibold tabular-nums text-foreground">{fmt(c.per_min, 0)}</span>
@@ -999,11 +999,11 @@ export function DeviceLoadPanel(motionProps) {
         {/* Events: hover = that moment on every chart; click = select it */}
         <Section ref={sectionRef('events')} flash={flash === 'events'} title={t('telemetry.olaylar')} icon={Activity} aside={<Aside>{t('telemetry.olay_ipucu')}</Aside>}>
           {recentAll.length === 0 ? (
-            <p className="text-[10px] text-muted-foreground">{t('telemetry.bu_aralikta_olay_yok')}</p>
+            <p className="text-[10.5px] text-muted-foreground">{t('telemetry.bu_aralikta_olay_yok')}</p>
           ) : (
             <>
               {focusOfEvents.active && focusOfEvents.packages.size > 0 && (
-                <p className="pb-1 text-[9px] leading-[13px] text-muted-foreground" aria-live="polite">
+                <p className="pb-1 text-[10.5px] leading-[13px] text-muted-foreground" aria-live="polite">
                   {t('telemetry.olay_odak_ozet', { app: [...focusOfEvents.packages].join(', '), count: focusOfEvents.relatedCount })}
                 </p>
               )}
@@ -1028,14 +1028,14 @@ export function DeviceLoadPanel(motionProps) {
                           data-tone={tone}
                           title={t('telemetry.bu_ani_sec')}
                           className={cn(
-                            'flex w-full cursor-pointer items-center gap-2 rounded-md px-1 py-0.5 text-left text-[10px] outline-none transition-[background-color,opacity,box-shadow] duration-150 hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring',
+                            'flex w-full cursor-pointer items-center gap-2 rounded-xl px-1 py-0.5 text-left text-[10.5px] outline-none transition-[background-color,opacity,box-shadow] duration-150 hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring',
                             // The clicked event is solid; the same app's other events are tinted with a bar on the left; other apps recede.
                             selected && 'bg-accent text-accent-foreground ring-1 ring-foreground/25',
                             tone === 'related' && 'bg-accent/40 shadow-[inset_2px_0_0_0_var(--foreground)]',
                             tone === 'dim' && 'opacity-40 hover:opacity-100',
                           )}
                         >
-                          <span className={cn('grid size-5 shrink-0 place-items-center rounded-md bg-background font-semibold text-foreground ring-1 ring-border/60', selected && 'ring-foreground/60')} aria-hidden="true">
+                          <span className={cn('grid size-5 shrink-0 place-items-center rounded-full bg-background font-semibold text-foreground ring-1 ring-border/60', selected && 'ring-foreground/60')} aria-hidden="true">
                             {MARKER_KINDS[m.kind]?.glyph || '•'}
                           </span>
                           <span className={cn('min-w-0 flex-1 truncate text-foreground', selected && 'font-semibold')}>
@@ -1060,7 +1060,7 @@ export function DeviceLoadPanel(motionProps) {
           )}
         </Section>
 
-        <p className="px-0.5 pb-1 text-[9px] leading-[13px] text-muted-foreground">
+        <p className="px-0.5 pb-1 text-[10.5px] leading-[13px] text-muted-foreground">
           {latest?.sources && <>{t('telemetry.kaynaklar_sourcestext', { sourcesText: sourcesText(latest.sources) })}<br /></>}
           {t('telemetry.olcumun_kendi_maliyeti_value_sn_de', { value: fmt(intervalS, 0), value2: latest?.probe_ms != null && ` (~${fmt(latest.probe_ms, 0)} ms)` })}
           <span className="font-mono"> {' '}{t('telemetry.logs_telemetry_tarih_jsonl')}</span>.
@@ -1085,13 +1085,13 @@ export function DeviceLoadTrayButton({ open, onOpen, className }) {
       data-tooltip={temp != null ? t('telemetry.telefon_value_c_yuk_paneli', { value: fmt(temp, 1) }) : t('telemetry.telefon_yuku')}
       className={cn(
         // Sağ küme kuralları (Taskbar.jsx): 10 px yarıçap, dış boşluk yok, klavye odak halkası.
-        'relative inline-flex h-8 shrink-0 cursor-pointer select-none items-center gap-0.5 self-center rounded-[9px] px-1 text-taskbar-foreground outline-none transition-colors duration-150 hover:bg-accent/65 focus-visible:ring-2 focus-visible:ring-ring',
+        'relative inline-flex h-8 shrink-0 cursor-pointer select-none items-center gap-0.5 self-center rounded-full px-1 text-taskbar-foreground outline-none transition-colors duration-150 hover:bg-accent/65 focus-visible:ring-2 focus-visible:ring-ring',
         open && 'bg-accent text-accent-foreground',
         className,
       )}
     >
       <Thermometer className="size-4" strokeWidth={1.9} aria-hidden="true" />
-      <span className="font-mono text-[10px] font-semibold tabular-nums">{temp != null ? `${fmt(temp, 0)}°` : '—'}</span>
+      <span className="font-mono text-[10.5px] font-semibold tabular-nums">{temp != null ? `${fmt(temp, 0)}°` : '—'}</span>
       {alert && (
         <span
           className="absolute right-0.5 top-1 size-2 rounded-full ring-[1.5px] ring-taskbar"

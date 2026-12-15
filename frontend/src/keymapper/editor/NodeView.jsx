@@ -137,9 +137,9 @@ export default function NodeView({
       {(showLabel || coordsText) && (
         <span className="pointer-events-none absolute left-1/2 top-full mt-1 flex -translate-x-1/2 flex-col items-center gap-0.5">
           {showLabel && (
-            <span className="max-w-28 truncate rounded px-1 text-[10px] font-semibold text-scrim-foreground [text-shadow:0_1px_3px_rgb(0_0_0/0.85)]">{node.label}</span>
+            <span className="max-w-28 truncate rounded px-1 text-[10.5px] font-semibold text-scrim-foreground [text-shadow:0_1px_3px_rgb(0_0_0/0.85)]">{node.label}</span>
           )}
-          {coordsText && <span className="whitespace-nowrap rounded bg-popover/95 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">{coordsText}</span>}
+          {coordsText && <span className="whitespace-nowrap rounded bg-popover/95 px-1.5 py-0.5 font-mono text-[10.5px] text-muted-foreground">{coordsText}</span>}
         </span>
       )}
     </div>
@@ -184,7 +184,7 @@ export default function NodeView({
           </KeyCap>
         ))}
         {node.walkKey && edit && (
-          <KeyCap edit tooltip={t('keymapper.yuru_tusu')} className="!absolute left-1/2 top-[68%] -translate-x-1/2 text-[10px]" style={capScale}>
+          <KeyCap edit tooltip={t('keymapper.yuru_tusu')} className="!absolute left-1/2 top-[68%] -translate-x-1/2 text-[10.5px]" style={capScale}>
             {keyCapLabel(node.walkKey)}
           </KeyCap>
         )}
@@ -224,7 +224,7 @@ export default function NodeView({
         style={{ left: 'calc(100% - 4px)', bottom: 'calc(100% - 4px)', transformOrigin: 'bottom left', transform: `scale(${hud.scale})` }}
       >
         {keyCapLabel(node.key)}
-        {node.mode === 'toggle' && <span aria-hidden="true" className="ml-1 text-[9px] opacity-70">⇄</span>}
+        {node.mode === 'toggle' && <span aria-hidden="true" className="ml-1 text-[10.5px] opacity-70">⇄</span>}
       </KeyCap>
     </>,
   );

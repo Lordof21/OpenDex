@@ -39,7 +39,7 @@ function ActionCard({ item, icon: Icon, children }) {
   const meta = settingItem(item);
   const { flashId } = useSettingsUi();
   return (
-    <section data-setting-id={item} className={cn('rounded-xl border border-border/70 bg-muted/30 p-3.5 transition-colors', flashId === item && 'settings-flash')}>
+    <section data-setting-id={item} className={cn('rounded-2xl border border-border/70 bg-card shadow-xs p-3.5 transition-colors', flashId === item && 'settings-flash')}>
       <div className="flex items-start gap-2.5">
         <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
         <div className="min-w-0 flex-1">
@@ -131,8 +131,8 @@ export function AdvancedSection({ ctl }) {
                 aria-pressed={active}
                 onClick={() => toggleTrace(choice.id)}
                 className={cn(
-                  'cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
-                  active ? 'border-primary bg-primary text-primary-foreground' : 'border-border/70 bg-background text-muted-foreground hover:bg-accent/55',
+                  'h-7 cursor-pointer rounded-full px-3 text-[11px] font-semibold outline-none transition-[background-color,color,transform] duration-150 focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.97]',
+                  active ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:bg-accent hover:text-foreground',
                 )}
               >
                 {choice.label}
@@ -167,8 +167,8 @@ export function AdvancedSection({ ctl }) {
       </Group>
 
       <section data-setting-id="systemInfo" aria-label={settingItem('systemInfo').title} className="space-y-1.5">
-        <h3 className="px-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">{settingItem('systemInfo').title}</h3>
-        <div className="divide-y divide-border/60 overflow-hidden rounded-xl border border-border/70 bg-muted/30">
+        <h3 className="px-1 text-[11.5px] font-semibold text-muted-foreground">{settingItem('systemInfo').title}</h3>
+        <div className="divide-y divide-border/60 overflow-hidden rounded-2xl border border-border/70 bg-card shadow-xs">
           {SYSTEM_ROWS.map((row) => (
             <div key={row.label} className="flex items-center justify-between gap-3 px-3.5 py-2.5">
               <span className="text-[11.5px] font-medium">{row.label}</span>
@@ -186,10 +186,10 @@ export function AdvancedSection({ ctl }) {
 
 function Metric({ value, label, hint }) {
   return (
-    <div className="rounded-lg border border-border/60 bg-background/70 p-2.5 text-center">
-      <p className="font-mono text-[18px] font-semibold leading-none tabular-nums text-primary">{value}</p>
+    <div className="rounded-xl bg-muted p-3 text-center">
+      <p className="text-[22px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-foreground">{value}</p>
       <p className="mt-1.5 text-[11px] font-semibold text-foreground">{label}</p>
-      <p className="mt-0.5 text-[10px] text-muted-foreground">{hint}</p>
+      <p className="mt-0.5 text-[10.5px] text-muted-foreground">{hint}</p>
     </div>
   );
 }
@@ -219,7 +219,7 @@ function VersionCard() {
     : available ? { tone: 'primary', label: t('updates.about_available', { version: snap.latest.version }) }
       : { tone: 'success', label: t('updates.about_uptodate') };
   return (
-    <section data-setting-id="updates" className={cn('rounded-xl border border-border/70 bg-muted/30 p-4 transition-colors', flashId === 'updates' && 'settings-flash')}>
+    <section data-setting-id="updates" className={cn('rounded-2xl border border-border/70 bg-card shadow-xs p-4 transition-colors', flashId === 'updates' && 'settings-flash')}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
           <h3 className="text-[13px] font-semibold">{settingItem('updates').title}</h3>
@@ -242,7 +242,7 @@ export function AboutSection() {
   return (
     <Page icon={Info} title={SECTIONS.about.label} subtitle={SECTIONS.about.subtitle}>
       <VersionCard />
-      <section data-setting-id="architecture" className={cn('rounded-xl border border-border/70 bg-muted/30 p-4 transition-colors', flashId === 'architecture' && 'settings-flash')}>
+      <section data-setting-id="architecture" className={cn('rounded-2xl border border-border/70 bg-card shadow-xs p-4 transition-colors', flashId === 'architecture' && 'settings-flash')}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-[13px] font-semibold">{settingItem('architecture').title}</h3>
           <Chip>{t('settings.100_yerel_android_aosp')}</Chip>
@@ -258,7 +258,7 @@ export function AboutSection() {
         </div>
       </section>
 
-      <section data-setting-id="directReply" className={cn('rounded-xl border border-border/70 bg-muted/30 p-4 transition-colors', flashId === 'directReply' && 'settings-flash')}>
+      <section data-setting-id="directReply" className={cn('rounded-2xl border border-border/70 bg-card shadow-xs p-4 transition-colors', flashId === 'directReply' && 'settings-flash')}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-[13px] font-semibold leading-[18px]">{settingItem('directReply').title}</h3>
           <Chip className="font-mono">{t('settings.pendingintent_remoteinput')}</Chip>
@@ -268,10 +268,10 @@ export function AboutSection() {
         </p>
         <div className="mt-3 grid gap-2 sm:grid-cols-2">
           {DIRECT_REPLY_BLOCKS.map((block) => (
-            <div key={block.heading} className="rounded-lg border border-border/60 bg-background/70 p-3">
+            <div key={block.heading} className="rounded-xl bg-muted p-3">
               <p className="text-[11.5px] font-semibold leading-[15px] text-foreground">{block.heading}</p>
               <p className="mt-1 text-[11px] leading-[16px] text-muted-foreground">{block.body}</p>
-              <p className="mt-2 rounded-md bg-muted px-2 py-1 text-[10.5px] leading-[14px] text-foreground/80">{block.footnote}</p>
+              <p className="mt-2 rounded-xl bg-muted px-2 py-1 text-[10.5px] leading-[14px] text-foreground/80">{block.footnote}</p>
             </div>
           ))}
         </div>

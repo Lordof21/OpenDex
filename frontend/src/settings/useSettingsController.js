@@ -20,7 +20,7 @@ function boxOf(win) {
 }
 
 export function useSettingsController() {
-  const { theme, setTheme } = useTheme();
+  const { theme, setTheme, palette, setPalette } = useTheme();
   const live = useLiveSettings() || {};
   const flag = (key, fallback) => (live[key] === undefined ? fallback : Boolean(live[key]));
 
@@ -62,6 +62,7 @@ export function useSettingsController() {
     headerHover: flag('header_hover_mode', false),
     dpLock: flag('dp_lock_enabled', false),
     theme,
+    palette,
   };
 
   // Son kaydetme sözü: pencere yeniden hesabı KAYDEDİLMİŞ ayarı okur (eskiden kayıt bitmeden hesaplanıyordu).
@@ -156,6 +157,7 @@ export function useSettingsController() {
     setPanicHotkey: (val) => save({ panic_hotkey: val }),
     setClipboardMode: (val) => save({ clipboard_mode: val }),
     setTheme: (val) => setTheme(val === 'dark' ? 'dark' : 'light'),
+    setPalette: (val) => setPalette(val),
     toggle: (key, current) => save({ [key]: !current }),
     applyPatch: (patch) => saveGeometry(patch),
   };

@@ -39,6 +39,7 @@ import {
   HANDOFF_OPTIONS,
   PRELANDING_OPTIONS,
   SECTIONS,
+  PALETTE_OPTIONS,
   THEME_OPTIONS,
   WINDOWING_MODE_OPTIONS,
   settingItem,
@@ -50,6 +51,22 @@ const WINDOWING_ICONS = { eco: Zap, independent: Monitor, hybrid: Sparkles };
 const PRELANDING_ICONS = { auto: Sparkles, on: PlaneLanding, off: Smartphone };
 const HANDOFF_ICONS = { fullscreen: Maximize2, freeform: AppWindow };
 const THEME_ICONS = { light: Sun, dark: Moon };
+
+/** A kit's own colours, drawn in fixed values (the tokens would show the kit in force, not this one): ground, card, ink. */
+function swatch(ground, card, ink) {
+  return function Swatch() {
+    return (
+      <span aria-hidden="true" className="relative inline-flex size-4 overflow-hidden rounded-full ring-1 ring-black/15" style={{ background: ground }}>
+        <span className="absolute inset-y-0 right-0 w-1/2" style={{ background: card }} />
+        <span className="absolute left-1/2 top-1/2 size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full" style={{ background: ink }} />
+      </span>
+    );
+  };
+}
+const PALETTE_ICONS = {
+  mono: swatch('oklch(0.952 0.003 106.4)', 'oklch(0.991 0 0)', 'oklch(0.182 0 0)'),
+  beige: swatch('oklch(0.97 0.006 80)', 'oklch(0.9 0.018 74)', 'oklch(0.25 0.018 64)'),
+};
 
 /** Klavye + fare (oyun düzeni): fareyle bakış. Ayar bu bilgisayardadır (tuş düzenleri gibi); telefon/backend ayarı değildir. */
 function MouseLookGroup() {
@@ -176,6 +193,7 @@ export function AppearanceSection({ ctl }) {
   const { values: v, actions: a } = ctl;
   return (
     <Page icon={Palette} title={SECTIONS.appearance.label} subtitle={SECTIONS.appearance.subtitle}>
+      <ChoiceGroup item="palette" icon={Palette} options={PALETTE_OPTIONS} optionIcons={PALETTE_ICONS} value={v.palette} onChange={a.setPalette} columns={2} />
       <ChoiceGroup item="theme" icon={Palette} options={THEME_OPTIONS} optionIcons={THEME_ICONS} value={v.theme} onChange={a.setTheme} columns={2} />
     </Page>
   );

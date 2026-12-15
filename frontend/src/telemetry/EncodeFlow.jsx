@@ -91,13 +91,13 @@ function Reading({ icon: Icon, color, label, value, unit, title, share, onEnter,
       onBlur={onLeave}
       className="min-w-0 px-2.5 py-1.5 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
     >
-      <p className="flex items-center gap-1 text-[9px] font-semibold leading-none text-muted-foreground">
+      <p className="flex items-center gap-1 text-[10.5px] font-semibold leading-none text-muted-foreground">
         <Icon className="size-3 shrink-0" style={{ color }} strokeWidth={2.4} aria-hidden="true" />
         <span className="truncate">{label}</span>
       </p>
       <p className="mt-1 flex items-baseline gap-1 text-foreground">
         <span className="text-[15px] font-semibold leading-none tabular-nums">{value}</span>
-        <span className="truncate text-[9px] text-muted-foreground">{unit}</span>
+        <span className="truncate text-[10.5px] text-muted-foreground">{unit}</span>
       </p>
       <span className="mt-1.5 block h-[3px] overflow-hidden rounded-full bg-border/60" aria-hidden="true">
         {share != null && (
@@ -196,7 +196,7 @@ export function EncodeFlow({ samples, chartProps, pinned, latest, rangeMinutes }
       <div className="mb-1.5 flex items-center justify-between gap-2">
         <span
           className={cn(
-            'shrink-0 rounded-full px-2 py-0.5 text-[9px] font-semibold tabular-nums ring-1 ring-border/70',
+            'shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold tabular-nums ring-1 ring-border/70',
             live ? 'bg-background text-muted-foreground' : 'bg-primary/10 text-foreground',
           )}
         >
@@ -215,7 +215,7 @@ export function EncodeFlow({ samples, chartProps, pinned, latest, rangeMinutes }
       </div>
 
       <div
-        className="grid grid-cols-3 divide-x divide-border/60 overflow-hidden rounded-lg border border-border/70 bg-background/60"
+        className="grid grid-cols-3 divide-x divide-border/60 overflow-hidden rounded-2xl border border-border/70 bg-background/60"
         role="group"
         aria-label={t('telemetry.akis_ozet_aria')}
       >
@@ -254,21 +254,21 @@ export function EncodeFlow({ samples, chartProps, pinned, latest, rangeMinutes }
         />
       </div>
 
-      <p role="note" className="mt-1.5 flex items-start gap-1.5 text-[10px] leading-[14px] text-foreground">
+      <p role="note" className="mt-1.5 flex items-start gap-1.5 text-[10.5px] leading-[14px] text-foreground">
         <span className="mt-[3px] size-2 shrink-0 rounded-full" style={{ background: insight.color }} aria-hidden="true" />
         <span>{insight.text()}</span>
       </p>
 
       <div className="mt-1">{chart}</div>
       {view === 'both' && (
-        <p className="mt-0.5 text-[9px] leading-[12px] text-muted-foreground">{t('telemetry.akis_yuzde_not', { mbps: LINK_BUSY_MBPS })}</p>
+        <p className="mt-0.5 text-[10.5px] leading-[12px] text-muted-foreground">{t('telemetry.akis_yuzde_not', { mbps: LINK_BUSY_MBPS })}</p>
       )}
 
       <button
         type="button"
         onClick={toggleExplainer}
         aria-expanded={open}
-        className="mt-1.5 inline-flex cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground outline-none transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        className="mt-1.5 inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-1.5 py-0.5 text-[10.5px] font-semibold text-muted-foreground outline-none transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
       >
         <Info className="size-3.5" strokeWidth={2.2} aria-hidden="true" />
         {t('telemetry.akis_neden_iki')}
@@ -277,19 +277,19 @@ export function EncodeFlow({ samples, chartProps, pinned, latest, rangeMinutes }
       <SmoothHeight changeKey={open}>
         {open && (
           <div className="mt-1">
-            <p className="mb-1.5 text-[10px] leading-[14px] text-muted-foreground">{t('telemetry.akis_altyazi')}</p>
+            <p className="mb-1.5 text-[10.5px] leading-[14px] text-muted-foreground">{t('telemetry.akis_altyazi')}</p>
             <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-3">
               {[
                 [Cpu, 'var(--viz-opendex)', () => t('telemetry.akis_aciklama_piksel_baslik'), () => t('telemetry.akis_aciklama_piksel')],
                 [Wifi, 'var(--viz-link)', () => t('telemetry.akis_aciklama_mbps_baslik'), () => t('telemetry.akis_aciklama_mbps')],
                 [Gauge, 'var(--viz-system)', () => t('telemetry.akis_aciklama_ayrisir_baslik'), () => t('telemetry.akis_aciklama_ayrisir')],
               ].map(([Icon, color, title, body], i) => (
-                <div key={i} className="rounded-lg border border-border/70 bg-background/60 p-2">
-                  <p className="flex items-center gap-1.5 text-[10px] font-semibold text-foreground">
+                <div key={i} className="rounded-2xl border border-border/70 bg-background/60 p-2">
+                  <p className="flex items-center gap-1.5 text-[10.5px] font-semibold text-foreground">
                     <Icon className="size-3.5" style={{ color }} strokeWidth={2.2} aria-hidden="true" />
                     {title()}
                   </p>
-                  <p className="mt-0.5 text-[10px] leading-[14px] text-muted-foreground">{body()}</p>
+                  <p className="mt-0.5 text-[10.5px] leading-[14px] text-muted-foreground">{body()}</p>
                 </div>
               ))}
             </div>

@@ -53,7 +53,7 @@ function ToolButton({ icon: Icon, label, tipText, tipPosition = 'bottom', tipAli
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        'flex h-8 items-center gap-1.5 rounded-xl px-2 text-[11px] font-semibold transition-colors cursor-pointer disabled:cursor-default disabled:opacity-40',
+        'flex h-8 items-center gap-1.5 rounded-full px-2 text-[11px] font-semibold transition-colors cursor-pointer disabled:cursor-default disabled:opacity-40',
         active ? 'bg-primary text-primary-foreground' : 'text-foreground hover:bg-accent',
         className,
       )}
@@ -428,11 +428,11 @@ export default function Workbench({ win, layoutKeyId, device, deviceKnown = true
             <p className="text-xs font-bold text-foreground">{t('keymapper.duzen_bos')}</p>
             <p className="text-[11px] leading-snug text-muted-foreground">{t('keymapper.bos_duzen_ipucu')}</p>
             <div className="flex justify-center gap-2 pt-1">
-              <button type="button" onClick={() => setDialog('templates')} className="flex h-8 items-center gap-1.5 rounded-xl bg-primary px-3 text-[11px] font-semibold text-primary-foreground hover:bg-primary/90 cursor-pointer">
+              <button type="button" onClick={() => setDialog('templates')} className="flex h-8 items-center gap-1.5 rounded-full bg-primary px-3 text-[11px] font-semibold text-primary-foreground hover:bg-primary/90 cursor-pointer">
                 <LayoutTemplate className="size-3.5" aria-hidden="true" />
                 {t('keymapper.sablonlar')}
               </button>
-              <button type="button" onClick={() => addNode('tap')} className="flex h-8 items-center gap-1.5 rounded-xl border border-border/70 bg-muted px-3 text-[11px] font-semibold text-foreground hover:bg-accent cursor-pointer">
+              <button type="button" onClick={() => addNode('tap')} className="flex h-8 items-center gap-1.5 rounded-full border border-border/70 bg-muted px-3 text-[11px] font-semibold text-foreground hover:bg-accent cursor-pointer">
                 {t('keymapper.tus_ekle')}
               </button>
             </div>
@@ -461,7 +461,7 @@ export default function Workbench({ win, layoutKeyId, device, deviceKnown = true
         <span className="flex items-center gap-1 px-2 text-xs font-bold text-primary">
           <Gamepad2 className="size-4 shrink-0" aria-hidden="true" />
           <span className="hidden md:inline">{t('keymapper.tus_duzenleyici')}</span>
-          {ownLayout && <span data-testid="own-layout-badge" className="rounded-full bg-primary/15 px-1.5 py-0.5 text-[9.5px] font-semibold text-primary">{t('keymapper.bu_pencereye_ozel')}</span>}
+          {ownLayout && <span data-testid="own-layout-badge" className="rounded-full bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold text-primary">{t('keymapper.bu_pencereye_ozel')}</span>}
         </span>
         <Divider />
         <ToolButton icon={Undo2} label={t('keymapper.geri_al_ctrl_z')} disabled={!canUndo || testing} onClick={runUndo} />
@@ -483,7 +483,7 @@ export default function Workbench({ win, layoutKeyId, device, deviceKnown = true
                 initial={{ opacity: 0, y: -4 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -4 }}
-                className="absolute right-0 top-full z-50 mt-1 w-56 space-y-0.5 rounded-xl border border-border bg-popover p-1 shadow-2xl"
+                className="absolute right-0 top-full z-50 mt-1 w-56 space-y-0.5 rounded-2xl border border-border/70 bg-popover p-1 shadow-2xl"
               >
                 {[
                   [t('keymapper.disa_aktar_panoya'), exportLayout, 'export'],
@@ -491,7 +491,7 @@ export default function Workbench({ win, layoutKeyId, device, deviceKnown = true
                   [t('keymapper.baska_uygulamadan_kopyala'), () => { setMoreOpen(false); setDialog('copy'); }, 'copy'],
                 ].map(([text, run, id]) => (
                   <li key={id} role="none">
-                    <button type="button" role="menuitem" data-menu={id} onClick={run} className="w-full rounded-lg px-2.5 py-1.5 text-left text-[11px] font-medium text-foreground transition-colors hover:bg-accent cursor-pointer">{text}</button>
+                    <button type="button" role="menuitem" data-menu={id} onClick={run} className="w-full rounded-xl px-2.5 py-1.5 text-left text-[11px] font-medium text-foreground transition-colors hover:bg-accent cursor-pointer">{text}</button>
                   </li>
                 ))}
                 <li role="none">
@@ -510,7 +510,7 @@ export default function Workbench({ win, layoutKeyId, device, deviceKnown = true
                       setSelectedId(null);
                       setNotice(t('keymapper.duzen_temizlendi_geri_alabilirsin'));
                     }}
-                    className={cn('w-full rounded-lg px-2.5 py-1.5 text-left text-[11px] font-semibold transition-colors cursor-pointer', clearArmed ? 'bg-destructive text-destructive-foreground' : 'text-destructive hover:bg-destructive/10')}
+                    className={cn('w-full rounded-xl px-2.5 py-1.5 text-left text-[11px] font-semibold transition-colors cursor-pointer', clearArmed ? 'bg-destructive text-destructive-foreground' : 'text-destructive hover:bg-destructive/10')}
                   >
                     {clearArmed ? t('keymapper.emin_misin_tekrar_tikla') : t('keymapper.tum_tuslari_temizle')}
                   </button>
@@ -525,7 +525,7 @@ export default function Workbench({ win, layoutKeyId, device, deviceKnown = true
           type="button"
           onClick={onClose}
           {...tip(t('keymapper.duzenlemeyi_kapat_esc'), 'bottom', 'end')}
-          className="flex h-8 items-center gap-1.5 rounded-xl bg-primary px-3 text-[11px] font-bold text-primary-foreground shadow-sm hover:bg-primary/90 cursor-pointer"
+          className="flex h-8 items-center gap-1.5 rounded-full bg-primary px-3 text-[11px] font-bold text-primary-foreground shadow-sm hover:bg-primary/90 cursor-pointer"
         >
           <Check className="size-4" aria-hidden="true" />
           <span>{t('keymapper.bitti')}</span>
@@ -547,9 +547,9 @@ export default function Workbench({ win, layoutKeyId, device, deviceKnown = true
           bodyClassName="flex flex-col gap-0.5 overflow-visible px-1 pb-1"
           onPointerDown={(e) => e.stopPropagation()}
         >
-          <ToolButton icon={Crosshair} label={t('keymapper.tus_ekle')} tipPosition="right" data-add="tap" onClick={() => addNode('tap')} className="h-auto flex-col gap-0 px-1 py-1 text-[9.5px]">{t('keymapper.tus')}</ToolButton>
-          <ToolButton icon={Move} label={t('keymapper.joystick_ekle')} tipPosition="right" data-add="dpad" onClick={() => addNode('dpad')} className="h-auto flex-col gap-0 px-1 py-1 text-[9.5px]">{t('keymapper.joystick')}</ToolButton>
-          <ToolButton icon={ScanEye} label={t('keymapper.bakis_alani_ekle')} tipPosition="right" data-add="look" onClick={() => addNode('look')} className="h-auto flex-col gap-0 px-1 py-1 text-[9.5px]">{t('keymapper.bakis')}</ToolButton>
+          <ToolButton icon={Crosshair} label={t('keymapper.tus_ekle')} tipPosition="right" data-add="tap" onClick={() => addNode('tap')} className="h-auto flex-col gap-0 px-1 py-1 text-[10.5px]">{t('keymapper.tus')}</ToolButton>
+          <ToolButton icon={Move} label={t('keymapper.joystick_ekle')} tipPosition="right" data-add="dpad" onClick={() => addNode('dpad')} className="h-auto flex-col gap-0 px-1 py-1 text-[10.5px]">{t('keymapper.joystick')}</ToolButton>
+          <ToolButton icon={ScanEye} label={t('keymapper.bakis_alani_ekle')} tipPosition="right" data-add="look" onClick={() => addNode('look')} className="h-auto flex-col gap-0 px-1 py-1 text-[10.5px]">{t('keymapper.bakis')}</ToolButton>
         </FloatingPanel>
       )}
 
@@ -597,7 +597,7 @@ export default function Workbench({ win, layoutKeyId, device, deviceKnown = true
               aria-pressed={livePlay}
               onClick={() => setLivePlay(!livePlay)}
               className={cn(
-                'mb-3 flex w-full items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-[11px] font-bold cursor-pointer transition-colors',
+                'mb-3 flex w-full items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold cursor-pointer transition-colors',
                 livePlay ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground hover:bg-accent',
               )}
             >

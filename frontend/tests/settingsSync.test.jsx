@@ -60,13 +60,13 @@ describe('ayar senkronizasyonu (Ayarlar penceresi ⟷ DeX paneli)', () => {
     renderBoth();
     await act(async () => {});
     const settingsCard = screen.getByRole('button', { name: /Yeniden boyutlandırmada gerçek çözünürlük iste/ });
-    const dexRow = screen.getByRole('button', { name: /Gerçek Çözünürlük/ });
+    const dexRow = screen.getByRole('switch', { name: /Gerçek Çözünürlük/ });
     expect(settingsCard).toHaveAttribute('aria-pressed', 'false');
-    expect(dexRow).toHaveAttribute('aria-pressed', 'false');
+    expect(dexRow).toHaveAttribute('aria-checked', 'false');
 
     fireEvent.click(dexRow);
     // kayıt HENÜZ bitmedi → iki panel de yeni değeri gösterir
-    expect(dexRow).toHaveAttribute('aria-pressed', 'true');
+    expect(dexRow).toHaveAttribute('aria-checked', 'true');
     expect(settingsCard).toHaveAttribute('aria-pressed', 'true');
     expect(saveSettings).toHaveBeenCalledTimes(1);
     expect(saveSettings).toHaveBeenCalledWith({ dynamic_resolution_enabled: true });
@@ -98,14 +98,14 @@ describe('ayar senkronizasyonu (Ayarlar penceresi ⟷ DeX paneli)', () => {
     );
     await act(async () => {});
     openSection('Görüntü');
-    const targetBox = screen.getByText('Hassas Target DP Çalışma Alanı').closest('div.rounded-xl');
+    const targetBox = screen.getByText('Hassas Target DP Çalışma Alanı').closest('div.rounded-2xl');
     fireEvent.click(within(targetBox).getByRole('button', { name: /Oto/ }));
     expect(saveSettings).toHaveBeenCalledTimes(1);
     const patch = saveSettings.mock.calls[0][0];
     expect(patch.target_dp).toBe(0);
     expect(patch.custom_dpi).toBeGreaterThan(0);
     // DPI artık bu değeri dinler: DPI kutusu "Otomatik" değil, tutulan değeri gösterir
-    const dpiBox = screen.getByText('Hassas DPI Yoğunluk Ayarı').closest('div.rounded-xl');
+    const dpiBox = screen.getByText('Hassas DPI Yoğunluk Ayarı').closest('div.rounded-2xl');
     expect(dpiBox).toHaveTextContent(`${patch.custom_dpi} DPI`);
     expect(dpiBox).not.toHaveTextContent('Otomatik');
     await flushSaves();

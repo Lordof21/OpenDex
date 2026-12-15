@@ -27,9 +27,9 @@ function Cap({ name, value, onPick, wide = false }) {
       aria-label={keyFullName(name)}
       onClick={() => onPick(name)}
       className={cn(
-        'grid h-6 shrink-0 place-items-center rounded-md border font-mono text-[10px] font-bold leading-none transition-colors cursor-pointer',
-        wide ? 'px-1.5 text-[9px]' : 'w-[17px]',
-        name.length > 2 && !wide && 'text-[8.5px]',
+        'grid h-6 shrink-0 place-items-center rounded-md border font-mono text-[10.5px] font-bold leading-none transition-colors cursor-pointer',
+        wide ? 'px-1.5 text-[10.5px]' : 'w-[17px]',
+        name.length > 2 && !wide && 'text-[10.5px]',
         selected ? 'border-primary bg-primary text-primary-foreground' : 'border-border/70 bg-muted/60 text-foreground hover:border-primary/60 hover:bg-accent',
       )}
     >
@@ -54,7 +54,7 @@ export default function KeyPicker({ value, onPick, allowPointer = true }) {
       </div>
       {allowPointer && (
         <div className="space-y-1 border-t border-border/60 pt-1">
-          <p className="px-0.5 text-[9.5px] font-bold uppercase tracking-wide text-muted-foreground">{t('keymapper.sk_fare')}</p>
+          <p className="px-0.5 text-[11.5px] font-semibold text-muted-foreground">{t('keymapper.sk_fare')}</p>
           <div className="grid grid-cols-2 gap-1">
             {POINTER.map((name) => {
               const selected = value === name;
@@ -66,7 +66,7 @@ export default function KeyPicker({ value, onPick, allowPointer = true }) {
                   aria-pressed={selected}
                   onClick={() => onPick(name)}
                   className={cn(
-                    'h-7 truncate rounded-md border px-1.5 text-[10px] font-semibold transition-colors cursor-pointer',
+                    'h-7 truncate rounded-md border px-1.5 text-[10.5px] font-semibold transition-colors cursor-pointer',
                     selected ? 'border-primary bg-primary text-primary-foreground' : 'border-border/70 bg-muted/60 text-foreground hover:border-primary/60 hover:bg-accent',
                   )}
                 >

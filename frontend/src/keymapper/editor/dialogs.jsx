@@ -19,7 +19,7 @@ const IMPORT_ERRORS = {
 /** Şablonun küçük önizlemesi (16:9): halka = tuş, büyük halka = joystick, kesikli = bakış alanı. */
 function TemplatePreview({ nodes }) {
   return (
-    <svg viewBox="0 0 160 90" role="img" aria-hidden="true" className="aspect-video w-full rounded-lg border border-border/60 bg-muted/60">
+    <svg viewBox="0 0 160 90" role="img" aria-hidden="true" className="aspect-video w-full rounded-xl border border-border/60 bg-muted/60">
       {nodes.map((node) => {
         const cx = node.rx * 160;
         const cy = node.ry * 90;
@@ -64,13 +64,13 @@ function UserTemplateCard({ template, onApply, onRename, onDelete }) {
                 setRenaming(false);
               }
             }}
-            className="min-w-0 flex-1 rounded-lg border border-primary bg-muted/60 px-2 py-1 text-xs font-bold text-foreground outline-none"
+            className="min-w-0 flex-1 rounded-xl border border-primary bg-muted/60 px-2 py-1 text-xs font-bold text-foreground outline-none"
           />
         ) : (
           <button type="button" onClick={() => onApply(template.id)} className="min-w-0 flex-1 cursor-pointer truncate text-left text-xs font-bold text-foreground">{template.name}</button>
         )}
-        <span className="shrink-0 font-mono text-[10px] text-muted-foreground">{template.nodes.length}</span>
-        <button type="button" onClick={() => setRenaming(true)} aria-label={t('keymapper.sablon_adini_degistir')} {...tip(t('keymapper.sablon_adini_degistir'))} className="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer">
+        <span className="shrink-0 font-mono text-[10.5px] text-muted-foreground">{template.nodes.length}</span>
+        <button type="button" onClick={() => setRenaming(true)} aria-label={t('keymapper.sablon_adini_degistir')} {...tip(t('keymapper.sablon_adini_degistir'))} className="grid size-6 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer">
           <Pencil className="size-3" aria-hidden="true" />
         </button>
         <button
@@ -79,7 +79,7 @@ function UserTemplateCard({ template, onApply, onRename, onDelete }) {
           onBlur={() => setArmed(false)}
           aria-label={armed ? t('keymapper.silmek_icin_tekrar_tikla') : t('keymapper.sablonu_sil')}
           {...tip(armed ? t('keymapper.silmek_icin_tekrar_tikla') : t('keymapper.sablonu_sil'), 'top', 'end')}
-          className={cn('grid size-6 shrink-0 place-items-center rounded-md transition-colors cursor-pointer', armed ? 'bg-destructive text-destructive-foreground' : 'text-destructive hover:bg-destructive/15')}
+          className={cn('grid size-6 shrink-0 place-items-center rounded-full transition-colors cursor-pointer', armed ? 'bg-destructive text-destructive-foreground' : 'text-destructive hover:bg-destructive/15')}
         >
           <Trash2 className="size-3" aria-hidden="true" />
         </button>
@@ -105,7 +105,7 @@ export function TemplatesDialog({ open, onClose, onApply, hasLayout, userTemplat
         {hasLayout ? t('keymapper.sablon_mevcut_duzenin_yerine_gecer_geri_alinabilir') : t('keymapper.sablon_baslangic_noktasidir')}
       </p>
 
-      <h4 className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{t('keymapper.benim_sablonlarim')}</h4>
+      <h4 className="mb-1.5 text-[11.5px] font-semibold text-muted-foreground">{t('keymapper.benim_sablonlarim')}</h4>
       {userTemplates.length === 0 ? (
         <p className="mb-2 rounded-xl border border-dashed border-border/70 px-3 py-2.5 text-[11px] leading-snug text-muted-foreground">{t('keymapper.henuz_sablonun_yok')}</p>
       ) : (
@@ -128,13 +128,13 @@ export function TemplatesDialog({ open, onClose, onApply, hasLayout, userTemplat
           onChange={(e) => setName(e.target.value)}
           placeholder={t('keymapper.sablon_adi')}
           aria-label={t('keymapper.sablon_adi')}
-          className="h-9 min-w-0 flex-1 rounded-xl border border-border/70 bg-muted/60 px-2.5 text-[11px] text-foreground outline-none placeholder:text-muted-foreground focus:border-primary"
+          className="h-9 min-w-0 flex-1 rounded-full border border-border/70 bg-muted/60 px-2.5 text-[11px] text-foreground outline-none placeholder:text-muted-foreground focus:border-primary"
         />
         <Button type="submit" size="sm" disabled={!canSave || !name.trim() || full}>{t('keymapper.mevcut_duzeni_kaydet')}</Button>
       </form>
       {full && <p className="-mt-3 mb-3 text-[10.5px] text-muted-foreground">{t('keymapper.sablon_siniri', { count: USER_TEMPLATE_LIMIT })}</p>}
 
-      <h4 className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{t('keymapper.hazir_sablonlar')}</h4>
+      <h4 className="mb-1.5 text-[11.5px] font-semibold text-muted-foreground">{t('keymapper.hazir_sablonlar')}</h4>
       <div className="grid grid-cols-2 gap-3">
         {TEMPLATES.map(({ id, name: templateName, description }) => (
           <button

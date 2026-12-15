@@ -209,6 +209,12 @@ export const SETTING_ITEMS = {
     description: t('settings.yalnizca_nazik_yenileme_yetmiyorsa_2'),
     keywords: [t('settings.surec'), 'restart', 'zorla', 'arka plan servisi'],
   },
+  palette: {
+    section: 'appearance',
+    title: t('settings.renk_paleti'),
+    description: t('settings.renk_paleti_aciklama'),
+    keywords: ['renk', 'palet', 'mono', 'siyah', 'beyaz', 'bej', 'color', 'palette'],
+  },
   theme: {
     section: 'appearance',
     title: t('settings.masaustu_gorunum_temasi'),
@@ -503,6 +509,11 @@ export const AUDIO_ROUTE_TEXT = {
   both: { description: t('settings.sesler_ayni_anda_hem_telefondan_hem'), tag: t('settings.eszamanli') },
 };
 
+export const PALETTE_OPTIONS = [
+  { value: 'mono', label: t('settings.palet_mono'), description: t('settings.palet_mono_aciklama'), tag: t('common.varsayilan') },
+  { value: 'beige', label: t('settings.palet_bej'), description: t('settings.palet_bej_aciklama') },
+];
+
 export const THEME_OPTIONS = [
   { value: 'light', label: t('common.acik_2'), description: t('settings.temiz_gri_beyaz_yuzeyler_yuksek'), tag: t('common.varsayilan') },
   { value: 'dark', label: t('settings.karanlik_2'), description: t('settings.derin_gece_tonlari_ve_cam_efekti_gozu'), tag: t('settings.gece') },
@@ -594,6 +605,7 @@ export const SETTING_OPTIONS = {
   tcpipOnExit: TCPIP_EXIT_OPTIONS,
   panicHotkey: PANIC_HOTKEY_OPTIONS,
   clipboardMode: CLIPBOARD_OPTIONS,
+  palette: PALETTE_OPTIONS,
   theme: THEME_OPTIONS,
   gpuPreference: GPU_OPTIONS,
 };
