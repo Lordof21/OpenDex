@@ -110,6 +110,19 @@ export function changeLanguage(code, { reload = () => window.location.reload() }
 
 export const currentLanguage = () => i18n.language || SOURCE_LANGUAGE;
 
+/** Dil başka bir pencerede değiştirildi mi? Tray paneli (flyout), PiP/uygulama pencereleri ve bekleme paneli AYRI webview'lardır: kendi
+ *  `initLanguage()` sonucunu taşırlar ve ana pencerenin yeniden yüklenmesinden haberleri olmaz (flyout eski dilde kalıyordu). Hepsi aynı
+ *  `localStorage`'ı paylaşır; değişikliği `storage` olayı duyurur (değiştiren pencereye gelmez: o zaten kendini yeniden yüklüyor). */
+export function onStoredLanguageChanged(event, { reload = () => window.location.reload() } = {}) {
+  if (!event || event.key !== STORAGE_KEY) return false; // null: depo tümden silindi — seçim ortadan kalkmaz, açılıştaki dil sürer
+  const next = event.newValue;
+  if (!next || !isAvailable(next) || next === currentLanguage()) return false;
+  reload();
+  return true;
+}
+
+if (typeof window !== 'undefined') window.addEventListener('storage', (event) => onStoredLanguageChanged(event));
+
 /** Dil listesi için [{ code, name }] — eşzamanlı: adlar derleme zamanında dil dosyalarından okunur (vite.config.js localeMeta),
  *  seçici açılırken tek bir dil paketi yüklenmez/ayrıştırılmaz. */
 export function describeLanguages() {
