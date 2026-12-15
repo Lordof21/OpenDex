@@ -42,6 +42,7 @@ import { newOpId } from '../lib/opId.js';
 import { resolveFit } from './fitModes.js';
 import { fitRect, morphProgress, morphRect, pixelExactBox } from './windowMath.js';
 import { t } from '../i18n/index.js';
+import { PRESENT_BELOW, createSharpPresenter, presentScale } from '../media/sharpPresenter.js';
 
 const DRAG_MIN_PX = 8;
 
@@ -67,6 +68,13 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
   const gestureRef = useRef(null);
   const moveRaf = useRef(null);
   const freezeCanvasRef = useRef(null);
+  // Shown much smaller than it is (the phone mirror): a second canvas draws each frame area-averaged at the size it is shown, and the
+  // full-size canvas (still under the pointer, still what screenshots and recording read) is made transparent (media/sharpPresenter).
+  const presenterRef = useRef(null);
+  const presenterApiRef = useRef(null);
+  const presentingRef = useRef(false);
+  const presentBoxRef = useRef({ w: 0, h: 0 });
+  const zoomRef = useRef(1);
   const surfaceRef = useRef(null);
   const [hasFrame, setHasFrame] = useState(false);
   const [isFreezeActive, setIsFreezeActive] = useState(false);
@@ -83,6 +91,54 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
   // Görüntü ölçeği: pencere modu (auto → genel ayar) tek tabloya (fitModes.js) çözülür; Hub, ayar panelleri ve
   // bu render AYNI sözlüğü kullanır.
   const { key: fitKey, css: effectiveFitMode, zoom: zoomScale } = resolveFit(win.videoFitMode, globalFit);
+  zoomRef.current = zoomScale;
+  // A still screen sends no frames: a zoom change re-presents the last one.
+  useEffect(() => { presentFrame(); }, [zoomScale]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The full-size canvas fades out under the presenter only while it presents; the switch is made on the elements (not through
+  // React state): it can change with any frame and must not re-render the window.
+  const setPresenting = (on) => {
+    if (presentingRef.current === on) return;
+    presentingRef.current = on;
+    if (canvasRef.current) canvasRef.current.style.opacity = on ? '0' : '';
+    if (presenterRef.current) presenterRef.current.style.visibility = on ? 'visible' : 'hidden';
+  };
+  // Every rendered frame: how small is it shown? Below PRESENT_BELOW it is drawn area-averaged at that size; otherwise CSS is near 1:1.
+  const presentFrame = () => {
+    const source = canvasRef.current;
+    const api = presenterApiRef.current;
+    if (!source || !api || !(source.width > 0)) return setPresenting(false);
+    const { w: boxW, h: boxH } = presentBoxRef.current;
+    const dpr = typeof window !== 'undefined' && window.devicePixelRatio > 0 ? window.devicePixelRatio : 1;
+    const k = presentScale(boxW, boxH, source.width, source.height, dpr, zoomRef.current || 1);
+    if (k >= PRESENT_BELOW) return setPresenting(false);
+    const drawn = api.present(source, Math.max(1, Math.round(source.width * k)), Math.max(1, Math.round(source.height * k)));
+    return setPresenting(drawn);
+  };
+  useEffect(() => {
+    const el = presenterRef.current;
+    const source = canvasRef.current;
+    if (!el || !source) return undefined;
+    presenterApiRef.current = createSharpPresenter(el);
+    const lost = (event) => {
+      event.preventDefault?.();
+      presenterApiRef.current = null;
+      setPresenting(false);
+    };
+    el.addEventListener('webglcontextlost', lost);
+    const measure = () => { presentBoxRef.current = { w: source.clientWidth, h: source.clientHeight }; };
+    measure();
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { measure(); presentFrame(); }) : null;
+    observer?.observe(source);
+    return () => {
+      observer?.disconnect();
+      el.removeEventListener('webglcontextlost', lost);
+      presenterApiRef.current?.destroy();
+      presenterApiRef.current = null;
+      setPresenting(false);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per canvas
+  }, []);
 
   const trans = win.pendingResizeTransition;
   const isTransitioning = Boolean(trans?.isAwaitingFirstFrame || trans?.isAnimating || isResizing);
@@ -124,13 +180,16 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
     const tick = () => {
       const px = morphProgress(surface.clientWidth, morph.fromBox.w, morph.toBox.w);
       const py = morphProgress(surface.clientHeight, morph.fromBox.h, morph.toBox.h);
-      place(canvas, morphRect(start, end, px, py));
+      const r = morphRect(start, end, px, py);
+      place(canvas, r);
+      if (presenterRef.current) place(presenterRef.current, r);
       raf = requestAnimationFrame(tick);
     };
     tick(); // synchronously, before the first paint of the new frame: no flash of the plain fit
     return () => {
       if (raf != null) cancelAnimationFrame(raf);
       release(canvas);
+      if (presenterRef.current) release(presenterRef.current);
       if (freeze) release(freeze);
     };
   }, [morph, effectiveFitMode]);
@@ -170,11 +229,6 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
 
       if (!handled) {
         e.preventDefault();
-        logger.trace(
-          `%c[Keyboard:EVENT ⌨️]%c key="${e.key}" code="${e.code}" win=${win.id} (${win.package}) focused=${win.focused}`,
-          'color: #38bdf8; font-weight: bold;',
-          'color: inherit;'
-        );
         injectDomKeyEvent(win.id, e).catch((err) => {
           console.error('[Keyboard:ERR ❌] Failed to inject:', err);
         });
@@ -377,6 +431,7 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
         );
       },
       onFrameRendered: ({ width, height, sizeChanged }) => {
+        presentFrame();
         if (sizeChanged) setStreamSize((prev) => (prev?.w === width && prev?.h === height ? prev : { w: width, h: height }));
         const store = useWindowStore.getState();
         const currentWin = store.windows.find((w) => w.id === win.id);
@@ -602,6 +657,26 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
         onPointerCancel={onPointerCancel}
         onPointerLeave={hover.cancel}
         onLostPointerCapture={onPointerCancel}
+      />
+
+      {/* The presented copy (media/sharpPresenter): the same place, fit, zoom and sharpening as the canvas above, drawn area-averaged at
+          the size it is shown. It takes no pointer: the canvas under it does. Hidden until a frame is shown smaller than PRESENT_BELOW. */}
+      <canvas
+        ref={presenterRef}
+        aria-hidden="true"
+        data-presenter=""
+        className={`${exactBox ? 'absolute' : 'absolute inset-0 h-full w-full'} pointer-events-none z-10 select-none ${effectiveFitMode} object-center`}
+        style={{
+          ...(exactBox ? { left: exactBox.left, top: exactBox.top, width: exactBox.width, height: exactBox.height } : null),
+          visibility: 'hidden',
+          filter: sharpeningMode === 'ultra'
+            ? 'url(#dex-sharpen-ultra) contrast(1.04)'
+            : sharpeningMode === 'adaptive'
+            ? 'url(#dex-sharpen-adaptive)'
+            : 'none',
+          transform: `scale(${zoomScale}) translateZ(0)`,
+          transformOrigin: activeTransformOrigin,
+        }}
       />
 
       {/* Zero-Jank Hardware Freeze Layer:

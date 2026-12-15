@@ -1,0 +1,132 @@
+// High-quality downscaling of a video canvas for display (the phone mirror: a 1440×3200 screen shown in a window a third of that).
+//
+// The browser shrinks a canvas through CSS with one bilinear tap per screen pixel: past ~2× smaller, most source pixels are skipped,
+// fine text crawls and jags. Players solve it on the GPU; this does what they do, cheaply:
+//   1. the frame is uploaded as a texture and its mip chain built (each level a 2×2 box average of the one before);
+//   2. per screen pixel, the level whose texel is just under the pixel's footprint is chosen and the footprint is AREA-averaged
+//      there with four bilinear taps (a box filter: no aliasing, and sharper than trilinear blending between two levels).
+// The result is drawn at the size it is SHOWN (×devicePixelRatio), so what is left for CSS is ~1:1.
+//
+// The source canvas is not touched: screenshots, recording and touch mapping keep reading the full-size frame from it.
+
+const VERTEX = `#version 300 es
+const vec2 P[3] = vec2[3](vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));
+out vec2 uv;
+void main() {
+  vec2 p = P[gl_VertexID];
+  uv = (p + 1.0) * 0.5;
+  gl_Position = vec4(p, 0.0, 1.0);
+}`;
+
+const FRAGMENT = `#version 300 es
+precision highp float;
+uniform sampler2D frame;
+uniform vec2 ratio;          // source size / target size, per axis (>= 1)
+in vec2 uv;
+out vec4 color;
+void main() {
+  float lod = max(0.0, floor(log2(max(ratio.x, ratio.y))));
+  vec2 level = vec2(textureSize(frame, int(lod)));
+  vec2 foot = ratio / exp2(lod);                 // the pixel's footprint in this level's texels (1..2)
+  vec2 d = (foot * 0.25) / level;                // four taps a quarter footprint from the centre
+  vec3 c = textureLod(frame, uv + vec2(-d.x, -d.y), lod).rgb
+         + textureLod(frame, uv + vec2( d.x, -d.y), lod).rgb
+         + textureLod(frame, uv + vec2(-d.x,  d.y), lod).rgb
+         + textureLod(frame, uv + vec2( d.x,  d.y), lod).rgb;
+  color = vec4(c * 0.25, 1.0);
+}`;
+
+/** Below this scale (shown size / frame size, in device pixels) the presenter is worth it; above, CSS is near 1:1 and fine. */
+export const PRESENT_BELOW = 0.8;
+
+/**
+ * The scale a frame is shown at, in device pixels: the larger axis ratio of its box (so `contain`, `cover` and `fill` all get at least
+ * one presented pixel per screen pixel), times the window's own zoom; never above 1 (nothing is enlarged here).
+ */
+export function presentScale(boxW, boxH, frameW, frameH, dpr = 1, zoom = 1) {
+  if (!(boxW > 0 && boxH > 0 && frameW > 0 && frameH > 0)) return 1;
+  return Math.min(1, Math.max(boxW / frameW, boxH / frameH) * dpr * zoom);
+}
+
+function compile(gl, type, source) {
+  const shader = gl.createShader(type);
+  gl.shaderSource(shader, source);
+  gl.compileShader(shader);
+  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+    const log = gl.getShaderInfoLog(shader);
+    gl.deleteShader(shader);
+    throw new Error(`sharpPresenter shader: ${log}`);
+  }
+  return shader;
+}
+
+/** A presenter on `canvas`, or null when WebGL2 is not available (the plain CSS scaling stays). */
+export function createSharpPresenter(canvas) {
+  let gl = null;
+  try {
+    gl = canvas.getContext('webgl2', {
+      alpha: false, antialias: false, depth: false, stencil: false, premultipliedAlpha: false, preserveDrawingBuffer: false,
+      desynchronized: true, powerPreference: 'high-performance',
+    });
+  } catch {
+    gl = null;
+  }
+  if (!gl) return null;
+  let program;
+  try {
+    program = gl.createProgram();
+    gl.attachShader(program, compile(gl, gl.VERTEX_SHADER, VERTEX));
+    gl.attachShader(program, compile(gl, gl.FRAGMENT_SHADER, FRAGMENT));
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) || 'link');
+  } catch (err) {
+    console.warn('[sharpPresenter] disabled:', err);
+    return null;
+  }
+  const ratioAt = gl.getUniformLocation(program, 'ratio');
+  const frameAt = gl.getUniformLocation(program, 'frame');
+  const texture = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+  gl.useProgram(program);
+  gl.uniform1i(frameAt, 0);
+  const vao = gl.createVertexArray();
+  gl.bindVertexArray(vao);
+
+  return {
+    /** Draws `source` (a canvas / VideoFrame) into this canvas at `w`×`h`. False when the context is gone. */
+    present(source, w, h) {
+      if (gl.isContextLost()) return false;
+      const sw = source.width || source.displayWidth;
+      const sh = source.height || source.displayHeight;
+      if (!(sw > 0 && sh > 0 && w > 0 && h > 0)) return false;
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+      gl.viewport(0, 0, w, h);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.uniform2f(ratioAt, Math.max(1, sw / w), Math.max(1, sh / h));
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      return true;
+    },
+    destroy() {
+      try {
+        gl.deleteTexture(texture);
+        gl.deleteVertexArray(vao);
+        gl.deleteProgram(program);
+        gl.getExtension('WEBGL_lose_context')?.loseContext();
+      } catch {
+        // already gone
+      }
+    },
+  };
+}
