@@ -212,10 +212,10 @@ const tile = (name) => within(dialog()).getByRole('option', { name });
 const openTab = (label) => fireEvent.click(within(dialog()).getByRole('radio', { name: label }));
 
 describe('WallpaperDialog: galeri', () => {
-  it('14 hazır kapak listelenir; mevcut seçim (Akış) işaretli, önizleme adı gösterir', async () => {
+  it('17 hazır kapak listelenir; mevcut seçim (Akış) işaretli, önizleme adı gösterir', async () => {
     renderDialog();
     const options = within(screen.getByRole('listbox', { name: 'Hazır kapaklar' })).getAllByRole('option');
-    expect(options).toHaveLength(14);
+    expect(options).toHaveLength(17);
     expect(tile('Akış')).toHaveAttribute('aria-selected', 'true');
     expect(tile('Okyanus')).toHaveAttribute('aria-selected', 'false');
     expect(screen.getByTestId('wallpaper-current')).toHaveTextContent('Akış');
@@ -233,9 +233,9 @@ describe('WallpaperDialog: galeri', () => {
   it('kategori süzgeci karoları daraltır', () => {
     renderDialog();
     fireEvent.click(within(dialog()).getByRole('radio', { name: 'Manzara' }));
-    expect(within(screen.getByRole('listbox', { name: 'Hazır kapaklar' })).getAllByRole('option')).toHaveLength(4);
-    fireEvent.click(within(dialog()).getByRole('radio', { name: 'Sade' }));
     expect(within(screen.getByRole('listbox', { name: 'Hazır kapaklar' })).getAllByRole('option')).toHaveLength(5);
+    fireEvent.click(within(dialog()).getByRole('radio', { name: 'Sade' }));
+    expect(within(screen.getByRole('listbox', { name: 'Hazır kapaklar' })).getAllByRole('option')).toHaveLength(6);
   });
 
   it('"Görünüm" (açık/koyu) yalnız temaya bağlı olmayan hazır kapakta görünür', () => {

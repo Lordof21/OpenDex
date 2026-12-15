@@ -8,7 +8,7 @@
 //           tarayıcıda ölçülür (tools/kapak-resmi-dogrulama) ve testte aralık denetimi yapılır.
 //
 // `themed: true` olanlar tema değişkenlerini (var(--workspace) …) kullanır: tema ne ise o görünür, "Hep açık/koyu" uygulanmaz.
-import { bokeh, landscape, mesh, night, ribbons, waves } from './art.js';
+import { bokeh, contours, lake, landscape, mesh, night, ribbons, silk, waves } from './art.js';
 import { t } from '../../i18n/index.js';
 
 export const DEFAULT_WALLPAPER_ID = 'flow';
@@ -20,6 +20,9 @@ export const CATEGORIES = [
 ];
 
 const themedVars = (image, color = 'var(--workspace)') => ({ image, color });
+
+// Two hills, the lower one to the lower right: one field, so the lines never cross.
+const PEAKS = [{ x: 430, y: 320, h: 1, sx: 430, sy: 330 }, { x: 1300, y: 740, h: 0.78, sx: 360, sy: 290 }];
 
 const MAKERS = {
   // ── Soyut ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -281,6 +284,103 @@ const MAKERS = {
     }),
   },
 
+  // İpek: folded sheets drifting across — pearl, peach and lilac by day; plum, wine and indigo by night.
+  silk: {
+    light: () => ({
+      color: '#f6efe9',
+      image: silk({
+        base: ['#fbf4ee', '#efe6f4'],
+        edge: '#ffffff',
+        edgeAlpha: 0.8,
+        shadow: '#7a5a6a',
+        shadowAlpha: 0.16,
+        sheen: '#ffffff',
+        sheenAlpha: 0.38,
+        shade: '#6d4a72',
+        shadeAlpha: 0.16,
+        seed: 23,
+        sheets: [
+          { y: 40, amp: 60, thick: 230, colors: ['#fde3d2', '#f6c8b4', '#eeb3a6'] },
+          { y: 250, amp: 70, thick: 250, colors: ['#f7d3df', '#eab0c6', '#d99cbc'] },
+          { y: 470, amp: 64, thick: 240, colors: ['#e6dcfa', '#cbbcf1', '#b3a3e6'] },
+          { y: 690, amp: 58, thick: 260, colors: ['#d9e9fb', '#bcd5f3', '#a3c1ea'] },
+        ],
+      }),
+    }),
+    dark: () => ({
+      color: '#0e0b16',
+      image: silk({
+        base: ['#0b0912', '#140d1f'],
+        edge: '#ffd9ee',
+        edgeAlpha: 0.28,
+        shadow: '#000000',
+        shadowAlpha: 0.55,
+        sheen: '#ffd2ea',
+        sheenAlpha: 0.14,
+        shade: '#000000',
+        shadeAlpha: 0.38,
+        seed: 23,
+        sheets: [
+          { y: 40, amp: 60, thick: 230, colors: ['#4a2238', '#33172a', '#22101e'] },
+          { y: 250, amp: 70, thick: 250, colors: ['#5a2448', '#3d1836', '#281026'] },
+          { y: 470, amp: 64, thick: 240, colors: ['#382a72', '#261d52', '#181338'] },
+          { y: 690, amp: 58, thick: 260, colors: ['#16405a', '#0f2c42', '#0a1d2e'] },
+        ],
+      }),
+    }),
+  },
+  // Göl: a mountain range mirrored in still water — a pastel morning; a starry dusk.
+  lake: {
+    light: () => ({
+      color: '#e3ecf7',
+      image: lake({
+        sky: ['#cfe0f6', '#fde5d4'],
+        water: ['#d8e2f2', '#aebfdc'],
+        sun: { x: 1060, y: 452, r: 380, color: '#ffdcb4', alpha: 0.95, disc: 34, discColor: '#fff4e4' },
+        ranges: [
+          { height: 250, top: '#b4c1e4', bottom: '#ccd5ee', steps: 18, jag: 1.2 },
+          { height: 150, top: '#8797c8', bottom: '#a3b0d8', steps: 14, jag: 0.9 },
+        ],
+        shimmer: '#ffffff',
+        shimmerAlpha: 0.75,
+        seed: 33,
+      }),
+    }),
+    dark: () => ({
+      color: '#0b1124',
+      image: lake({
+        sky: ['#070b1c', '#2a2452'],
+        water: ['#141a38', '#05081a'],
+        sun: { x: 1060, y: 250, r: 320, color: '#bdb9ff', alpha: 0.5, disc: 22, discColor: '#f1efff' },
+        ranges: [
+          { height: 250, top: '#2a3262', bottom: '#1c2348', steps: 18, jag: 1.2 },
+          { height: 150, top: '#141938', bottom: '#0c1027', steps: 14, jag: 0.9 },
+        ],
+        shimmer: '#dcd9ff',
+        shimmerAlpha: 0.6,
+        stars: 170,
+        seed: 33,
+      }),
+    }),
+  },
+    // İzohips: a map's contour lines over a faint glow — paper by day, graphite with luminous lines by night.
+  contours: {
+    light: () => ({
+      color: '#f3f1ec',
+      image: [
+        contours({ line: '#5d6472', alpha: 0.24, seed: 43, levels: 30, peaks: PEAKS }),
+        mesh({ base: ['#f6f4ef', '#ece9e2'], blobs: [{ x: 26, y: 36, w: 46, h: 56, c: '#ffd9b8', a: 0.55 }, { x: 82, y: 86, w: 48, h: 56, c: '#bfe1dc', a: 0.5 }] }),
+      ].join(','),
+    }),
+    dark: () => ({
+      color: '#0c0e12',
+      image: [
+        contours({ line: '#a9bcff', alpha: 0.2, seed: 43, levels: 30, peaks: PEAKS }),
+        mesh({ base: ['#0d0f14', '#08090c'], blobs: [{ x: 26, y: 36, w: 46, h: 56, c: '#3a2f8a', a: 0.45 }, { x: 82, y: 86, w: 48, h: 56, c: '#0f5a5a', a: 0.4 }] }),
+      ].join(','),
+    }),
+  },
+
   // ── Sade ────────────────────────────────────────────────────────────────────────────────────────────────
   plain: { themed: true, light: () => themedVars(null), dark: () => themedVars(null) },
   dawn: {
@@ -311,15 +411,18 @@ const META = [
   { id: 'opal', name: t('desktop.opal'), category: 'abstract', luma: { light: 0.9, dark: 0.23 } },
   { id: 'bloom', name: t('desktop.ciceklenme'), category: 'abstract', luma: { light: 0.83, dark: 0.2 } },
   { id: 'bokeh', name: t('desktop.bokeh'), category: 'abstract', luma: { light: 0.9, dark: 0.15 } },
+  { id: 'silk', name: t('desktop.ipek'), category: 'abstract', luma: { light: 0.84, dark: 0.12 } },
   { id: 'dunes', name: t('desktop.kumullar'), category: 'scenery', luma: { light: 0.86, dark: 0.17 } },
   { id: 'mountains', name: t('desktop.dag_silsilesi'), category: 'scenery', luma: { light: 0.85, dark: 0.14 } },
   { id: 'ocean', name: t('desktop.okyanus'), category: 'scenery', luma: { light: 0.86, dark: 0.12 } },
   { id: 'night', name: t('desktop.yildizli_gece'), category: 'scenery', luma: { light: 0.91, dark: 0.08 } },
+  { id: 'lake', name: t('desktop.gol'), category: 'scenery', luma: { light: 0.81, dark: 0.1 } },
   { id: 'plain', name: t('desktop.duz'), category: 'minimal', luma: { light: 0.89, dark: 0.05 } },
   { id: 'dawn', name: t('desktop.safak'), category: 'minimal', luma: { light: 0.88, dark: 0.07 } },
   { id: 'dusk', name: t('desktop.alacakaranlik'), category: 'minimal', luma: { light: 0.86, dark: 0.07 } },
   { id: 'linen', name: t('desktop.keten'), category: 'minimal', luma: { light: 0.89, dark: 0.06 } },
   { id: 'graphite', name: t('desktop.grafit'), category: 'minimal', luma: { light: 0.87, dark: 0.12 } },
+  { id: 'contours', name: t('desktop.izohips'), category: 'minimal', luma: { light: 0.91, dark: 0.09 } },
 ];
 
 export const BUILTIN_WALLPAPERS = META.map((meta) => ({ ...meta, themed: Boolean(MAKERS[meta.id].themed) }));

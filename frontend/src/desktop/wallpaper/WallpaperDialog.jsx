@@ -60,22 +60,26 @@ function Field({ title, hint, children }) {
   return (
     <section className="space-y-1.5">
       <div className="flex items-baseline justify-between gap-2">
-        <h3 className="text-[11px] font-semibold">{title}</h3>
-        {hint && <span className="truncate text-[10px] text-muted-foreground">{hint}</span>}
+        <h3 className="text-[12px] font-semibold">{title}</h3>
+        {hint && <span className="truncate text-[10.5px] text-muted-foreground">{hint}</span>}
       </div>
       {children}
     </section>
   );
 }
 
-function Select({ label, value, onChange, options }) {
+/** A pill select. `inline`: inside a card, its name said to screen readers only (the card's row already says what it is for). */
+function Select({ label, value, onChange, options, inline = false }) {
   return (
-    <label className="flex min-w-0 flex-1 flex-col gap-1 text-[10px] text-muted-foreground">
-      {label}
+    <label className={cn('flex min-w-0 flex-1 flex-col gap-1 px-0.5 text-[10.5px] text-muted-foreground', inline && 'px-0')}>
+      <span className={inline ? 'sr-only' : undefined}>{label}</span>
       <select
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="h-8 w-full rounded-md border border-border/70 bg-background px-2 text-xs text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring"
+        className={cn(
+          'w-full cursor-pointer rounded-full px-3 text-xs text-foreground outline-none transition-shadow focus-visible:ring-2 focus-visible:ring-ring',
+          inline ? 'h-8 bg-muted' : 'h-9 bg-card shadow-xs ring-1 ring-border/70',
+        )}
       >
         {options.map((option) => (
           <option key={option.value} value={option.value}>{option.label}</option>
@@ -87,9 +91,9 @@ function Select({ label, value, onChange, options }) {
 
 function EmptyNote({ icon: Icon, title, hint }) {
   return (
-    <div className="grid min-h-40 place-items-center rounded-xl border border-dashed border-border/80 px-6 py-8 text-center">
+    <div className="grid min-h-40 place-items-center rounded-2xl border border-dashed border-border/80 px-6 py-8 text-center">
       <div className="max-w-xs">
-        <span className="mx-auto grid size-10 place-items-center rounded-xl bg-muted text-muted-foreground"><Icon className="size-5" strokeWidth={1.6} aria-hidden="true" /></span>
+        <span className="mx-auto grid size-12 place-items-center rounded-full bg-muted text-muted-foreground"><Icon className="size-5" strokeWidth={1.6} aria-hidden="true" /></span>
         <p className="mt-2.5 text-xs font-semibold">{title}</p>
         {hint && <p className="mt-1 text-[11px] text-muted-foreground">{hint}</p>}
       </div>
@@ -145,9 +149,9 @@ function ImagesTab({ prefs, images, thumbs, persistent, busy, problems, onPick, 
         type="button"
         disabled={full || busy > 0}
         onClick={() => inputRef.current?.click()}
-        className="flex w-full cursor-pointer items-center gap-3 rounded-xl border border-dashed border-border bg-muted/30 px-4 py-3 text-left transition-colors hover:border-primary/60 hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60"
+        className="group flex w-full cursor-pointer items-center gap-3 rounded-2xl border border-dashed border-border bg-muted/30 px-3 py-3 text-left transition-colors hover:border-primary/60 hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60"
       >
-        <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground transition-transform duration-200 group-hover:scale-105">
           {busy > 0 ? <span className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden="true" /> : <ImagePlus className="size-5" aria-hidden="true" />}
         </span>
         <span className="min-w-0 flex-1">
@@ -158,11 +162,11 @@ function ImagesTab({ prefs, images, thumbs, persistent, busy, problems, onPick, 
             {full ? t('desktop.yeni_eklemek_icin_bir_resmi_silin') : t('desktop.secin_buraya_surukleyip_birakin_ya_da')}
           </span>
         </span>
-        <span className="shrink-0 text-[10px] tabular-nums text-muted-foreground">{images.length} / {MAX_IMAGES}</span>
+        <span className="shrink-0 rounded-full bg-muted px-2 text-[10px] font-semibold leading-5 tabular-nums text-muted-foreground">{images.length} / {MAX_IMAGES}</span>
       </button>
 
       {problems.length > 0 && (
-        <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-[11px]">
+        <div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 px-3 py-2 text-[11px]">
           <div className="flex items-start gap-2">
             <ul className="min-w-0 flex-1 space-y-0.5 text-destructive">
               {problems.map((problem, index) => (
@@ -175,7 +179,7 @@ function ImagesTab({ prefs, images, thumbs, persistent, busy, problems, onPick, 
       )}
 
       {!persistent && images.length > 0 && (
-        <p className="text-[10px] text-warning">{t('desktop.bu_ortamda_tarayici_depolamasi_kapali')}</p>
+        <p className="text-[10.5px] text-warning">{t('desktop.bu_ortamda_tarayici_depolamasi_kapali')}</p>
       )}
 
       {images.length === 0 ? (
@@ -248,7 +252,7 @@ function ColorsTab({ prefs, onSelect }) {
             aria-label={t('desktop.ozel_renk_secici')}
             value={isHexColor(prefs.color) ? prefs.color : DEFAULT_PREFS.color}
             onChange={(event) => commitDraft(event.target.value)}
-            className="size-8 shrink-0 cursor-pointer rounded-md border border-border/70 bg-background p-0.5"
+            className="size-9 shrink-0 cursor-pointer overflow-hidden rounded-full border border-border/70 bg-background p-0.5 [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border-0"
           />
           <input
             type="text"
@@ -258,7 +262,7 @@ function ColorsTab({ prefs, onSelect }) {
             spellCheck={false}
             onChange={(event) => commitDraft(event.target.value.startsWith('#') ? event.target.value : `#${event.target.value}`)}
             className={cn(
-              'h-8 w-28 rounded-md border bg-background px-2 font-mono text-xs outline-none focus-visible:ring-1 focus-visible:ring-ring',
+              'h-9 w-28 rounded-full border bg-card px-3 font-mono text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring',
               isHexColor(draft) ? 'border-border/70' : 'border-destructive/60',
             )}
           />
@@ -364,11 +368,11 @@ function WallpaperBody({ onClose }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col" {...dropProps}>
       <header className="flex items-start gap-3 px-5 pb-3 pt-4">
-        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary ring-1 ring-primary/30">
-          <Images className="size-5" aria-hidden="true" />
+        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground">
+          <Images className="size-[18px]" strokeWidth={1.8} aria-hidden="true" />
         </span>
         <div className="min-w-0 flex-1">
-          <h2 id={headingId} className="text-sm font-semibold leading-5">{t('desktop.arka_plan')}</h2>
+          <h2 id={headingId} className="text-[15px] font-semibold leading-5 tracking-[-0.015em]">{t('desktop.arka_plan')}</h2>
           <p className="text-[11px] leading-4 text-muted-foreground [@media(max-height:560px)]:hidden">
             {t('desktop.sectiginiz_kapak_aninda_masaustune')}
           </p>
@@ -378,8 +382,8 @@ function WallpaperBody({ onClose }) {
 
       {/* Geniş: solda önizleme + ayarlar, sağda kaynaklar (iki sütun). Dar: tek sütun ve sıra önizleme → kaynaklar → ayarlar
           (galeri, kaydırıcıların altında kalmasın); `contents` aside'ı dar düzende şeffaflaştırıp çocukları sıralanabilir kılar. */}
-      <div className="dex-scroll flex min-h-0 flex-1 flex-col overflow-y-auto border-t border-border/60 md:grid md:grid-cols-[minmax(250px,300px)_1fr] md:overflow-hidden">
-        <aside className="dex-scroll contents md:block md:space-y-4 md:overflow-y-auto md:border-r md:border-border/60 md:px-5 md:py-4">
+      <div className="dex-scroll flex min-h-0 flex-1 flex-col overflow-y-auto md:grid md:grid-cols-[minmax(250px,300px)_1fr] md:gap-1 md:overflow-hidden md:px-3">
+        <aside className="dex-scroll contents md:block md:space-y-3 md:overflow-y-auto md:overflow-x-hidden md:rounded-[20px] md:bg-muted/50 md:p-4">
           <div className="order-1 shrink-0 space-y-2 px-5 pt-4 md:order-none md:p-0">
             <PreviewStage wallpaper={wallpaper} thumbUrl={previewThumb} />
             <div className="flex items-center justify-between gap-2">
@@ -392,7 +396,7 @@ function WallpaperBody({ onClose }) {
               <Button size="xs" variant="outline" startIcon={<Shuffle className="size-3" />} onClick={() => store().randomize()}>{t('desktop.rastgele')}</Button>
             </div>
           </div>
-          <div className="order-3 shrink-0 space-y-4 px-5 pb-4 md:order-none md:p-0">
+          <div className="order-3 shrink-0 space-y-3 px-5 pb-4 md:order-none md:p-0">
           {prefs.mode === 'builtin' && !wallpaper.themed && (
             <Field title={t('common.gorunum')} hint={prefs.appearance === 'auto' ? t('desktop.tema_ile_degisir') : undefined}>
               <SegmentedControl label={t('common.gorunum')} value={prefs.appearance} onChange={(value) => store().setAppearance(value)} options={APPEARANCE_OPTIONS} />
@@ -412,25 +416,27 @@ function WallpaperBody({ onClose }) {
           </Field>
 
           <Field title={t('desktop.slayt_gosterisi')} hint={prefs.slideshow.enabled ? t('desktop.her_intervallabel', { intervalLabel: intervalLabel(prefs.slideshow.intervalMin) }) : t('common.kapali_2')}>
-            <div className="flex items-center justify-between gap-3 rounded-lg border border-border/60 bg-muted/30 px-3 py-2">
-              <span className="text-[11px] text-muted-foreground">{t('desktop.kapagi_kendiliginden_degistir')}</span>
-              <Switch checked={prefs.slideshow.enabled} label={t('desktop.slayt_gosterisi')} onChange={() => store().setSlideshow({ enabled: !prefs.slideshow.enabled })} />
-            </div>
-            {prefs.slideshow.enabled && (
-              <div className="space-y-1.5">
-                <div className="flex gap-2">
+            {/* One card: the switch, and (when on) its interval and source under it — no extra rows, so the column fits. */}
+            <div className="rounded-2xl border border-border/70 bg-card shadow-xs">
+              <div className="flex h-11 items-center justify-between gap-3 px-3">
+                <span className="text-[11.5px] text-muted-foreground">{t('desktop.kapagi_kendiliginden_degistir')}</span>
+                <Switch checked={prefs.slideshow.enabled} label={t('desktop.slayt_gosterisi')} onChange={() => store().setSlideshow({ enabled: !prefs.slideshow.enabled })} />
+              </div>
+              {prefs.slideshow.enabled && (
+                <div className="flex gap-1.5 px-1.5 pb-1.5">
                   <Select
+                    inline
                     label={t('desktop.sure')}
                     value={prefs.slideshow.intervalMin}
                     onChange={(value) => store().setSlideshow({ intervalMin: Number(value) })}
                     options={SLIDESHOW_INTERVALS_MIN.map((minutes) => ({ value: minutes, label: intervalLabel(minutes) }))}
                   />
-                  <Select label={t('desktop.kaynak')} value={prefs.slideshow.source} onChange={(value) => store().setSlideshow({ source: value })} options={SOURCE_OPTIONS} />
+                  <Select inline label={t('desktop.kaynak')} value={prefs.slideshow.source} onChange={(value) => store().setSlideshow({ source: value })} options={SOURCE_OPTIONS} />
                 </div>
-                {prefs.slideshow.source === 'images' && images.length === 0 && (
-                  <p className="text-[10px] text-warning">{t('desktop.slayt_gosterisi_icin_once_resimlerim')}</p>
-                )}
-              </div>
+              )}
+            </div>
+            {prefs.slideshow.enabled && prefs.slideshow.source === 'images' && images.length === 0 && (
+              <p className="text-[10.5px] text-warning">{t('desktop.slayt_gosterisi_icin_once_resimlerim')}</p>
             )}
           </Field>
           </div>
@@ -438,7 +444,7 @@ function WallpaperBody({ onClose }) {
 
         {/* Sağ: kaynak sekmeleri */}
         <section className="dex-scroll order-2 flex shrink-0 flex-col md:order-none md:min-h-0 md:overflow-y-auto" aria-label={t('desktop.kapak_kaynagi')}>
-          <div className="sticky top-0 z-10 bg-popover/95 px-5 pb-2 pt-4 backdrop-blur">
+          <div className="sticky top-0 z-10 bg-popover/95 px-3 pb-2 pt-1 backdrop-blur md:pt-0">
             <SegmentedControl
               label={t('desktop.kapak_kaynagi')}
               value={tab}
@@ -447,7 +453,7 @@ function WallpaperBody({ onClose }) {
               options={SOURCE_TABS.map((item) => ({ ...item, label: item.value === 'mine' ? t('desktop.resimlerim_count', { count: images.length }) : item.label }))}
             />
           </div>
-          <div className="px-5 pb-4 pt-2">
+          <div className="px-3 pb-4 pt-2">
             {tab === 'gallery' && <GalleryTab prefs={prefs} isDark={isDark} onSelect={(id) => store().selectBuiltin(id)} />}
             {tab === 'mine' && (
               <ImagesTab
@@ -468,7 +474,7 @@ function WallpaperBody({ onClose }) {
         </section>
       </div>
 
-      <footer className="border-t border-border/70 px-5 pb-3 pt-2">
+      <footer className="px-5 pb-4 pt-2">
         <div className="flex min-h-6 items-center gap-2 text-[11px]" role="status" aria-live="polite">
           {status && (
             <>
@@ -487,7 +493,7 @@ function WallpaperBody({ onClose }) {
       </footer>
 
       {dropping && (
-        <div className="pointer-events-none absolute inset-2 z-20 grid place-items-center rounded-xl border-2 border-dashed border-primary bg-primary/10 backdrop-blur-[2px]" role="presentation">
+        <div className="pointer-events-none absolute inset-2 z-20 grid place-items-center rounded-[20px] border-2 border-dashed border-primary bg-primary/10 backdrop-blur-[2px]" role="presentation">
           <span className="flex items-center gap-2 rounded-full bg-popover px-4 py-2 text-xs font-semibold shadow-lg"><Upload className="size-4 text-primary" aria-hidden="true" />{t('desktop.birakin_kapak_resmi_olarak_eklensin')}</span>
         </div>
       )}
@@ -503,7 +509,7 @@ export default function WallpaperDialog({ open, onClose }) {
       onClose={onClose}
       label={t('desktop.arka_plan')}
       overlayClassName="bg-black/15 backdrop-blur-none"
-      className="relative flex h-[min(88vh,720px)] max-w-4xl flex-col overflow-hidden"
+      className="relative flex h-[min(88vh,720px)] max-w-4xl flex-col overflow-hidden rounded-[24px]"
     >
       {/* Gövde yalnız açıkken kurulur: sekme/uyarı/durum her açılışta temiz başlar; çıkış animasyonunda eski gövde kalır. */}
       {open && <WallpaperBody onClose={onClose} />}

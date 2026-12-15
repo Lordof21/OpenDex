@@ -8,12 +8,13 @@
 //     temizler sonra kapatır.
 // Mantık manageIcons.js'te (saf, testli); bu dosya yalnız çizim ve etkileşimdir.
 import React, { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { motion } from 'framer-motion';
 import { CheckCheck, Folder, Minus, PackageOpen, Plus, RotateCcw, Search, SearchX, SlidersHorizontal, Undo2, X } from 'lucide-react';
 import AppIcon from '../ui/AppIcon.jsx';
 import { Button } from '../ui/Button.jsx';
 import { Dialog } from '../ui/Dialog.jsx';
 import { IconButton } from '../ui/IconButton.jsx';
-import { SegmentedControl } from '../ui/SegmentedControl.jsx';
+import { Segmented } from '../flyout/parts.jsx';
 import { SwitchThumb } from '../ui/Switch.jsx';
 import { pushEscapeHandler } from '../lib/escapeStack.js';
 import { cn } from '../lib/utils.js';
@@ -45,7 +46,7 @@ function Highlight({ text, needle }) {
   return (
     <>
       {text.slice(0, at)}
-      <mark className="rounded-[3px] bg-primary/15 px-px font-bold text-foreground">{text.slice(at, at + needle.length)}</mark>
+      <mark className="rounded-full bg-primary/15 px-0.5 font-bold text-foreground">{text.slice(at, at + needle.length)}</mark>
       {text.slice(at + needle.length)}
     </>
   );
@@ -63,7 +64,7 @@ const AppRow = memo(function AppRow({ app, on, folderNames, needle, onToggle }) 
         data-manage-row=""
         title={[app.package, folderNames && t('desktop.klasorde_value', { value: folderNames.join(', ') })].filter(Boolean).join(' · ')}
         onClick={() => onToggle(app)}
-        className="group flex w-full scroll-mt-8 cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors [contain-intrinsic-size:auto_52px] [content-visibility:auto] hover:bg-accent/50 active:bg-accent/70 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        className="group flex w-full scroll-mt-8 cursor-pointer items-center gap-3 rounded-2xl px-3 py-2 text-left transition-[background-color,transform] duration-150 [contain-intrinsic-size:auto_52px] [content-visibility:auto] hover:bg-accent/50 active:scale-[0.99] active:bg-accent/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <AppIcon pkg={app.package} displayName={name} size={36} />
         <span className="min-w-0 flex-1">
@@ -71,7 +72,7 @@ const AppRow = memo(function AppRow({ app, on, folderNames, needle, onToggle }) 
           <span className="flex min-w-0 items-center gap-1.5">
             <span className="truncate font-mono text-[10px] leading-4 text-muted-foreground">{app.package}</span>
             {folderNames && (
-              <span className="inline-flex max-w-[45%] shrink-0 items-center gap-0.5 rounded-sm bg-muted px-1 text-[9px] leading-4 text-muted-foreground">
+              <span className="inline-flex max-w-[45%] shrink-0 items-center gap-1 rounded-full bg-muted px-1.5 text-[9.5px] leading-4 text-muted-foreground">
                 <Folder className="size-2.5 shrink-0" aria-hidden="true" />
                 <span className="truncate">{folderNames.join(', ')}</span>
               </span>
@@ -79,7 +80,10 @@ const AppRow = memo(function AppRow({ app, on, folderNames, needle, onToggle }) 
           </span>
         </span>
         <span className="flex shrink-0 items-center gap-2.5">
-          <span className={cn('text-[10px] font-semibold max-[480px]:hidden', on ? 'text-primary' : 'text-muted-foreground')}>
+          <span className={cn(
+            'text-[10.5px] font-semibold transition-opacity duration-150 max-[480px]:hidden',
+            on ? 'text-foreground' : 'text-muted-foreground opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100',
+          )}>
             {on ? t('desktop.masaustunde') : t('desktop.eklenmedi')}
           </span>
           <SwitchThumb checked={on} />
@@ -93,7 +97,7 @@ function EmptyState({ icon: Icon, title, hint, action }) {
   return (
     <div className="grid h-full min-h-48 place-items-center px-6 py-8 text-center">
       <div className="max-w-xs">
-        <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-muted text-muted-foreground">
+        <span className="mx-auto grid size-12 place-items-center rounded-full bg-muted text-muted-foreground">
           <Icon className="size-6" strokeWidth={1.6} aria-hidden="true" />
         </span>
         <p className="mt-3 text-sm font-semibold">{title}</p>
@@ -275,20 +279,20 @@ function ManageIconsBody({ onClose, apps, layout, custom, cells, getDefaultLayou
   return (
     <>
       <header className="flex items-start gap-3 px-5 pb-3 pt-4">
-        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary ring-1 ring-primary/30">
-          <SlidersHorizontal className="size-5" aria-hidden="true" />
+        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground">
+          <SlidersHorizontal className="size-[18px]" strokeWidth={1.8} aria-hidden="true" />
         </span>
         <div className="min-w-0 flex-1">
-          <h2 id={headingId} className="text-sm font-semibold leading-5">{t('desktop.simgeleri_yonet')}</h2>
+          <h2 id={headingId} className="text-[15px] font-semibold leading-5 tracking-[-0.015em]">{t('desktop.simgeleri_yonet')}</h2>
           <p className="text-[11px] leading-4 text-muted-foreground [@media(max-height:560px)]:hidden">
             {t('desktop.hangi_uygulamalarin_masaustunde')}
           </p>
         </div>
-        <IconButton label={t('common.kapat')} size="sm" onClick={onClose}><X /></IconButton>
+        <IconButton label={t('common.kapat')} size="sm" shape="full" danger="close" onClick={onClose}><X /></IconButton>
       </header>
 
-      <div className="px-5">
-        <div className="flex items-baseline justify-between gap-3 text-[11px]">
+      <div className="mx-4 rounded-2xl border border-border/70 bg-card px-3.5 py-2.5 shadow-xs">
+        <div className="flex items-baseline justify-between gap-3 text-[11.5px]">
           <span><b className="font-semibold tabular-nums">{stats.onDesktop}</b> {' '}{t('desktop.uygulama_masaustunde')}</span>
           <span className={cn('tabular-nums', nearlyFull ? 'text-warning' : 'text-muted-foreground')}>
             {t('desktop.used_cells_yer_dolu', { used: stats.used, cells })}
@@ -300,15 +304,16 @@ function ManageIconsBody({ onClose, apps, layout, custom, cells, getDefaultLayou
           aria-valuemin={0}
           aria-valuemax={cells}
           aria-valuenow={stats.used}
-          className="mt-1.5 h-1 overflow-hidden rounded-full bg-muted"
+          className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted"
         >
-          <div className={cn('h-full rounded-full transition-[width] duration-300', nearlyFull ? 'bg-warning' : 'bg-primary')} style={{ width: `${fullness}%` }} />
+          <div className={cn('h-full rounded-full transition-[width] duration-500 ease-[cubic-bezier(0.32,0.72,0,1)]', nearlyFull ? 'bg-warning' : 'bg-primary')} style={{ width: `${fullness}%` }} />
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 px-5 pb-2.5 pt-3">
-        <div className="relative min-w-44 flex-1" role="search">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+      {/* Search on its own line, the filter under it at full width: its counts are never cut. */}
+      <div className="flex flex-col gap-2 px-4 pb-2 pt-3">
+        <div className="relative" role="search">
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
           <input
             ref={searchRef}
             type="search"
@@ -324,15 +329,15 @@ function ManageIconsBody({ onClose, apps, layout, custom, cells, getDefaultLayou
                 rows()[0]?.focus();
               }
             }}
-            className="h-8 w-full rounded-md border border-border/70 bg-background pl-8 pr-8 text-xs text-foreground outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring [&::-webkit-search-cancel-button]:hidden"
+            className="h-9 w-full rounded-full bg-muted pl-9 pr-9 text-[12px] text-foreground outline-none transition-shadow duration-150 placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-search-cancel-button]:hidden"
           />
           {query && (
-            <span className="absolute right-1 top-1/2 -translate-y-1/2">
-              <IconButton label={t('common.aramayi_temizle')} size="xs" onClick={() => { setQuery(''); searchRef.current?.focus(); }}><X /></IconButton>
+            <span className="absolute right-1.5 top-1/2 -translate-y-1/2">
+              <IconButton label={t('common.aramayi_temizle')} size="xs" shape="full" onClick={() => { setQuery(''); searchRef.current?.focus(); }}><X /></IconButton>
             </span>
           )}
         </div>
-        <SegmentedControl
+        <Segmented
           label={t('desktop.gosterilecek_uygulamalar')}
           value={filter}
           onChange={setFilter}
@@ -344,15 +349,15 @@ function ManageIconsBody({ onClose, apps, layout, custom, cells, getDefaultLayou
         />
       </div>
 
-      <div className="flex items-center justify-between gap-2 border-y border-border/60 bg-muted/30 px-5 py-1">
+      <div className="flex items-center justify-between gap-2 px-5 pb-1.5">
         <span className="text-[11px] text-muted-foreground">
           {countLabel(visible.length, filtered ? t('desktop.sonuc') : 'uygulama')}
         </span>
         <span className="flex items-center gap-0.5">
-          <Button size="2xs" variant="ghost" disabled={addable.length === 0} onClick={addAll} startIcon={<Plus className="size-3" />}>
+          <Button size="2xs" variant="ghost" disabled={addable.length === 0} onClick={addAll} startIcon={<Plus className="size-3" />} className="rounded-full px-2.5">
             {filtered ? t('desktop.gorunenleri_ekle') : t('desktop.tumunu_ekle')} ({addable.length})
           </Button>
-          <Button size="2xs" variant="ghost" disabled={removable.length === 0} onClick={removeAll} startIcon={<Minus className="size-3" />}>
+          <Button size="2xs" variant="ghost" disabled={removable.length === 0} onClick={removeAll} startIcon={<Minus className="size-3" />} className="rounded-full px-2.5">
             {filtered ? t('desktop.gorunenleri_kaldir') : t('desktop.tumunu_kaldir')} ({removable.length})
           </Button>
         </span>
@@ -362,7 +367,7 @@ function ManageIconsBody({ onClose, apps, layout, custom, cells, getDefaultLayou
         {empty ??
           sections.map((section) => (
             <section key={section.key} aria-label={section.label}>
-              <h3 className="sticky top-0 z-10 bg-popover/95 px-5 py-1 text-[10px] font-semibold tracking-wide text-muted-foreground backdrop-blur">
+              <h3 className="sticky top-0 z-10 bg-popover/95 px-5 py-1 text-[10.5px] font-semibold tracking-wide text-muted-foreground backdrop-blur">
                 {section.label}
               </h3>
               <ul className="px-2">
@@ -374,20 +379,38 @@ function ManageIconsBody({ onClose, apps, layout, custom, cells, getDefaultLayou
           ))}
       </div>
 
-      <footer className="border-t border-border/70 px-5 pb-3 pt-2">
-        <div className="flex min-h-6 items-center gap-2 text-[11px]" role="status" aria-live="polite">
+      <footer className="px-4 pb-4 pt-2">
+        {/* What just happened, as an ink pill with its undo (the notification centre's snack); a full desktop speaks in warning colour. */}
+        <div className="flex min-h-8 items-center justify-center" role="status" aria-live="polite">
           {status && (
-            <>
-              <span className={cn('min-w-0 truncate', status.tone === 'warn' ? 'text-warning' : 'text-muted-foreground')}>{status.text}</span>
-              {status.undo && (
-                <Button size="2xs" variant="ghost" onClick={undo} startIcon={<Undo2 className="size-3" />}>{t('desktop.geri_al')}</Button>
+            <motion.span
+              key={status.text}
+              initial={{ opacity: 0, y: 6, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+              className={cn(
+                'flex h-8 max-w-full items-center gap-1 rounded-full pl-3.5 text-[11.5px] font-semibold',
+                status.undo ? 'pr-1' : 'pr-3.5',
+                status.tone === 'warn' ? 'bg-warning/15 text-foreground ring-1 ring-warning/30' : 'bg-primary text-primary-foreground',
               )}
-            </>
+            >
+              <span className="min-w-0 truncate">{status.text}</span>
+              {status.undo && (
+                <button
+                  type="button"
+                  onClick={undo}
+                  className="flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-full bg-primary-foreground/15 px-2.5 text-[11px] font-semibold outline-none transition-colors hover:bg-primary-foreground/25 focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <Undo2 className="size-3" />
+                  {t('desktop.geri_al')}
+                </button>
+              )}
+            </motion.span>
           )}
         </div>
-        <div className="mt-1 flex items-center justify-between gap-2">
-          <Button size="sm" variant="ghost" onClick={resetDefaults} startIcon={<RotateCcw className="size-3.5" />}>{t('desktop.onerilen_duzen')}</Button>
-          <Button size="sm" onClick={onClose}>{t('desktop.bitti')}</Button>
+        <div className="mt-2 flex items-center justify-between gap-2">
+          <Button size="sm" variant="ghost" onClick={resetDefaults} startIcon={<RotateCcw className="size-3.5 transition-transform duration-300 group-hover/reset:-rotate-[200deg]" />} className="group/reset rounded-full">{t('desktop.onerilen_duzen')}</Button>
+          <Button size="sm" onClick={onClose} className="rounded-full px-5 active:scale-[0.97]">{t('desktop.bitti')}</Button>
         </div>
       </footer>
     </>
@@ -412,7 +435,7 @@ export default function ManageIconsDialog({ open, onClose, ...body }) {
       onClose={onClose}
       closeOnEscape={false}
       label={t('desktop.simgeleri_yonet')}
-      className="flex h-[min(86vh,680px)] max-w-xl flex-col overflow-hidden"
+      className="flex h-[min(86vh,680px)] max-w-xl flex-col overflow-hidden rounded-[24px]"
     >
       {/* Gövde yalnız açıkken kurulur: arama/süzgeç/durum her açılışta temiz başlar; çıkış animasyonunda eski gövde kalır. */}
       {open && <ManageIconsBody onClose={onClose} {...body} />}

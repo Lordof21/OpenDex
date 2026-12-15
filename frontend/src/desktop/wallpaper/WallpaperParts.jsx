@@ -70,7 +70,7 @@ export function Tile({ name, caption, selected, focusable, onSelect, actions, ch
         tabIndex={focusable ? 0 : -1}
         onClick={onSelect}
         className={cn(
-          'relative block aspect-video w-full cursor-pointer overflow-hidden rounded-lg ring-1 ring-border/70 transition-shadow hover:ring-2 hover:ring-primary/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          'relative block aspect-video w-full cursor-pointer overflow-hidden rounded-xl ring-1 ring-border/70 transition-[box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:ring-2 hover:ring-primary/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
           selected && 'ring-2 ring-primary hover:ring-primary',
         )}
       >
@@ -81,7 +81,7 @@ export function Tile({ name, caption, selected, focusable, onSelect, actions, ch
           </span>
         )}
       </button>
-      <span aria-hidden="true" className="mt-1 block truncate px-0.5 text-[10px] leading-4 text-muted-foreground">{caption ?? name}</span>
+      <span aria-hidden="true" className="mt-1 block truncate px-0.5 text-[10.5px] leading-4 text-muted-foreground">{caption ?? name}</span>
       {actions}
     </div>
   );

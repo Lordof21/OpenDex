@@ -257,6 +257,9 @@ export default function Desktop() {
   // Stores & APIs
   const openWindow = useWindowStore((s) => s.openWindow);
   const pushToast = useSystemStore((s) => s.pushToast);
+  // The menu offers only what can be done now: what needs the phone (its icons, its screen) waits until it is connected.
+  const phoneConnected = useSystemStore((s) => s.connectionState === 'connected');
+  const [iconSweep, setIconSweep] = useState(null);   // { done, total } while every icon is re-fetched
   const deviceLabel = useSystemStore((s) => s.deviceLabel);
   const setLaunchpadOpen = useSystemStore((s) => s.setLaunchpadOpen);
   const openSettings = useSystemStore((s) => s.openSettings);
@@ -715,6 +718,39 @@ export default function Desktop() {
     }
   };
 
+  // Every phone app's icon fetched again from the phone (an app that changed its icon, a cache that kept a wrong one). Three at a
+  // time: the phone is not asked a hundred things at once, and each icon is swapped in as soon as it arrives.
+  const ICON_SWEEP_PARALLEL = 3;
+  const handleRefreshAllIcons = async () => {
+    if (iconSweep) return;
+    const list = appsRef.current.filter((app) => app?.package && !app.isBuiltin && !app.package.startsWith('com.opendex.'));
+    if (!list.length) return;
+    let done = 0;
+    let failed = 0;
+    setIconSweep({ done, total: list.length });
+    pushToast(t('desktop.ikonlar_yenileniyor', { total: list.length }));
+    const queue = [...list];
+    const worker = async () => {
+      while (queue.length) {
+        const app = queue.shift();
+        try {
+          const res = await api.post(`/api/apps/icon-v2/${encodeURIComponent(app.package)}/refresh`);
+          if (res?.ok) setIconVersions((prev) => ({ ...prev, [app.package]: Date.now() }));
+          else failed += 1;
+        } catch {
+          failed += 1;
+        }
+        done += 1;
+        setIconSweep({ done, total: list.length });
+      }
+    };
+    await Promise.all(Array.from({ length: ICON_SWEEP_PARALLEL }, worker));
+    setIconSweep(null);
+    pushToast(failed
+      ? t('desktop.ikonlar_yenilendi_hatali', { ok: list.length - failed, failed })
+      : t('desktop.ikonlar_yenilendi', { ok: list.length }));
+  };
+
   // Launch app or action
   const handleLaunchItem = (entry) => {
     if (!entry) return;
@@ -921,22 +957,27 @@ export default function Desktop() {
 
               {menuItem.kind === 'app' && (
                 <>
-                  <MenuItem
-                    icon={<RefreshCw className="size-3.5 text-muted-foreground" />}
-                    label={t('desktop.ikonu_yeniden_cek_debug')}
-                    onClick={() => {
-                      handleForceReExtractIcon(menuItem.app);
-                      closeMenu();
-                    }}
-                  />
-                  <MenuItem
-                    icon={<AppWindow className="size-3.5 text-muted-foreground" />}
-                    label={t('desktop.paket_bilgisi')}
-                    onClick={() => {
-                      pushToast(`Paket: ${menuItem.app.package}`);
-                      closeMenu();
-                    }}
-                  />
+                  {/* A phone app's icon comes from the phone (only while it is connected); OpenDeX's own tools have no package to show. */}
+                  {phoneConnected && !menuItem.app.isBuiltin && !menuItem.app.package?.startsWith('com.opendex.') && (
+                    <MenuItem
+                      icon={<RefreshCw className="size-3.5 text-muted-foreground" />}
+                      label={t('desktop.ikonu_yeniden_cek_debug')}
+                      onClick={() => {
+                        handleForceReExtractIcon(menuItem.app);
+                        closeMenu();
+                      }}
+                    />
+                  )}
+                  {!menuItem.app.isBuiltin && !menuItem.app.package?.startsWith('com.opendex.') && (
+                    <MenuItem
+                      icon={<AppWindow className="size-3.5 text-muted-foreground" />}
+                      label={t('desktop.paket_bilgisi')}
+                      onClick={() => {
+                        pushToast(`Paket: ${menuItem.app.package}`);
+                        closeMenu();
+                      }}
+                    />
+                  )}
                   <MenuSeparator />
                   <MenuItem
                     icon={<EyeOff className="size-3.5" />}
@@ -1031,6 +1072,18 @@ export default function Desktop() {
                   closeMenu();
                 }}
               />
+              {phoneConnected && (
+                <MenuItem
+                  icon={<RefreshCw className={cn('size-3.5 text-muted-foreground', iconSweep && 'animate-spin')} />}
+                  label={t('desktop.tum_ikonlari_yeniden_cek')}
+                  hint={iconSweep ? `${iconSweep.done}/${iconSweep.total}` : undefined}
+                  disabled={Boolean(iconSweep)}
+                  onClick={() => {
+                    handleRefreshAllIcons();
+                    closeMenu();
+                  }}
+                />
+              )}
               <MenuSeparator />
               <MenuItem
                 icon={<ImageIcon className="size-3.5" />}
@@ -1068,14 +1121,16 @@ export default function Desktop() {
                 }}
               />
               <MenuSeparator />
-              <MenuItem
-                icon={<Smartphone className="size-3.5 text-primary" />}
-                label={t('common.telefon_ekranini_yansit')}
-                onClick={() => {
-                  handleLaunchMirror();
-                  closeMenu();
-                }}
-              />
+              {phoneConnected && (
+                <MenuItem
+                  icon={<Smartphone className="size-3.5 text-primary" />}
+                  label={t('common.telefon_ekranini_yansit')}
+                  onClick={() => {
+                    handleLaunchMirror();
+                    closeMenu();
+                  }}
+                />
+              )}
               <MenuItem
                 icon={<LayoutGrid className="size-3.5" />}
                 label={t('desktop.uygulama_cekmecesi')}
