@@ -34,11 +34,11 @@ function ConfirmBar({ message, confirmLabel, onConfirm, onCancel, destructive = 
   }, [onCancel]);
   return (
     <motion.div role="alertdialog" aria-label={message} {...COLLAPSE} className="overflow-hidden">
-      <div className={cn('mt-1.5 rounded-[9px] border p-2', destructive ? 'border-destructive/30 bg-destructive/[0.05]' : 'border-border/70 bg-muted/50')}>
+      <div className={cn('mt-1.5 rounded-2xl border p-2.5', destructive ? 'border-destructive/30 bg-destructive/[0.05]' : 'border-border/70 bg-muted/50')}>
         <p className="text-[10.5px] leading-snug text-foreground">{message}</p>
         <div className="mt-1.5 flex justify-end gap-1">
-          <Button size="2xs" variant="ghost" onClick={onCancel}>{t('common.vazgec')}</Button>
-          <Button ref={confirmRef} size="2xs" variant={destructive ? 'destructive' : 'default'} onClick={onConfirm}>
+          <Button size="2xs" variant="ghost" onClick={onCancel} className="rounded-full px-2.5">{t('common.vazgec')}</Button>
+          <Button ref={confirmRef} size="2xs" variant={destructive ? 'destructive' : 'default'} onClick={onConfirm} className="rounded-full px-2.5">
             {confirmLabel}
           </Button>
         </div>
@@ -111,7 +111,7 @@ function RenameField({ group, onDone, className }) {
       }}
       onClick={(e) => e.stopPropagation()}
       className={cn(
-        'h-6 w-full min-w-0 rounded-[6px] border border-ring/60 bg-background px-1.5 text-[11.5px] font-semibold text-foreground outline-none ring-2 ring-ring/25',
+        'h-6 w-full min-w-0 rounded-full border border-ring/60 bg-background px-2.5 text-[11.5px] font-semibold text-foreground outline-none ring-2 ring-ring/25',
         className,
       )}
     />
@@ -149,7 +149,7 @@ export function MoreButton({ group, reveal = false }) {
         else ui.openMenu(group, ref.current);
       }}
       className={cn(
-        'grid size-7 shrink-0 cursor-pointer place-items-center rounded-[7px] text-muted-foreground outline-none duration-150 hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring',
+        'grid size-7 shrink-0 cursor-pointer place-items-center rounded-full text-muted-foreground outline-none duration-150 hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring',
         reveal
           ? 'transition-[opacity,background-color,color] focus-visible:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/row:opacity-100 [@media(hover:hover)]:group-focus-within/row:opacity-100'
           : 'transition-colors',
@@ -193,7 +193,7 @@ export const DeviceRow = forwardRef(function DeviceRow({ group, className }, ref
         }}
         onDoubleClick={runPrimary}
         className={cn(
-          'group/row relative flex items-center gap-2.5 rounded-[11px] px-2 py-2 outline-none transition-[background-color,box-shadow] duration-150',
+          'group/row relative flex items-center gap-2.5 rounded-2xl px-2 py-2 outline-none transition-[background-color,box-shadow] duration-150',
           'hover:bg-foreground/[0.045] focus-visible:bg-foreground/[0.045] focus-visible:ring-2 focus-visible:ring-ring/70',
           (ui.menuKey === group.key || renaming || ui.confirm?.key === group.key) && 'bg-foreground/[0.045]',
         )}
@@ -204,7 +204,7 @@ export const DeviceRow = forwardRef(function DeviceRow({ group, className }, ref
             <DeviceName group={group} className="min-w-0 text-[12px] leading-4 text-foreground" />
             {!renaming && group.links.map((link) => <LinkChip key={link.serial} link={link} />)}
           </span>
-          <span className={cn('mt-0.5 block truncate text-[10px] leading-[14px]', TONE_TEXT[status.tone])}>
+          <span className={cn('mt-0.5 block truncate text-[10.5px] leading-[14px]', TONE_TEXT[status.tone])}>
             {working ? BUSY_TEXT[busy.action]?.() || status.text : status.text}
           </span>
         </span>
@@ -219,12 +219,12 @@ export const DeviceRow = forwardRef(function DeviceRow({ group, className }, ref
               e.stopPropagation();
               runPrimary();
             }}
-            className="shrink-0 rounded-[8px] px-2.5 transition-transform active:scale-[0.97]"
+            className="shrink-0 rounded-full px-3 transition-transform active:scale-[0.97]"
           >
             {PRIMARY_LABEL[primary.action]()}
           </Button>
         ) : primary?.hint && primary.hint !== 'unauthorized' /* the status line already asks for it */ ? (
-          <span className="hidden shrink-0 text-right text-[9.5px] font-medium leading-tight text-muted-foreground min-[380px]:block max-w-[96px]">
+          <span className="hidden shrink-0 text-right text-[10.5px] font-medium leading-tight text-muted-foreground min-[380px]:block max-w-[96px]">
             {HINT_TEXT[primary.hint]()}
           </span>
         ) : null}
@@ -245,9 +245,9 @@ export function DeviceSection({ title, groups, action, className }) {
   return (
     <section className={className} aria-label={title}>
       <div className="mb-0.5 flex h-6 items-center justify-between px-2">
-        <h3 className="flex items-center gap-1.5 text-[9.5px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">
+        <h3 className="flex items-center gap-1.5 text-[11.5px] font-semibold text-muted-foreground">
           {title}
-          <span className="rounded-full bg-foreground/[0.06] px-1.5 py-px font-mono text-[9px] tabular-nums tracking-normal">{groups.length}</span>
+          <span className="rounded-full bg-foreground/[0.06] px-1.5 py-px font-mono text-[10px] tabular-nums tracking-normal">{groups.length}</span>
         </h3>
         {action}
       </div>

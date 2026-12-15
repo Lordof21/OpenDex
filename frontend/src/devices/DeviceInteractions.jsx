@@ -221,9 +221,9 @@ function DeviceMenu({ group, anchor, onPick, onClose }) {
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: reduce ? 0.1 : 0.16, ease: EASE }}
         style={{ transformOrigin: `${pos?.originX ?? MENU_WIDTH / 2}px ${pos?.originY ?? 0}px` }}
-        className="select-none overflow-hidden rounded-[12px] border border-taskbar-border/80 bg-popover p-1 text-popover-foreground shadow-window"
+        className="select-none overflow-hidden rounded-2xl border border-taskbar-border/80 bg-popover p-1 text-popover-foreground shadow-window"
       >
-        <p className="truncate px-2 pb-1 pt-1.5 text-[9.5px] font-semibold uppercase leading-none tracking-[0.12em] text-muted-foreground">
+        <p className="truncate px-2 pb-1 pt-1.5 text-[11.5px] font-semibold leading-none text-muted-foreground">
           {group.name}
         </p>
         {items.map((item, index) =>
@@ -252,7 +252,7 @@ function MenuRow({ item, onPick }) {
         if (!item.disabled) onPick(item.id);
       }}
       className={cn(
-        'flex w-full items-center gap-2.5 rounded-[8px] px-2 py-1.5 text-left text-[11.5px] font-medium outline-none transition-colors duration-100',
+        'flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left text-[11.5px] font-medium outline-none transition-colors duration-100',
         item.disabled
           ? 'cursor-not-allowed text-muted-foreground/60'
           : item.destructive
@@ -263,7 +263,7 @@ function MenuRow({ item, onPick }) {
       <Icon className={cn('size-3.5 shrink-0', !item.destructive && 'text-muted-foreground')} strokeWidth={2} />
       <span className="min-w-0 flex-1">
         <span className="block truncate">{spec.label()}</span>
-        {reason && <span className="block truncate text-[9.5px] font-normal text-muted-foreground">{reason}</span>}
+        {reason && <span className="block truncate text-[10.5px] font-normal text-muted-foreground">{reason}</span>}
       </span>
     </button>
   );

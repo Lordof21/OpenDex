@@ -62,4 +62,17 @@ describe('PairingMethods QR-tab proactive code hint', () => {
 
     expect(screen.queryAllByText(/mDNS gerektirmez/).length).toBeGreaterThan(0);
   }, 30_000);
+
+  it('a method tile carries the ink when pressed and its content replaces the previous one', async () => {
+    render(<PairingMethods />);
+    const qr = screen.getByRole('button', { name: /QR Kod/ });
+    const code = screen.getByRole('button', { name: /6 Haneli Kod/ });
+    expect(qr).toHaveAttribute('aria-pressed', 'true');
+    expect(qr.querySelector('.bg-primary')).toBeTruthy();                  // the ink sits on the chosen tile
+    await act(async () => { code.click(); });
+    expect(code).toHaveAttribute('aria-pressed', 'true');
+    expect(qr).toHaveAttribute('aria-pressed', 'false');
+    expect(code.querySelector('.bg-primary')).toBeTruthy();
+    await waitFor(() => expect(screen.getByRole('textbox', { name: /1\. hane/ })).toBeTruthy());
+  });
 });

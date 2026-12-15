@@ -54,7 +54,7 @@ function Body({ assessment, answer }) {
       className="h-auto w-full flex-col items-start gap-0.5 whitespace-normal py-2.5 text-left"
     >
       <span className="flex items-center gap-1.5 text-[12px]"><Hash className="size-3.5" aria-hidden="true" />{t('wifisafety.act_pair')}</span>
-      <span className="pl-5 text-[10px] font-normal opacity-85">{pairOk ? t('wifisafety.act_pair_hint') : t('wifisafety.act_pair_unavailable')}</span>
+      <span className="pl-5 text-[10.5px] font-normal opacity-85">{pairOk ? t('wifisafety.act_pair_hint') : t('wifisafety.act_pair_unavailable')}</span>
     </Button>
   );
 
@@ -63,7 +63,7 @@ function Body({ assessment, answer }) {
       <header className="flex shrink-0 items-start gap-3 px-4 pb-3 pt-4 sm:px-5 sm:pt-5">
         <span
           className={cn(
-            'grid size-10 shrink-0 place-items-center rounded-[12px] ring-1',
+            'grid size-10 shrink-0 place-items-center rounded-2xl ring-1',
             safe
               ? 'bg-status-active/12 text-status-active ring-status-active/30'
               : danger ? 'bg-destructive/10 text-destructive ring-destructive/25' : 'bg-warning/15 text-warning ring-warning/30',
@@ -79,8 +79,8 @@ function Body({ assessment, answer }) {
       </header>
 
       <section className="shrink-0 px-4 pb-3 sm:px-5" aria-label={t('wifisafety.seen_title')}>
-        <h3 className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{t('wifisafety.seen_title')}</h3>
-        <ul className="flex flex-col gap-1 rounded-[12px] border border-border/70 bg-muted/30 p-2">
+        <h3 className="mb-1.5 text-[11.5px] font-semibold text-muted-foreground">{t('wifisafety.seen_title')}</h3>
+        <ul className="flex flex-col gap-1 rounded-2xl border border-border/70 bg-muted/30 p-2">
           {evidenceRows(assessment).map((row) => {
             const RowIcon = row.id === 'others' && row.tone === 'muted' ? CircleHelp : ROW_ICON[row.icon] || Network;
             return (
@@ -91,7 +91,7 @@ function Body({ assessment, answer }) {
             );
           })}
         </ul>
-        <div className="mt-2.5 rounded-[12px] border border-border/70 bg-background/60 px-3 py-2.5">
+        <div className="mt-2.5 rounded-2xl border border-border/70 bg-background/60 px-3 py-2.5">
           <h3 className="flex items-center gap-1.5 text-[11px] font-semibold text-foreground">
             <Lock className="size-3 text-muted-foreground" aria-hidden="true" />
             {t(safe ? 'wifisafety.risk_title_safe' : 'wifisafety.risk_title')}
@@ -109,14 +109,14 @@ function Body({ assessment, answer }) {
               className="h-auto w-full flex-col items-start gap-0.5 whitespace-normal py-2.5 text-left"
             >
               <span className="text-[12px]">{t('wifisafety.act_continue_safe')}</span>
-              <span className="text-[10px] font-normal opacity-85">{t('wifisafety.act_continue_safe_hint')}</span>
+              <span className="text-[10.5px] font-normal opacity-85">{t('wifisafety.act_continue_safe_hint')}</span>
             </Button>
             {pairButton}
           </>
         ) : (
           <>
             {pairButton}
-            <div className="flex flex-col gap-2 rounded-[10px] border border-border/70 bg-background/60 p-2.5">
+            <div className="flex flex-col gap-2 rounded-xl border border-border/70 bg-background/60 p-2.5">
               {danger && (
                 <label className="flex cursor-pointer items-start gap-2 text-[10.5px] leading-snug text-foreground">
                   <input
@@ -135,7 +135,7 @@ function Body({ assessment, answer }) {
                 className="h-auto w-full flex-col items-start gap-0.5 whitespace-normal py-2 text-left"
               >
                 <span className="text-[11.5px]">{t('wifisafety.act_continue')}</span>
-                <span className="text-[10px] font-normal opacity-80">{t('wifisafety.act_continue_hint')}</span>
+                <span className="text-[10.5px] font-normal opacity-80">{t('wifisafety.act_continue_hint')}</span>
               </Button>
             </div>
           </>
@@ -144,7 +144,7 @@ function Body({ assessment, answer }) {
         <Button variant="ghost" size="sm" autoFocus={!safe && !pairOk} onClick={() => answer('cancel')} className="w-full">
           {t('wifisafety.act_cancel')}
         </Button>
-        <p className="px-0.5 text-center text-[9.5px] leading-snug text-muted-foreground">{t('wifisafety.privacy')}</p>
+        <p className="px-0.5 text-center text-[10.5px] leading-snug text-muted-foreground">{t('wifisafety.privacy')}</p>
       </div>
     </div>
   );

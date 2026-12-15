@@ -58,7 +58,7 @@ function QuietButton({ icon: Icon, onClick, busy = false, children }) {
       type="button"
       onClick={onClick}
       disabled={busy}
-      className="flex h-9 min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-border/70 bg-background/70 px-2.5 text-[11px] font-semibold text-foreground outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:opacity-60"
+      className="flex h-9 min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-2xl border border-border/70 bg-background/70 px-2.5 text-[11px] font-semibold text-foreground outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:opacity-60"
     >
       <Icon className={cn('size-3.5 shrink-0 text-muted-foreground', busy && 'animate-pulse')} aria-hidden="true" />
       <span className="truncate">{children}</span>
@@ -162,7 +162,7 @@ export default function AdbSetupPanel({ resolved = false, version: knownVersion 
               <button
                 type="button"
                 onClick={adb.cancel}
-                className="inline-flex h-7 cursor-pointer items-center rounded-md px-2.5 text-[10.5px] font-semibold text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                className="inline-flex h-7 cursor-pointer items-center rounded-full px-2.5 text-[10.5px] font-semibold text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {t('startup.adb_vazgec')}
               </button>
@@ -183,7 +183,7 @@ export default function AdbSetupPanel({ resolved = false, version: knownVersion 
             </div>
 
             {problem && (
-              <div role="alert" className="mt-3.5 flex items-start gap-2 rounded-lg border border-window-close/35 bg-window-close/5 px-2.5 py-2">
+              <div role="alert" className="mt-3.5 flex items-start gap-2 rounded-2xl border border-window-close/35 bg-window-close/5 px-2.5 py-2">
                 <AlertTriangle className="mt-px size-3.5 shrink-0 text-window-close" aria-hidden="true" />
                 <div className="min-w-0">
                   <p className="text-[11px] font-semibold leading-snug text-foreground">{problem.title}</p>
@@ -209,14 +209,14 @@ export default function AdbSetupPanel({ resolved = false, version: knownVersion 
                     <span className="font-mono text-[10.5px] tabular-nums opacity-75">{t('startup.adb_boyut', { mb: snap.approx_mb })}</span>
                   ) : null}
                 </button>
-                <p className="mt-2 flex items-start gap-1.5 text-[10px] leading-relaxed text-muted-foreground">
+                <p className="mt-2 flex items-start gap-1.5 text-[10.5px] leading-relaxed text-muted-foreground">
                   <ShieldCheck className="mt-px size-3 shrink-0 text-status-active/80" aria-hidden="true" />
                   <span>{t('startup.adb_guven_notu', { dir: snap?.install_dir || '~/.opendex/platform-tools' })}</span>
                 </p>
 
                 <div className="my-3.5 flex items-center gap-2.5" role="separator">
                   <span className="h-px flex-1 bg-border/60" />
-                  <span className="text-[9.5px] font-semibold uppercase tracking-wider text-muted-foreground/80">{t('startup.adb_ya_da')}</span>
+                  <span className="text-[11.5px] font-semibold text-muted-foreground/80">{t('startup.adb_ya_da')}</span>
                   <span className="h-px flex-1 bg-border/60" />
                 </div>
               </>
@@ -230,14 +230,14 @@ export default function AdbSetupPanel({ resolved = false, version: knownVersion 
             </div>
 
             <div className="mt-3.5 flex items-center justify-between gap-3 border-t border-border/50 pt-3">
-              <p className="min-w-0 text-[10px] leading-snug text-muted-foreground" aria-live="polite">
+              <p className="min-w-0 text-[10.5px] leading-snug text-muted-foreground" aria-live="polite">
                 {adb.pending === 'recheck' ? t('startup.adb_araniyor') : t('startup.adb_otomatik_algila')}
               </p>
               <button
                 type="button"
                 onClick={adb.recheck}
                 disabled={adb.pending === 'recheck'}
-                className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2 text-[10.5px] font-semibold text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default"
+                className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-2 text-[10.5px] font-semibold text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default"
               >
                 <RotateCw className={cn('size-3', adb.pending === 'recheck' && 'animate-spin')} aria-hidden="true" />
                 {t('startup.adb_tekrar_ara')}

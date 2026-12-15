@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, LayoutGroup, motion } from 'framer-motion';
 import QRCode from 'qrcode';
 import {
   QrCode,
@@ -11,10 +11,8 @@ import {
   AlertCircle,
   ShieldCheck,
   ChevronDown,
-  ChevronUp,
   Wifi,
   Smartphone,
-  Check,
   RotateCw,
   AlertTriangle,
 } from 'lucide-react';
@@ -26,12 +24,21 @@ import { useDeviceHubStore } from '../devices/deviceHubStore.js';
 import { useWifiSafetyStore } from '../devices/wifiSafety/wifiSafetyStore.js';
 import { isPlainTcpPort } from '../devices/wifiSafety/wifiSafetyModel.js';
 import { t } from '../i18n/index.js';
+import { CARD } from '../flyout/parts.jsx';
+import { Kick } from '../ui/Kick.jsx';
+
+// The tray panel's language, one value each: pill fields and ink pill buttons, cards on the ground, a pill strip for a one-line hint.
+const FIELD = 'h-9 min-w-0 rounded-full bg-muted px-4 font-mono text-[11.5px] text-foreground outline-none transition-shadow duration-150 placeholder:text-muted-foreground focus:ring-2 focus:ring-ring';
+const INK = 'flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-primary text-[11.5px] font-semibold text-primary-foreground outline-none transition-[transform,opacity] duration-150 active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50';
+const NOTE = cn(CARD, 'p-3 text-[10.5px] leading-relaxed text-muted-foreground');
+const NOTE_TITLE = 'mb-1 flex items-center gap-1.5 text-[11px] font-semibold text-foreground';
+const STRIP = 'flex items-center gap-2 rounded-full bg-muted px-3 py-1.5';
 
 // ── Themed QR Skeleton ────────────────────────────────────────────────────────
 function QrCodeSkeleton() {
   return (
     <div className="flex flex-col items-center justify-center gap-2.5 w-full py-1">
-      <div className="relative size-[160px] rounded-xl border border-border/60 bg-muted/40 p-3 flex flex-col justify-between overflow-hidden">
+      <div className="relative size-[180px] rounded-[20px] bg-muted p-3 flex flex-col justify-between overflow-hidden">
         <div className="absolute inset-0 bg-gradient-to-r from-transparent via-foreground/[0.04] to-transparent animate-shimmer" />
         <div className="flex justify-between w-full">
           <div className="size-10 rounded-md border-4 border-primary/30 bg-primary/10 p-1 flex items-center justify-center">
@@ -139,7 +146,7 @@ export function ManualIpEntry({ initialIp = '' }) {
   return (
     <div className="flex flex-col gap-3 w-full">
       {/* Quick 5555 banner */}
-      <div className="rounded-lg border border-border/70 bg-muted/40 p-3">
+      <div className={cn(CARD, 'p-3')}>
         <div className="flex items-center gap-2 mb-1.5">
           <Zap className="size-3.5 shrink-0 text-primary" />
           <span className="text-[11.5px] font-semibold text-foreground">{t('wireless.en_hizli_yontem_tek_tikla_kablosuz')}</span>
@@ -152,7 +159,7 @@ export function ManualIpEntry({ initialIp = '' }) {
           onClick={switchTcpip}
           disabled={tcpipBusy || !usbSession}
           data-tooltip={t('wifisafety.tooltip_5555')}
-          className="flex items-center justify-center gap-2 w-full h-9 px-4 rounded-md bg-primary text-primary-foreground text-[11px] font-semibold transition-colors hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+          className={cn(INK, 'w-full')}
         >
           {tcpipBusy ? (
             <span className="size-3.5 rounded-full border-2 border-current border-t-transparent animate-spin" />
@@ -167,7 +174,7 @@ export function ManualIpEntry({ initialIp = '' }) {
       </div>
 
       {/* Manuel IP */}
-      <div className="rounded-lg border border-border/60 bg-background/60 p-3">
+      <div className={cn(CARD, 'p-3')}>
         <p className="text-[10.5px] text-muted-foreground mb-2.5">
           {t('wireless.veya_ip_ve_port_bilgilerini_manuel')}
         </p>
@@ -181,7 +188,7 @@ export function ManualIpEntry({ initialIp = '' }) {
             spellCheck={false}
             placeholder="192.168.1.105"
             required
-            className="flex-1 h-8 rounded-md border border-border/70 bg-background px-3 text-[11px] font-mono text-foreground placeholder:text-muted-foreground focus:border-primary focus:ring-1 focus:ring-primary/30 focus:outline-none transition-all"
+            className={cn(FIELD, 'flex-1')}
           />
           <input
             value={port}
@@ -192,12 +199,12 @@ export function ManualIpEntry({ initialIp = '' }) {
             placeholder={t('wireless.port')}
             required
             pattern="\d+"
-            className="w-24 h-8 rounded-md border border-border/70 bg-background px-3 text-[11px] font-mono text-foreground placeholder:text-muted-foreground focus:border-primary focus:ring-1 focus:ring-primary/30 focus:outline-none transition-all"
+            className={cn(FIELD, 'w-24')}
           />
           <button
             type="submit"
             disabled={busy}
-            className="h-8 px-3 rounded-md bg-primary text-primary-foreground text-[11px] font-semibold flex items-center gap-1.5 transition-colors hover:bg-primary/90 disabled:opacity-50 cursor-pointer"
+            className={cn(INK, 'px-4')}
           >
             {busy ? <span className="size-3 rounded-full border-2 border-current border-t-transparent animate-spin" /> : <ArrowRight className="size-3.5" />}
             <span>{busy ? t('common.baglaniyor') : t('common.baglan')}</span>
@@ -206,8 +213,8 @@ export function ManualIpEntry({ initialIp = '' }) {
       </div>
 
       {/* 5555 avantaj ipucu */}
-      <div className="rounded-lg border border-border/60 bg-muted/30 p-2.5 text-[10px] text-muted-foreground leading-relaxed">
-        <span className="font-semibold text-foreground block mb-0.5 flex items-center gap-1.5">
+      <div className={cn(NOTE, 'bg-transparent shadow-none')}>
+        <span className={NOTE_TITLE}>
           <ShieldCheck className="size-3.5 inline text-primary" /> {' '}{t('wireless.neden_5555_modu')}
         </span>
         {t('wireless.dinamik_port_veya_esleme_kodlariyla')}
@@ -297,14 +304,14 @@ export function PairingCodeEntry() {
           <CheckCircle2 className="size-4 text-status-active shrink-0" />
           <span>{t('wireless.cihaz_basariyla_eslestirildi')}</span>
         </div>
-        <div className="rounded-lg border border-border/60 bg-muted/40 p-3 text-[10.5px] text-muted-foreground leading-relaxed">
-          <span className="font-semibold text-foreground block mb-1 flex items-center gap-1.5">
+        <div className={NOTE}>
+          <span className={NOTE_TITLE}>
             <AlertCircle className="size-3.5 inline" /> {' '}{t('wireless.xiaomi_hyperos_samsung_ipucu')}
           </span>
           {t('common.telefonda')}{' '} <b className="text-foreground">{t('wireless.kablosuz_hata_ayiklama')}</b> {' '}{t('wireless.anahtarini_bir_kez_kapatip_tekrar')}
         </div>
-        <div className="rounded-lg border border-border/70 bg-muted/40 p-3 text-[10.5px] text-muted-foreground leading-relaxed">
-          <span className="font-semibold text-foreground block mb-1 flex items-center gap-1.5 text-[11px]">
+        <div className={NOTE}>
+          <span className={NOTE_TITLE}>
             <AlertTriangle className="size-3.5 inline text-warning shrink-0" /> {' '}{t('wireless.port_numarasi_bos_gorunmuyor_mu')}
           </span>
           {t('wireless.telefonunuz_hotspot_erisim_noktasi')}{' '} <b className="text-foreground">{t('wireless.5555_usb')}</b> {' '}{t('wireless.sekmesini_kullanin_veya_laptop_tan')}
@@ -313,7 +320,7 @@ export function PairingCodeEntry() {
           {t('wireless.ana_ekrandaki')}{' '} <b className="text-foreground">{t('wireless.ip_adresi_ve_baglanti_noktasi')}</b> {' '}{t('wireless.satirindan_baglanti_portunu_girin')}
         </p>
         <form onSubmit={connect} className="flex items-center gap-2 w-full">
-          <span className="h-8 flex items-center px-3 rounded-md border border-border/70 bg-muted/50 text-[11px] font-mono text-muted-foreground shrink-0">
+          <span className="flex h-9 shrink-0 items-center rounded-full bg-muted/60 px-4 font-mono text-[11.5px] text-muted-foreground">
             {ip} :
           </span>
           <input
@@ -326,12 +333,12 @@ export function PairingCodeEntry() {
             required
             autoFocus
             pattern="\d+"
-            className="flex-1 h-8 rounded-md border border-border/70 bg-background px-3 text-[11px] font-mono text-foreground placeholder:text-muted-foreground focus:border-primary focus:ring-1 focus:ring-primary/30 focus:outline-none transition-all"
+            className={cn(FIELD, 'flex-1')}
           />
           <button
             type="submit"
             disabled={connectBusy}
-            className="h-8 px-3 rounded-md bg-primary text-primary-foreground text-[11px] font-semibold flex items-center gap-1.5 transition-colors hover:bg-primary/90 disabled:opacity-50 cursor-pointer"
+            className={cn(INK, 'px-4')}
           >
             {connectBusy ? <span className="size-3 rounded-full border-2 border-current border-t-transparent animate-spin" /> : <ArrowRight className="size-3.5" />}
             <span>{connectBusy ? t('common.baglaniyor') : t('common.baglan')}</span>
@@ -344,8 +351,8 @@ export function PairingCodeEntry() {
   return (
     <form onSubmit={pair} className="flex flex-col gap-3 w-full">
       {/* Hotspot limitation warning */}
-      <div className="rounded-lg border border-border/70 bg-muted/40 p-3 text-[10.5px] text-muted-foreground leading-relaxed">
-        <span className="font-semibold text-foreground block mb-1 flex items-center gap-1.5 text-[11px]">
+      <div className={NOTE}>
+        <span className={NOTE_TITLE}>
           <AlertTriangle className="size-3.5 inline text-warning shrink-0" />
           {t('wireless.telefon_hotspot_olamaz')}
         </span>
@@ -365,7 +372,7 @@ export function PairingCodeEntry() {
           spellCheck={false}
           placeholder={t('wireless.ip_192_168_1_105')}
           required
-          className="flex-1 h-8 rounded-md border border-border/70 bg-background px-3 text-[11px] font-mono text-foreground placeholder:text-muted-foreground focus:border-primary focus:ring-1 focus:ring-primary/30 focus:outline-none transition-all"
+          className={cn(FIELD, 'flex-1')}
         />
         <input
           value={pairPort}
@@ -376,7 +383,7 @@ export function PairingCodeEntry() {
           placeholder={t('wireless.esleme_portu')}
           required
           pattern="\d+"
-          className="w-28 h-8 rounded-md border border-border/70 bg-background px-3 text-[11px] font-mono text-foreground placeholder:text-muted-foreground focus:border-primary focus:ring-1 focus:ring-primary/30 focus:outline-none transition-all"
+          className={cn(FIELD, 'w-28')}
         />
       </div>
 
@@ -394,7 +401,7 @@ export function PairingCodeEntry() {
             value={val}
             onChange={(e) => handleDigitChange(idx, e.target.value)}
             onKeyDown={(e) => handleKeyDown(idx, e)}
-            className="size-10 rounded-md border border-border/70 bg-background text-center text-sm font-mono font-bold text-foreground focus:border-primary focus:ring-2 focus:ring-primary/25 focus:outline-none transition-all"
+            className={cn('size-11 rounded-2xl text-center font-mono text-[15px] font-bold text-foreground outline-none transition-[background-color,box-shadow] duration-150 focus:ring-2 focus:ring-ring', val ? 'bg-card shadow-xs ring-1 ring-border/70' : 'bg-muted')}
           />
         ))}
       </div>
@@ -402,7 +409,7 @@ export function PairingCodeEntry() {
       <button
         type="submit"
         disabled={busy}
-        className="h-9 w-full flex items-center justify-center gap-2 rounded-md bg-primary text-primary-foreground text-[11px] font-semibold transition-colors hover:bg-primary/90 disabled:opacity-50 cursor-pointer"
+        className={cn(INK, 'w-full')}
       >
         {busy ? (
           <span className="size-3.5 rounded-full border-2 border-current border-t-transparent animate-spin" />
@@ -415,8 +422,8 @@ export function PairingCodeEntry() {
       </button>
 
       {/* Nereden Alırım Rehberi */}
-      <div className="rounded-lg border border-border/60 bg-muted/30 p-2.5 text-[10px] text-muted-foreground leading-relaxed">
-        <span className="font-semibold text-foreground block mb-0.5 flex items-center gap-1.5">
+      <div className={cn(NOTE, 'bg-transparent shadow-none')}>
+        <span className={NOTE_TITLE}>
           <Smartphone className="size-3.5 inline text-primary" /> {' '}{t('wireless.kodu_nereden_alirim')}
         </span>
         {t('common.telefonda')}{' '} <b className="text-foreground">{t('wireless.ayarlar_gelistirici_secenekleri')}</b> {' '}{t('wireless.menusune_girip')}{' '} <b className="text-foreground">{t('wireless.cihazi_esleme_koduyla_esle')}</b> {' '}{t('wireless.secenegine_dokunun')}
@@ -484,120 +491,114 @@ export default function PairingMethods({ className }) {
     { id: 'ip',   label: t('wireless.5555_usb_2'),    desc: t('wireless.tek_tikla_kablosuz'),   icon: Zap, tip: t('wifisafety.tooltip_5555') },
   ];
 
+  // The content slides the way the chosen tile moved (as the tray panel's pages do).
+  const order = TABS.map((tab) => tab.id);
+  const [shown, setShown] = useState({ id: activeTab, dir: 0 });
+  if (shown.id !== activeTab) setShown({ id: activeTab, dir: Math.sign(order.indexOf(activeTab) - order.indexOf(shown.id)) });
+
   return (
-        <div className={cn('flex flex-col gap-4', className)}>
+    <div className={cn('flex flex-col gap-3', className)}>
+      {/* Method: three tiles, the chosen one carries the ink; it slides to the next one pressed. */}
+      <LayoutGroup id="pairing-methods">
+        <div role="group" aria-label={t('devices.add_new_device')} className="grid shrink-0 grid-cols-3 gap-1.5">
+          {TABS.map((tab) => {
+            const active = activeTab === tab.id;
+            const Icon = tab.icon;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                aria-pressed={active}
+                data-tooltip={tab.tip}
+                className={cn(
+                  'group relative flex min-w-0 cursor-pointer flex-col items-start gap-0.5 rounded-2xl px-3 py-2.5 text-left outline-none transition-[background-color,transform] duration-150 focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98]',
+                  active ? 'z-10 text-primary-foreground' : 'z-0 bg-muted hover:bg-accent',
+                )}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="pairing-method-ink"
+                    aria-hidden="true"
+                    className="absolute inset-0 rounded-2xl bg-primary"
+                    transition={{ type: 'spring', stiffness: 420, damping: 36 }}
+                  />
+                )}
+                <span className="relative flex items-center gap-1.5">
+                  <Kick on={active}><Icon className={cn('size-3.5 shrink-0', !active && 'text-muted-foreground')} strokeWidth={2} /></Kick>
+                  <span className="truncate text-[11.5px] font-semibold leading-[15px]">{tab.label}</span>
+                </span>
+                <span className={cn('relative truncate pl-5 text-[10px] leading-tight', active ? 'text-primary-foreground/70' : 'text-muted-foreground')}>
+                  {tab.desc}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </LayoutGroup>
 
-          {/* Tab Switcher */}
-          <div className="grid grid-cols-3 gap-1.5 shrink-0">
-            {TABS.map((tab) => {
-              const active = activeTab === tab.id;
-              const Icon = tab.icon;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setActiveTab(tab.id)}
-                  aria-pressed={active}
-                  data-tooltip={tab.tip}
-                  className={cn(
-                    'flex flex-col items-start gap-0.5 p-2.5 rounded-md border text-left transition-colors cursor-pointer',
-                    active
-                      ? 'border-primary bg-primary/8 shadow-xs'
-                      : 'border-border/60 bg-background/70 hover:border-border hover:bg-background'
-                  )}
-                >
-                  <span className="flex items-center gap-1.5">
-                    <Icon className={cn('size-3.5 shrink-0', active ? 'text-primary' : 'text-muted-foreground')} />
-                    <span className={cn('text-[11px] font-semibold leading-[15px]', active ? 'text-foreground' : 'text-foreground/80')}>
-                      {tab.label}
-                    </span>
-                    {active && (
-                      <span className="ml-auto grid size-3.5 shrink-0 place-items-center rounded-full border border-primary bg-primary text-primary-foreground">
-                        <Check className="size-2.5" />
-                      </span>
-                    )}
-                  </span>
-                  <span className="text-[9.5px] text-muted-foreground leading-tight pl-5">
-                    {tab.desc}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Tab Content — Smooth animated layout transition */}
+      {/* The chosen method: its height glides, its content slides in from the side it was chosen on. */}
+      <motion.div layout transition={{ layout: { duration: 0.32, ease: [0.32, 0.72, 0, 1] } }} className="relative overflow-hidden">
+        <AnimatePresence mode="popLayout" initial={false} custom={shown.dir}>
           <motion.div
-            layout
-            transition={{ layout: { duration: 0.26, ease: [0.4, 0, 0.2, 1] } }}
-            className="relative"
+            key={activeTab}
+            custom={shown.dir}
+            variants={SLIDE}
+            initial="enter"
+            animate="center"
+            exit="leave"
+            transition={{ duration: 0.32, ease: [0.32, 0.72, 0, 1] }}
+            className="flex w-full flex-col gap-2.5"
           >
-          <AnimatePresence mode="popLayout" initial={false}>
             {/* ── QR Kod ── */}
             {activeTab === 'qr' && (
-              <motion.div
-                key="tab-qr"
-                initial={{ opacity: 0, y: 8, scale: 0.98 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -8, scale: 0.98 }}
-                transition={{ duration: 0.18, ease: 'easeOut' }}
-                className="flex flex-col gap-2.5 w-full"
-              >
-                {/* Info strip */}
-                <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-border/60 bg-muted/40">
-                  <Wifi className="size-3 shrink-0 text-primary" />
+              <>
+                <div className={STRIP}>
+                  <Wifi className="size-3.5 shrink-0 text-muted-foreground" strokeWidth={2} />
                   <span className="text-[10.5px] text-muted-foreground">
                     {t('wireless.wi_fi_agi_icin_ideal_windows_aginizin')}{' '} <b className="text-foreground">{t('wireless.ozel_ag')}</b> {' '}{t('wireless.oldugundan_emin_olun')}
                   </span>
                 </div>
 
-                {/* Hotspot limitation warning */}
-                <div className="rounded-lg border border-border/70 bg-muted/40 p-3 text-[10.5px] text-muted-foreground leading-relaxed">
-                  <span className="font-semibold text-foreground block mb-1 flex items-center gap-1.5 text-[11px]">
-                    <AlertTriangle className="size-3.5 inline text-warning shrink-0" />
+                <div className={NOTE}>
+                  <span className={NOTE_TITLE}>
+                    <AlertTriangle className="size-3.5 shrink-0 text-warning" />
                     {t('wireless.onemli_ag_kurali_telefon_hotspot')}
                   </span>
                   {t('wireless.telefon_dagitici_hotspot_laptop_alici_2')}{' '} <b className="text-foreground">{t('wireless.ayni_wi_fi_agina')}</b> {' '}{t('wireless.bagli_olmali_veya')}{' '} <b className="text-foreground">{t('wireless.laptop_un_mobil_etkin_noktasi')}</b> {' '}{t('wireless.acilmalidir_ya_da')}{' '} <b className="text-foreground">{t('wireless.5555_usb')}</b> {' '}{t('wireless.sekmesini_kullanin')}
                 </div>
 
-                <p className="text-[10.5px] text-muted-foreground leading-relaxed">
+                <p className="px-1 text-[10.5px] leading-relaxed text-muted-foreground">
                   {t('common.telefonda')}{' '} <b className="text-foreground">{t('wireless.ayarlar_gelistirici_secenekleri_2')}</b> {' '}{t('wireless.yolunu_izleyip_bu_kodu_tarayin')}
                 </p>
 
-                {/* QR display */}
                 <div className="flex flex-col items-center gap-2 py-0.5">
                   {loading ? (
                     <QrCodeSkeleton />
                   ) : error ? (
-                    <div className="flex flex-col items-center gap-2.5 w-full p-4 rounded-lg border border-border/60 bg-muted/35">
-                      <AlertTriangle className="size-5 text-muted-foreground" />
-                      <p className="text-[11px] font-semibold text-foreground">{t('wireless.qr_kod_uretilemedi')}</p>
-                      <p className="text-[10px] text-muted-foreground text-center">{error}</p>
-                      <button
-                        type="button"
-                        onClick={fetchQr}
-                        className="flex items-center gap-1.5 h-8 px-3 rounded-md bg-primary text-primary-foreground text-[11px] font-semibold transition-colors hover:bg-primary/90 cursor-pointer"
-                      >
+                    <div className={cn(CARD, 'flex w-full flex-col items-center gap-2.5 p-4')}>
+                      <span className="grid size-10 place-items-center rounded-full bg-muted text-muted-foreground">
+                        <AlertTriangle className="size-5" strokeWidth={1.8} />
+                      </span>
+                      <p className="text-[11.5px] font-semibold text-foreground">{t('wireless.qr_kod_uretilemedi')}</p>
+                      <p className="text-center text-[10.5px] text-muted-foreground">{error}</p>
+                      <button type="button" onClick={fetchQr} className={cn(INK, 'px-4')}>
                         <RotateCw className="size-3.5" />
                         <span>{t('wireless.tekrar_dene')}</span>
                       </button>
                     </div>
                   ) : qrDataUrl ? (
                     <div className="flex flex-col items-center gap-2">
-                      <div className="p-2 bg-white rounded-lg border border-border/60 shadow-sm">
-                        <img
-                          src={qrDataUrl}
-                          alt={t('wireless.opendex_wireless_pairing_qr')}
-                          className="size-[160px] rounded block"
-                        />
-                      </div>
-                      <button
-                        type="button"
-                        onClick={fetchQr}
-                        className="flex items-center gap-1.5 text-[10.5px] font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                      <motion.div
+                        key={qrDataUrl}
+                        initial={{ opacity: 0, scale: 0.96 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                        className="rounded-[20px] bg-white p-2.5 shadow-xs ring-1 ring-border/70"
                       >
-                        <RefreshCw className="size-3" />
-                        <span>{t('wireless.kodu_yenile')}</span>
-                      </button>
+                        <img src={qrDataUrl} alt={t('wireless.opendex_wireless_pairing_qr')} className="block size-[160px] rounded-lg" />
+                      </motion.div>
+                      <RefreshButton onClick={fetchQr} />
                     </div>
                   ) : null}
                 </div>
@@ -610,132 +611,110 @@ export default function PairingMethods({ className }) {
                       animate={{ opacity: 1, height: 'auto' }}
                       exit={{ opacity: 0, height: 0 }}
                       onClick={() => setActiveTab('code')}
-                      className="flex w-full items-center gap-2 rounded-md border border-warning/30 bg-warning/10 px-2.5 py-2 text-left transition-colors hover:bg-warning/15 cursor-pointer"
+                      className="flex w-full cursor-pointer items-center gap-2.5 overflow-hidden rounded-2xl bg-warning/10 px-3 py-2.5 text-left outline-none ring-1 ring-warning/30 transition-colors hover:bg-warning/15 focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <AlertTriangle className="size-3.5 shrink-0 text-warning" />
                       <span className="min-w-0 flex-1 text-[10.5px] leading-snug text-foreground">
                         {t('wireless.telefon_taramiyor_gibi_mi_gorunuyor')}{' '} <b className="font-semibold">{t('wireless.6_haneli_kod')}</b> {' '}{t('wireless.mdns_gerektirmez')}
                       </span>
+                      <ArrowRight className="size-3.5 shrink-0 text-muted-foreground" />
                     </motion.button>
                   )}
                 </AnimatePresence>
-              </motion.div>
+              </>
             )}
 
             {/* ── 6 Haneli Kod ── */}
             {activeTab === 'code' && (
-              <motion.div
-                key="tab-code"
-                initial={{ opacity: 0, y: 8, scale: 0.98 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -8, scale: 0.98 }}
-                transition={{ duration: 0.18, ease: 'easeOut' }}
-                className="flex flex-col gap-2.5 w-full"
-              >
-                <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-border/60 bg-muted/40">
-                  <ShieldCheck className="size-3 shrink-0 text-primary" />
-                  <span className="text-[10.5px] text-muted-foreground">
-                    {t('wireless.mdns_ve_guvenlik_duvari_engellerini')}
-                  </span>
+              <>
+                <div className={STRIP}>
+                  <ShieldCheck className="size-3.5 shrink-0 text-muted-foreground" strokeWidth={2} />
+                  <span className="text-[10.5px] text-muted-foreground">{t('wireless.mdns_ve_guvenlik_duvari_engellerini')}</span>
                 </div>
                 <PairingCodeEntry />
-              </motion.div>
+              </>
             )}
 
             {/* ── 5555 / USB ── */}
             {activeTab === 'ip' && (
-              <motion.div
-                key="tab-ip"
-                initial={{ opacity: 0, y: 8, scale: 0.98 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -8, scale: 0.98 }}
-                transition={{ duration: 0.18, ease: 'easeOut' }}
-                className="flex flex-col gap-2.5 w-full"
-              >
-                <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-border/60 bg-muted/40">
-                  <Zap className="size-3 shrink-0 text-primary" />
-                  <span className="text-[10.5px] text-muted-foreground">
-                    {t('wireless.kabloyu_1_kez_tak_sonsuza_dek')}
-                  </span>
+              <>
+                <div className={STRIP}>
+                  <Zap className="size-3.5 shrink-0 text-muted-foreground" strokeWidth={2} />
+                  <span className="text-[10.5px] text-muted-foreground">{t('wireless.kabloyu_1_kez_tak_sonsuza_dek')}</span>
                 </div>
                 <ManualIpEntry />
-              </motion.div>
+              </>
             )}
-          </AnimatePresence>
           </motion.div>
+        </AnimatePresence>
+      </motion.div>
 
-          {/* ── Ağ Mimarisi Accordion ──────────────────────────────────── */}
-          <div className="border-t border-border/50 pt-3">
-            <button
-              type="button"
-              onClick={() => setShowArchGuide((p) => !p)}
-              className="flex items-center justify-between w-full text-left group cursor-pointer"
+      {/* ── Why a private network: a section that opens in place ── */}
+      <motion.section layout="position" className={cn(CARD, 'overflow-hidden')}>
+        <button
+          type="button"
+          aria-expanded={showArchGuide}
+          onClick={() => setShowArchGuide((p) => !p)}
+          className="group flex h-11 w-full cursor-pointer items-center gap-2 px-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        >
+          <ShieldCheck className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.8} />
+          <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-foreground">{t('wireless.neden_ozel_ag_private_gereklidir')}</span>
+          <ChevronDown className={cn('size-3.5 shrink-0 text-muted-foreground transition-transform duration-200', showArchGuide && 'rotate-180')} />
+        </button>
+        <AnimatePresence initial={false}>
+          {showArchGuide && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              transition={{ duration: 0.28, ease: [0.32, 0.72, 0, 1] }}
+              className="overflow-hidden"
             >
-              <div className="flex items-center gap-2">
-                <ShieldCheck className="size-3.5 shrink-0 text-muted-foreground" />
-                <span className="text-[11px] font-semibold text-foreground group-hover:text-primary transition-colors">
-                  {t('wireless.neden_ozel_ag_private_gereklidir')}
-                </span>
-              </div>
-              {showArchGuide
-                ? <ChevronUp className="size-3.5 text-muted-foreground" />
-                : <ChevronDown className="size-3.5 text-muted-foreground" />
-              }
-            </button>
+              <ol className="flex flex-col gap-2 px-3 pb-3">
+                {[
+                  { num: '1', title: t('wireless.windows_guvenlik_duvari_ozel_ag_kurali'), body: t('wireless.ag_profili_ortak_public_ise_windows') },
+                  { num: '2', title: t('wireless.android_hotspot_izolasyonu'), body: t('wireless.tasinabilir_hotspot_aglarinda_android') },
+                  { num: '3', title: t('wireless.opendex_cozumu'), body: t('wireless.6_haneli_kod_ve_5555_modu_mdns_i'), accent: true },
+                ].map((item) => (
+                  <li key={item.num} className="flex items-start gap-2.5">
+                    <span className={cn('grid size-5 shrink-0 place-items-center rounded-full text-[10px] font-bold tabular-nums', item.accent ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground')}>
+                      {item.num}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="mb-0.5 text-[11px] font-semibold leading-tight text-foreground">{item.title}</p>
+                      <p className="text-[10.5px] leading-relaxed text-muted-foreground">{item.body}</p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </motion.section>
+    </div>
+  );
+}
 
-            <AnimatePresence>
-              {showArchGuide && (
-                <motion.div
-                  initial={{ opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: 'auto' }}
-                  exit={{ opacity: 0, height: 0 }}
-                  className="overflow-hidden"
-                >
-                  <div className="mt-2.5 flex flex-col gap-1.5">
-                    {[
-                      {
-                        num: '1',
-                        title: t('wireless.windows_guvenlik_duvari_ozel_ag_kurali'),
-                        body: t('wireless.ag_profili_ortak_public_ise_windows'),
-                      },
-                      {
-                        num: '2',
-                        title: t('wireless.android_hotspot_izolasyonu'),
-                        body: t('wireless.tasinabilir_hotspot_aglarinda_android'),
-                      },
-                      {
-                        num: '3',
-                        title: t('wireless.opendex_cozumu'),
-                        body: t('wireless.6_haneli_kod_ve_5555_modu_mdns_i'),
-                        accent: true,
-                      },
-                    ].map((item) => (
-                      <div
-                        key={item.num}
-                        className={cn(
-                          'flex items-start gap-2.5 rounded-md border p-2.5',
-                          item.accent
-                            ? 'border-border/60 bg-primary/5'
-                            : 'border-border/60 bg-background/60'
-                        )}
-                      >
-                        <span className={cn(
-                          'text-[10px] font-bold shrink-0 mt-0.5',
-                          item.accent ? 'text-primary' : 'text-muted-foreground'
-                        )}>
-                          {item.num}.
-                        </span>
-                        <div>
-                          <p className="text-[11px] font-semibold text-foreground leading-tight mb-0.5">{item.title}</p>
-                          <p className="text-[10px] text-muted-foreground leading-relaxed">{item.body}</p>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
-        </div>
+// A method's content: in from the side it was chosen on, out to the other.
+const SLIDE = {
+  enter: (dir) => ({ x: dir === 0 ? 0 : `${dir * 40}%`, opacity: 0 }),
+  center: { x: 0, opacity: 1 },
+  leave: (dir) => ({ x: dir === 0 ? 0 : `${dir * -40}%`, opacity: 0 }),
+};
+
+/** "Refresh the code": the arrows give a full turn each press. */
+function RefreshButton({ onClick }) {
+  const [turns, setTurns] = useState(0);
+  return (
+    <button
+      type="button"
+      onClick={() => { setTurns((n) => n + 1); onClick(); }}
+      className="flex h-7 cursor-pointer items-center gap-1.5 rounded-full px-3 text-[11px] font-semibold text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <motion.span className="grid" animate={{ rotate: turns * 360 }} transition={{ type: 'spring', stiffness: 220, damping: 20 }}>
+        <RefreshCw className="size-3.5" strokeWidth={2} />
+      </motion.span>
+      <span>{t('wireless.kodu_yenile')}</span>
+    </button>
   );
 }
