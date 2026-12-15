@@ -113,9 +113,16 @@ async def wait_for_app_lock_unlock(
     —           süre doldu                                         ``app_lock_timeout``
     ==========  ===============================================  ==========================
 
+    Odak telefonun genelidir; "başka" görülünce pencerenin KENDİ ekranına da bakılır: kilit orada hâlâ duruyorsa beklemeye
+    devam, uygulama oradaysa açıldı (alan günlüğü 2026-12-13: odak Display 0'daki ana ekrana geçti, kilit display 84'te
+    bekliyordu, bekleyici iki kez yanlışlıkla "iptal" dedi).
+
     ``fresh=True`` ("Tekrar dene"): uygulama önce ZORLA DURDURULUR. Kilidi jestle iptal ettiyseniz görev
     telefonda arka planda yaşar; yeniden başlatma niyeti onu OEM kilidi TETİKLEMEDEN öne alabilir. Taze
-    (soğuk) başlatma kilit sorusunu garanti eder — "pencereyi kapat-aç"ın işe yaramasının nedeni bu.
+    (soğuk) başlatma kilit sorusunu garanti eder — "pencereyi kapat-aç"ın işe yaramasının nedeni bu. Taze başlatma
+    pencerenin KENDİ ekranında yapılır (ilk soru da orada çıkar): Display 0'a `monkey` ile başlatılan uygulama HyperOS'ta
+    hiç öne gelmiyordu, ana ekran odakta kalıyor ve bekleyici 4 sn sonra "iptal" diyordu (alan günlüğü 2026-12-13,
+    Mesajlar, display 82). Soğuk açılış sürdüğü için kilit görülmeden "iptal" kararı da daha geç verilir.
 
     ``is_alive``: pencere kapanınca / yeni deneme başlayınca False döner; bekleyici hiçbir bildirim
     yayınlamadan çıkar (kapanmış pencere için "kilit açıldı" denmesin).
@@ -147,9 +154,21 @@ async def wait_for_app_lock_unlock(
         message=PENDING_MESSAGE,
     )
 
-    # (Re)launch on Display 0 so AppLock definitely owns Display 0
-    with contextlib.suppress(Exception):
-        await adb.shell(f"monkey -p {shlex.quote(pkg_name)} -c android.intent.category.LAUNCHER 1", serial=serial, timeout_s=2.0)
+    if fresh:
+        # The retry starts the app where its window is: the lock asks there, as it did the first time.
+        target = (display_of() if display_of is not None else None) or disp_id
+        try:
+            # Full screen, as the window's display shows it (a VD start may otherwise come up as a small freeform window).
+            out = await android_shell.bring_to_front(adb, serial, pkg_name, target, windowing_mode=1, timeout_s=3.0)
+            wlog.info("🔁 [KİLİT: YENİDEN İSTE] %s Display %s üzerinde taze başlatıldı (%s)", pkg_name, target, (out or "").strip()[:120])
+        except Exception as exc:  # noqa: BLE001 — the watch below still decides; the user is told by its outcome
+            wlog.warning("🔁 [KİLİT: YENİDEN İSTE] %s Display %s üzerinde başlatılamadı: %s", pkg_name, target, exc)
+    else:
+        # (Re)launch on Display 0 so AppLock definitely owns Display 0
+        with contextlib.suppress(Exception):
+            await adb.shell(f"monkey -p {shlex.quote(pkg_name)} -c android.intent.category.LAUNCHER 1", serial=serial, timeout_s=2.0)
+    # Without the lock seen yet, "the lock went away" is only believed after this long: a force-stopped app starts cold.
+    unseen_grace_s = 6.0 if fresh else 4.0
 
     outcome = "timeout"
     seen_locked = False
@@ -184,6 +203,17 @@ async def wait_for_app_lock_unlock(
         if not (curr_focus or "").strip():
             continue  # okuma başarısız/boş: karar verme
         state = classify_focus(curr_focus, pkg_name)
+        if state == "other":
+            # The focus is the phone's, not the window's: it can move to the launcher on Display 0 while the lock still waits on
+            # the window's display (field log 2026-12-13, display 84: "cancelled" twice while AppLockActivity stayed visible there,
+            # so "Kilidi yeniden iste" never seemed to work). The window's own display has the last word.
+            here = (display_of() if display_of is not None else None) or disp_id
+            if here and str(here) != "0":
+                with contextlib.suppress(Exception):
+                    on_display = await device_queries.lock_state_on_display(adb, serial, str(here), pkg_name, timeout_s=1.5)
+                    if on_display is not None:
+                        state = on_display
+                        curr_focus = f"{curr_focus.strip()} (Display {here}: {on_display})"
         wlog.debug("[KİLİT: YOKLAMA] %s odak=%s durum=%s", pkg_name, curr_focus.strip()[:120], state)
         if state != last_state:
             wlog.info(
@@ -200,9 +230,9 @@ async def wait_for_app_lock_unlock(
             outcome = "unlocked"
             break
         # "other": kilit ekranı gitti ama uygulama da yok. Geçici geçişleri (biyometrik sonrası) elemek için
-        # art arda 3 yoklama ve (kilit görüldüyse VEYA 4 sn geçtiyse) iptal say.
+        # art arda 3 yoklama ve (kilit görüldüyse VEYA kilit hiç görülmeden bekleme payı geçtiyse) iptal say.
         other_streak += 1
-        if other_streak >= 3 and (seen_locked or (loop.time() - start_time) > 4.0):
+        if other_streak >= 3 and (seen_locked or (loop.time() - start_time) > unseen_grace_s):
             outcome = "cancelled"
             break
 

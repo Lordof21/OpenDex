@@ -138,12 +138,91 @@ async def test_empty_focus_reading_never_counts_as_cancel():
 
 @pytest.mark.asyncio
 async def test_retry_is_a_fresh_launch_that_forces_the_lock_prompt_again():
-    """'Tekrar dene': önce zorla durdur (taze başlatma), sonra başlat — kilit yeniden sorulur."""
+    """'Tekrar dene': önce zorla durdur (taze başlatma), sonra PENCERENİN KENDİ EKRANINDA başlat — kilit orada yeniden sorulur.
+    REGRESYON (2026-12-13): Display 0'a monkey ile başlatma HyperOS'ta uygulamayı öne getirmiyordu; kilit hiç sorulmuyordu."""
     adb, ev = _Adb([LOCK_FOCUS, APP_FOCUS]), _Events()
     assert await _run(adb, ev, timeout_s=5.0, fresh=True) is True
     stop_i = next(i for i, c in enumerate(adb.calls) if c == f"am force-stop {PKG}")
-    launch_i = next(i for i, c in enumerate(adb.calls) if c.startswith(f"monkey -p {PKG}"))
+    launch_i = next(i for i, c in enumerate(adb.calls) if c.startswith("am start --display 7 --windowingMode 1"))
     assert stop_i < launch_i
+    assert not any(c.startswith("monkey") for c in adb.calls)
+
+
+@pytest.mark.asyncio
+async def test_retry_waits_longer_for_a_cold_start_before_calling_it_cancelled(monkeypatch):
+    """A force-stopped app starts cold: the home screen in focus for the first seconds is not a cancel yet."""
+    from app.windows import window_lifecycle_coordinator as coord
+
+    clock = {"t": 0.0}
+
+    class _Loop:
+        def time(self):
+            return clock["t"]
+
+    async def fast_sleep(seconds):
+        clock["t"] += seconds
+
+    class _SlowAdb(_Adb):
+        async def shell(self, cmd, *, serial=None, timeout_s=3.0):
+            if "mCurrentFocus" in cmd:
+                clock["t"] += 0.5
+            return await super().shell(cmd, serial=serial, timeout_s=timeout_s)
+
+    monkeypatch.setattr(coord.asyncio, "get_event_loop", lambda: _Loop())
+    monkeypatch.setattr(coord.asyncio, "sleep", fast_sleep)
+    # home for 5 s (cold start), then the lock, then the app
+    adb, ev = _SlowAdb([HOME_FOCUS] * 10 + [LOCK_FOCUS, APP_FOCUS]), _Events()
+    assert await _run(adb, ev, timeout_s=15.0, fresh=True) is True
+    assert "app_lock_cancelled" not in ev.kinds()
+
+
+class _DumpAdb(_Adb):
+    """`dumpsys activity activities` answers with the lock still on display 7 (the window's) — the phone's focus is elsewhere."""
+
+    async def shell(self, cmd, *, serial=None, timeout_s=3.0):
+        if cmd == "dumpsys activity activities":
+            self.calls.append(cmd)
+            return (
+                "Display #0 (activities from top to bottom):\n  * Task{1 #1 A=com.miui.home}\n"
+                "Display #7 (activities from top to bottom):\n"
+                "  * ActivityRecord{9f u0 com.miui.securitycenter/com.miui.applicationlock.AppLockActivity t4573}\n"
+            )
+        return await super().shell(cmd, serial=serial, timeout_s=timeout_s)
+
+
+@pytest.mark.asyncio
+async def test_focus_on_the_phone_home_screen_is_not_a_cancel_while_the_lock_waits_on_the_window_display():
+    """REGRESYON (alan günlüğü 2026-12-13, display 84): odak Display 0'daki ana ekrana geçti, AppLockActivity pencerenin ekranında
+    görünür kaldı; bekleyici yine de "iptal" dedi — "Kilidi yeniden iste" hiç çalışmıyor gibiydi."""
+    adb, ev = _DumpAdb([LOCK_FOCUS, HOME_FOCUS]), _Events()
+    assert await _run(adb, ev, timeout_s=0.3, fresh=True) is False
+    assert "app_lock_cancelled" not in ev.kinds()
+    assert ev.kinds()[-1] == "app_lock_timeout"
+
+
+@pytest.mark.asyncio
+async def test_an_unlock_on_the_window_display_counts_even_while_the_focus_stays_on_display_0(monkeypatch):
+    """Parmak izi telefonda okutulunca uygulama pencerenin ekranında açılır; telefonun odağı ana ekranda kalabilir."""
+    from app.device import daemon_registry
+
+    seen = {"n": 0}
+
+    class _Tops:
+        async def top_activities(self):
+            seen["n"] += 1
+            top = "com.miui.securitycenter/com.miui.applicationlock.AppLockActivity" if seen["n"] < 3 \
+                else f"{PKG}/com.google.android.finsky.activities.MainActivity"
+            return [
+                {"task": 1, "display": 0, "visible": True, "top": "com.miui.home/.launcher.Launcher"},
+                {"task": 4573, "display": 7, "visible": True, "top": top},
+            ]
+
+    real_live = daemon_registry.live
+    monkeypatch.setattr(daemon_registry, "live", lambda cap: _Tops() if cap == "top_activities" else real_live(cap))
+    adb, ev = _Adb([LOCK_FOCUS, HOME_FOCUS]), _Events()
+    assert await _run(adb, ev, timeout_s=5.0, fresh=True) is True
+    assert ev.kinds()[-1] == "app_lock_resolved"
+    assert "app_lock_cancelled" not in ev.kinds()
 
 
 # ---------------------------------------------------------------- görev takibi

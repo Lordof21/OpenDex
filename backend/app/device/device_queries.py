@@ -38,6 +38,26 @@ async def app_lock_visible(adb: Any, serial: str, *, timeout_s: float = 1.5) -> 
     return android_shell.is_app_lock(await adb.shell("dumpsys activity activities", serial=serial, timeout_s=timeout_s))
 
 
+async def lock_state_on_display(adb: Any, serial: str, display: str, pkg: str, *, timeout_s: float = 1.5) -> str | None:
+    """What ONE display shows, for the AppLock waiter: "locked" (a lock screen is up there), "unlocked" (``pkg`` is up there and no
+    lock), None (neither, or unreadable). The phone's focus is global and can sit on Display 0 while the lock still waits on a
+    window's display (field log 2026-12-13: task 4573 AppLockActivity stayed on display 84, focus went to the launcher)."""
+    daemon = daemon_registry.live("top_activities")
+    if daemon is not None:
+        tops = await daemon.top_activities()
+        if tops is not None:
+            here = [str(t.get("top") or "") for t in tops
+                    if isinstance(t, dict) and str(t.get("display")) == str(display) and t.get("visible", True)]
+            if any(android_shell.is_app_lock(top) for top in here):
+                return "locked"
+            if pkg and any(top.startswith(f"{pkg}/") for top in here):
+                return "unlocked"
+            return None
+    raw = await adb.shell("dumpsys activity activities", serial=serial, timeout_s=timeout_s)
+    section = android_shell.activities_by_display(raw or "").get(str(display), "")
+    return "locked" if android_shell.is_app_lock(section) else None  # a dump cannot tell "up" from "behind": only the lock is believed
+
+
 async def visible_packages_by_display(adb: Any, serial: str, *, timeout_s: float = 1.2) -> dict[str, set[str]]:
     """{display_id: packages showing there}: the daemon's visible tasks, else the focus lines per display section."""
     daemon = daemon_registry.live("tasks_list")
