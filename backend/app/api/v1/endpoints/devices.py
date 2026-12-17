@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from app.api.deps import ActiveSerialDep, ApiProblem, AppContextDep, RequireDevice, no_device
-from app.device import android_shell, bluetooth, wifi
+from app.device import android_shell, bluetooth, hotspot_link, wifi
 from app.schemas import DeviceInfo, DeviceProfile, EncoderStressTestResult, KnownDeviceInfo
 from app.storage import settings_db
 from app.windows import display_limits
@@ -496,6 +496,26 @@ async def get_wifi(ctx: AppContextDep, serial: ActiveSerialDep):
         return await wifi.wifi_overview(ctx.adb, serial)
     except wifi.WifiUnavailable as exc:
         raise ApiProblem(502, "wifi_status_failed", f"Wi-Fi durumu okunamadı: {exc}", reason=str(exc)) from exc
+
+
+@router.get("/device/hotspot-link")
+async def get_hotspot_link(ctx: AppContextDep, serial: ActiveSerialDep):
+    """{over_hotspot, band}: whether this session runs over the phone's own hotspot, and the band it transmits on
+    ("2.4" | "5" | "6" | null). Over USB nothing is asked of the phone. A phone that cannot be read is `over_hotspot: false`."""
+    try:
+        return await hotspot_link.hotspot_link(ctx.adb, serial)
+    except Exception as exc:  # noqa: BLE001 — a suggestion, never an error the user has to see
+        log.debug("hotspot link unreadable: %s", exc)
+        return dict(hotspot_link.NOT_OVER_HOTSPOT)
+
+
+@router.post("/device/hotspot-settings")
+async def open_hotspot_settings(ctx: AppContextDep, serial: ActiveSerialDep):
+    """Opens the hotspot settings on the phone's own screen. `ok` is false when the phone has no such screen."""
+    try:
+        return {"ok": await hotspot_link.open_hotspot_settings(ctx.adb, serial)}
+    except Exception as exc:  # noqa: BLE001 — AdbError / timeout
+        raise ApiProblem(502, "hotspot_settings_failed", f"Hotspot ayarı açılamadı: {exc}", reason=str(exc)) from exc
 
 
 @router.get("/device/wifi/networks")

@@ -12,6 +12,9 @@ import SettingsPanel from './settings/SettingsPanel.jsx';
 import ConnectDialog from './devices/ConnectDialog.jsx';
 import WifiSafetyDialog from './devices/wifiSafety/WifiSafetyDialog.jsx';
 import PortExitDialog from './devices/wifiSafety/PortExitDialog.jsx';
+import HotspotBandHint from './wireless/HotspotBandHint.jsx';
+import { useAppSearchSync } from './links/useAppSearchSync.js';
+import { useWindowsToasts } from './winToasts/useWindowsToasts.js';
 import UpdateAvailableDialog from './updates/UpdateAvailableDialog.jsx';
 import { useUpdatesStore } from './updates/updatesStore.js';
 import { useDeviceHubStore } from './devices/deviceHubStore.js';
@@ -133,6 +136,8 @@ export default function App() {
   useDesktopHost(isMainWindow && backendHealthy);      // the tray panel's windows and commands
   useAway(isMainWindow && backendHealthy, settings?.panic_hotkey);   // lock, sleep, panic key
   const dropOver = useAppDrop(isMainWindow && backendHealthy);        // APKs and files dragged from Explorer
+  useAppSearchSync(isMainWindow && backendHealthy ? settings?.windows_search_apps : undefined, connectionState === 'connected');
+  useWindowsToasts(isMainWindow && backendHealthy, settings?.windows_notifications, settings?.windows_notifications_hide_content);
 
   // The phone's "several apps at once" flag: a page that loaded after the phone was bound still learns its last reading; a phone
   // that is gone leaves nothing behind (the backend pushes every later change as multi_audio_focus_update).
@@ -239,6 +244,7 @@ export default function App() {
           <ConnectDialog open={showConnect} onClose={dismissConnect} />
           <WifiSafetyDialog />
           <PortExitDialog />
+          <HotspotBandHint />
           <DropHint over={dropOver} />
           <SetupDialog />
           <UpdateAvailableDialog />
