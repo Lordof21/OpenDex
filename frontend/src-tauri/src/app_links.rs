@@ -131,6 +131,10 @@ struct Written {
     arguments: String,
     icon: Option<PathBuf>,
     app_id: Option<String>,
+    /// Written by "show phone apps in Windows search" (sync_app_search), which also takes it away again. False: the user
+    /// added it by hand.
+    #[serde(default)]
+    auto: bool,
 }
 
 pub struct Shortcut<'a> {
@@ -214,6 +218,10 @@ pub fn save_app_icon(app: AppHandle, package: String, frames: Vec<Vec<u8>>) -> R
     let bytes = ico(&frames).ok_or("invalid icon")?;
     let path = icon_path(&app, &package)?;
     std::fs::create_dir_all(path.parent().ok_or("no folder")?).map_err(|e| e.to_string())?;
+    // The largest frame once more, as the picture of the app's Windows notifications (win_toasts.rs): those take a PNG.
+    if let Some(png) = frames.iter().max_by_key(|png| png_size(png).map_or(0, |(width, _)| width)) {
+        std::fs::write(path.with_extension("png"), png).map_err(|e| e.to_string())?;
+    }
     std::fs::write(path, bytes).map_err(|e| e.to_string())
 }
 
@@ -236,9 +244,97 @@ pub fn create_app_shortcut(app: AppHandle, package: String, name: String, title:
             arguments: crate::launch::open_app_arguments(&package, &name),
             icon: icon.is_file().then_some(icon),
             app_id: Some(app_id(&package)),
+            auto: false,
         },
     )?;
     Ok(path.to_string_lossy().into_owned())
+}
+
+/// One phone app for Windows search: `title` is the shortcut's name ("YouTube (Telefon)"), `name` the app's.
+#[derive(Deserialize, Debug)]
+pub struct SearchApp {
+    package: String,
+    name: String,
+    title: String,
+}
+
+/// Windows file names do not differ by case.
+fn path_key(path: &Path) -> String {
+    path.to_string_lossy().replace('/', "\\").to_lowercase()
+}
+
+/// Where each app's shortcut goes. Two apps of the same name get two files.
+fn search_targets<'a>(folder: &Path, apps: &'a [SearchApp]) -> Vec<(PathBuf, &'a SearchApp)> {
+    let mut taken = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for entry in apps.iter().filter(|a| is_package(&a.package)) {
+        let mut path = folder.join(format!("{}.lnk", file_stem(&entry.title, &entry.package)));
+        if taken.contains(&path_key(&path)) {
+            path = folder.join(format!("{}.lnk", file_stem(&format!("{} {}", entry.title, entry.package), &entry.package)));
+        }
+        if taken.insert(path_key(&path)) {
+            out.push((path, entry));
+        }
+    }
+    out
+}
+
+/// Makes the Start menu (which is what Windows search reads) list exactly `apps`, as far as OpenDeX's own shortcuts go: the
+/// missing ones are written, the ones of apps that are gone are removed, an empty list removes them all. A shortcut the user
+/// added by hand, and any file OpenDeX did not write, are never touched. Returns how many are in place.
+/// `async`: a first run writes a file per app, which must not hold the main thread.
+#[tauri::command(async)]
+pub fn sync_app_search(app: AppHandle, apps: Vec<SearchApp>) -> Result<usize, String> {
+    let folder = app.path().data_dir().map_err(|e| e.to_string())?.join("Microsoft/Windows/Start Menu/Programs/OpenDeX");
+    let target = std::env::current_exe().map_err(|e| e.to_string())?;
+    let (old, mut kept): (Vec<Written>, Vec<Written>) = load_registry(&app).into_iter().partition(|w| w.auto);
+    let targets = search_targets(&folder, &apps);
+    let wanted: std::collections::HashSet<String> = targets.iter().map(|(path, _)| path_key(path)).collect();
+    let mut ours = HashMap::new();
+    for entry in old {
+        if wanted.contains(&path_key(&entry.path)) {
+            ours.insert(path_key(&entry.path), entry);
+        } else {
+            let _ = std::fs::remove_file(&entry.path);
+        }
+    }
+    let mut in_place = 0;
+    for (path, entry) in targets {
+        let key = path_key(&path);
+        if kept.iter().any(|w| path_key(&w.path) == key) {
+            in_place += 1; // added by hand: it stays the user's
+            continue;
+        }
+        let written = Written {
+            path: path.clone(),
+            arguments: crate::launch::open_app_arguments(&entry.package, &entry.name),
+            icon: icon_file(&app, &entry.package),
+            app_id: Some(app_id(&entry.package)),
+            auto: true,
+        };
+        match ours.get(&key) {
+            Some(before) if path.is_file() && before.arguments == written.arguments && before.icon == written.icon => {
+                kept.push(written);
+                in_place += 1;
+                continue;
+            }
+            None if path.exists() => continue, // somebody else's file of that name
+            _ => {}
+        }
+        let _ = std::fs::create_dir_all(&folder);
+        let shortcut =
+            Shortcut { target: &target, arguments: &written.arguments, icon: written.icon.as_deref(), app_id: written.app_id.as_deref() };
+        match write_shortcut(&path, &shortcut) {
+            Ok(()) => {
+                kept.push(written);
+                in_place += 1;
+            }
+            Err(err) => log::warn!("[links] no search entry for {}: {err}", entry.package),
+        }
+    }
+    save_registry(&app, &kept);
+    let _ = std::fs::remove_dir(&folder); // only succeeds once it is empty
+    Ok(in_place)
 }
 
 /// Explorer's "Send to" entry for the phone: there while `title` is given (a phone is connected), gone otherwise.
@@ -256,6 +352,7 @@ pub fn set_send_to(app: AppHandle, title: Option<String>) -> Result<(), String> 
             arguments: crate::launch::SEND_FLAG.to_string(),
             icon: None,
             app_id: None,
+            auto: false,
         },
     )
 }
@@ -512,6 +609,28 @@ mod tests {
         assert_eq!(file_stem("  ... ", "com.x"), "com.x");
         assert_eq!(file_stem("CON", "com.x"), "com.x");
         assert_eq!(file_stem("Com5.x", "com.x"), "com.x");
+    }
+
+    #[test]
+    fn every_phone_app_gets_its_own_search_entry() {
+        let app = |package: &str, title: &str| SearchApp { package: package.into(), name: title.into(), title: title.into() };
+        let apps = [
+            app("com.google.android.youtube", "YouTube (Telefon)"),
+            app("com.android.notes", "Notlar (Telefon)"),
+            app("com.miui.notes", "Notlar (Telefon)"),
+            app("not a package", "Evil (Telefon)"),
+        ];
+        let names: Vec<String> = search_targets(Path::new("menu"), &apps)
+            .into_iter()
+            .map(|(path, _)| path.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(names, ["YouTube (Telefon).lnk", "Notlar (Telefon).lnk", "Notlar (Telefon) com.miui.notes.lnk"]);
+    }
+
+    #[test]
+    fn a_shortcut_from_before_the_search_switch_counts_as_added_by_hand() {
+        let old = r#"{"path":"a.lnk","arguments":"--send","icon":null,"app_id":null}"#;
+        assert!(!serde_json::from_str::<Written>(old).unwrap().auto);
     }
 
     #[test]

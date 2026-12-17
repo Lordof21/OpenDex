@@ -21,6 +21,7 @@ mod standby;
 mod taskbar;
 mod tray;
 mod webview_memory;
+mod win_toasts;
 mod window_icon;
 
 use tauri::Manager;
@@ -81,22 +82,32 @@ fn main() {
             desktop::finish_quit,
             desktop::cancel_quit,
             desktop::reveal_for_question,
+            desktop::bring_to_front,
             launch::take_launches,
             app_links::save_app_icon,
             app_links::create_app_shortcut,
+            app_links::sync_app_search,
             app_links::set_send_to,
             app_links::identify_app_window,
             presence::set_panic_hotkey,
+            win_toasts::win_toast_show,
+            win_toasts::win_toast_remove,
+            win_toasts::win_toast_clear,
+            win_toasts::win_toasts_enabled,
+            win_toasts::win_toasts_open_settings,
             capture::save_screenshot,
             capture::recording_start,
             capture::recording_append,
             capture::recording_finish,
+            capture::capture_folders,
+            capture::capture_pick_folder,
+            capture::capture_reset_folder,
+            capture::capture_reveal,
             taskbar::set_jump_list,
             taskbar::set_window_badge,
             standby::standby_hotkey,
             standby::standby_wake,
-            standby::standby_exit,
-            standby::standby_close_panel
+            standby::standby_exit
         ])
         .setup(move |app| {
             tray::build_tray(app)?;
@@ -108,6 +119,7 @@ fn main() {
             app_links::remove_send_to(app.handle()); // a "Send to" entry left by a run that was killed
             app_links::refresh_shortcuts(app.handle());
             presence::watch(app.handle());
+            win_toasts::init(app.handle());
             // The main window starts hidden (tauri.conf.json): started from an app shortcut it stays in the tray.
             if launch::receive(app.handle(), &args) {
                 launch::show_if_not_taken(app.handle());
@@ -123,7 +135,6 @@ fn main() {
             match window.label() {
                 "main" => desktop::on_window_event(window, event),
                 flyout::LABEL => flyout::on_window_event(window, event),
-                standby::PANEL => standby::on_window_event(window, event),
                 _ => {}
             }
             // Only the MAIN window ends the app. The PiP windows (`os-window-*`, `ws-pip-*`) are opened and closed all the time; their
@@ -131,6 +142,7 @@ fn main() {
             if let tauri::WindowEvent::Destroyed = event {
                 if ends_the_app(window.label()) {
                     app_links::remove_send_to(window.app_handle());
+                    win_toasts::clear_now();
                     sidecar::shutdown_backend(window.app_handle());
                 }
             }

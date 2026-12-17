@@ -1,26 +1,20 @@
 // "OpenDeX'ten çık" leaves only the tray icon behind: the backend ends and every window is destroyed (and WebView2 with them),
-// so nothing runs that costs memory, battery or the phone's time. It starts again from the tray (a small panel with a Start
-// button, built on demand and destroyed when it closes), from the global shortcut, or by opening OpenDeX the usual way.
+// so nothing runs that costs memory, battery or the phone's time. It starts again with a click on the tray icon, from the
+// global shortcut, or by opening OpenDeX the usual way. (There used to be a panel with a Start button in between: a webview
+// built on the click, which could fail to appear or lose its focus and destroy itself, and the click then did nothing.)
 // "Tamamen kapat" ends the process.
 
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use tauri::menu::{Menu, MenuItem};
-use tauri::{AppHandle, Manager, Rect, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, WebviewWindowBuilder};
 
-/// The standby panel has its own label: it is destroyed while the quick panel ("flyout") is being made again.
-pub const PANEL: &str = "standby";
-const PANEL_SIZE: (f64, f64) = (300.0, 184.0);
-/// As the quick panel's: the click that closed the panel by taking its focus must not open it again.
-const REOPEN_GUARD: Duration = Duration::from_millis(250);
 pub const HOTKEY_LABEL: &str = "Ctrl+Alt+Shift+O";
 
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 static HOTKEY_THREAD: AtomicU32 = AtomicU32::new(0);
 static HOTKEY_HELD: AtomicBool = AtomicBool::new(false);
-static PANEL_CLOSED_AT: Mutex<Option<Instant>> = Mutex::new(None);
 
 pub fn active() -> bool {
     ACTIVE.load(Ordering::SeqCst)
@@ -35,14 +29,13 @@ pub fn enter(app: &AppHandle) {
     std::thread::spawn(move || {
         set_tray(&app, true);
         crate::app_links::remove_send_to(&app);
+        crate::win_toasts::clear_now();
         crate::sidecar::shutdown_backend(&app);
         crate::app_links::release_all(&app);
         crate::presence::reset(&app);
         crate::capture::forget_all(&app);
-        for (label, window) in app.webview_windows() {
-            if label != PANEL {
-                let _ = window.destroy();
-            }
+        for (_, window) in app.webview_windows() {
+            let _ = window.destroy();
         }
         listen(&app);
     });
@@ -65,10 +58,6 @@ pub fn wake(app: &AppHandle, args: Vec<String>) {
             enter(&app);
             return;
         }
-        // Only now: with no window at all the app would ask to exit.
-        if let Some(panel) = app.get_webview_window(PANEL) {
-            let _ = panel.destroy();
-        }
         set_tray(&app, false);
         if crate::launch::receive(&app, &args) {
             crate::launch::show_if_not_taken(&app);
@@ -88,48 +77,6 @@ fn open_windows(app: &AppHandle) -> tauri::Result<()> {
     }
     crate::presence::watch(app);
     Ok(())
-}
-
-/// The tray icon was clicked while OpenDeX is off: the small panel with the Start button, or away with it.
-pub fn toggle_panel(app: &AppHandle, icon: Rect) {
-    if let Some(panel) = app.get_webview_window(PANEL) {
-        let _ = panel.destroy();
-        return;
-    }
-    if PANEL_CLOSED_AT.lock().unwrap().is_some_and(|at| at.elapsed() < REOPEN_GUARD) {
-        return;
-    }
-    let app = app.clone();
-    std::thread::spawn(move || {
-        let result = WebviewWindowBuilder::new(&app, PANEL, WebviewUrl::App("index.html?standby=1".into()))
-            .title("OpenDeX")
-            .inner_size(PANEL_SIZE.0, PANEL_SIZE.1)
-            .resizable(false)
-            .maximizable(false)
-            .minimizable(false)
-            .decorations(false)
-            .always_on_top(true)
-            .skip_taskbar(true)
-            .shadow(true)
-            .visible(false)
-            .build()
-            .and_then(|panel| {
-                crate::flyout::position(&app, &panel, Some(icon), PANEL_SIZE)?;
-                panel.show()?;
-                panel.set_focus()
-            });
-        if let Err(err) = result {
-            log::warn!("[standby] could not show the panel: {err}");
-        }
-    });
-}
-
-/// The panel closes like a Windows flyout: with its focus. Destroyed, not hidden — a hidden webview still costs memory.
-pub fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
-    if let tauri::WindowEvent::Focused(false) = event {
-        *PANEL_CLOSED_AT.lock().unwrap() = Some(Instant::now());
-        let _ = window.destroy();
-    }
 }
 
 fn set_tray(app: &AppHandle, off: bool) {
@@ -220,11 +167,4 @@ pub async fn standby_wake(app: AppHandle) {
 #[tauri::command]
 pub async fn standby_exit(app: AppHandle) {
     app.exit(0);
-}
-
-#[tauri::command]
-pub async fn standby_close_panel(app: AppHandle) {
-    if let Some(panel) = app.get_webview_window(PANEL) {
-        let _ = panel.destroy();
-    }
 }

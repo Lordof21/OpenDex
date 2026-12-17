@@ -138,6 +138,65 @@ pub fn cancel_quit() {
     QUIT_PENDING.store(false, Ordering::SeqCst);
 }
 
+/// Puts the desktop or an app's own window in front of whatever the user has on screen: they asked for it (a shortcut, Windows
+/// search, the tray panel). `set_focus` alone is not enough for an app window: it is made seconds after the click, once the
+/// phone's stream is up, and by then Windows has taken back the right to come forward, so the window opens behind everything.
+/// False when the keyboard could not be had (the window is then only on top).
+#[tauri::command]
+pub fn bring_to_front(app: AppHandle, label: String) -> bool {
+    if label != MAIN && !label.starts_with("os-window-") {
+        return false;
+    }
+    let Some(window) = app.get_webview_window(&label) else {
+        return false;
+    };
+    let _ = window.unminimize();
+    let _ = window.show();
+    #[cfg(windows)]
+    if let Ok(hwnd) = window.hwnd() {
+        let in_front = raise(hwnd.0 as *mut std::ffi::c_void, window.is_always_on_top().unwrap_or(false));
+        let _ = window.set_focus();
+        return in_front;
+    }
+    window.set_focus().is_ok()
+}
+
+#[cfg(windows)]
+fn raise(raw: *mut std::ffi::c_void, always_on_top: bool) -> bool {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        BringWindowToTop, GetForegroundWindow, GetWindowThreadProcessId, SetForegroundWindow, SetWindowPos, HWND_NOTOPMOST,
+        HWND_TOPMOST, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW,
+    };
+    let hwnd = HWND(raw);
+    unsafe {
+        let front = GetForegroundWindow();
+        if front == hwnd {
+            return true;
+        }
+        // Sharing input with the thread that has the foreground is what lets this one take it.
+        let ours = GetCurrentThreadId();
+        let theirs = GetWindowThreadProcessId(front, None);
+        let attached = theirs != 0 && theirs != ours && AttachThreadInput(ours, theirs, true).as_bool();
+        let _ = BringWindowToTop(hwnd);
+        let _ = SetForegroundWindow(hwnd);
+        if attached {
+            let _ = AttachThreadInput(ours, theirs, false);
+        }
+        if GetForegroundWindow() == hwnd {
+            return true;
+        }
+        // Refused all the same: at least it must not open behind the other windows.
+        if !always_on_top {
+            let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW;
+            let _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, flags);
+            let _ = SetWindowPos(hwnd, Some(HWND_NOTOPMOST), 0, 0, 0, 0, flags);
+        }
+        false
+    }
+}
+
 /// Puts a hidden desktop on screen for a question and takes it away again — without the show/hide events, which would move
 /// the app windows between the desktop and their own windows.
 #[tauri::command]

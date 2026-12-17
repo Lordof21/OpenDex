@@ -36,8 +36,9 @@ pub fn build_tray(app: &App) -> tauri::Result<()> {
         })
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, rect, .. } = event {
+                // While OpenDeX is off the icon IS the start button (its tooltip says so).
                 if standby::active() {
-                    standby::toggle_panel(tray.app_handle(), rect);
+                    standby::wake(tray.app_handle(), Vec::new());
                 } else {
                     flyout::toggle(tray.app_handle(), rect);
                 }

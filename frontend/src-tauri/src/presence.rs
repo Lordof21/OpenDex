@@ -52,6 +52,8 @@ impl State {
 }
 
 fn tell(app: &AppHandle, report: Report) {
+    // Here and not in the page: a locked PC or the panic key must take the phone's messages off Windows at once.
+    crate::win_toasts::hush(report.away || report.panic);
     let _ = app.emit_to(MAIN, PRESENCE_EVENT, report);
 }
 

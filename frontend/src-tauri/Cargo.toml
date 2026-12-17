@@ -25,9 +25,17 @@ serde_json = "1"
 # WebView2 memory target (src/webview_memory.rs). Same versions Tauri/wry already resolve in Cargo.lock, so nothing new is built.
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.39"
-# Win32_UI_*: the PiP asks whether the mouse button is still down (src/pointer.rs). The rest: shortcuts and window identity
+# Win32_UI_*: the PiP asks whether the mouse button is still down (src/pointer.rs). UI_Notifications and the registry / clipboard
+# features: the phone's notifications as Windows notifications (src/win_toasts.rs). The rest: shortcuts and window identity
 # (src/app_links.rs). The crate itself is already built for tao.
 windows = { version = "0.62", features = [
+  "Data_Xml_Dom",
+  "Foundation",
+  "UI_Notifications",
+  "Win32_System_DataExchange",
+  "Win32_System_Memory",
+  "Win32_System_Registry",
+  "Win32_System_WinRT",
   "Win32_Storage_EnhancedStorage",
   "Win32_Storage_FileSystem",
   "Win32_System_Com",
