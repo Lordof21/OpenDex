@@ -63,6 +63,9 @@ def nuitka_args(*, onefile: bool) -> list[str]:
         sys.executable,
         "-m", "nuitka",
         "--onefile" if onefile else "--standalone",
+        # No zstd on the payload: in DLL mode the onefile child opens the decompressor and jumps into Python without freeing it,
+        # so the running backend kept level 22's 128 MB window reserved for its whole life (measured 2026-12-16).
+        *(["--onefile-no-compression"] if onefile else []),
         "--follow-imports",
         "--include-package=app",
         "--enable-plugin=anti-bloat",

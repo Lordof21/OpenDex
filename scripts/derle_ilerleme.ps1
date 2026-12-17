@@ -17,8 +17,8 @@ $timesFile = Join-Path $root 'build_logs\asama_sureleri.json'
 
 # Aşama: ad, varsayılan süre (sn). Sıra = build_release.py sırası.
 $stages = @(
-    @{ Key = '1'; Name = 'Java daemon (R8)';              Expected = 40 },
-    @{ Key = '2'; Name = 'Arayüz (Vite + obfuscator)';     Expected = 90 },
+    @{ Key = '1'; Name = 'Java daemon (d8)';              Expected = 40 },
+    @{ Key = '2'; Name = 'Arayüz (Vite)             ';     Expected = 90 },
     @{ Key = '3'; Name = 'Backend (Nuitka / PyInstaller)'; Expected = 720 },
     @{ Key = '4'; Name = 'Kurulum paketi (Tauri)';         Expected = 300 }
 )

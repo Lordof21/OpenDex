@@ -44,9 +44,9 @@ function localeMeta() {
 
 export default defineConfig(({ command, mode }) => {
   const isProduction = mode === 'production' || command === 'build';
-  // The release bundle is obfuscated (see docs/BUILD_AND_RELEASE.md). OPENDEX_NO_OBFUSCATE=1 builds a plain, debuggable bundle —
-  // what a contributor, a distro packager or anyone auditing the build wants (the source is public either way).
-  const obfuscate = isProduction && !['1', 'true'].includes(String(process.env.OPENDEX_NO_OBFUSCATE || '').toLowerCase());
+  // The bundle is minified, not obfuscated: the project is open source. OPENDEX_OBFUSCATE=1 (or `build_release.py --obfuscate`) turns the
+  // obfuscator below on.
+  const obfuscate = isProduction && ['1', 'true'].includes(String(process.env.OPENDEX_OBFUSCATE || '').toLowerCase());
 
   return {
     plugins: [

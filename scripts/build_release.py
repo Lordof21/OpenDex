@@ -1,7 +1,7 @@
 """
-OpenDeX Release Build Pipeline — compiles and obfuscates every layer, then produces the installer:
-  [1/4] Java daemon   : R8 obfuscation + shrinking + debug-symbol stripping (backend/java/build.py)
-  [2/4] Frontend SPA  : Vite build + JS obfuscator — control-flow flattening, string encryption, anti-debug
+OpenDeX Release Build Pipeline — compiles every layer, then produces the installer:
+  [1/4] Java daemon   : javac + d8 (backend/java/build.py)
+  [2/4] Frontend SPA  : Vite build (minified)
                         (frontend/vite.config.js)
   [3/4] Python backend: Nuitka native-code compilation, copied to frontend/src-tauri/binaries/ as the Tauri
                         sidecar (backend/build_nuitka.py --package-sidecar)
@@ -23,9 +23,11 @@ import time
 ROOT_DIR = pathlib.Path(__file__).parent.parent.resolve()
 BACKEND_DIR = ROOT_DIR / "backend"
 FRONTEND_DIR = ROOT_DIR / "frontend"
-# `--no-obfuscate`: a plain, debuggable Java dex and JS bundle (the backend is still compiled by Nuitka). The source is public; this is
-# for contributors, packagers and anyone auditing a build — see docs/BUILD_AND_RELEASE.md.
-NO_OBFUSCATE = "--no-obfuscate" in sys.argv
+# Nothing is obfuscated by default (the project is open source). `--obfuscate` turns on R8 for the Java dex and the JS obfuscator; the
+# variable is set for the whole run because `tauri build` runs `npm run build` itself. See docs/BUILD_AND_RELEASE.md.
+OBFUSCATE = "--obfuscate" in sys.argv
+if OBFUSCATE:
+    os.environ["OPENDEX_OBFUSCATE"] = "1"
 USE_PYINSTALLER = "--pyinstaller" in sys.argv
 
 
@@ -36,15 +38,14 @@ def banner(msg: str):
 
 
 def step_1_java():
-    banner("[1/4] Compiling & obfuscating the Java daemon (R8)" if not NO_OBFUSCATE else "[1/4] Compiling the Java daemon (R8 obfuscation OFF)")
-    subprocess.check_call([sys.executable, str(BACKEND_DIR / "java" / "build.py"), *(["--no-obfuscate"] if NO_OBFUSCATE else [])])
+    banner("[1/4] Compiling the Java daemon (d8)")
+    subprocess.check_call([sys.executable, str(BACKEND_DIR / "java" / "build.py"), *(["--obfuscate"] if OBFUSCATE else [])])
 
 
 def step_2_frontend():
-    banner("[2/4] Building & obfuscating the frontend (Vite + JS obfuscator)")
+    banner("[2/4] Building the frontend (Vite)")
     npm_cmd = "npm.cmd" if os.name == "nt" else "npm"
-    env = {**os.environ, **({"OPENDEX_NO_OBFUSCATE": "1"} if NO_OBFUSCATE else {})}
-    subprocess.check_call([npm_cmd, "run", "build"], cwd=str(FRONTEND_DIR), env=env)
+    subprocess.check_call([npm_cmd, "run", "build"], cwd=str(FRONTEND_DIR))
 
 
 def step_3_backend_sidecar():

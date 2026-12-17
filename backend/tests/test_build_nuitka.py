@@ -26,6 +26,12 @@ def test_nuitka_args_strip_docstrings_and_asserts_and_never_embed_vendor():
     assert str(bn.ENTRY_POINT) in args
 
 
+def test_the_onefile_payload_is_not_compressed():
+    """Compressed, the running backend keeps the decompressor's 128 MB window reserved."""
+    assert "--onefile-no-compression" in bn.nuitka_args(onefile=True)
+    assert "--onefile-no-compression" not in bn.nuitka_args(onefile=False)
+
+
 def test_standalone_mode_omits_onefile_flag():
     args = bn.nuitka_args(onefile=False)
     assert "--standalone" in args
