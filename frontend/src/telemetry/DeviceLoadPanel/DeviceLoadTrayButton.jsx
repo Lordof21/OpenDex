@@ -4,13 +4,13 @@ import { cn } from '../../lib/utils.js';
 import { useDeviceLoadStore } from '../deviceLoadStore.js';
 import { SEVERITY, bodyTemp, fmt } from '../loadModel.js';
 import { t } from '../../i18n/index.js';
-/** Taskbar entry: the felt temperature at a glance; a status dot only when it matters. */
+/** Taskbar entry: the felt temperature at a glance; a status dot only for a critical finding (warnings wait in the panel). */
 export function DeviceLoadTrayButton({ open, onOpen, className }) {
   const latest = useDeviceLoadStore((s) => s.samples[s.samples.length - 1]);
   const insights = useDeviceLoadStore((s) => s.insights);
   const temp = bodyTemp(latest);
   const worst = insights.reduce((acc, f) => (SEVERITY[f.severity]?.rank < SEVERITY[acc]?.rank ? f.severity : acc), 'good');
-  const alert = worst === 'critical' || worst === 'warning';
+  const alert = worst === 'critical';
   return (
     <button
       type="button"

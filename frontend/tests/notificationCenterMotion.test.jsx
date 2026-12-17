@@ -1,5 +1,5 @@
-// Bildirim merkezi: bir uygulamanın bildirimleri TEK karttır (ikon bir kez, mesajlar yapışık satırlar). Kapalıyken en yeni iki
-// mesaj okunur; açınca metinler kayarak açılır ve saklı mesajlar karta akarak katılır. Kart çıkışı nedenine göre; FLIP yok.
+// Bildirim merkezi: bir uygulamanın bildirimleri TEK karttır (ikon bir kez, mesajlar yapışık satırlar). Kapalıyken en yeni beş
+// mesaja kadar okunur; açınca metinler kayarak açılır ve saklı mesajlar karta akarak katılır. Kart çıkışı nedenine göre; FLIP yok.
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
@@ -19,19 +19,26 @@ const row = (name) => screen.queryByRole('button', { name: new RegExp(`Gmail, ${
 describe('bildirim merkezi: tek kartta toplanan bildirimler', () => {
   afterEach(cleanup);
 
-  it('bir uygulamanın bildirimleri TEK kart: ad bir kez, kapalıyken en yeni iki mesaj tek satırda, sayı hapta', () => {
+  it('bir uygulamanın bildirimleri TEK kart: ad bir kez, kapalıyken 4 mesajın 4\'ü de tek satırda, sayı hapta', () => {
     mount([n('a'), n('b'), n('c'), n('d')]);
     const card = screen.getByLabelText('Gmail, 4 bildirim');
     expect(card.textContent.split('Gmail').length - 1).toBe(1);
-    expect(PEEK_MESSAGES).toBe(2);
-    expect(row('Konu a')).not.toBeNull();
-    expect(row('Konu b')).not.toBeNull();
-    expect(row('Konu c')).toBeNull();
+    for (const id of ['a', 'b', 'c', 'd']) expect(row(`Konu ${id}`)).not.toBeNull();
     const pill = within(card).getByRole('button', { name: 'Grubu genişlet' });
     expect(pill).toHaveTextContent('4');
     // one line per message: its text sits beside the title — the same element that later glides down to its own line
     expect(within(row('Konu a')).getAllByText('Metin a')).toHaveLength(1);
     expect(within(card).queryByRole('button', { name: 'Metnin tamamını göster' })).toBeNull();
+  });
+
+  it('kapalı kartta sınır 5 mesajdır; fazlası genişletince gelir', () => {
+    expect(PEEK_MESSAGES).toBe(5);
+    mount(['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((id) => n(id)));
+    const card = screen.getByLabelText('Gmail, 7 bildirim');
+    expect(row('Konu e')).not.toBeNull();
+    expect(row('Konu f')).toBeNull();
+    fireEvent.click(within(card).getByRole('button', { name: 'Grubu genişlet' }));
+    expect(row('Konu g')).not.toBeNull();
   });
 
   it('hap açılınca her mesaj kendi satırına iner, saklılar AYNI karta katılır; sayı söner, hap ⌃ olur', () => {

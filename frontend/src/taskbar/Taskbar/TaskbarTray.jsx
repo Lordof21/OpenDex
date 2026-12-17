@@ -178,16 +178,6 @@ export default function TaskbarTray({
                 }).format(now)
               : '--.--.----'}
           </span>
-          {notifications.length > 0 && !focusActive && (
-            <span
-              className={cn(
-                'absolute -right-1 top-0 size-2 rounded-full ring-[1.5px]',
-                surface === 'clock'
-                  ? 'bg-accent-foreground ring-accent-foreground/30'
-                  : 'bg-window-minimize ring-taskbar'
-              )}
-            />
-          )}
         </button>
       </div>
     </div>

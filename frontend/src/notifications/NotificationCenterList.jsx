@@ -2,7 +2,7 @@
 // yuvarlak ikonu bir kez, mesajlar sağdaki sütunda (kart kart dizilmez).
 //
 //   tek bildirim  kalın başlık · saat, altında tek satır metin; uzunsa sağda gri hap ok
-//   grup kapalı   "Uygulama · saat" + sayılı hap (2 ⌄); altında en yeni iki mesaj TEK SATIR: kalın başlık ve yanında metnin başı
+//   grup kapalı   "Uygulama · saat" + sayılı hap (2 ⌄); altında mesajlar (en yeni 5'e kadar) TEK SATIR: kalın başlık ve yanında metnin başı
 //   grup açılır   hap ⌃ olur; her mesajın metni başlığın yanından KAYARAK kendi satırına iner (aynı yazı: aşağı-sola süzülür,
 //                 eni tüm satıra açılır), mesajın hap oku eni sıfırdan açılarak gelir; saklı mesajlar akarak katılır.
 //   mesaj açılır  YALNIZ o mesaj: başlığı tamamına, metni tamamına KAYARAK açılır (yazı hep tam dizilidir, yalnız onu gösteren
@@ -20,7 +20,7 @@ import { GLIDE, heightPresence } from './notificationMotion.js';
 import { t } from '../i18n/index.js';
 
 /** Kapalı grupta görünen mesaj sayısı. */
-export const PEEK_MESSAGES = 2;
+export const PEEK_MESSAGES = 5;
 const TITLE_PX = 18;                // başlık satırı (text-[13px] leading-[18px])
 const BODY_PX = 16;                 // gövde satırı (text-[12.5px] leading-4)
 const DISMISS_OFFSET = 96;

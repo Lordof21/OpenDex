@@ -89,14 +89,12 @@ describe('notification center', () => {
     expect(useNotificationStore.getState().notifications.find((n) => n.id === 'n1').read).toBe(true);
   });
 
-  it('groups an app’s notifications into one card: the newest two read at a glance, the rest on demand', () => {
+  it('groups an app’s notifications into one card: all of them read at a glance while they are five or fewer', () => {
     const WA3 = { ...WA, id: 'n4', android_key: '0|com.whatsapp|9|null|10080', title: 'Can', text: 'Geliyorum', timestamp: WA.timestamp - 60 };
     useNotificationStore.setState({ notifications: [WA, WA2, WA3, MAIL] });
     render(<ClockCalendar now={new Date()} />);
     expect(screen.getByLabelText('WhatsApp, 3 bildirim')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /WhatsApp, Ali/ })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /WhatsApp, Can/ })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Grubu genişlet' }));
     expect(screen.getByRole('button', { name: /WhatsApp, Can/ })).toBeInTheDocument();
   });
 

@@ -902,6 +902,19 @@ describe('DeviceLoadPanel', () => {
   });
 });
 
+describe('the tray button’s dot', () => {
+  it.each(['warning', 'info'])('a %s finding puts no dot on the taskbar', (severity) => {
+    useDeviceLoadStore.setState({ insights: [{ id: 'x', severity, title: 'x' }] });
+    const { container } = render(<DeviceLoadTrayButton open={false} onOpen={() => {}} />);
+    expect(container.querySelector('button .rounded-full')).toBeNull();
+  });
+  it('a critical one does', () => {
+    useDeviceLoadStore.setState({ insights: [{ id: 'x', severity: 'critical', title: 'x' }] });
+    const { container } = render(<DeviceLoadTrayButton open={false} onOpen={() => {}} />);
+    expect(container.querySelector('button .rounded-full')).not.toBeNull();
+  });
+});
+
 describe('eventFocus — which events lead the eye when a moment is selected', () => {
   const markers = [
     { id: 1, t: 100, package: 'a' }, { id: 2, t: 200, package: 'a' }, { id: 3, t: 300, package: 'b' }, { id: 4, t: 400 },
