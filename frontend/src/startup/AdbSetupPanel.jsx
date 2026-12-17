@@ -58,7 +58,7 @@ function QuietButton({ icon: Icon, onClick, busy = false, children }) {
       type="button"
       onClick={onClick}
       disabled={busy}
-      className="flex h-9 min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-2xl border border-border/70 bg-background/70 px-2.5 text-[11px] font-semibold text-foreground outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:opacity-60"
+      className="flex h-10 min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-border/70 bg-card px-3 text-[11.5px] font-semibold text-foreground shadow-xs outline-none transition-[background-color,transform] hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98] disabled:cursor-default disabled:opacity-60"
     >
       <Icon className={cn('size-3.5 shrink-0 text-muted-foreground', busy && 'animate-pulse')} aria-hidden="true" />
       <span className="truncate">{children}</span>
@@ -105,7 +105,7 @@ export default function AdbSetupPanel({ resolved = false, version: knownVersion 
               initial={reduce ? false : { scale: 0.6, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               transition={reduce ? { duration: 0 } : { type: 'spring', stiffness: 380, damping: 22 }}
-              className="grid size-12 place-items-center rounded-full bg-status-active/12 text-status-active ring-1 ring-status-active/30"
+              className="grid size-12 place-items-center rounded-full bg-primary text-primary-foreground"
               aria-hidden="true"
             >
               <CheckCircle2 className="size-6" strokeWidth={2} />
@@ -120,8 +120,8 @@ export default function AdbSetupPanel({ resolved = false, version: knownVersion 
         {view === 'installing' && (
           <motion.div key="installing" aria-busy="true" {...view$}>
             <div className="flex items-center gap-3">
-              <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-primary/30 bg-primary/10 text-primary" aria-hidden="true">
-                <span className="size-[18px] animate-spin rounded-full border-2 border-primary border-t-transparent" />
+              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground" aria-hidden="true">
+                <span className="size-[18px] animate-spin rounded-full border-2 border-primary-foreground border-t-transparent" />
               </span>
               <div className="min-w-0">
                 <h2 id="adb-setup-title" className="text-[14px] font-bold leading-snug tracking-tight text-foreground">
@@ -139,7 +139,7 @@ export default function AdbSetupPanel({ resolved = false, version: knownVersion 
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-valuenow={percent}
-                className="relative h-2 w-full overflow-hidden rounded-full border border-border/40 bg-muted"
+                className="relative h-2.5 w-full overflow-hidden rounded-full bg-muted"
               >
                 <motion.div
                   className="relative h-full rounded-full bg-primary"
@@ -173,8 +173,8 @@ export default function AdbSetupPanel({ resolved = false, version: knownVersion 
         {view === 'offer' && (
           <motion.div key="offer" {...view$}>
             <div className="flex items-start gap-3">
-              <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-warning/30 bg-warning/10 text-warning" aria-hidden="true">
-                <TerminalSquare className="size-[18px]" strokeWidth={1.9} />
+              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground" aria-hidden="true">
+                <TerminalSquare className="size-[18px]" strokeWidth={1.8} />
               </span>
               <div className="min-w-0">
                 <h2 id="adb-setup-title" className="text-[14px] font-bold leading-snug tracking-tight text-foreground">{t('startup.adb_baslik')}</h2>
@@ -183,10 +183,12 @@ export default function AdbSetupPanel({ resolved = false, version: knownVersion 
             </div>
 
             {problem && (
-              <div role="alert" className="mt-3.5 flex items-start gap-2 rounded-2xl border border-window-close/35 bg-window-close/5 px-2.5 py-2">
-                <AlertTriangle className="mt-px size-3.5 shrink-0 text-window-close" aria-hidden="true" />
+              <div role="alert" className="mt-3.5 flex items-center gap-2.5 rounded-2xl border border-destructive/30 bg-card p-2 shadow-xs">
+                <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-destructive/12 text-destructive">
+                  <AlertTriangle className="size-[18px]" strokeWidth={1.9} />
+                </span>
                 <div className="min-w-0">
-                  <p className="text-[11px] font-semibold leading-snug text-foreground">{problem.title}</p>
+                  <p className="text-[12px] font-semibold leading-snug text-foreground">{problem.title}</p>
                   <p className="mt-0.5 text-[10.5px] leading-relaxed text-muted-foreground">{problem.body}</p>
                 </div>
               </div>
@@ -199,9 +201,11 @@ export default function AdbSetupPanel({ resolved = false, version: knownVersion 
                   autoFocus
                   onClick={adb.install}
                   disabled={adb.pending === 'install'}
-                  className="mt-4 flex h-11 w-full cursor-pointer items-center gap-2.5 rounded-xl bg-primary px-3.5 text-primary-foreground shadow-sm outline-none transition-[background-color,transform] hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-popover active:scale-[0.99] disabled:cursor-default disabled:opacity-70"
+                  className="mt-4 flex h-12 w-full cursor-pointer items-center gap-2.5 rounded-full bg-primary p-[3px] pr-4 text-primary-foreground shadow-sm outline-none transition-[background-color,transform] hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-popover active:scale-[0.99] disabled:cursor-default disabled:opacity-70"
                 >
-                  <Download className="size-4 shrink-0" strokeWidth={2.2} aria-hidden="true" />
+                  <span className="grid size-10 shrink-0 place-items-center rounded-full bg-primary-foreground/15" aria-hidden="true">
+                    <Download className="size-[18px]" strokeWidth={1.9} />
+                  </span>
                   <span className="flex-1 text-left text-[12.5px] font-semibold">
                     {adb.problem?.kind === 'install' ? t('startup.adb_tekrar_dene') : t('startup.adb_otomatik_kur')}
                   </span>

@@ -130,7 +130,7 @@ export default function BootSplash({ onReady }) {
         </div>
 
         {/* Orta: Pencere iskelet çerçevesi */}
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[720px] max-w-[90vw] h-[400px] rounded-xl border border-border/30 bg-popover/40 shadow-xl backdrop-blur-sm overflow-hidden hidden md:block">
+        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[720px] max-w-[90vw] h-[400px] rounded-2xl border border-border/30 bg-popover/40 shadow-xl backdrop-blur-sm overflow-hidden hidden md:block">
           {/* Titlebar iskelet */}
           <div className="h-10 border-b border-border/30 bg-muted/30 px-4 flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -145,12 +145,12 @@ export default function BootSplash({ onReady }) {
           </div>
           {/* Pencere içi iskelet */}
           <div className="p-6 space-y-4">
-            <div className="relative h-28 rounded-xl bg-muted/50 border border-border/25 overflow-hidden">
+            <div className="relative h-28 rounded-2xl bg-muted/50 border border-border/25 overflow-hidden">
               <div className="absolute inset-0 bg-gradient-to-r from-transparent via-foreground/5 to-transparent animate-shimmer" />
             </div>
             <div className="grid grid-cols-3 gap-4">
               {[...Array(3)].map((_, i) => (
-                <div key={i} className="relative h-20 rounded-xl bg-muted/50 border border-border/25 overflow-hidden">
+                <div key={i} className="relative h-20 rounded-2xl bg-muted/50 border border-border/25 overflow-hidden">
                   <div className="absolute inset-0 bg-gradient-to-r from-transparent via-foreground/5 to-transparent animate-shimmer" />
                 </div>
               ))}
@@ -161,15 +161,15 @@ export default function BootSplash({ onReady }) {
         {/* Alt: Taskbar iskelet */}
         <div className="fixed bottom-0 inset-x-0 h-[50px] border-t border-border/30 bg-taskbar backdrop-blur-xl px-4 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <div className="relative size-9 rounded-xl bg-muted border border-border/40 overflow-hidden">
+            <div className="relative size-9 rounded-full bg-muted border border-border/40 overflow-hidden">
               <div className="absolute inset-0 bg-gradient-to-r from-transparent via-foreground/10 to-transparent animate-shimmer" />
             </div>
-            <div className="relative size-9 rounded-xl bg-muted/70 border border-border/30 overflow-hidden">
+            <div className="relative size-9 rounded-full bg-muted/70 border border-border/30 overflow-hidden">
               <div className="absolute inset-0 bg-gradient-to-r from-transparent via-foreground/8 to-transparent animate-shimmer" />
             </div>
             <div className="h-4 w-px bg-border/50 mx-1" />
             {[...Array(4)].map((_, i) => (
-              <div key={i} className="relative size-9 rounded-xl bg-muted/50 border border-border/25 overflow-hidden">
+              <div key={i} className="relative size-9 rounded-full bg-muted/50 border border-border/25 overflow-hidden">
                 <div className="absolute inset-0 bg-gradient-to-r from-transparent via-foreground/8 to-transparent animate-shimmer" />
               </div>
             ))}
@@ -178,7 +178,7 @@ export default function BootSplash({ onReady }) {
             <div className="relative h-4 w-12 rounded bg-muted/60 overflow-hidden">
               <div className="absolute inset-0 bg-gradient-to-r from-transparent via-foreground/8 to-transparent animate-shimmer" />
             </div>
-            <div className="relative h-6 w-20 rounded-xl bg-muted/60 border border-border/30 overflow-hidden">
+            <div className="relative h-6 w-20 rounded-full bg-muted/60 border border-border/30 overflow-hidden">
               <div className="absolute inset-0 bg-gradient-to-r from-transparent via-foreground/8 to-transparent animate-shimmer" />
             </div>
           </div>
@@ -190,7 +190,7 @@ export default function BootSplash({ onReady }) {
         initial={{ scale: 0.97, y: 12 }}
         animate={{ scale: 1, y: 0 }}
         transition={{ duration: 0.38, ease: 'easeOut' }}
-        className="relative z-10 flex flex-col items-center w-full max-w-[460px] rounded-xl border border-border/80 bg-popover/95 backdrop-blur-2xl shadow-[var(--shadow-window)] p-6 sm:p-8"
+        className="relative z-10 flex flex-col items-center w-full max-w-[460px] rounded-[24px] border border-border/80 bg-popover/95 backdrop-blur-2xl shadow-[var(--shadow-window)] p-6 sm:p-8"
       >
         {/* ── Logo ──────────────────────────────────────────────────────────── */}
         <div className="relative mb-5 flex items-center justify-center">
@@ -226,7 +226,7 @@ export default function BootSplash({ onReady }) {
             <h1 className="text-[22px] font-black tracking-tight text-foreground">
               {t('startup.open')}<span className="text-primary">{t('startup.dex')}</span>
             </h1>
-            <span className="px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-primary/12 text-primary border border-primary/20">
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-primary/12 text-primary border border-primary/20">
               {t('startup.v0_1_0')}
             </span>
           </div>
@@ -265,12 +265,12 @@ export default function BootSplash({ onReady }) {
         <div className="w-full mb-5">
           <div className="flex items-center justify-between text-[10.5px] font-semibold mb-1.5">
             <span className="text-muted-foreground flex min-w-0 items-center gap-1.5">
-              <span className={`size-1.5 rounded-full ${failed ? 'bg-window-close' : 'bg-primary animate-ping'}`} />
+              <span className={`size-1.5 rounded-full ${failed ? 'bg-destructive' : 'bg-primary animate-ping'}`} />
               <span className="truncate" aria-live="polite">{headline}</span>
             </span>
             <span className="font-mono text-primary tabular-nums">{progressPercent}%</span>
           </div>
-          <div className="relative h-1.5 w-full rounded-full bg-muted overflow-hidden border border-border/40">
+          <div className="relative h-2 w-full rounded-full bg-muted overflow-hidden">
             <motion.div
               className="h-full rounded-full bg-primary relative"
               initial={{ width: '15%' }}
@@ -291,31 +291,33 @@ export default function BootSplash({ onReady }) {
             return (
               <div
                 key={step.id}
-                className={`flex items-center justify-between p-2.5 rounded-md border transition-all duration-200 ${
+                className={`flex items-center justify-between gap-2 p-1.5 rounded-2xl border transition-all duration-200 ${
                   step.status === 'error'
-                    ? 'border-window-close/40 bg-window-close/5 text-foreground'
+                    ? 'border-destructive/40 bg-card text-foreground'
                     : settled
-                    ? 'border-border/60 bg-muted/30 text-foreground'
+                    ? 'border-border/70 bg-card text-foreground shadow-xs'
                     : current
-                    ? 'border-primary/30 bg-primary/6 text-foreground shadow-xs'
-                    : 'border-border/40 bg-background/50 text-muted-foreground opacity-55'
+                    ? 'border-primary/40 bg-card text-foreground shadow-xs'
+                    : 'border-border/50 bg-card/60 text-muted-foreground opacity-60'
                 }`}
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className={`size-7 rounded-md flex items-center justify-center shrink-0 border ${
+                  <div className={`size-8 rounded-full flex items-center justify-center shrink-0 ${
                     step.status === 'done'
-                      ? 'bg-muted border-border/50 text-status-active'
+                      ? 'bg-status-active/12 text-status-active'
                       : step.status === 'warn'
-                      ? 'bg-muted border-border/50 text-warning'
+                      ? 'bg-warning/12 text-warning'
+                      : step.status === 'error'
+                      ? 'bg-destructive/12 text-destructive'
                       : current
-                      ? 'bg-primary/10 border-primary/30 text-primary'
-                      : 'bg-background border-border/30 text-muted-foreground'
+                      ? 'bg-primary text-primary-foreground'
+                      : 'bg-muted text-muted-foreground'
                   }`}>
                     <Icon className="size-3.5" />
                   </div>
                   <div className="min-w-0 text-left">
-                    <p className="text-[11px] font-semibold truncate leading-tight">{step.label}</p>
-                    <p className="text-[9.5px] opacity-70 truncate" title={step.detail}>{step.detail}</p>
+                    <p className="text-[12px] font-semibold truncate leading-tight">{step.label}</p>
+                    <p className="text-[10.5px] opacity-70 truncate" title={step.detail}>{step.detail}</p>
                   </div>
                 </div>
 
@@ -325,7 +327,7 @@ export default function BootSplash({ onReady }) {
                   ) : step.status === 'warn' ? (
                     <AlertTriangle className="size-4 text-warning" />
                   ) : step.status === 'error' ? (
-                    <AlertTriangle className="size-4 text-window-close" />
+                    <AlertTriangle className="size-4 text-destructive" />
                   ) : step.status === 'skipped' ? (
                     <Minus className="size-4 text-muted-foreground" />
                   ) : current ? (
@@ -351,8 +353,8 @@ export default function BootSplash({ onReady }) {
               exit={{ opacity: 0, height: 0 }}
               className="w-full pt-3 border-t border-border/50"
             >
-              <div className="flex items-start gap-2.5 p-3 rounded-lg border border-border/60 bg-muted/40 text-foreground mb-3">
-                <AlertTriangle className="size-4 text-window-close shrink-0 mt-0.5" />
+              <div className="flex items-start gap-2.5 p-3 rounded-2xl border border-destructive/30 bg-card shadow-xs text-foreground mb-3">
+                <AlertTriangle className="size-4 text-destructive shrink-0 mt-0.5" />
                 <div className="text-xs">
                   <p className="font-semibold text-foreground mb-0.5">{t('startup.baglanti_kurulamadi')}</p>
                   <p className="text-[10.5px] text-muted-foreground leading-relaxed">
@@ -364,7 +366,7 @@ export default function BootSplash({ onReady }) {
               <button
                 type="button"
                 onClick={() => setRun((n) => n + 1)}
-                className="w-full flex items-center justify-center gap-2 h-9 rounded-md bg-primary text-primary-foreground text-[11px] font-semibold transition-colors hover:bg-primary/90 cursor-pointer"
+                className="w-full flex items-center justify-center gap-2 h-12 rounded-full bg-primary text-primary-foreground text-[12px] font-semibold transition-[background-color,transform] hover:bg-primary/90 active:scale-[0.99] cursor-pointer"
               >
                 <RotateCw className="size-3.5" />
                 <span>{t('startup.yeniden_dene')}</span>
@@ -375,7 +377,7 @@ export default function BootSplash({ onReady }) {
       </motion.div>
 
       {/* ── Alt Etiket ──────────────────────────────────────────────────────── */}
-      <div className="absolute bottom-4 z-10 flex items-center gap-2 text-[10px] font-medium tracking-wider text-muted-foreground uppercase">
+      <div className="absolute bottom-4 z-10 flex items-center gap-2 text-[10.5px] font-medium text-muted-foreground">
         <Sparkles className="size-3 text-primary/50" />
         <span>{t('startup.opendex_engine_localhost_ipc_gateway')}</span>
       </div>

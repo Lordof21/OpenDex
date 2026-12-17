@@ -22,6 +22,7 @@ import { BLUR_MAX, DEFAULT_PREFS, DIM_MAX, MAX_IMAGES, SLIDESHOW_INTERVALS_MIN, 
 import { useWallpaper } from './useWallpaper.js';
 import { useWallpaperStore } from './wallpaperStore.js';
 import { ChoiceGrid, PreviewStage, Tile, focusableIndex, useThumbUrls } from './WallpaperParts.jsx';
+import { SelectPill } from '../../ui/SelectPill.jsx';
 import { t } from '../../i18n/index.js';
 
 const STATUS_MS = 8000;
@@ -65,27 +66,6 @@ function Field({ title, hint, children }) {
       </div>
       {children}
     </section>
-  );
-}
-
-/** A pill select. `inline`: inside a card, its name said to screen readers only (the card's row already says what it is for). */
-function Select({ label, value, onChange, options, inline = false }) {
-  return (
-    <label className={cn('flex min-w-0 flex-1 flex-col gap-1 px-0.5 text-[10.5px] text-muted-foreground', inline && 'px-0')}>
-      <span className={inline ? 'sr-only' : undefined}>{label}</span>
-      <select
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className={cn(
-          'w-full cursor-pointer rounded-full px-3 text-xs text-foreground outline-none transition-shadow focus-visible:ring-2 focus-visible:ring-ring',
-          inline ? 'h-8 bg-muted' : 'h-9 bg-card shadow-xs ring-1 ring-border/70',
-        )}
-      >
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>{option.label}</option>
-        ))}
-      </select>
-    </label>
   );
 }
 
@@ -424,14 +404,14 @@ function WallpaperBody({ onClose }) {
               </div>
               {prefs.slideshow.enabled && (
                 <div className="flex gap-1.5 px-1.5 pb-1.5">
-                  <Select
+                  <SelectPill
                     inline
                     label={t('desktop.sure')}
                     value={prefs.slideshow.intervalMin}
                     onChange={(value) => store().setSlideshow({ intervalMin: Number(value) })}
                     options={SLIDESHOW_INTERVALS_MIN.map((minutes) => ({ value: minutes, label: intervalLabel(minutes) }))}
                   />
-                  <Select inline label={t('desktop.kaynak')} value={prefs.slideshow.source} onChange={(value) => store().setSlideshow({ source: value })} options={SOURCE_OPTIONS} />
+                  <SelectPill inline label={t('desktop.kaynak')} value={prefs.slideshow.source} onChange={(value) => store().setSlideshow({ source: value })} options={SOURCE_OPTIONS} />
                 </div>
               )}
             </div>

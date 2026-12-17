@@ -234,7 +234,7 @@ export function InlineNote({ note, className }) {
           transition={{ duration: 0.12 }}
           className="overflow-hidden"
         >
-          <span className={cn('mt-1.5 flex items-start gap-1.5 rounded-xl border px-2.5 py-1.5 text-[10.5px] leading-snug', style.cls, className)}>
+          <span className={cn('mt-1.5 flex items-start gap-1.5 rounded-2xl border px-3 py-2 text-[10.5px] leading-snug', style.cls, className)}>
             <Icon className={cn('mt-px size-3 shrink-0', style.iconCls)} />
             <span className="min-w-0 break-words">{note.text}</span>
           </span>

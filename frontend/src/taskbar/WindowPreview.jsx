@@ -150,7 +150,7 @@ export const WindowPreview = forwardRef(function WindowPreview({
     <PanelShell
       ref={ref} {...motionProps}
       style={positionStyle}
-      className="border border-border/80 bg-popover/95 p-2.5 shadow-2xl backdrop-blur-3xl rounded-xl"
+      className="border border-border/80 bg-popover/95 p-2.5 shadow-2xl backdrop-blur-3xl rounded-2xl"
     >
       <div onPointerEnter={onEnter} onPointerLeave={onLeave}>
         <div className="flex items-center gap-2 pb-2">
@@ -162,7 +162,7 @@ export const WindowPreview = forwardRef(function WindowPreview({
           {app?.id !== 'lovable' && (
             <button
               type="button"
-              className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-md text-muted-foreground transition-colors hover:bg-destructive hover:text-destructive-foreground"
+              className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-full text-muted-foreground transition-colors hover:bg-destructive hover:text-destructive-foreground"
               onClick={onClose}
               aria-label={t('taskbar.displayname_uygulamasini_kapat', { displayName })}
             >

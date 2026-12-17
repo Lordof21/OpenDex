@@ -1,13 +1,13 @@
 // The question before leaving with the password-less 5555 port open (portExitStore.js). Closing is first and focused (the safe
 // answer); Esc or a click outside gives up on leaving.
 import { useState } from 'react';
-import { Lock, LockOpen } from 'lucide-react';
+import { Lock, LockOpen, ShieldAlert } from 'lucide-react';
 import { Dialog } from '../../ui/Dialog.jsx';
 import Button from '../../ui/Button.jsx';
+import { DialogHead, OptionRow, DIALOG_CARD, DIALOG_PANEL } from '../../ui/DialogKit.jsx';
+import { cn } from '../../lib/utils.js';
 import { t } from '../../i18n/index.js';
 import { usePortExitStore } from './portExitStore.js';
-
-const OPTION = 'h-auto w-full items-start justify-start gap-2.5 whitespace-normal py-2.5 text-left';
 
 export default function PortExitDialog() {
   const dialog = usePortExitStore((s) => s.dialog);
@@ -18,7 +18,7 @@ export default function PortExitDialog() {
       onClose={() => answer(null)}
       label={t('wifisafety.exit_title', { port: dialog?.port ?? 5555 })}
       overlayClassName="p-3 sm:p-4"
-      className="flex max-h-full max-w-[400px] flex-col overflow-hidden"
+      className={cn('flex max-h-full max-w-[400px] flex-col', DIALOG_CARD)}
     >
       {dialog && <Body port={dialog.port} answer={answer} />}
     </Dialog>
@@ -29,40 +29,24 @@ function Body({ port, answer }) {
   const [remember, setRemember] = useState(false);
   const choose = (close) => answer({ close, remember });
   return (
-    <div className="dex-scroll flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
-      <header>
-        <h2 className="text-[14px] font-semibold leading-tight text-foreground">{t('wifisafety.exit_title', { port })}</h2>
-        <p className="mt-1 text-[11.5px] leading-relaxed text-muted-foreground">{t('wifisafety.exit_lead')}</p>
-      </header>
+    <>
+      <DialogHead icon={ShieldAlert} title={t('wifisafety.exit_title', { port })} subtitle={t('wifisafety.exit_lead')} onClose={() => answer(null)} />
+      <div className="dex-scroll flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-3 pb-4">
+        <OptionRow ink autoFocus icon={Lock} title={t('wifisafety.exit_close')} hint={t('wifisafety.exit_close_hint')} onClick={() => choose(true)} />
+        <OptionRow icon={LockOpen} title={t('wifisafety.exit_keep')} hint={t('wifisafety.exit_keep_hint')} onClick={() => choose(false)} />
 
-      <div className="flex flex-col gap-2">
-        <Button autoFocus onClick={() => choose(true)} className={OPTION}>
-          <Lock className="mt-0.5 size-3.5" aria-hidden="true" />
-          <span className="min-w-0 flex-1">
-            <span className="block text-[12px]">{t('wifisafety.exit_close')}</span>
-            <span className="block text-[10px] font-normal leading-snug opacity-85">{t('wifisafety.exit_close_hint')}</span>
+        <label className={cn(DIALOG_PANEL, 'flex cursor-pointer items-start gap-3 p-3 text-[11.5px] leading-snug text-foreground')}>
+          <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="mt-px size-4 shrink-0 cursor-pointer accent-primary" />
+          <span>
+            <span className="block font-semibold">{t('wifisafety.exit_remember')}</span>
+            <span className="block text-[10.5px] text-muted-foreground">{t('wifisafety.exit_remember_note')}</span>
           </span>
-        </Button>
-        <Button variant="outline" onClick={() => choose(false)} className={OPTION}>
-          <LockOpen className="mt-0.5 size-3.5" aria-hidden="true" />
-          <span className="min-w-0 flex-1">
-            <span className="block text-[12px]">{t('wifisafety.exit_keep')}</span>
-            <span className="block text-[10px] font-normal leading-snug text-muted-foreground">{t('wifisafety.exit_keep_hint')}</span>
-          </span>
+        </label>
+
+        <Button variant="ghost" size="lg" onClick={() => answer(null)} className="w-full">
+          {t('wifisafety.act_cancel_exit')}
         </Button>
       </div>
-
-      <label className="flex cursor-pointer items-start gap-2 text-[11px] leading-snug text-foreground">
-        <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="mt-px size-3.5 shrink-0 accent-primary" />
-        <span>
-          {t('wifisafety.exit_remember')}
-          <span className="block text-[10px] text-muted-foreground">{t('wifisafety.exit_remember_note')}</span>
-        </span>
-      </label>
-
-      <Button variant="ghost" size="sm" onClick={() => answer(null)} className="w-full">
-        {t('wifisafety.act_cancel_exit')}
-      </Button>
-    </div>
+    </>
   );
 }

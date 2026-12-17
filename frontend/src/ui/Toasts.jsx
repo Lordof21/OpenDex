@@ -47,7 +47,7 @@ function renderIsland({ key, tone, title, text, spinning = false, onClick, reduc
       </motion.span>
       <motion.div variants={islandChildVariants} className="min-w-0 leading-tight">
         <span className="sr-only">{meta.label}: </span>
-        {title && <p className="truncate text-[10px] font-semibold uppercase tracking-[0.06em] opacity-60">{title}</p>}
+        {title && <p className="truncate text-[10.5px] font-semibold opacity-60">{title}</p>}
         <p className="line-clamp-2 text-[12px] font-medium">{text}</p>
       </motion.div>
     </motion.div>

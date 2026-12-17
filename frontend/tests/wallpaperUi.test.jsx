@@ -377,13 +377,20 @@ describe('WallpaperDialog: resimlerim', () => {
 });
 
 describe('WallpaperDialog: ayarlar, slayt gösterisi, geri alma', () => {
-  it('slayt gösterisi anahtarı seçenekleri açar; süre ve kaynak değişir', () => {
+  it('slayt gösterisi anahtarı seçenekleri açar; süre ve kaynak değişir', async () => {
     renderDialog();
     expect(within(dialog()).queryByLabelText('Süre')).toBeNull();
     fireEvent.click(within(dialog()).getByRole('switch', { name: 'Slayt gösterisi' }));
     expect(store().prefs.slideshow.enabled).toBe(true);
-    fireEvent.change(within(dialog()).getByLabelText('Süre'), { target: { value: '60' } });
-    fireEvent.change(within(dialog()).getByLabelText('Kaynak'), { target: { value: 'images' } });
+    // The lists are the app's own menu card (not the browser's <select>, whose list cannot be styled), carried to <body>.
+    expect(document.querySelector('select')).toBeNull();
+    const pick = (field, option) => {
+      fireEvent.click(within(dialog()).getByRole('button', { name: field }));
+      fireEvent.click(screen.getByRole('menuitem', { name: option }));
+    };
+    pick('Süre', '1 saat');
+    pick('Kaynak', 'Resimlerim');
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());               // choosing closes the list
     expect(store().prefs.slideshow).toMatchObject({ enabled: true, intervalMin: 60, source: 'images' });
     expect(within(dialog()).getByText(/önce «Resimlerim» sekmesinden resim ekleyin/)).toBeInTheDocument();
   });

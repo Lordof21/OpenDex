@@ -3,8 +3,8 @@
 // Seçim 125% ölçekte, 16 px'te, açık ve koyu zeminde yan yana denenerek yapıldı:
 //   PcReturnIcon   — "telefondan PC penceresine geri al": hedef olan MONİTÖR + içeri giren kalın ok. "Telefona aktar" düğmesinin
 //                    ikonu telefondur (varılacak yer); geri alırken varılacak yer PC penceresidir — düğme aynı kalıpta, ters yönde.
-//   PhoneSoundIcon — "ses telefonda çalıyor": hoparlör konisi + telefon. Yalnız telefon çizmek yanındaki "telefona aktar" ikonuyla
-//                    karışıyordu; koni sesi, telefon yerini söyler.
+//   PhoneSoundIcon — "ses telefonda çalıyor": bir telefon ve yanından yayılan iki ses dalgası. Dalgalar onu yanındaki
+//                    "telefona aktar" düğmesinin düz telefonundan ayırır; koni + telefon yan yana 16 px'te iki ayrı parça gibi okunuyordu.
 import React from 'react';
 
 function Glyph({ name, className, strokeWidth = 2, children, ...rest }) {
@@ -43,9 +43,10 @@ export function PcReturnIcon(props) {
 export function PhoneSoundIcon(props) {
   return (
     <Glyph name="phone-sound" {...props}>
-      <path d="M2.5 9.3v5.4h3.2l3.8 3.4V5.9L5.7 9.3H2.5Z" />
-      <rect x="14" y="5" width="7.5" height="14" rx="2" />
-      <path d="M16.9 16.3h1.7" />
+      <rect x="3" y="3" width="9" height="18" rx="2.2" />
+      <path d="M6.5 17.6h2" />
+      <path d="M15.6 9.3a4.2 4.2 0 0 1 0 5.4" />
+      <path d="M18.9 6.6a8 8 0 0 1 0 10.8" />
     </Glyph>
   );
 }

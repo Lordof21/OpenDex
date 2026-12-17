@@ -116,7 +116,7 @@ function Body({ assessment, answer }) {
         ) : (
           <>
             {pairButton}
-            <div className="flex flex-col gap-2 rounded-xl border border-border/70 bg-background/60 p-2.5">
+            <div className="flex flex-col gap-2 rounded-2xl border border-border/70 bg-card p-3 shadow-xs">
               {danger && (
                 <label className="flex cursor-pointer items-start gap-2 text-[10.5px] leading-snug text-foreground">
                   <input
