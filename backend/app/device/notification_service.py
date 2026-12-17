@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import hashlib
+import json
 import logging
 import time
 from typing import Any, Awaitable, Callable
@@ -40,6 +41,18 @@ _NOTIFICATION_EVENTS_LOGCAT = (
     "notification_enqueue:I", "notification_canceled:I", "notification_cancel_all:I", "*:S",
 )
 _ACTIVITY_LOGCAT = ("-T", "1", "-s", "ActivityTaskManager:I", "StatusBar:I")
+
+
+def _phone_dismissed(reply: str) -> bool:
+    """Whether the helper's answer to `clear` says the notification is gone. `ok` only says the helper ran: what was done
+    is in `cleared` (the listener, which looks) or `sbCleared` (the status-bar call, made without a listener)."""
+    try:
+        data = json.loads(reply)
+    except ValueError:
+        return False
+    if not isinstance(data, dict) or not data.get("ok"):
+        return False
+    return data.get("cleared", data.get("sbCleared", True)) is not False
 
 
 async def _kill(proc: asyncio.subprocess.Process | None) -> None:
@@ -81,6 +94,9 @@ class NotificationSupervisor:
         self._helper_available: bool = False
         self._dismissed_signatures: dict[str, str] = {}  # notification_id -> content_signature hash
         self._initial_sync_done = False  # the first refresh doesn't log every existing notification as "new"
+        # The source ("push" / "dumpsys") whose full list has been applied for this phone. What that source reports afterwards
+        # is new (`fresh` on the events); anything before it, and the first list of another source, was already in the shade.
+        self._baseline: str | None = None
 
         # Debounce control
         self._refresh_task: asyncio.Task[None] | None = None
@@ -158,6 +174,7 @@ class NotificationSupervisor:
             self._notifications.clear()
             self._dismissed_signatures.clear()
             self._raw.clear()
+            self._baseline = None
             self._mode_logged = None  # a new device is nothing to wait for: its first source is chosen afresh
             log.debug("[NotificationService] Bildirim onbellegi temizlendi.")
         else:
@@ -255,7 +272,10 @@ class NotificationSupervisor:
             if self._serial and item.android_key:
                 try:
                     out = await notification_invoker.clear(self._adb, self._serial, item.android_key, item.package)
-                    log.info("📱 [TELEFONDA SİLİNDİ 🗑️] [%s] key=%s result=%s", item.app_name, item.android_key, out)
+                    if _phone_dismissed(out):
+                        log.info("📱 [TELEFONDA SİLİNDİ 🗑️] [%s] key=%s result=%s", item.app_name, item.android_key, out)
+                    else:
+                        log.warning("📱 [TELEFON BİLDİRİMİ SİLMEDİ ⚠️] [%s] key=%s result=%s", item.app_name, item.android_key, out)
                 except Exception as exc:
                     log.warning("📱 [TELEFONDA SİLME BAŞARISIZ ⚠️] [%s] id=%s hata: %s", item.app_name, notification_id, exc)
 
@@ -416,20 +436,20 @@ class NotificationSupervisor:
             self._mode_logged = "push"
             log.info("[NotificationService] bildirimler daemon'dan anlık alınıyor (%d aktif) — dumpsys/logcat yoklaması "
                      "kapalı", len(items))
-        await self._apply(notifications_from_daemon(self._raw.values()))
+        await self._apply(notifications_from_daemon(self._raw.values()), full="push")
 
     async def _on_daemon_posted(self, data: dict[str, Any]) -> None:
         item = data.get("item")
         if not self._serial or not isinstance(item, dict) or not item.get("key"):
             return
         self._raw[item["key"]] = item
-        await self._apply(notifications_from_daemon(self._raw.values()))
+        await self._apply(notifications_from_daemon(self._raw.values()), source="push")
 
     async def _on_daemon_removed(self, data: dict[str, Any]) -> None:
         key = data.get("key")
         if not self._serial or not key or self._raw.pop(key, None) is None:
             return
-        await self._apply(notifications_from_daemon(self._raw.values()))
+        await self._apply(notifications_from_daemon(self._raw.values()), source="push")
 
     # ------------------------------------------------------------------ one pipeline for both sources
 
@@ -444,16 +464,26 @@ class NotificationSupervisor:
             if resp is not None:
                 items = [it for it in resp.get("items") or [] if isinstance(it, dict) and it.get("key")]
                 self._raw = {it["key"]: it for it in items}
-                await self._apply(notifications_from_daemon(self._raw.values()))
+                await self._apply(notifications_from_daemon(self._raw.values()), full="push")
                 return
-        out =await self._adb.shell("dumpsys notification --noredact", serial=self._serial)
-        await self._apply(parse_dumpsys_notifications(out))
+        out = await self._adb.shell("dumpsys notification --noredact", serial=self._serial)
+        # An empty answer is a read that failed, not an empty shade: it must not become the baseline.
+        await self._apply(parse_dumpsys_notifications(out), full="dumpsys" if out and out.strip() else None, source="dumpsys")
 
-    async def _apply(self, parsed: dict[str, RichNotificationItem]) -> None:
+    async def _apply(self, parsed: dict[str, RichNotificationItem], *, full: str | None = None, source: str | None = None) -> None:
+        """`full`: `parsed` is a whole list read from this source. `source`: where a single change came from."""
         async with self._apply_lock:
-            await self._apply_locked(parsed)
+            fresh = self._baseline is not None and self._baseline == (full or source)
+            await self._apply_locked(parsed, fresh)
+            if full:
+                self._baseline = full
 
-    async def _apply_locked(self, parsed: dict[str, RichNotificationItem]) -> None:
+    @staticmethod
+    def _face(item: RichNotificationItem) -> tuple[Any, ...]:
+        """What the page shows of a notification: a change of any of it is an update."""
+        return (item.title, item.text, item.kind, item.progress)
+
+    async def _apply_locked(self, parsed: dict[str, RichNotificationItem], fresh: bool) -> None:
         open_windows = self._open_window_ids()
         existing_keys = set(self._notifications.keys())
 
@@ -475,16 +505,18 @@ class NotificationSupervisor:
             if existing is None:
                 if self._initial_sync_done:
                     log.info("✨ [BİLDİRİM 🔔] [%s] %s", new_item.app_name, _content_shape(new_item))
-                await self._events.emit("notification_received", **new_item.to_dict())
-            elif existing.text != new_item.text or existing.title != new_item.title:
+                await self._events.emit("notification_received", **new_item.to_dict(), fresh=fresh)
+            elif self._face(existing) != self._face(new_item):
                 if new_item.category == NotificationCategory.MEDIA:
                     log.info("🎵 [MEDYA DURUMU GÜNCELLENDİ] [%s] %s", new_item.app_name, _content_shape(new_item))
+                elif new_item.progress and (existing.title, existing.text) == (new_item.title, new_item.text):
+                    log.debug("[BİLDİRİM İLERLEME] [%s] %s", new_item.app_name, new_item.progress)
                 else:
                     log.info(
                         "🔄 [BİLDİRİM GÜNCELLENDİ 💬] [%s] %s (Zaman: %s)",
                         new_item.app_name, _content_shape(new_item), new_item.post_time,
                     )
-                await self._events.emit("notification_updated", **new_item.to_dict())
+                await self._events.emit("notification_updated", **new_item.to_dict(), fresh=fresh)
 
         self._initial_sync_done = True
 

@@ -16,6 +16,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Iterable
 
+from .otp_detect import find_otp
 from ..schemas.notifications import (
     NotificationAction,
     NotificationCategory,
@@ -71,6 +72,7 @@ _APP_TITLE_MAP = {
 # android.app.Notification flags — dumpsys prints the field as HEX (`flags=0x10`), never as names, so every check
 # must be numeric (the former `"GROUP_SUMMARY" in flags` text checks could never match).
 _FLAG_ONGOING_EVENT = 0x02
+_FLAG_ONLY_ALERT_ONCE = 0x08
 _FLAG_NO_CLEAR = 0x20
 _FLAG_GROUP_SUMMARY = 0x200
 _FLAG_AUTOGROUP_SUMMARY = 0x400
@@ -105,6 +107,10 @@ class RawNotification:
     shortcut: str | None = None
     content_intent_id: str | None = None   # dumpsys only: PendingIntentRecord id (resolved via `dumpsys activity intents`)
     content_intent: str | None = None      # daemon only: the launch Intent itself, `Intent.toShortString` form
+    ringing: str = ""                      # daemon only: "call" / "alarm" while it rings
+    silent: bool = False                   # daemon only: its channel makes no sound
+    dnd: bool = False                      # daemon only: held back by Do Not Disturb
+    progress: dict[str, Any] | None = None  # daemon only
 
 
 def _parse_flags(raw: str) -> int:
@@ -218,14 +224,15 @@ def _build_item(raw: RawNotification, now_ts: float) -> tuple[RichNotificationIt
 
     importance = NotificationImportance.URGENT if (raw.importance or 0) >= 4 else NotificationImportance.DEFAULT
 
+    # `action_id` is the button's index ON THE PHONE (it is sent back to press it), so a button that is not shown keeps its number.
     actions: list[NotificationAction] = []
-    for action_title in raw.actions:
+    for index, action_title in enumerate(raw.actions):
         raw_title = _clean_str(action_title)
         if not raw_title or raw_title.startswith("String [") or raw_title.startswith("SpannableString ["):
             continue
         if any(w in raw_title.lower() for w in ("yanıtla", "reply", "cevap", "respond")):
             continue  # Remove unusable reply action
-        actions.append(NotificationAction(action_id=len(actions), title=raw_title[:30], action_type="button"))
+        actions.append(NotificationAction(action_id=index, title=raw_title[:30], action_type="button"))
 
     nid = hashlib.md5(f"{pkg}:{raw.android_key}".encode("utf-8")).hexdigest()[:12]
 
@@ -256,6 +263,12 @@ def _build_item(raw: RawNotification, now_ts: float) -> tuple[RichNotificationIt
         content_intent_id=raw.content_intent_id,
         content_intent=raw.content_intent,
         actions=actions[:4],
+        kind=raw.ringing if raw.ringing in ("call", "alarm") else "normal",
+        silent=raw.silent or (raw.importance is not None and raw.importance <= 2),
+        dnd=raw.dnd,
+        alert_once=bool(raw.flags & _FLAG_ONLY_ALERT_ONCE),
+        progress=raw.progress,
+        otp=None if is_ongoing else find_otp(title, body_text),
     )
     return item, bool(raw.flags & (_FLAG_GROUP_SUMMARY | _FLAG_AUTOGROUP_SUMMARY))
 
@@ -278,6 +291,15 @@ def _finalize(raws: Iterable[RawNotification]) -> dict[str, RichNotificationItem
 
 def _str(value: Any) -> str:
     return value if isinstance(value, str) else ""
+
+
+def _progress(d: dict[str, Any]) -> dict[str, Any] | None:
+    value, total = d.get("progress"), d.get("progress_max")
+    indeterminate = d.get("progress_indeterminate") is True
+    if not isinstance(value, int) or not isinstance(total, int) or (total <= 0 and not indeterminate):
+        return None
+    total = max(0, total)
+    return {"value": min(max(0, value), total), "max": total, "indeterminate": indeterminate}
 
 
 def raw_from_daemon(d: dict[str, Any]) -> RawNotification | None:
@@ -308,6 +330,10 @@ def raw_from_daemon(d: dict[str, Any]) -> RawNotification | None:
         when_ms=when if isinstance(when, int) else 0,
         shortcut=_str(d.get("shortcut")) or None,
         content_intent=_str(d.get("content_intent")) or None,
+        ringing=_str(d.get("ringing")),
+        silent=d.get("silent") is True,
+        dnd=d.get("dnd") is True,
+        progress=_progress(d),
     )
 
 

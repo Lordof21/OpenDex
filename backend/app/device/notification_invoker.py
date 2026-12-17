@@ -54,6 +54,17 @@ async def launch(adb: Any, serial: str, android_key: str, display_id: int | str,
     return {k: v for k, v in resp.items() if k not in ("type", "req_id")}
 
 
+async def call(android_key: str, action: str) -> dict[str, Any]:
+    """Answers or declines (`action`) the ringing call whose notification is `android_key`, with the notification's own button.
+
+    Daemon only, like `launch`: it needs the live listener. Always a dict: `ok`, and on failure `error`."""
+    daemon = daemon_registry.live("notif_invoke")
+    if daemon is None:
+        return {"ok": False, "error": "daemon_not_connected"}
+    resp = await daemon.notif_call(_encode_key(android_key), action)
+    return {k: v for k, v in resp.items() if k not in ("type", "req_id")}
+
+
 async def clear(adb: Any, serial: str, android_key: str, package: str, *, timeout_s: float = 5.0) -> str:
     """Removes one notification from the phone's shade (status bar + NotificationManager)."""
     return await _run(adb, serial, "clear", _encode_key(android_key), package or "", timeout_s=timeout_s)

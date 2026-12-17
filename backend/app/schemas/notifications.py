@@ -66,6 +66,12 @@ class RichNotificationItem:
     content_intent: str | None = None
     lines: list[str] = field(default_factory=list) # Android InboxStyle / multi-line message previews
     actions: list[NotificationAction] = field(default_factory=list)
+    kind: Literal["normal", "call", "alarm"] = "normal"  # "call" / "alarm": it is RINGING on the phone right now
+    silent: bool = False                  # it made no sound on the phone (muted chat, silent channel)
+    dnd: bool = False                     # the phone's Do Not Disturb held it back
+    alert_once: bool = False              # updates of it do not alert again
+    progress: dict[str, Any] | None = None  # {"value", "max", "indeterminate"} of a progress bar
+    otp: str | None = None                # the one-time code in it, digits only
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -88,4 +94,10 @@ class RichNotificationItem:
             "shortcut": self.shortcut,
             "content_intent_id": self.content_intent_id,
             "actions": [a.to_dict() for a in self.actions],
+            "kind": self.kind,
+            "silent": self.silent,
+            "dnd": self.dnd,
+            "alert_once": self.alert_once,
+            "progress": self.progress,
+            "otp": self.otp,
         }

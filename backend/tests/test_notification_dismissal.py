@@ -8,9 +8,26 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from app.device import notification_parser
-from app.device.notification_service import NotificationSupervisor
+from app.device.notification_service import NotificationSupervisor, _phone_dismissed
 
 NOW = 1_790_000_000.0
+
+
+@pytest.mark.parametrize(
+    "reply, gone",
+    [
+        ('{"ok": true, "action": "clear", "via": "listener", "cleared": true}', True),
+        ('{"ok": true, "action": "clear", "via": "listener", "cleared": false}', False),
+        ('{"ok": true, "action": "clear", "sbCleared": true}', True),
+        # what Android 17 answered for a week while the log said "deleted on the phone"
+        ('{"ok": true, "action": "clear", "key": "0|com.linkedin.android|1|null|10310", "sbCleared": false}', False),
+        ('{"ok": false, "error": "statusbar_service_null"}', False),
+        ("", False),
+        ("Error: could not find or load main class", False),
+    ],
+)
+def test_the_helpers_answer_is_read_for_what_it_did(reply, gone):
+    assert _phone_dismissed(reply) is gone
 
 
 def _dump(text: str) -> str:

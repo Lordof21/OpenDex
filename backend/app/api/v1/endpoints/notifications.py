@@ -9,11 +9,13 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from app.api.deps import ApiProblem, AppContextDep, RequireDevice
+from app.device import notification_invoker
 from app.device.deep_navigator import (
     _execute_deep_navigation,
     _get_display_id,
@@ -43,6 +45,11 @@ class OpenNotificationRequest(BaseModel):
 class InvokeActionRequest(BaseModel):
     id: str
     action_id: int
+
+
+class CallActionRequest(BaseModel):
+    id: str = Field(min_length=1, max_length=256)
+    action: Literal["answer", "decline"]
 
 
 class MediaSeekRequest(BaseModel):
@@ -282,6 +289,22 @@ async def invoke_notification_action(body: InvokeActionRequest, ctx: AppContextD
 
     log.info("⚡ [BİLDİRİM EYLEMİ] id=%s action_id=%s", body.id, body.action_id)
     return {"ok": True, "action_id": body.action_id}
+
+
+@router.post("/notifications/call", dependencies=[RequireDevice])
+async def answer_or_decline_call(body: CallActionRequest, ctx: AppContextDep):
+    """Answers or declines a call that is ringing on the phone, with the call notification's own button.
+
+    Only while it rings: the same notification stays for the conversation that follows, and a late "decline" would end it."""
+    item = ctx.notifications.get_notification(body.id)
+    if item is None or item.kind != "call":
+        raise ApiProblem(409, "call_not_ringing", "Bu arama artık çalmıyor.")
+    res = await notification_invoker.call(item.android_key, body.action)
+    if not res.get("ok"):
+        log.warning("📞 [ARAMA] %s yapılamadı: %s", body.action, res.get("error"))
+        raise ApiProblem(502, "call_action_failed", "Arama buradan yanıtlanamadı; telefondan deneyin.",
+                         reason=str(res.get("error") or "unknown"))
+    return {"ok": True}
 
 
 @router.get("/media/status")
