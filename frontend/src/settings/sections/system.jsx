@@ -1,13 +1,13 @@
-// Gelişmiş & Teşhis (denetleyici, günlük kopyalama, ayrıntılı izleme, encoder kapasite testi, sistem bilgisi) ve Hakkında.
+// Gelişmiş & Teşhis (günlük kopyalama, ayrıntılı izleme, encoder kapasite testi, sistem bilgisi) ve Hakkında.
 
 import React, { useEffect, useState } from 'react';
-import { Activity, Check, ChevronRight, Code2, Cpu, Info, Loader2, RefreshCw, Stethoscope } from 'lucide-react';
+import { Activity, Check, ChevronRight, Cpu, Info, Loader2, RefreshCw, Stethoscope } from 'lucide-react';
 import Button from '../../ui/Button.jsx';
 import { api } from '../../lib/api.js';
 import { logger } from '../../lib/logger.js';
 import { copyDiagnosticsReport } from '../../lib/diagnosticsReport.js';
 import { cn } from '../../lib/utils.js';
-import { Chip, Group, Page, ToggleRow, useSettingsUi } from '../controls.jsx';
+import { Chip, Page, useSettingsUi } from '../controls.jsx';
 import { SECTIONS, settingItem } from '../settingsModel.js';
 import { useUpdatesStore, openUpdatesApp } from '../../updates/updatesStore.js';
 import { hasUpdateBadge, installKindLabel } from '../../updates/updatesModel.js';
@@ -55,8 +55,6 @@ function ActionCard({ item, icon: Icon, children }) {
 export function AdvancedSection({ ctl }) {
   const { pushToast } = ctl;
   const appVersion = useUpdatesStore((s) => s.snap?.current);
-  // Yalnız bu oturumda tutulan (backend'e yazılmayan) anahtarlar.
-  const [inspector, setInspector] = useState(false);
   const [testState, setTestState] = useState('idle');
   const [logState, setLogState] = useState('idle'); // idle | busy | done | failed
   const [logInfo, setLogInfo] = useState('');
@@ -161,10 +159,6 @@ export function AdvancedSection({ ctl }) {
           )}
         </div>
       </ActionCard>
-
-      <Group title={t('settings.deneysel')}>
-        <ToggleRow item="inspector" icon={Code2} badge="Beta" checked={inspector} onToggle={() => setInspector((v) => !v)} />
-      </Group>
 
       <section data-setting-id="systemInfo" aria-label={settingItem('systemInfo').title} className="space-y-1.5">
         <h3 className="px-1 text-[11.5px] font-semibold text-muted-foreground">{settingItem('systemInfo').title}</h3>

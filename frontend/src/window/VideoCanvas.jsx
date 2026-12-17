@@ -24,7 +24,6 @@ import { useReleaseWhenHidden } from './useReleaseWhenHidden.js';
 import KeymapperOverlay from '../keymapper/KeymapperOverlay.jsx';
 import MouseLookBadge from '../keymapper/MouseLookBadge.jsx';
 import { useMouseLook } from '../keymapper/useMouseLook.js';
-import DomOverlayTree from './DomOverlayTree.jsx';
 import LatencyHudOverlay from './LatencyHudOverlay.jsx';
 import { injectDomKeyEvent, isWindowManagerShortcut } from '../input/keyboardInject.js';
 import { useHoverInject } from '../input/hoverInject.js';
@@ -84,7 +83,6 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
   // Canlı genel ayarlar (tek kaynak: settings/liveSettings) — yüklenene kadar varsayılanlar.
   const liveSettings = useLiveSettings();
   const globalFit = liveSettings?.video_fit_mode || 'contain'; // backend video_fit_mode (contain|fill|cover)
-  const enableHybridDom = liveSettings?.enable_hybrid_dom ?? false;
   const sharpeningMode = liveSettings?.sharpening_mode || 'adaptive';
   const pixelPerfectDpr = liveSettings?.pixel_perfect_dpr ?? true;
 
@@ -696,16 +694,6 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
           transitionProperty: 'opacity, visibility',
           transitionDuration: '120ms',
         }}
-      />
-
-      <DomOverlayTree
-        enabled={enableHybridDom}
-        windowId={win.id}
-        deviceW={win.deviceW}
-        deviceH={win.deviceH}
-        frameW={canvasRef.current?.offsetWidth || win.w}
-        frameH={canvasRef.current?.offsetHeight || win.h}
-        fitMode={effectiveFitMode}
       />
 
       <KeymapperOverlay

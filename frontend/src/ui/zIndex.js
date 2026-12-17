@@ -11,7 +11,7 @@
 // NOT covered here — left as plain Tailwind z-10/20/30/40/50 utilities,
 // which are already a clean, standard LOCAL stacking scale:
 //   - Small in-content layering inside a single window/overlay
-//     (DomOverlayTree, KeymapperOverlay, WorkspaceTaskFrame chrome,
+//     (KeymapperOverlay, WorkspaceTaskFrame chrome,
 //     ResizeHandle, VideoCanvas ambient glow).
 //   - The dynamic per-window MRU stacking order (win.zIndex, incremented
 //     by nextZ on every focus — see window/store/lifecycleSlice.js /

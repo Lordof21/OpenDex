@@ -355,21 +355,6 @@ async def reload_window_page(body: RestartAppRequest, ctx: AppContextDep):
     return {"ok": True, "window_id": body.window_id, "action": outcome.action}
 
 
-@router.get("/window/{window_id}/xml-elements")
-async def get_window_xml_elements(window_id: str, ctx: AppContextDep):
-    """Zero-Apps ADB XML Element Inspector (Faz 3+ Deneysel Mod)."""
-    project = await settings_db.get_project_settings()
-    if not project.enable_hybrid_dom:
-        return {"enabled": False, "nodes": []}
-
-    if not ctx.serial:
-        raise no_device()
-
-    from app.device import xml_inspector
-    nodes = await xml_inspector.dump_ui_elements(ctx.adb, ctx.serial)
-    return {"enabled": True, "nodes": nodes}
-
-
 @router.post("/windows/workspace/open", response_model=WindowHandle)
 async def open_workspace_window(body: OpenWorkspaceWindowRequest, ctx: AppContextDep):
     """Eco Workspace'te (paylaşımlı VD, tek encoder) yeni bir freeform pencere açar."""
