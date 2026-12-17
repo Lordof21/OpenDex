@@ -12,12 +12,13 @@ export function useSessionClock(session) {
   const positionMs = session?.positionMs || 0;
   const durationMs = session?.durationMs || 0;
   const playing = Boolean(session?.is_playing);
+  const positionAt = session?.positionAt;
   const trackKey = session?.trackKey ?? session?.id ?? null;
 
   const anchor = useMemo(
-    () => ({ pos: positionMs, at: Date.now() }),
+    () => ({ pos: positionMs, at: positionAt || Date.now() }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [positionMs, durationMs, playing, trackKey],
+    [positionMs, positionAt, durationMs, playing, trackKey],
   );
   const running = !driven && playing && durationMs > 0;
   const [now, setNow] = useState(() => Date.now());

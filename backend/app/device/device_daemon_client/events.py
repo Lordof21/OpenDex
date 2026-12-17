@@ -186,6 +186,7 @@ class EventsMixin:
         # ── /Medya Debug Logları ──────────────────────────────────────────
 
         self.last_media_state = data
+        self.last_media_at = self._clock()
         await self._events.emit("device_media_update", **_payload(data))
 
     async def _sessions_of(self, package: str) -> list[dict[str, Any]] | None:

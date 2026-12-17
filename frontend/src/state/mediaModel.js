@@ -45,6 +45,27 @@ export function resolveArt(incoming, previous) {
 }
 
 /**
+ * Konum, geldiği anla (`position_at`) birlikte tutulur: telefon onu yalnız bir şey değişince gönderir. Bu, durumun ŞİMDİKİ
+ * konumudur: çalıyorsa o andan beri geçen süre eklenir.
+ */
+export function livePositionOf(status, now = Date.now()) {
+  const position = status?.position;
+  if (typeof position !== 'number' || !status.is_playing || !status.position_at) return position;
+  const speed = status.speed > 0 ? status.speed : 1;
+  const live = position + Math.max(0, now - status.position_at) * speed;
+  return status.duration > 0 ? Math.min(live, status.duration) : live;
+}
+
+/**
+ * Konumu `now` anına taşır. `is_playing` değiştirilmeden ÖNCE çağrılır: yoksa duraklamada geçen süre oynatınca konuma
+ * eklenir, ya da çalarken geçen süre duraklatınca kaybolur.
+ */
+export function reanchor(status, now = Date.now()) {
+  if (typeof status?.position !== 'number') return status;
+  return { ...status, position: livePositionOf(status, now), position_at: now };
+}
+
+/**
  * `seq` (aynı daemon sürecinde — `epoch` ile tanımlı) geriye giderse olay ESKİdir ve yenisini ezmemeli (ör. geç dönen
  * REST yanıtı). `seq` yoksa (eski jar / bildirimden türeyen senkron) hiçbir olay atılmaz.
  */

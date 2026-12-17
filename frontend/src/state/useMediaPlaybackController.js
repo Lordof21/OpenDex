@@ -1,7 +1,8 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useNotificationStore } from './notificationStore.js';
 import { useWindowStore } from '../window/windowStore.js';
 import { logger } from '../lib/logger.js';
+import { livePositionOf } from './mediaModel.js';
 
 export function formatTime(ms) {
   if (!ms || isNaN(ms) || ms < 0) return '00:00';
@@ -36,7 +37,15 @@ export function useMediaPlaybackController(overridePkg = null) {
 
   const targetPkg = overridePkg || mediaStatus?.package;
 
-  const [localPosMs, setLocalPosMs] = useState(mediaStatus?.position || 0);
+  const [localPosMs, setLocalPosMs] = useState(() => livePositionOf(mediaStatus) || 0);
+  // Sayaç saate bakar (250 ms eklemez): gizli bir webview'da zamanlayıcılar seyrek çalışır.
+  const shownRef = useRef(localPosMs);
+  const anchorRef = useRef({ pos: localPosMs, at: Date.now() });
+  const moveTo = useCallback((ms) => {
+    shownRef.current = ms;
+    anchorRef.current = { pos: ms, at: Date.now() };
+    setLocalPosMs(ms);
+  }, []);
   const [durationMs, setDurationMs] = useState(mediaStatus?.duration || 0);
   const [isScrubbing, setIsScrubbing] = useState(false);
   const [scrubPosMs, setScrubPosMs] = useState(0);
@@ -72,7 +81,7 @@ export function useMediaPlaybackController(overridePkg = null) {
 
     if (isScrubbing) return;
 
-    const sessionPosition = currentSession.position !== undefined ? currentSession.position : mediaStatus.position;
+    const sessionPosition = livePositionOf(currentSession.position !== undefined ? currentSession : mediaStatus);
 
     // Check if we are inside the 850ms seek grace period for THIS package
     const now = Date.now();
@@ -90,9 +99,9 @@ export function useMediaPlaybackController(overridePkg = null) {
     }
 
     if (sessionPosition !== undefined) {
-      setLocalPosMs(sessionPosition);
+      moveTo(sessionPosition);
     }
-  }, [mediaStatus, isScrubbing, targetPkg]);
+  }, [mediaStatus, isScrubbing, targetPkg, moveTo]);
 
   const isActionGrace = (Date.now() - lastActionTimeRef.current) < 850 && pendingActionPkgRef.current === targetPkg;
   const isPlaying = (
@@ -109,11 +118,11 @@ export function useMediaPlaybackController(overridePkg = null) {
   useEffect(() => {
     if (!isPlaying || isScrubbing || durationMs <= 0) return;
 
+    anchorRef.current = { pos: shownRef.current, at: Date.now() };
     const interval = setInterval(() => {
-      setLocalPosMs((prev) => {
-        if (prev >= durationMs) return prev;
-        return Math.min(durationMs, prev + 250);
-      });
+      const { pos, at } = anchorRef.current;
+      shownRef.current = Math.min(durationMs, pos + Math.max(0, Date.now() - at));
+      setLocalPosMs(shownRef.current);
     }, 250);
 
     return () => clearInterval(interval);
@@ -158,7 +167,7 @@ export function useMediaPlaybackController(overridePkg = null) {
     const usePkg = pkgOverride || targetPkg;
     lastSeekCommitTimeRef.current = Date.now();
     pendingSeekTargetRef.current = 0;
-    setLocalPosMs(0);
+    moveTo(0);
     setScrubPosMs(0);
     logger.trace(
       `%c[🎵 MediaCtrl:⏮]%c prev  pkg=${usePkg || '—'}`,
@@ -169,14 +178,14 @@ export function useMediaPlaybackController(overridePkg = null) {
     } catch (err) {
       logger.error('media', 'önceki şarkı başarısız', err);
     }
-  }, [sendMediaAction, targetPkg]);
+  }, [sendMediaAction, targetPkg, moveTo]);
 
   const nextTrack = useCallback(async (e, pkgOverride = null) => {
     e?.stopPropagation?.();
     const usePkg = pkgOverride || targetPkg;
     lastSeekCommitTimeRef.current = Date.now();
     pendingSeekTargetRef.current = 0;
-    setLocalPosMs(0);
+    moveTo(0);
     setScrubPosMs(0);
     logger.trace(
       `%c[🎵 MediaCtrl:⏭]%c next  pkg=${usePkg || '—'}`,
@@ -187,7 +196,7 @@ export function useMediaPlaybackController(overridePkg = null) {
     } catch (err) {
       logger.error('media', 'sonraki şarkı başarısız', err);
     }
-  }, [sendMediaAction, targetPkg]);
+  }, [sendMediaAction, targetPkg, moveTo]);
 
   // 5. Scrubber controls with race-free commit
   const handleScrubStart = useCallback((pos) => {
@@ -230,7 +239,7 @@ export function useMediaPlaybackController(overridePkg = null) {
 
     // B. Optimistically set local position immediately if this controller matches usePkg
     if (!usePkg || usePkg === targetPkg) {
-      setLocalPosMs(clampedTarget);
+      moveTo(clampedTarget);
       setScrubPosMs(clampedTarget);
     }
 
@@ -240,17 +249,17 @@ export function useMediaPlaybackController(overridePkg = null) {
       let updatedSessions = s.mediaStatus?.sessions;
       if (Array.isArray(updatedSessions) && usePkg) {
         updatedSessions = updatedSessions.map((item) =>
-          item.package === usePkg ? { ...item, position: clampedTarget } : item
+          item.package === usePkg ? { ...item, position: clampedTarget, position_at: Date.now() } : item
         );
       }
       return {
         mediaStatusByPkg: usePkg && s.mediaStatusByPkg[usePkg] ? {
           ...s.mediaStatusByPkg,
-          [usePkg]: { ...s.mediaStatusByPkg[usePkg], position: clampedTarget }
+          [usePkg]: { ...s.mediaStatusByPkg[usePkg], position: clampedTarget, position_at: Date.now() }
         } : s.mediaStatusByPkg,
         mediaStatus: s.mediaStatus ? {
           ...s.mediaStatus,
-          ...(isCurrentPkg ? { position: clampedTarget } : {}),
+          ...(isCurrentPkg ? { position: clampedTarget, position_at: Date.now() } : {}),
           ...(updatedSessions ? { sessions: updatedSessions } : {}),
         } : null,
       };
@@ -265,7 +274,7 @@ export function useMediaPlaybackController(overridePkg = null) {
     } catch (err) {
       logger.error('media', 'seek başarısız', err);
     }
-  }, [durationMs, seekMedia, targetPkg]);
+  }, [durationMs, seekMedia, targetPkg, moveTo]);
 
   const seekRelative = useCallback(async (offsetMs) => {
     const base = isScrubbing ? scrubPosMs : localPosMs;
@@ -294,9 +303,10 @@ export function useMediaPlaybackController(overridePkg = null) {
   const progressPct = durationMs > 0 ? Math.min(100, Math.max(0, (currentDisplayMs / durationMs) * 100)) : 0;
 
   const rawArt = mediaStatus?.album_art;
-  const albumArtSrc = rawArt
-    ? (rawArt.startsWith('data:') ? rawArt : `data:image/jpeg;base64,${rawArt}`)
-    : null;
+  const albumArtSrc = useMemo(
+    () => (rawArt ? (rawArt.startsWith('data:') ? rawArt : `data:image/jpeg;base64,${rawArt}`) : null),
+    [rawArt],
+  );
 
   return {
     mediaStatus,

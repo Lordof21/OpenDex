@@ -44,6 +44,26 @@ def carry_over_art(previous: dict[str, Any] | None, incoming: dict[str, Any]) ->
             sess["album_art"] = before["album_art"]
 
 
+def _advanced(session: dict[str, Any], elapsed_s: float) -> dict[str, Any]:
+    position = session.get("position")
+    if not session.get("is_playing") or not isinstance(position, (int, float)):
+        return session
+    speed = session.get("speed") or 1.0
+    position = int(position + elapsed_s * 1000 * speed)
+    duration = session.get("duration") or 0
+    return {**session, "position": min(position, duration) if duration > 0 else position}
+
+
+def with_current_positions(state: dict[str, Any], elapsed_s: float) -> dict[str, Any]:
+    """`elapsed_s` saniye önce alınmış anlık görüntünün ŞİMDİKİ hâli (kopya). Daemon konumu yalnız bir şey değişince yollar;
+    önbellekten verilen konum yaşlandırılmazsa sonradan soran sayfa dakikalarca geriden sayar."""
+    now = _advanced(state, elapsed_s)
+    sessions = state.get("sessions")
+    if isinstance(sessions, list):
+        now = {**now, "sessions": [_advanced(s, elapsed_s) if isinstance(s, dict) else s for s in sessions]}
+    return now
+
+
 def is_stale_media_event(previous: dict[str, Any] | None, incoming: dict[str, Any]) -> bool:
     """`seq` (aynı daemon sürecinde, `epoch` ile tanımlı) geriye giderse olay ESKİdir ve yenisini ezmemeli.
     Daemon yeniden başlarsa epoch değişir → eski sayaçla karşılaştırılmaz. `seq` yoksa (eski jar) hiçbir olay atılmaz."""

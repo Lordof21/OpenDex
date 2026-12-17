@@ -3,7 +3,7 @@ import { api } from '../lib/api.js';
 import { playNotificationEarcon } from '../notifications/NotificationSound.js';
 import { sendEventMessage } from '../events/eventStream.js';
 import { logger } from '../lib/logger.js';
-import { ART_RETRY_DELAYS_MS, VERIFY_DELAYS_MS, isStaleMediaEvent, resolveArt, trackIdOf } from './mediaModel.js';
+import { ART_RETRY_DELAYS_MS, VERIFY_DELAYS_MS, isStaleMediaEvent, reanchor, resolveArt, trackIdOf } from './mediaModel.js';
 import { useSystemStore } from './systemStore.js';
 import { t as tt } from '../i18n/index.js';
 import { noteMediaCommand } from '../audioFocus/focusNudge.js';
@@ -99,6 +99,31 @@ function ownMediaStatus(state, pkg) {
     || (state.mediaStatus?.package === pkg ? state.mediaStatus : null);
 }
 
+const MAX_NOTIFICATIONS = 150;
+const HEAVY_IMAGE_KEYS = ['picture', 'large_icon', 'extra_picture', 'icon', 'artwork', 'album_art'];
+
+/** Strips unused base64 image payloads from non-media notifications (cards render AppIcon, never raw notification images). */
+function trimNotification(item) {
+  if (!item || typeof item !== 'object' || item.category === 'media') return item;
+  let dirty = false;
+  for (const k of HEAVY_IMAGE_KEYS) {
+    if (typeof item[k] === 'string' && item[k].length > 128) {
+      dirty = true;
+      break;
+    }
+  }
+  if (!dirty) return item;
+  const copy = { ...item };
+  for (const k of HEAVY_IMAGE_KEYS) {
+    if (typeof copy[k] === 'string' && copy[k].length > 128) delete copy[k];
+  }
+  return copy;
+}
+
+function capNotifications(list) {
+  return list.length > MAX_NOTIFICATIONS ? list.slice(0, MAX_NOTIFICATIONS) : list;
+}
+
 export const useNotificationStore = create((set, get) => ({
   notifications: [],       // Persistent drawer history list
   activeToasts: [],        // Live 3.5s heads-up toast queue (max 3, strict LIFO)
@@ -117,7 +142,14 @@ export const useNotificationStore = create((set, get) => ({
         // the drawer's own mount-time fetch, a refresh — must not turn it back into unread.
         set((state) => {
           const readIds = new Set(state.notifications.filter((n) => n.read).map((n) => n.id));
-          return { notifications: list.map((n) => (readIds.has(n.id) && !n.read ? { ...n, read: true } : n)) };
+          return {
+            notifications: capNotifications(
+              list.map((raw) => {
+                const n = trimNotification(raw);
+                return readIds.has(n.id) && !n.read ? { ...n, read: true } : n;
+              }),
+            ),
+          };
         });
       }
     } catch {
@@ -146,9 +178,9 @@ export const useNotificationStore = create((set, get) => ({
       item.text?.toLowerCase().includes('heat up');
 
     set((state) => {
-      const itemWithUnread = { ...item, read: false };
+      const itemWithUnread = { ...trimNotification(item), read: false };
       const filteredHistory = state.notifications.filter((n) => n.id !== item.id);
-      const updatedHistory = [itemWithUnread, ...filteredHistory];
+      const updatedHistory = capNotifications([itemWithUnread, ...filteredHistory]);
 
       // Toasts: Do NOT create screen toasts for media player or ongoing system notifications (hotspot, battery, etc.)!
       let updatedToasts = state.activeToasts;
@@ -173,14 +205,26 @@ export const useNotificationStore = create((set, get) => ({
   // In-place silent state update (e.g. Media playback state, seek, track change)
   // NEVER creates a toast, NEVER plays a chime, NEVER moves card position
   updateNotification: (item) => {
+    const clean = trimNotification(item);
     set((state) => {
-      const exists = state.notifications.some((n) => n.id === item.id);
+      const exists = state.notifications.some((n) => n.id === clean.id);
       if (!exists) {
-        return { notifications: [item, ...state.notifications] };
+        return { notifications: capNotifications([clean, ...state.notifications]) };
       }
       return {
-        notifications: state.notifications.map((n) => (n.id === item.id ? { ...n, ...item } : n)),
+        notifications: state.notifications.map((n) => (n.id === clean.id ? { ...n, ...clean } : n)),
       };
+    });
+  },
+
+  clearSession: () => {
+    get().resetMediaSync?.();
+    set({
+      notifications: [],
+      activeToasts: [],
+      mediaStatus: null,
+      mediaStatusByPkg: {},
+      liveSessionPkgs: null,
     });
   },
 
@@ -400,6 +444,7 @@ export const useNotificationStore = create((set, get) => ({
             ...sess,
             is_playing: sessPlaying,
             position: sessPos !== undefined ? sessPos : sess.position,
+            position_at: sess.position_at ?? now,
             album_art: sessArt,
             art_pending: sessArtPending,
             track_id: trackIdOf(sess),
@@ -424,11 +469,13 @@ export const useNotificationStore = create((set, get) => ({
         ? (updatedMediaStatusByPkg[primaryPkg] || (state.mediaStatus?.package === primaryPkg ? state.mediaStatus : null))
         : state.mediaStatus;
       const { sessions: _staleSessions, ...primaryBase } = ownPrev || {};
+      const kept = reanchor(ownPrev, now);
       const mergedStatus = {
         ...primaryBase,
         ...status,
         is_playing: effectiveIsPlaying,
-        position: effectivePosition !== undefined ? effectivePosition : ownPrev?.position,
+        position: effectivePosition !== undefined ? effectivePosition : kept?.position,
+        position_at: effectivePosition !== undefined ? (status.position_at ?? now) : kept?.position_at,
         album_art: incomingArt,
         art_pending: primaryArtPending,
         track_id: trackIdOf(status),
@@ -575,13 +622,13 @@ export const useNotificationStore = create((set, get) => ({
       };
 
       const pkgStatus = ownMediaStatus(state, targetPkg);
-      const updatedPkgStatus = pkgStatus ? { ...pkgStatus, is_playing: nextIsPlaying } : null;
+      const updatedPkgStatus = pkgStatus ? { ...reanchor(pkgStatus, now), is_playing: nextIsPlaying } : null;
       const isCurrentPkg = !state.mediaStatus?.package || state.mediaStatus.package === targetPkg;
 
       let updatedSessions = state.mediaStatus?.sessions;
       if (Array.isArray(updatedSessions) && targetPkg) {
         updatedSessions = updatedSessions.map((s) =>
-          s.package === targetPkg ? { ...s, is_playing: nextIsPlaying } : s
+          s.package === targetPkg ? { ...reanchor(s, now), is_playing: nextIsPlaying } : s
         );
       }
 
@@ -593,8 +640,7 @@ export const useNotificationStore = create((set, get) => ({
           [targetPkg]: updatedPkgStatus,
         } : state.mediaStatusByPkg,
         mediaStatus: state.mediaStatus ? {
-          ...state.mediaStatus,
-          ...(isCurrentPkg ? { is_playing: nextIsPlaying } : {}),
+          ...(isCurrentPkg ? { ...reanchor(state.mediaStatus, now), is_playing: nextIsPlaying } : state.mediaStatus),
           ...(updatedSessions ? { sessions: updatedSessions } : {}),
         } : null,
       };
@@ -644,13 +690,13 @@ export const useNotificationStore = create((set, get) => ({
       };
 
       const pkgStatus = ownMediaStatus(state, targetPkg);
-      const updatedPkgStatus = pkgStatus ? { ...pkgStatus, position: targetMs } : null;
+      const updatedPkgStatus = pkgStatus ? { ...pkgStatus, position: targetMs, position_at: now } : null;
       const isCurrentPkg = !state.mediaStatus?.package || state.mediaStatus.package === targetPkg;
 
       let updatedSessions = state.mediaStatus?.sessions;
       if (Array.isArray(updatedSessions) && targetPkg) {
         updatedSessions = updatedSessions.map((s) =>
-          s.package === targetPkg ? { ...s, position: targetMs } : s
+          s.package === targetPkg ? { ...s, position: targetMs, position_at: now } : s
         );
       }
 
@@ -662,7 +708,7 @@ export const useNotificationStore = create((set, get) => ({
         } : state.mediaStatusByPkg,
         mediaStatus: state.mediaStatus ? {
           ...state.mediaStatus,
-          ...(isCurrentPkg ? { position: targetMs } : {}),
+          ...(isCurrentPkg ? { position: targetMs, position_at: now } : {}),
           ...(updatedSessions ? { sessions: updatedSessions } : {}),
         } : null,
       };
@@ -734,7 +780,7 @@ export const useNotificationStore = create((set, get) => ({
             // taşınmaz (kapak şarkıya bağlıdır — mediaModel.resolveArt); kapak gelene dek arayüz bekliyor gösterir.
             const own = ownMediaStatus(get(), item.package);
             const ownTrackChanged = !own || item.title !== own.title || Boolean(item.text && item.text !== own.artist);
-            const { sessions: _sessions, seq: _seq, epoch: _epoch, ...base } = own || {};
+            const { sessions: _sessions, seq: _seq, epoch: _epoch, ...base } = reanchor(own) || {};
             if (ownTrackChanged) {
               delete base.track_id;
               delete base.album_art;

@@ -62,6 +62,7 @@ class DeviceDaemonClient(
 
         # In-memory fast cache
         self.last_media_state: dict[str, Any] = {"active": False}
+        self.last_media_at: float | None = None  # when it was received: its positions are that old
         self.last_volumes_state: dict[str, Any] = {"ok": False, "streams": []}
         self.last_hardware_states: dict[str, Any] = {"ok": False, "states": {}}
         self.last_battery_state: dict[str, Any] = {"ok": False, "level": 100}

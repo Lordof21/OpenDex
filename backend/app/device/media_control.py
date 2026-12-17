@@ -15,9 +15,11 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 from typing import Any
 
 from . import tools_jar
+from .media_state import with_current_positions
 
 log = logging.getLogger(__name__)
 
@@ -167,6 +169,9 @@ async def get_media_status(ctx, package: str | None, *, fresh: bool = False) -> 
 
     if ctx.daemon_client and ctx.daemon_client.is_connected and ctx.daemon_client.last_media_state.get("active", False):
         state = ctx.daemon_client.last_media_state
+        received_at = getattr(ctx.daemon_client, "last_media_at", None)
+        if isinstance(received_at, float):
+            state = with_current_positions(state, max(0.0, time.monotonic() - received_at))
         if not package or state.get("package") == package:
             log.info(
                 "📻 [MediaStatus ⚡] Cache hit (daemon): title_len=%d artist_len=%d is_playing=%s pos=%s/%s pkg=%s",

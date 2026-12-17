@@ -325,3 +325,66 @@ async def test_fresh_basarisizsa_onbellege_duser(failure):
     daemon = _FakeDaemon(live=None, cached=_state(title="önbellek"), boom=(failure == "raises"))
     status = await get_media_status(_Ctx(daemon), "com.music", fresh=True)
     assert status["title"] == "önbellek"
+
+
+# ------------------------------------------ önbellekteki konum yaşlanır
+# Daemon konumu yalnız bir şey değişince yollar: önbellekteki konum, alındığı andan beri geçen süre kadar geridedir.
+
+def _cached_daemon(age_s, **fields):
+    import time
+
+    daemon = _FakeDaemon(cached=_state(active=True, **fields))
+    daemon.last_media_at = time.monotonic() - age_s
+    return daemon
+
+
+@pytest.mark.asyncio
+async def test_onbellekteki_konum_calarken_gecen_sure_kadar_ilerler():
+    daemon = _cached_daemon(150, is_playing=True, position=40_000, duration=1_036_000, speed=1.0)
+    status = await get_media_status(_Ctx(daemon), "com.music")
+    assert 190_000 <= status["position"] < 192_000
+
+
+@pytest.mark.asyncio
+async def test_duraklatilmis_konum_ilerlemez():
+    daemon = _cached_daemon(150, is_playing=False, position=40_000, duration=1_036_000, speed=0.0)
+    status = await get_media_status(_Ctx(daemon), "com.music")
+    assert status["position"] == 40_000
+
+
+@pytest.mark.asyncio
+async def test_ilerleyen_konum_sureyi_asmaz():
+    daemon = _cached_daemon(150, is_playing=True, position=40_000, duration=100_000, speed=1.0)
+    status = await get_media_status(_Ctx(daemon), "com.music")
+    assert status["position"] == 100_000
+
+
+@pytest.mark.asyncio
+async def test_konum_calma_hiziyla_ilerler():
+    daemon = _cached_daemon(100, is_playing=True, position=0, duration=1_036_000, speed=2.0)
+    status = await get_media_status(_Ctx(daemon), "com.music")
+    assert 200_000 <= status["position"] < 203_000
+
+
+@pytest.mark.asyncio
+async def test_her_oturum_kendi_durumuna_gore_ilerler_ve_onbellek_degismez():
+    sessions = [
+        {"package": "com.music", "is_playing": True, "position": 40_000, "duration": 900_000, "speed": 1.0},
+        {"package": "com.video", "is_playing": False, "position": 7_000, "duration": 900_000, "speed": 0.0},
+    ]
+    daemon = _cached_daemon(60, is_playing=True, position=40_000, duration=900_000, speed=1.0, sessions=sessions)
+    status = await get_media_status(_Ctx(daemon), "com.music")
+    assert 100_000 <= status["sessions"][0]["position"] < 102_000
+    assert status["sessions"][1]["position"] == 7_000
+    assert daemon.last_media_state["position"] == 40_000
+    assert daemon.last_media_state["sessions"][0]["position"] == 40_000
+
+
+@pytest.mark.asyncio
+async def test_alinan_her_goruntu_saatiyle_saklanir():
+    from app.device.device_daemon_client import DeviceDaemonClient
+    from app.events import EventBus
+
+    client = DeviceDaemonClient(adb=None, events=EventBus(), clock=lambda: 1234.5)
+    await client._ingest_media_update(_state(active=True, is_playing=True, position=1))
+    assert client.last_media_at == 1234.5
