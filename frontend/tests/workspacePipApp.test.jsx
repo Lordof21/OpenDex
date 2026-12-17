@@ -58,8 +58,27 @@ describe('WorkspacePipApp', () => {
     resetLiveSettingsForTests();
     useWindowStore.setState({ windows: [], nextZ: 2 });
     Object.values(os).forEach((fn) => typeof fn?.mockClear === 'function' && fn.mockClear());
+    Object.assign(os, { maximized: false, fullscreen: false });
   });
   afterEach(cleanup);
+
+  it('ekran kaplanınca başlık hover\'a geçer (başlık kipi sabit olsa da), pencere başlık için büyütülüp küçültülmez', async () => {
+    settingsRef.value = { header_hover_mode: false };
+    os.maximized = true;
+    await mount();
+    await screen.findByText('Whatsapp');
+    expect(document.querySelector('[data-pip-fullscreen-header]')).not.toBeNull();
+    expect(os.growForHeader).not.toHaveBeenCalled();
+  });
+
+  it('tam ekranda Hub bunu bilir ("Tam ekran" seçili) ve başlıktaki düğme "Ekranı kapla"dır', async () => {
+    Object.assign(os, { fullscreen: true, maximized: true });
+    await mount();
+    expect((await screen.findAllByLabelText('Ekranı kapla')).length).toBeGreaterThan(0);
+    expect(screen.queryByLabelText('Önceki boyut')).toBeNull();
+    fireEvent.click(screen.getByLabelText('Pencere Hub ayarları'));
+    expect((await screen.findByText('Tam ekran')).closest('button')).toHaveAttribute('aria-pressed', 'true');
+  });
 
   it('akış PiP\'indeki gibi kendi başlığını giyer (görev adı, kontroller); siyah şerit ve "Öne getir" yok', async () => {
     await mount();

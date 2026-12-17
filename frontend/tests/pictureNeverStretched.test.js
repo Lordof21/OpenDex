@@ -1,5 +1,5 @@
-// "Sığdır": a picture is drawn 1:1, never stretched or squeezed by a few pixels to fill its window. That holds only if the size asked of
-// the phone never exceeds the picture area, whatever size the window is.
+// "Sığdır": a picture is drawn 1:1, never stretched or squeezed by a few pixels to fill its window, and it leaves no black strip: the size
+// asked of the phone covers the picture area, whatever size the window is, and the few px over are cropped.
 import { describe, expect, it } from 'vitest';
 import { exactFitDisplaySize, pixelExactBox } from '../src/window/windowMath/index.js';
 
@@ -22,11 +22,13 @@ describe('the requested stream and the 1:1 rule', () => {
     expect(resampled.slice(0, 5)).toEqual([]);
   });
 
-  it('the sizes from the log that were squeezed now stay inside the window (1.25 scaling)', () => {
+  it('covers the window at 1.25 scaling, by less than 8 physical px', () => {
     for (const [w, h] of [[878, 694], [1062, 694], [574, 694]]) {
       const stream = exactFitDisplaySize(w, h, { pixelRatio: 1.25 });
-      expect(stream.w).toBeLessThanOrEqual(w * 1.25);
-      expect(stream.h).toBeLessThanOrEqual(h * 1.25);
+      expect(stream.w).toBeGreaterThanOrEqual(w * 1.25);
+      expect(stream.h).toBeGreaterThanOrEqual(h * 1.25);
+      expect(stream.w - w * 1.25).toBeLessThan(8);
+      expect(stream.h - h * 1.25).toBeLessThan(8);
     }
   });
 });

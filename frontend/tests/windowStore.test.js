@@ -876,11 +876,13 @@ describe('exactFitDisplaySize pixelRatio (HiDPI/scaled-display sharpness)', () =
     expect(at2x.h).toBeGreaterThan(at1x.h);
   });
 
-  it('scaling by pixelRatio never distorts the aspect ratio', () => {
-    const ratio = 960 / 540;
+  it('covers the box in physical px at every pixelRatio, by less than one grid step', () => {
     for (const pixelRatio of [1, 1.25, 1.5, 2]) {
       const fit = exactFitDisplaySize(960, 540, { pixelRatio });
-      expect(Math.abs(fit.w / fit.h - ratio) / ratio).toBeLessThan(0.005);
+      expect(fit.w - 960 * pixelRatio).toBeGreaterThanOrEqual(0);
+      expect(fit.h - 540 * pixelRatio).toBeGreaterThanOrEqual(0);
+      expect(fit.w - 960 * pixelRatio).toBeLessThan(FIT_ALIGN);
+      expect(fit.h - 540 * pixelRatio).toBeLessThan(FIT_ALIGN);
     }
   });
 
@@ -974,32 +976,25 @@ describe('exactFitDisplaySize (dynamic_fit çekirdeği)', () => {
     }
   });
 
-  it('uses the 8px grid, a finer one only when 8 would bend the aspect', () => {
-    for (const [w, h] of [[1918, 1005], [1200, 680], [2400, 1300]]) {
+  it('is always on the 8px grid, rounded up', () => {
+    for (const [w, h] of REALISTIC.filter(([w, h]) => w * h < FIT_MAX_AREA)) {
       const fit = exactFitDisplaySize(w, h);
       expect(fit.w % 8).toBe(0);
       expect(fit.h % 8).toBe(0);
     }
-    expect(exactFitDisplaySize(1600, 900)).toMatchObject({ w: 1600, h: 900 });   // 896 would be 0.45% off; 900 fits exactly
+    expect(exactFitDisplaySize(1600, 900)).toMatchObject({ w: 1600, h: 904 });
+    expect(exactFitDisplaySize(801, 600)).toMatchObject({ w: 808, h: 600 });   // already on the grid: untouched
   });
 
-  it('holds aspect error under 0.5% across the realistic range', () => {
-    for (const [w, h] of REALISTIC) {
-      const fit = exactFitDisplaySize(w, h);
-      const ratio = w / h;
-      expect(Math.abs(fit.w / fit.h - ratio) / ratio).toBeLessThan(0.005);
-    }
-  });
-
-  // A stream even one pixel bigger than the box cannot be drawn 1:1: the whole frame would be resampled to squeeze it in.
-  it('never exceeds the box, and leaves at most a thin margin', () => {
+  // Short of the box = a black strip. Over it by a few px = cropped, the picture still 1:1.
+  it('always covers the box, by less than one grid step', () => {
     for (let w = 300; w <= 1400; w += 17) {
       for (let h = 300; h <= 1400; h += 23) {
         const fit = exactFitDisplaySize(w, h);
-        expect(fit.w).toBeLessThanOrEqual(w);
-        expect(fit.h).toBeLessThanOrEqual(h);
-        expect(w - fit.w).toBeLessThan(FIT_ALIGN);
-        expect(h - fit.h).toBeLessThan(FIT_ALIGN);
+        expect(fit.w).toBeGreaterThanOrEqual(w);
+        expect(fit.h).toBeGreaterThanOrEqual(h);
+        expect(fit.w - w).toBeLessThan(FIT_ALIGN);
+        expect(fit.h - h).toBeLessThan(FIT_ALIGN);
       }
     }
   });
@@ -1051,8 +1046,7 @@ describe('targetDisplaySizeForMode — dynamic_fit', () => {
 
   it('prefers a real canvas measurement over the derived fallback', () => {
     const measured = targetDisplaySizeForMode('dynamic_fit', 0, 0, 900, 700, 880, 500);
-    const ratio = 880 / 500;
-    expect(Math.abs(measured.w / measured.h - ratio) / ratio).toBeLessThan(0.005);
+    expect(measured).toMatchObject({ w: 880, h: 504 });
   });
 
   it('still carries a dpi, and custom_dpi still overrides it', () => {

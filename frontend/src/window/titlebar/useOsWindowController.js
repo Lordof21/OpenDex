@@ -5,6 +5,7 @@
 // handoff/pin) has to branch on whichever of those three PiP hosts (if any)
 // currently owns the panel before falling back to the normal in-app window.
 
+import { toggleMaximizeOf } from '../pip/usePipOsWindow.js';
 import { useWindowStore, isHeaderHidden, pipInnerSizeFor } from '../windowStore.js';
 import { devicePixelRatioSafe, mirrorCanvasSize } from '../windowMath/index.js';
 import { getSettings } from '../../settings/settingsApi.js';
@@ -206,7 +207,7 @@ export function useOsWindowController({ win, pipWindow, setPipWindow }) {
   const handleMaximize = () => {
     if (pipWindow) {
       if (pipWindow === window && isTauriHost()) {
-        import('@tauri-apps/api/webviewWindow').then((m) => m.getCurrentWebviewWindow().toggleMaximize()).catch(logger.swallow('oswindow', 'Tauri pencere işlemi'));
+        import('@tauri-apps/api/webviewWindow').then((m) => toggleMaximizeOf(m.getCurrentWebviewWindow())).catch(logger.swallow('oswindow', 'Tauri pencere işlemi'));
         return;
       }
       if (pipWindow.outerWidth === window.screen.availWidth) {

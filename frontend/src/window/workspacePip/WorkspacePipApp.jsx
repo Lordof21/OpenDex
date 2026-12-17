@@ -60,17 +60,17 @@ function WorkspacePipShell({ taskWindowId }) {
   usePipShortcuts({ win, os, onClose: closeSelf, onSendToWorkspace: noop });
 
   const hub = useWindowHub({
-    win: win || { id: winId },
+    win: { ...(win || { id: winId }), fullscreen: os.fullscreen },   // full screen is the OS window's state here
     effectiveSettings,
     pipOpen: true,
     onFullscreen: os.toggleFullscreen,
     onAlwaysOnTop: toggleAlwaysOnTop,
   });
 
-  // Same header decision as every window (windowModel.isHeaderHidden); full screen always floats it.
+  // Same header decision as every window (windowModel.isHeaderHidden); full screen and a maximized window always float it.
   const headerHiddenByMode = win && effectiveSettings ? isHeaderHidden({ ...win, maximized: false, fullscreen: false }, effectiveSettings) : null;
   usePipHeaderGrow(os, headerHiddenByMode);
-  const headerOverlay = os.fullscreen || Boolean(headerHiddenByMode);
+  const headerOverlay = os.fullscreen || os.maximized || Boolean(headerHiddenByMode);
   const headerRevealed = useFastEdgeReveal({ enabled: headerOverlay, holdOpen: hub.hubOpen || snapMenuOpen });
 
   if (!win) {
@@ -81,12 +81,12 @@ function WorkspacePipShell({ taskWindowId }) {
     );
   }
 
-  const titleWin = { ...win, title: task?.title || win.title, maximized: os.maximized, fullscreen: false };
+  const titleWin = { ...win, title: task?.title || win.title, maximized: os.maximized && !os.fullscreen, fullscreen: false };
   // Press on the header: one click drags (Windows edge snapping included), a double click maximizes / restores.
   const onDragStart = (event) => {
-    if (event.button !== 0 || os.fullscreen) return;
+    if (event.button !== 0) return;
     if (event.detail >= 2) os.toggleMaximize();
-    else os.startDragging();
+    else if (!os.fullscreen) os.startDragging();
   };
 
   const titleBar = (

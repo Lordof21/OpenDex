@@ -10,6 +10,8 @@ import { describe, it, expect } from 'vitest';
 import {
   densityForTabletTarget,
   exactFitDisplaySize,
+  FIT_MAX_AREA,
+  FIT_MAX_SIDE,
   targetDisplaySizeForMode,
 } from '../src/window/windowStore.js';
 
@@ -108,7 +110,13 @@ describe('Extensive DPI & Pixel Matrix (40+ Real-World Scenarios)', () => {
         const errorPercent = (Math.abs(fitRatio - targetRatio) / targetRatio) * 100;
 
         if (errorPercent > maxAspectError) maxAspectError = errorPercent;
-        expect(errorPercent).toBeLessThan(0.5); // Must always stay under 0.5%
+        // The aspect may bend by the few px that are cropped; the pixels themselves are 1:1. Below the ceilings the box is covered.
+        if (canvasW * canvasH * dpr * dpr < FIT_MAX_AREA && Math.max(canvasW, canvasH) * dpr < FIT_MAX_SIDE) {
+          if (fit.w * fit.h < FIT_MAX_AREA * 0.98) {
+            expect(fit.w).toBeGreaterThanOrEqual(Math.floor(canvasW * dpr));
+            expect(fit.h).toBeGreaterThanOrEqual(Math.floor(canvasH * dpr));
+          }
+        }
         testedCount++;
       }
     }

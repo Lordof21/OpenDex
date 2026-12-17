@@ -38,6 +38,8 @@ export const FIT_MAX_U16 = 65535;
 
 /** Akış, kutunun fiziksel boyutundan en çok bu kadar küçükse ölçeklenmeden (1:1) çizilir; fark ince bir kenar olarak kalır. */
 export const PIXEL_EXACT_SLACK_PX = 12;
+/** Akış kutudan en çok bu kadar BÜYÜKSE yine 1:1 çizilir, fazlası kırpılır: 8'e yukarı yuvarlamanın payı + kutunun kendi yuvarlaması. */
+export const PIXEL_EXACT_CROP_PX = FIT_ALIGN + 1;
 
 /**
  * Akışı 1:1 (bir akış pikseli = bir ekran pikseli) gösterecek canvas kutusu, kapsayıcıya göre CSS px; uymuyorsa null.
@@ -46,7 +48,8 @@ export const PIXEL_EXACT_SLACK_PX = 12;
  * %0,1 büyütülünce TÜM kare yeniden örneklenir ve metin bulanıklaşır (PiP'te en belirgin: OS penceresi her boyutu alabilir).
  * Windows ölçeklemesinde (1,25) kutunun kenarı yarım fiziksel piksele de düşebilir; o da her pikseli iki komşuya böler. Burada
  * akış, kutuya `slack` pikselden yakınsa kendi boyutunda (CSS = akış / dpr) ve sol-üst köşesi TAM fiziksel piksele oturacak
- * şekilde ortalanır. Akış kutudan büyükse (kırpılırdı) ya da çok küçükse (gerçek ölçekleme isteniyor) null: object-fit sürer.
+ * şekilde ortalanır. Akış kutudan birkaç piksel büyükse de öyle: taşan kenarlar kırpılır (kapsayıcı overflow-hidden). Daha büyükse ya
+ * da çok küçükse (gerçek ölçekleme isteniyor) null: object-fit sürer.
  *
  * @param rect   kapsayıcının getBoundingClientRect'i (CSS px, görünüm alanına göre)
  */
@@ -56,22 +59,20 @@ export function pixelExactBox(rect, dpr, streamW, streamH, slack = PIXEL_EXACT_S
   const physH = rect.height * dpr;
   const slackW = physW - streamW;
   const slackH = physH - streamH;
-  // Up to one pixel over is the box's own rounding: that pixel is clipped rather than the whole frame resampled.
-  if (slackW < -1 || slackH < -1 || slackW > slack || slackH > slack) return null;
-  const left = Math.round(rect.left * dpr + Math.max(0, slackW) / 2) / dpr - rect.left;
-  const top = Math.round(rect.top * dpr + Math.max(0, slackH) / 2) / dpr - rect.top;
+  if (slackW < -PIXEL_EXACT_CROP_PX || slackH < -PIXEL_EXACT_CROP_PX || slackW > slack || slackH > slack) return null;
+  // Negative slack → negative offset: what is over is cut evenly from both sides.
+  const left = Math.round(rect.left * dpr + slackW / 2) / dpr - rect.left;
+  const top = Math.round(rect.top * dpr + slackH / 2) / dpr - rect.top;
   return { left, top, width: streamW / dpr, height: streamH / dpr };
 }
 
-const FIT_ASPECT_BUDGET = 0.004; // 0.4%
-const FIT_ALIGN_LADDER = [4, 2];
-
 const alignDown = (v, a) => Math.floor(v / a) * a;
+const alignUp = (v, a) => Math.ceil(v / a) * a;
 
 /**
- * The stream size for a picture area of this size. It NEVER exceeds the area (physical px): a stream even one pixel bigger cannot be
- * drawn 1:1, so the whole frame would be resampled to fit. Each side is aligned down on the encoder grid (8; finer only when 8 would
- * bend the aspect), leaving a thin margin of under 8 px at most.
+ * The stream size for a picture area of this size. Each side is aligned UP on the encoder grid (8), so the picture always covers the
+ * area: it is drawn 1:1 and the under-8 px that stick out are cropped (pixelExactBox). Aligning down left black strips. Only at the
+ * size ceilings, which may not be passed, a side is aligned down.
  */
 export function exactFitDisplaySize(canvasW, canvasH, opts = {}) {
   const align = Math.max(2, opts.align ?? FIT_ALIGN);
@@ -91,20 +92,20 @@ export function exactFitDisplaySize(canvasW, canvasH, opts = {}) {
   pw *= scale;
   ph *= scale;
 
-  const side = (px, grid) => Math.min(alignDown(maxSide, grid), Math.max(FIT_MIN_SIDE, alignDown(Math.floor(px + 1e-6), grid)));
-  let best = null;
-  for (const grid of [...new Set([align, ...FIT_ALIGN_LADDER.filter((g) => g < align)])]) {
-    const w = side(pw, grid);
-    const h = side(ph, grid);
-    const err = Math.abs(w / h - targetRatio) / targetRatio;
-    if (best === null || err < best.err) best = { w, h, err };
-    if (best.err <= FIT_ASPECT_BUDGET) break;
+  const side = (px, round) => Math.min(alignDown(maxSide, align), Math.max(FIT_MIN_SIDE, round(px, align)));
+  const up = (px, grid) => alignUp(px - 1e-6, grid);
+  const down = (px, grid) => alignDown(px + 1e-6, grid);
+  let w = side(pw, scale < 1 ? down : up);
+  let h = side(ph, scale < 1 ? down : up);
+  if (w * h > maxArea) {
+    w = side(pw, down);
+    h = side(ph, down);
   }
 
   return {
-    w: best.w - (best.w % 2),
-    h: best.h - (best.h % 2),
-    aspectError: best.err,
+    w: w - (w % 2),
+    h: h - (h % 2),
+    aspectError: Math.abs(w / h - targetRatio) / targetRatio,
   };
 }
 

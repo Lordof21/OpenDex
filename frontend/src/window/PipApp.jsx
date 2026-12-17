@@ -324,7 +324,7 @@ export default function PipApp({ winId }) {
   usePipShortcuts({ win, os, onClose: closeFromPip, onSendToWorkspace: sendToWorkspace });
 
   const hub = useWindowHub({
-    win: win || { id: winId },
+    win: { ...(win || { id: winId }), fullscreen: os.fullscreen },   // full screen is the OS window's state here
     effectiveSettings,
     pipOpen: true,
     onPip: backToDesktop,
@@ -332,12 +332,13 @@ export default function PipApp({ winId }) {
     onAlwaysOnTop: toggleAlwaysOnTop,
     onSend: sendToWorkspace,
   });
-  // Başlık görüntünün ÜSTÜNE biner mi? Tam ekranda her zaman; aksi hâlde DeX penceresiyle AYNI karar (windowModel.isHeaderHidden:
-  // pencerenin başlık kipi → genel ayar). PiP'in kendi store'unda `maximized: true` "tüm alanı kapla" demektir, "başlığı gizle" değil.
+  // Başlık görüntünün ÜSTÜNE biner mi? Tam ekranda ve ekran kaplıyken her zaman (DeX penceresi gibi); aksi hâlde pencerenin başlık kipi →
+  // genel ayar. Kaplı mı: işletim sistemi penceresinden (`os.maximized`); PiP'in kendi store'undaki `maximized` hep true'dur. Başlık için
+  // pencereyi büyütüp küçültmek (usePipHeaderGrow) yalnız KİP değişince: kaplamak ve geri dönmek pencerenin boyunu ayrıca oynatmaz.
   // Gizliyken başlık akışta yer tutmaz: görüntü kutunun tamamını kullanır (başlığın 32 px'i yüzünden akış küçük istenmez / ölçeklenmez).
   const headerHiddenByMode = win && effectiveSettings ? isHeaderHidden({ ...win, maximized: false, fullscreen: false }, effectiveSettings) : null;
   usePipHeaderGrow(os, headerHiddenByMode);
-  const headerOverlay = os.fullscreen || Boolean(headerHiddenByMode);
+  const headerOverlay = os.fullscreen || os.maximized || Boolean(headerHiddenByMode);
   frameRef.current = { headerOverlay, chromeless: os.maximized || os.fullscreen };
   const headerRevealed = useFastEdgeReveal({ enabled: headerOverlay, holdOpen: hub.hubOpen || snapMenuOpen });
 
@@ -354,12 +355,12 @@ export default function PipApp({ winId }) {
   }
 
   // Başlıktaki büyüt düğmesinin simgesi işletim sistemi penceresinin gerçek durumunu izler (store'daki `maximized` PiP'te anlamsızdır).
-  const titleWin = { ...win, maximized: os.maximized, fullscreen: false };
+  const titleWin = { ...win, maximized: os.maximized && !os.fullscreen, fullscreen: false };
   // Başlığa basış: tek tık → sürükleme (Windows kenara yapıştırma, büyütülmüşse eski boyuta dönüş dahil), çift tık → büyüt/eski boyut.
   const onDragStart = (event) => {
-    if (event.button !== 0 || os.fullscreen) return;
+    if (event.button !== 0) return;
     if (event.detail >= 2) os.toggleMaximize();
-    else os.startDragging();
+    else if (!os.fullscreen) os.startDragging();
   };
 
   const titleBar = (

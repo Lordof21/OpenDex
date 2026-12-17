@@ -59,6 +59,17 @@ async function animateBox(w, from, to, ms = MOVE_MS) {
   }
 }
 
+/** "Cover the screen" / "previous size". From full screen it always ends up maximized: toggleMaximize alone leaves the window in full screen. */
+export async function toggleMaximizeOf(w) {
+  if (!(await w.isFullscreen())) return w.toggleMaximize();
+  return maximizeOf(w);
+}
+
+async function maximizeOf(w) {
+  if (await w.isFullscreen()) await w.setFullscreen(false);
+  if (!(await w.isMaximized())) await w.maximize();   // one that was maximized before full screen comes back maximized by itself
+}
+
 /** The work area of the screen the window is on (CSS px; the taskbar is outside it). */
 export const workArea = () => ({
   x: window.screen?.availLeft || 0,
@@ -131,7 +142,7 @@ export function usePipOsWindow() {
     () => ({
       startDragging: () => run((w) => w.startDragging()),
       startResize: (direction) => run((w) => w.startResizeDragging(direction)),
-      toggleMaximize: () => run((w) => w.toggleMaximize()),
+      toggleMaximize: () => run(toggleMaximizeOf),
       minimize: () => run((w) => w.minimize()),
       toggleFullscreen: () => run(async (w) => w.setFullscreen(!(await w.isFullscreen()))),
       setAlwaysOnTop: (on) => run((w) => w.setAlwaysOnTop(Boolean(on))),
@@ -164,7 +175,7 @@ export function usePipOsWindow() {
       /** Puts the window on a zone of the screen's work area (windowModel.OS_SNAP_ZONES: halves, quarters, thirds, 3/5 + stack…); 'max' fills it. */
       snap: (zone) => run(async (w) => {
         if (zone === 'max') {
-          if (!(await w.isMaximized())) await w.maximize();
+          await maximizeOf(w);
           return;
         }
         const area = workArea();

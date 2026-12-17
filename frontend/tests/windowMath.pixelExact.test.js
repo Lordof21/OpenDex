@@ -19,7 +19,12 @@ describe('pixelExactBox', () => {
     expect(Math.abs(physTop - Math.round(physTop))).toBeLessThan(1e-9);
   });
 
-  it('akış kutudan büyükse (kırpılırdı) ya da çok küçükse (gerçek ölçekleme) null', () => {
+  it('akış kutudan birkaç piksel büyükse ölçeklenmez: taşan, iki yandan eşit kırpılır', () => {
+    const box = pixelExactBox({ left: 0, top: 0, width: 794, height: 596 }, 1, 800, 600);
+    expect(box).toEqual({ left: -3, top: -2, width: 800, height: 600 });
+  });
+
+  it('akış kutudan çok büyükse ya da çok küçükse (gerçek ölçekleme) null', () => {
     expect(pixelExactBox({ left: 0, top: 0, width: 790, height: 600 }, 1, 800, 600)).toBeNull();
     expect(pixelExactBox({ left: 0, top: 0, width: 800 + PIXEL_EXACT_SLACK_PX + 1, height: 600 }, 1, 800, 600)).toBeNull();
     expect(pixelExactBox({ left: 0, top: 0, width: 1600, height: 1200 }, 1, 800, 600)).toBeNull();
