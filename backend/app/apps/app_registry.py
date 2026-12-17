@@ -64,6 +64,7 @@ KNOWN_PACKAGE_NAMES: dict[str, str] = {
     "com.mojang.minecraftpe": "Minecraft",
     "com.spotify.music": "Spotify",
     "com.netflix.mediaclient": "Netflix",
+    "com.android.vending": "Play Store",
     "com.android.settings": "Ayarlar",
     "com.android.camera": "Kamera",
 }

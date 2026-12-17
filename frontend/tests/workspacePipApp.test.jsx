@@ -63,7 +63,7 @@ describe('WorkspacePipApp', () => {
 
   it('akış PiP\'indeki gibi kendi başlığını giyer (görev adı, kontroller); siyah şerit ve "Öne getir" yok', async () => {
     await mount();
-    expect(await screen.findByText('whatsapp')).toBeInTheDocument();
+    expect(await screen.findByText('Whatsapp')).toBeInTheDocument();
     expect(screen.getByLabelText('Geri')).toBeInTheDocument();
     expect(screen.getByLabelText('Kapat')).toBeInTheDocument();
     expect(screen.queryByText('Öne getir')).toBeNull();
@@ -109,7 +109,7 @@ describe('WorkspacePipApp', () => {
   it('başlık kipi "hover" ise başlık görüntünün ÜSTÜNE biner (hızlı üst kenar hareketiyle iner); sabitse kendi satırıdır', async () => {
     settingsRef.value = { header_hover_mode: true };
     await mount();
-    await screen.findByText('whatsapp');
+    await screen.findByText('Whatsapp');
     expect(document.querySelector('[data-pip-fullscreen-header]')).not.toBeNull();
 
     cleanup();
@@ -117,7 +117,7 @@ describe('WorkspacePipApp', () => {
     useWindowStore.setState({ windows: [] });
     settingsRef.value = { header_hover_mode: false };
     await mount();
-    await screen.findByText('whatsapp');
+    await screen.findByText('Whatsapp');
     expect(document.querySelector('[data-pip-fullscreen-header]')).toBeNull();
   });
 });

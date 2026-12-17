@@ -8,13 +8,13 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../lib/api.js';
 import { connectEventStream, subscribeToBackendEvents } from '../../events/eventStream.js';
-import { resolveAppDisplayName } from '../../desktop/appRegistry.js';
+import { appTitleFor } from '../../desktop/appRegistry.js';
 
 function toTask(bw) {
   return {
     windowId: bw.window_id,
     package: bw.package,
-    title: resolveAppDisplayName(bw.package, bw.package.split('.').pop() || bw.package),
+    title: appTitleFor(bw.package),
     bounds: bw.task_bounds || null,
     vdW: bw.workspace_vd_w || 1920,
     vdH: bw.workspace_vd_h || 1080,

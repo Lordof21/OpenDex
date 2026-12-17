@@ -2,7 +2,7 @@
 // unread badge on an app window's button, and the progress of file transfers on the desktop's. Runs in the main window.
 import { invokeShell } from '../lib/tauriShell.js';
 import { logger } from '../lib/logger.js';
-import { getCachedApp } from '../desktop/appRegistry.js';
+import { appTitleFor } from '../desktop/appRegistry.js';
 import { decayedScore } from '../taskbar/launcher/launcherModel.js';
 import { useLauncherStore } from '../taskbar/launcher/launcherStore.js';
 import { useNotificationStore } from '../state/notificationStore.js';
@@ -21,7 +21,7 @@ export function recentApps(usage, now = Date.now()) {
     .filter(isPhoneApp)
     .sort((a, b) => decayedScore(usage[b], now) - decayedScore(usage[a], now))
     .slice(0, RECENT_MAX)
-    .map((pkg) => ({ package: pkg, name: getCachedApp(pkg)?.display_name || pkg.split('.').pop() }));
+    .map((pkg) => ({ package: pkg, name: appTitleFor(pkg) }));
 }
 
 /** Unread notifications per app; ongoing ones (a download, a hotspot) are not messages. */
