@@ -11,7 +11,7 @@ import { useNotificationStore } from '../state/notificationStore.js';
 import { routeNotificationToWindow } from '../window/useNotificationWindowRouting.js';
 import { isCropWindow } from '../window/cropWindow.js';
 import { openOpenDexSettings } from '../settings/SettingsPanel.jsx';
-import { emitShell, invokeShell, listenShell } from '../lib/tauriShell.js';
+import { emitToShell, invokeShell, listenShell } from '../lib/tauriShell.js';
 import { inTauri } from '../lib/isTauri.js';
 import { logger } from '../lib/logger.js';
 import {
@@ -20,6 +20,7 @@ import {
   DESKTOP_SHOW_EVENT,
   HELLO_EVENT,
   MIRRORED_ACTIONS,
+  PANEL_HIDDEN_EVENT,
   QUIT_ON_CLOSE_KEY,
   QUIT_REQUEST_EVENT,
   STATE_EVENT,
@@ -205,15 +206,21 @@ export function useDesktopHost(ready) {
   useEffect(() => {
     if (!ready || !inTauri()) return undefined;
     let timer = null;
+    let flyoutVisible = false;
+    let lastPayloadKey = null;
     const publish = () => {
       timer = null;
-      // Plain data only: functions and element refs never cross the wire.
-      emitShell(STATE_EVENT, {
-        windows: JSON.parse(JSON.stringify(useWindowStore.getState().windows)),
-        launches: useLaunchStore.getState(),
-      });
+      if (!flyoutVisible) return;
+      // Plain data only; strip volatile `fps` telemetry so 1 Hz updates do not churn IPC/React while open.
+      const windows = useWindowStore.getState().windows.map(({ fps, ...rest }) => rest);
+      const launches = useLaunchStore.getState();
+      const serialized = JSON.stringify({ windows, launches });
+      if (serialized === lastPayloadKey) return;
+      lastPayloadKey = serialized;
+      emitToShell('flyout', STATE_EVENT, JSON.parse(serialized));
     };
     const publishSoon = () => {
+      if (!flyoutVisible) return;
       timer ??= setTimeout(publish, PUBLISH_DELAY_MS);
     };
     // Started from an app shortcut the desktop is hidden from the first moment: app windows then open on their own.
@@ -227,7 +234,16 @@ export function useDesktopHost(ready) {
       useWindowStore.subscribe((state, previous) => {
         if (state.windows !== previous.windows) publishSoon();
       }),
-      listenShell(HELLO_EVENT, publishSoon),
+      listenShell(HELLO_EVENT, () => {
+        flyoutVisible = true;
+        lastPayloadKey = null;
+        publishSoon();
+      }),
+      listenShell(PANEL_HIDDEN_EVENT, () => {
+        flyoutVisible = false;
+        clearTimeout(timer);
+        timer = null;
+      }),
       listenShell(QUIT_REQUEST_EVENT, () => answerQuit().catch((err) => logger.warn('flyout', 'çıkış sorusu', err))),
       listenShell(COMMAND_EVENT, (command) => {
         runCommand(command)?.catch((err) => logger.warn('flyout', `komut başarısız: ${command?.type}`, err));

@@ -381,6 +381,7 @@ export class AppAudioMixer {
     this._idle = true;
     logger.info('audio', 'pc_output_released', { channels: this.channels.size });
     Promise.resolve(ctx.suspend?.()).catch(() => {});
+    if (this.channels.size === 0) this._disarmIdleWatch();
   }
 
   _ensureCtx() {
@@ -548,6 +549,8 @@ export class AppAudioMixer {
   reset() {
     for (const id of this.windowIds()) this.detach(id);
     this._disarmIdleWatch();
+    this._unlockCleanup?.();
+    this._unlockCleanup = null;
     // A torn-down instance (page unload, Vite HMR replacing the module) must not leave its context running: an orphaned
     // running context holds the OS output — and with it the headset — for as long as the page lives.
     this._idle = true;

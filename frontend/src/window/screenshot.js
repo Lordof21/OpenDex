@@ -26,15 +26,51 @@ export function screenshotName(title, now = new Date(), area = false) {
 /** The part of a picture, as a PNG. `region` null: all of it. */
 async function pngOf(canvas, region) {
   let source = canvas;
+  let temp = null;
   if (region) {
     const x = Math.max(0, Math.min(region.x, canvas.width - 1));
     const y = Math.max(0, Math.min(region.y, canvas.height - 1));
     const w = Math.max(1, Math.min(region.w, canvas.width - x));
     const h = Math.max(1, Math.min(region.h, canvas.height - y));
-    source = Object.assign(document.createElement('canvas'), { width: w, height: h });
-    source.getContext('2d').drawImage(canvas, x, y, w, h, 0, 0, w, h);
+    temp = Object.assign(document.createElement('canvas'), { width: w, height: h });
+    temp.getContext('2d').drawImage(canvas, x, y, w, h, 0, 0, w, h);
+    source = temp;
   }
-  return new Promise((resolve) => source.toBlob(resolve, 'image/png'));
+  try {
+    return await new Promise((resolve) => source.toBlob(resolve, 'image/png'));
+  } finally {
+    if (temp) {
+      temp.width = 0;
+      temp.height = 0;
+    }
+  }
+}
+
+/** Tiny 96px thumbnail Blob URL for the 48×48 capture shelf (avoids pinning a multi-MB full-res PNG in memory). */
+async function shelfThumbOf(canvas, region, fallbackBlob) {
+  if (!fallbackBlob || fallbackBlob.size <= 256 * 1024) return URL.createObjectURL(fallbackBlob);
+  try {
+    const sx = region ? Math.max(0, Math.min(region.x, canvas.width - 1)) : 0;
+    const sy = region ? Math.max(0, Math.min(region.y, canvas.height - 1)) : 0;
+    const sw = region ? Math.max(1, Math.min(region.w, canvas.width - sx)) : canvas.width;
+    const sh = region ? Math.max(1, Math.min(region.h, canvas.height - sy)) : canvas.height;
+    const scale = Math.min(1, 96 / Math.max(sw, sh));
+    const w = Math.max(1, Math.round(sw * scale));
+    const h = Math.max(1, Math.round(sh * scale));
+    const small = Object.assign(document.createElement('canvas'), { width: w, height: h });
+    try {
+      const ctx = small.getContext?.('2d', { alpha: false });
+      if (!ctx) return URL.createObjectURL(fallbackBlob);
+      ctx.drawImage(canvas, sx, sy, sw, sh, 0, 0, w, h);
+      const mini = await new Promise((resolve) => small.toBlob?.(resolve, 'image/jpeg', 0.8));
+      return URL.createObjectURL(mini || fallbackBlob);
+    } finally {
+      small.width = 0;
+      small.height = 0;
+    }
+  } catch {
+    return URL.createObjectURL(fallbackBlob);
+  }
 }
 
 async function save(name, blob) {
@@ -65,7 +101,8 @@ export async function takeScreenshot(winId, title, region = null) {
       logger.warn('screenshot', 'panoya kopyalanamadı', err);       // the file is still written
     }
     const path = await save(screenshotName(title, new Date(), Boolean(region)), blob);
-    showShelf({ winId, kind: 'image', title, path, copied, thumb: URL.createObjectURL(blob) });
+    const thumb = await shelfThumbOf(canvas, region, blob);
+    showShelf({ winId, kind: 'image', title, path, copied, thumb });
     return true;
   } catch (err) {
     logger.warn('screenshot', 'ekran görüntüsü alınamadı', err);

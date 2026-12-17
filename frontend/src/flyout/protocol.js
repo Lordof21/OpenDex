@@ -4,6 +4,8 @@
 export const STATE_EVENT = 'opendex:desktop-state';
 /** panel → main: "send me the state" (on load and whenever the panel is shown). */
 export const HELLO_EVENT = 'opendex:panel-hello';
+/** panel → main: panel was hidden (main stops pushing live window snapshots until the next HELLO_EVENT). */
+export const PANEL_HIDDEN_EVENT = 'opendex:panel-hidden';
 /** panel → main: { type, ...arguments } — see desktopHost.js `runCommand`. */
 export const COMMAND_EVENT = 'opendex:desktop-command';
 

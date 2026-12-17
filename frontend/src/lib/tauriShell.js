@@ -6,6 +6,20 @@ import { logger } from './logger.js';
 export const isFlyoutWebview = () =>
   typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('flyout');
 
+/** Is this page an OS-popped PiP window (`/?pip=...` or `/?wspip=...`)? */
+export const isPipWebview = () => {
+  if (typeof window === 'undefined') return false;
+  const params = new URLSearchParams(window.location.search);
+  return params.has('pip') || params.has('wspip');
+};
+
+/** Is this page a standalone OpenDeX utility window (`/?app=files|updates`)? */
+export const isOwnAppWebview = () =>
+  typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('app');
+
+/** Any secondary WebView2 window (not the main DeX desktop). */
+export const isSecondaryWebview = () => isFlyoutWebview() || isPipWebview() || isOwnAppWebview();
+
 /** A shell command (src-tauri). Resolves null when there is no shell or the command fails. */
 export async function invokeShell(command, args) {
   if (!inTauri()) return null;
@@ -15,6 +29,19 @@ export async function invokeShell(command, args) {
   } catch (err) {
     logger.warn('shell', `${command} başarısız`, err);
     return null;
+  }
+}
+
+/** To a single target webview label. False when it could not be sent. */
+export async function emitToShell(target, name, payload) {
+  if (!inTauri()) return false;
+  try {
+    const { emitTo } = await import('@tauri-apps/api/event');
+    await emitTo(target, name, payload);
+    return true;
+  } catch (err) {
+    logger.warn('shell', `${name} -> ${target} gönderilemedi`, err);
+    return false;
   }
 }
 

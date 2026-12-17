@@ -57,8 +57,9 @@ export function pickPipState(win) {
 export async function sendPipCommand(command) {
   if (!isTauriHost()) return false;
   try {
-    const { emit } = await import('@tauri-apps/api/event');
-    await emit(PIP_COMMAND_EVENT, command);
+    const ev = await import('@tauri-apps/api/event');
+    if (Object.keys(ev).includes('emitTo') && typeof ev.emitTo === 'function') await ev.emitTo('main', PIP_COMMAND_EVENT, command);
+    else await ev.emit(PIP_COMMAND_EVENT, command);
     return true;
   } catch (err) {
     logger.warn('oswindow', 'PiP komutu gönderilemedi', err);
@@ -70,8 +71,9 @@ export async function sendPipCommand(command) {
 export async function sendPipState(winId, state) {
   if (!isTauriHost()) return false;
   try {
-    const { emit } = await import('@tauri-apps/api/event');
-    await emit(PIP_STATE_EVENT, { winId, state });
+    const ev = await import('@tauri-apps/api/event');
+    if (Object.keys(ev).includes('emitTo') && typeof ev.emitTo === 'function') await ev.emitTo(`os-window-${winId}`, PIP_STATE_EVENT, { winId, state });
+    else await ev.emit(PIP_STATE_EVENT, { winId, state });
     return true;
   } catch (err) {
     logger.warn('oswindow', 'pencere durumu PiP\'e gönderilemedi', err);

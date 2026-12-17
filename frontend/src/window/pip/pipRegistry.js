@@ -3,7 +3,25 @@
 // DeX penceresinin kutusuna göre boyut istemek PiP'in görüntüsünü bozar.
 
 const open = new Set();
+const listeners = new Set();
 
-export const markPipOpen = (windowId) => { open.add(windowId); };
-export const markPipClosed = (windowId) => { open.delete(windowId); };
+function notify() {
+  listeners.forEach((fn) => {
+    try { fn(); } catch { /* listener error */ }
+  });
+}
+
+export const markPipOpen = (windowId) => {
+  if (open.has(windowId)) return;
+  open.add(windowId);
+  notify();
+};
+export const markPipClosed = (windowId) => {
+  if (!open.delete(windowId)) return;
+  notify();
+};
 export const isInPip = (windowId) => open.has(windowId);
+export const onPipRegistryChange = (fn) => {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+};

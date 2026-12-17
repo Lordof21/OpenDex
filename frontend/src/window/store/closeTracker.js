@@ -45,14 +45,18 @@ export function createCloseTracker({
     const entry = entries.get(id);
     if (!entry) return Promise.resolve(false);
     if (entry.running) return entry.running;
+    const markClosed = () => {
+      entry.closedAt = now();
+      entry.send = null;
+    };
     entry.running = (async () => {
       try {
         await entry.send();
-        entry.closedAt = now();
+        markClosed();
         return true;
       } catch (err) {
         if (err?.status === 404) { // arka uçta zaten yok
-          entry.closedAt = now();
+          markClosed();
           return true;
         }
         if (entries.get(id) === entry) schedule(id, entry);
@@ -67,6 +71,11 @@ export function createCloseTracker({
   return {
     /** Kapatmayı başlatır; ilk denemenin sonucunu döndürür (yeniden denemeler arka planda sürer). */
     begin(id, send) {
+      // Sweep expired confirmed tombstones so closed window IDs never accumulate over long sessions.
+      const ts = now();
+      for (const [key, item] of entries) {
+        if (item.closedAt !== null && ts - item.closedAt >= graceMs) entries.delete(key);
+      }
       const previous = entries.get(id);
       if (previous?.timer) clearTimer(previous.timer);
       entries.set(id, { send, attempt: 0, timer: null, running: null, closedAt: null });

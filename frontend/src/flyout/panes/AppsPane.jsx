@@ -194,6 +194,17 @@ const Grid = ({ children }) => <div className="grid" style={{ gridTemplateColumn
 
 function Browse({ suggested, pinned, all, view, onView, actions }) {
   const scroller = useRef(null);
+  const [switching, setSwitching] = useState(false);
+  const switchTimer = useRef(null);
+  useEffect(() => () => clearTimeout(switchTimer.current), []);
+  const handleView = (next) => {
+    if (next === view) return;
+    setSwitching(true);
+    clearTimeout(switchTimer.current);
+    switchTimer.current = setTimeout(() => setSwitching(false), 450);
+    onView(next);
+  };
+  const travels = switching ? view : false;
   const groups = useMemo(() => groupByLetter(all), [all]);
   const shape = `${view}|${suggested.length}|${pinned.length}`;
   const jump = (key) => scroller.current?.querySelector(`[data-letter="${key}"]`)?.scrollIntoView({ block: 'start' });
@@ -212,7 +223,7 @@ function Browse({ suggested, pinned, all, view, onView, actions }) {
           right={(
             <span className="flex gap-0.5">
               {[['grid', LayoutGrid, t('flyout.izgara')], ['list', List, t('flyout.liste')]].map(([id, Icon, label]) => (
-                <button key={id} type="button" aria-label={label} data-tooltip={label} data-tooltip-align="end" aria-pressed={view === id} onClick={() => onView(id)}
+                <button key={id} type="button" aria-label={label} data-tooltip={label} data-tooltip-align="end" aria-pressed={view === id} onClick={() => handleView(id)}
                     className={cn('relative flex size-6 cursor-pointer items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring', view === id ? 'text-primary-foreground' : 'text-muted-foreground hover:text-foreground')}>
                   {view === id && <motion.span layoutId="apps-view" aria-hidden="true" className="absolute inset-0 bg-primary" style={{ borderRadius: 12 }} />}
                   <Icon className="relative size-3.5" />
@@ -223,12 +234,12 @@ function Browse({ suggested, pinned, all, view, onView, actions }) {
         >
           {view === 'list' ? groups.map((group) => (
             <div key={group.key} data-letter={group.key}>
-              {group.apps.map((app) => <Row key={appId(app)} app={app} actions={actions} travels={view} />)}
+              {group.apps.map((app) => <Row key={appId(app)} app={app} actions={actions} travels={travels} />)}
             </div>
           )) : (
             <Grid>
               {groups.flatMap((group) => group.apps.map((app, i) => (
-                <Tile key={appId(app)} data-letter={i === 0 ? group.key : undefined} app={app} actions={actions} travels={view} />
+                <Tile key={appId(app)} data-letter={i === 0 ? group.key : undefined} app={app} actions={actions} travels={travels} />
               )))}
             </Grid>
           )}

@@ -132,12 +132,12 @@ describe('audioMixerStore', () => {
     expect(selectAppForWindow('nope')(store())).toBeNull();
   });
 
-  it('the legacy player only runs outside per-app audio', () => {
+  it('the legacy player only runs when the backend explicitly reports legacy mode', () => {
     expect(isLegacyAudioMode('per_app')).toBe(false);
     expect(isLegacyAudioMode('pending')).toBe(false);
     expect(isLegacyAudioMode('legacy')).toBe(true);
-    expect(isLegacyAudioMode('off')).toBe(true);
-    expect(isLegacyAudioMode(null)).toBe(true);
+    expect(isLegacyAudioMode('off')).toBe(false);
+    expect(isLegacyAudioMode(null)).toBe(false);
   });
 });
 

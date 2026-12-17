@@ -28,6 +28,17 @@ function scratch(index, w, h) {
   return canvas;
 }
 
+/** Releases the shared intermediate scratch canvases (~4–10 MB) when no thumbnails remain. */
+export function releaseDownscalePool() {
+  for (let i = 0; i < pool.length; i += 1) {
+    if (pool[i]) {
+      pool[i].width = 0;
+      pool[i].height = 0;
+      pool[i] = null;
+    }
+  }
+}
+
 /**
  * `src` tuvalini (veya görüntüsünü) `dst` tuvalinin TAM boyutuna yüksek kalitede çizer. Hedef önce doğru piksel boyutuna getirilmelidir
  * (CSS boyutu × devicePixelRatio): tarayıcıya sonradan CSS ile küçülttürmek yerine son piksel boyutunda çizeriz.

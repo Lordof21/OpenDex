@@ -2,7 +2,7 @@
 // global input layers (WM shortcuts before injection) and startup
 // wiring (capability check, event stream, session audio, notices).
 
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import Desktop from './desktop/Desktop/Desktop.jsx';
 import WindowFrame from './window/WindowFrame/WindowFrame.jsx';
@@ -42,8 +42,8 @@ import SetupDialog from './setup/SetupDialog.jsx';
 import WallpaperLayer from './desktop/wallpaper/WallpaperLayer.jsx';
 import SharpenFilters from './window/SharpenFilters.jsx';
 import { useWallpaper, useWallpaperSlideshow } from './desktop/wallpaper/useWallpaper.js';
-import PipApp from './window/PipApp.jsx';
-import WorkspacePipApp from './window/workspacePip/WorkspacePipApp.jsx';
+const PipApp = lazy(() => import('./window/PipApp.jsx'));
+const WorkspacePipApp = lazy(() => import('./window/workspacePip/WorkspacePipApp.jsx'));
 import SnapIndicator from './window/SnapIndicator.jsx';
 import AltTabSwitcher from './window/AltTabSwitcher.jsx';
 import { useHeldTrue } from './ui/useHeldTrue.js';
@@ -197,11 +197,11 @@ export default function App() {
   };
 
   if (pipWinId) {
-    return <PipApp winId={pipWinId} />;
+    return <Suspense fallback={null}><PipApp winId={pipWinId} /></Suspense>;
   }
 
   if (workspacePipTaskId) {
-    return <WorkspacePipApp taskWindowId={workspacePipTaskId} />;
+    return <Suspense fallback={null}><WorkspacePipApp taskWindowId={workspacePipTaskId} /></Suspense>;
   }
 
   return (

@@ -34,20 +34,28 @@ export function closeArea() {
 }
 
 let shelfCount = 0;
+let shelfFallbackTimer = null;
+const SHELF_FALLBACK_MS = 12_000;
 
 function release(item) {
   if (item?.thumb) URL.revokeObjectURL(item.thumb);
 }
 
 export function showShelf(item) {
+  clearTimeout(shelfFallbackTimer);
   release(useCaptureStore.getState().shelf);
   shelfCount += 1;
-  useCaptureStore.setState({ shelf: { id: shelfCount, copied: false, silent: false, seconds: 0, thumb: null, ...item } });
+  const id = shelfCount;
+  useCaptureStore.setState({ shelf: { id, copied: false, silent: false, seconds: 0, thumb: null, ...item } });
+  // Safety net: if the owning window unmounts before Shelf's 6s timer fires, still revoke thumb & clear shelf.
+  shelfFallbackTimer = setTimeout(() => hideShelf(id), SHELF_FALLBACK_MS);
 }
 
 export function hideShelf(id) {
   const { shelf } = useCaptureStore.getState();
   if (!shelf || (id !== undefined && shelf.id !== id)) return;
+  clearTimeout(shelfFallbackTimer);
+  shelfFallbackTimer = null;
   release(shelf);
   useCaptureStore.setState({ shelf: null });
 }

@@ -53,9 +53,9 @@ function readDuckPref() {
   }
 }
 
-/** Legacy single-stream player (/ws/audio) is only for Android ≤12 / an old daemon jar — never beside per-app audio. */
+/** Legacy single-stream player (/ws/audio) is only for Android ≤12 / an old daemon jar — never when 'off', unknown (null), or per-app. */
 export function isLegacyAudioMode(mode) {
-  return mode !== 'per_app' && mode !== 'pending';
+  return mode === 'legacy';
 }
 
 /** The route an app really has for the user: handed to the phone, its sound is there unless they picked another since (not saved). */

@@ -294,6 +294,14 @@ describe('bölmeler, yerler, olaylar', () => {
     expect(c.ctx.signal.aborted).toBe(true);
     expect(state().wins[W]).toBeUndefined();
   });
+  it('son pencere kapansa da kopyalanan dosyalar panoda kalır', () => {
+    const clipboard = { op: 'copy', items: [pc('C:\\A\\rapor.pdf')] };
+    state().ensureWindow(W, pc('C:\\A'));
+    useFilesStore.setState({ clipboard });
+    state().closeWindowState(W);
+    expect(state().wins).toEqual({});
+    expect(state().clipboard).toEqual(clipboard);
+  });
   it('önizleme: ←/→ yalnız önizlenebilir girdilere geçer', async () => {
     state().ensureWindow(W, pc('C:\\A'));
     const c = controllable();

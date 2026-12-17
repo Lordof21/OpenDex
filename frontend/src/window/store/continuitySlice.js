@@ -61,17 +61,19 @@ export function createContinuitySlice(set, get) {
     setAppLock(packageOrId, isPending, message = '', phase = 'waiting', dynamic = false) {
       const since = Date.now();
       // `dynamic`: pencere AÇIKKEN yeniden sorulan kilit — backend süre aşımı beklemiyor, katmanda geri sayım olmaz.
-      set((s) => ({
-        appLockMap: {
-          ...s.appLockMap,
-          [packageOrId]: isPending ? { isPending: true, message, phase, since, dynamic } : null,
-        },
-        windows: s.windows.map((w) =>
-          w.package === packageOrId || w.id === packageOrId
-            ? { ...w, appLockPending: isPending, appLockMessage: message, appLockPhase: phase, appLockSince: since, appLockDynamic: Boolean(isPending && dynamic) }
-            : w,
-        ),
-      }));
+      set((s) => {
+        const appLockMap = { ...s.appLockMap };
+        if (isPending) appLockMap[packageOrId] = { isPending: true, message, phase, since, dynamic };
+        else delete appLockMap[packageOrId];
+        return {
+          appLockMap,
+          windows: s.windows.map((w) =>
+            w.package === packageOrId || w.id === packageOrId
+              ? { ...w, appLockPending: isPending, appLockMessage: message, appLockPhase: phase, appLockSince: since, appLockDynamic: Boolean(isPending && dynamic) }
+              : w,
+          ),
+        };
+      });
     },
 
     setHandoff(packageOrId, isHandoff, message = '') {
@@ -87,12 +89,13 @@ export function createContinuitySlice(set, get) {
           .filter((w) => matches(w) && w.handoffToPhone && !w.isEcoWorkspace && !isPipWebview() && !isInPip(w.id))
           .map((w) => w.id)
         : [];
-      set((s) => ({
-        handoffMap: {
-          ...s.handoffMap,
-          [packageOrId]: isHandoff ? { isHandoff: true, message } : null,
-        },
-        windows: s.windows.map((w) => {
+      set((s) => {
+        const handoffMap = { ...s.handoffMap };
+        if (isHandoff) handoffMap[packageOrId] = { isHandoff: true, message };
+        else delete handoffMap[packageOrId];
+        return {
+          handoffMap,
+          windows: s.windows.map((w) => {
           const patched =
             w.package === packageOrId || w.id === packageOrId
               ? { ...w, handoffToPhone: isHandoff, handoffMessage: message }
@@ -109,7 +112,8 @@ export function createContinuitySlice(set, get) {
             ),
           };
         }),
-      }));
+        };
+      });
       for (const id of returning) {
         setTimeout(() => {
           get().applyDynamicResolutionToOpenWindows({ onlyId: id }).catch(() => {});

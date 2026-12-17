@@ -119,10 +119,9 @@ export function useShownCover({ art, artPending, pkg, directionRef, preload = pr
 
 function CoverLayer({ shown, framed }) {
   if (shown.kind === 'image' && framed) {
-    // A wide cover in a tall box: the picture whole, in the middle; above and below it, the same picture out of focus.
+    // A wide cover in a tall box: shown whole over the static accent gradient (no live blur-2xl image inside 60 fps kenburns).
     return (
-      <span className="absolute inset-0 overflow-hidden" data-art-state="image" data-art-framed="true">
-        <img src={shown.src} alt="" draggable={false} decoding="async" className="absolute inset-0 size-full scale-125 object-cover opacity-70 blur-2xl" aria-hidden="true" />
+      <span className="media-poster-fallback absolute inset-0 overflow-hidden" data-art-state="image" data-art-framed="true">
         <img src={shown.src} alt="" draggable={false} decoding="async" className="absolute inset-0 size-full object-contain" />
       </span>
     );
@@ -213,7 +212,7 @@ export function PosterArt({ session, playing, directionRef, preload, children })
             exit="exit"
             className="absolute inset-0"
           >
-            <span className="media-kenburns absolute inset-0" data-running={playing && !reduce ? 'true' : 'false'}>
+            <span className="media-kenburns absolute inset-0" data-running={playing && !reduce && !(embedded && shown.ratio > FRAMED_FROM_RATIO) ? 'true' : 'false'}>
               <CoverLayer shown={shown} framed={embedded && shown.ratio > FRAMED_FROM_RATIO} />
             </span>
           </motion.div>

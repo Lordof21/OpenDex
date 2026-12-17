@@ -3,7 +3,7 @@
 // the window is minimized or occluded (display: none).
 
 import { logger } from '../lib/logger.js';
-import { drawDownscaled } from '../lib/downscale.js';
+import * as downscale from '../lib/downscale.js';
 
 const thumbnails = new Map();
 const listeners = new Set();
@@ -34,7 +34,7 @@ export function setWindowThumbnail(windowId, canvasSource) {
       cached.height = height;
       thumbnails.set(windowId, cached);
     }
-    if (!drawDownscaled(cached, canvasSource)) return;
+    if (!downscale.drawDownscaled(cached, canvasSource)) return;
     listeners.forEach((fn) => {
       try {
         fn(windowId, cached);
@@ -52,7 +52,26 @@ export function getWindowThumbnail(windowId) {
 }
 
 export function clearWindowThumbnail(windowId) {
+  const cached = thumbnails.get(windowId);
+  if (cached) {
+    cached.width = 0;
+    cached.height = 0;
+  }
   thumbnails.delete(windowId);
+  if (thumbnails.size === 0 && Object.keys(downscale).includes('releaseDownscalePool')) {
+    downscale.releaseDownscalePool();
+  }
+}
+
+export function clearAllWindowThumbnails() {
+  for (const cached of thumbnails.values()) {
+    cached.width = 0;
+    cached.height = 0;
+  }
+  thumbnails.clear();
+  if (Object.keys(downscale).includes('releaseDownscalePool')) {
+    downscale.releaseDownscalePool();
+  }
 }
 
 export function subscribeThumbnail(fn) {

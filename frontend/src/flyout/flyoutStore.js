@@ -27,6 +27,7 @@ export const useFlyoutStore = create((set, get) => ({
   /** A detail view over the tabs: null | 'wifi' | 'bluetooth' | 'battery' | 'media' | 'mixer' | 'devices' | 'settings' | 'footprint' */
   view: null,
   search: '',
+  visible: true,
   hiddenAt: 0,
   section: 'density',          // the Window tab's open section
   desktopVisible: false,
@@ -40,9 +41,9 @@ export const useFlyoutStore = create((set, get) => ({
   setView: (view) => set({ view }),
   setSearch: (search) => set({ search }),
   setDesktopVisible: (desktopVisible) => set({ desktopVisible }),
-  hidden: () => set({ hiddenAt: Date.now() }),
+  hidden: () => set({ visible: false, hiddenAt: Date.now() }),
   /** The panel opens where it was left: tab, screen and open section. Only an old search text is dropped. */
-  shown: () => set({ opening: get().opening + 1, search: Date.now() - get().hiddenAt < SEARCH_MEMORY_MS ? get().search : '' }),
+  shown: () => set({ visible: true, opening: get().opening + 1, search: Date.now() - get().hiddenAt < SEARCH_MEMORY_MS ? get().search : '' }),
   /** Escape peels one layer: detail view, then search text. False when nothing was left (the panel closes). */
   back: () => {
     const { view, search, tab } = get();

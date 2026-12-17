@@ -555,8 +555,10 @@ export function createLifecycleSlice(set, get) {
     closeAllWindows() {
       for (const w of get().windows) {
         if (w.pendingResizeTransition?.timeoutId) clearTimeout(w.pendingResizeTransition.timeoutId);
+        clearResizeBucket(w.id);
+        clearWindowThumbnail(w.id);
       }
-      set({ windows: [] });
+      set({ windows: [], appLockMap: {}, handoffMap: {} });
     },
 
     /** Drops a window from the UI only (geometry remembered). Used when the BACKEND already closed it. */

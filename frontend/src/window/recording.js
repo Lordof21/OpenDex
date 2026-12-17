@@ -126,7 +126,10 @@ export async function startRecording(winId, title, region = null) {
     let broken = null;
     recorder.ondataavailable = (event) => {
       if (!event.data?.size) return;
-      queue = queue.then(() => sink.write(event.data)).catch((err) => { broken = err; });
+      queue = queue.then(() => sink.write(event.data)).catch((err) => {
+        broken = err;
+        stopRecording(winId);
+      });
     };
     const finished = new Promise((resolve) => { recorder.onstop = resolve; });
     recorder.onerror = (event) => { broken = event.error || new Error('recorder'); stopRecording(winId); };
@@ -142,6 +145,9 @@ export async function startRecording(winId, title, region = null) {
       end();
       if (recorder.state !== 'inactive') recorder.stop();
       await finished;
+      stream.getTracks?.().forEach((track) => { try { track.stop(); } catch {} });
+      canvas.width = 0;
+      canvas.height = 0;
       try {
         await queue;
         const path = await sink.close();

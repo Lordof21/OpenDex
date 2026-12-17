@@ -34,6 +34,7 @@ pub fn enter(app: &AppHandle) {
         crate::app_links::release_all(&app);
         crate::presence::reset(&app);
         crate::capture::forget_all(&app);
+        crate::pip_ghost::hide_now();
         for (_, window) in app.webview_windows() {
             let _ = window.destroy();
         }

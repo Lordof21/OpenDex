@@ -5,14 +5,41 @@ import { installLogTransport } from './lib/logTransport.js';
 import { initLanguage } from './i18n/index.js';
 import './index.css';
 
-if (!new URLSearchParams(window.location.search).has('standby')) installLogTransport();   // no backend to send to while off
+const params = new URLSearchParams(window.location.search);
+if (!params.has('standby')) installLogTransport();   // no backend to send to while off
 
-if (new URLSearchParams(window.location.search).has('pipghost')) {
-  // A PiP's resize ghost (window/pip/pipGhostWindow.js): only a dashed box — no app, no stores, no language file. It has to be up fast.
+if (params.has('pipghost')) {
+  // Legacy fallback only (Windows uses native Win32 pip_ghost.rs with zero WebView2).
   import('./window/pip/PipGhostApp.jsx').then(({ default: PipGhostApp }) => {
     createRoot(document.getElementById('root')).render(<PipGhostApp />);
   });
-} else if (new URLSearchParams(window.location.search).has('standby')) {
+} else if (params.has('pip')) {
+  // Popped-out OS stream window: load PipApp directly without pulling Desktop/Wallpaper/Settings/Taskbar from App.jsx.
+  const winId = params.get('pip');
+  initLanguage()
+    .catch(() => {})
+    .then(() => import('./window/PipApp.jsx'))
+    .then(({ default: PipApp }) => {
+      createRoot(document.getElementById('root')).render(
+        <ThemeProvider>
+          <PipApp winId={winId} />
+        </ThemeProvider>,
+      );
+    });
+} else if (params.has('wspip')) {
+  // Popped-out Workspace task window: load WorkspacePipApp directly without App.jsx.
+  const taskWindowId = params.get('wspip');
+  initLanguage()
+    .catch(() => {})
+    .then(() => import('./window/workspacePip/WorkspacePipApp.jsx'))
+    .then(({ default: WorkspacePipApp }) => {
+      createRoot(document.getElementById('root')).render(
+        <ThemeProvider>
+          <WorkspacePipApp taskWindowId={taskWindowId} />
+        </ThemeProvider>,
+      );
+    });
+} else if (params.has('standby')) {
   // OpenDeX is off (src-tauri/standby.rs): a Start button and nothing else — nothing here may call the backend.
   initLanguage()
     .catch(() => {})
@@ -24,9 +51,8 @@ if (new URLSearchParams(window.location.search).has('pipghost')) {
         </ThemeProvider>,
       );
     });
-} else if (new URLSearchParams(window.location.search).has('app')) {
+} else if (params.has('app')) {
   // One of OpenDeX's own apps in its own OS window (window mode): without the desktop.
-  const params = new URLSearchParams(window.location.search);
   initLanguage()
     .catch(() => {})
     .then(() => import('./window/OwnAppRoot.jsx'))
@@ -37,7 +63,7 @@ if (new URLSearchParams(window.location.search).has('pipghost')) {
         </ThemeProvider>,
       );
     });
-} else if (new URLSearchParams(window.location.search).has('flyout')) {
+} else if (params.has('flyout')) {
   // The tray quick panel: its own small page, without the desktop, the video decoders or the keymapper.
   initLanguage()
     .catch(() => {})

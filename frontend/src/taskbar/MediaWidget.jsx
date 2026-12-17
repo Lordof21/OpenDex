@@ -52,18 +52,8 @@ export function MediaWidget({
       style={accent ? { '--media-accent': accent } : undefined}
     >
       <span className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]" aria-hidden="true">
-        {artUrl && (
-          <img
-            src={artUrl}
-            alt=""
-            loading="lazy"
-            width={512}
-            height={512}
-            className="absolute inset-0 size-full scale-150 object-cover opacity-25 blur-xl saturate-150"
-          />
-        )}
-        <span className={cn('absolute inset-0', wide ? 'bg-card/80' : 'bg-taskbar/55')} />
-        <span className="absolute inset-0 bg-[radial-gradient(120px_60px_at_18px_50%,var(--media-ink-faint),transparent)]" />
+        <span className={cn('absolute inset-0', wide ? 'bg-card/85' : 'bg-taskbar/70')} />
+        <span className="absolute inset-0 bg-[radial-gradient(150px_72px_at_24px_50%,var(--media-ink-soft),transparent_72%)]" />
         <span className="absolute inset-x-0 bottom-0 h-[2px] bg-taskbar-foreground/10 lg:hidden" hidden={wide}>
           <span className="block h-full bg-[var(--media-ink)] transition-[width] duration-[250ms] ease-linear" style={{ width: `${clock.percent}%` }} />
         </span>

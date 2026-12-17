@@ -36,7 +36,8 @@ export function parseFrameHeader(buffer) {
     isKeyFrame: Boolean((ptsAndFlags >> 61n) & 1n),
     ptsUs: Number(ptsAndFlags & ((1n << 61n) - 1n)),
     size: view.getUint32(8),
-    nalData: buffer.slice(HEADER_SIZE),
+    // Zero-copy view over incoming WS ArrayBuffer (EncodedVideoChunk copies internally per WebCodecs spec).
+    nalData: new Uint8Array(buffer, HEADER_SIZE),
   };
 }
 
@@ -45,7 +46,7 @@ function detectCodecString(spsNalData, isAv1) {
   if (isAv1) return AV1_CODEC;
   let codecString = 'avc1.64002a'; // High Profile 4.2 default
   if (spsNalData && spsNalData.byteLength >= 4) {
-    const u8 = new Uint8Array(spsNalData);
+    const u8 = spsNalData instanceof Uint8Array ? spsNalData : new Uint8Array(spsNalData);
     for (let i = 0; i < u8.length - 4; i++) {
       if (u8[i] === 0 && u8[i + 1] === 0 && (u8[i + 2] === 1 || (u8[i + 2] === 0 && u8[i + 3] === 1))) {
         const nalStart = (u8[i + 2] === 0 && u8[i + 3] === 1) ? i + 4 : i + 3;
@@ -124,7 +125,8 @@ export class WindowVideoDecoder {
   // (delta atmak referans zincirini bozardı), yalnızca eski kareler ekrana basılmaz (bkz. framePacer.js).
   static MAX_IN_FLIGHT = 16;
   // Bekleyen paket sayısı bunu aşarsa çözücü gerçekten yetişemiyordur: temiz bir decoder ile bir sonraki keyframe'ten devam edilir.
-  static MAX_PENDING = 2000;
+  // 450 (~7.5 s @ 60fps): safely above GOP replay bursts (~300) while capping stalled backlog RAM (< 12 MB).
+  static MAX_PENDING = 450;
   // Tekrar oynatma bitmeden çözücü bu kadar süre boş kalırsa elde tutulan kare çizilir (bazı çözücüler son kareyi yeni girdi gelene dek vermez).
   static REPLAY_SETTLE_MS = 400;
   // Tekrar oynatmayı çizmeden bekleme üst sınırı: yavaş bir çözücü pencereyi boş bırakmasın.
@@ -215,9 +217,11 @@ export class WindowVideoDecoder {
             optimizeForLatency: true,
           });
         } catch (fallbackErr) {
+          try { this.decoder?.close(); } catch {}
           this.decoder = null;
         }
       } else {
+        try { this.decoder?.close(); } catch {}
         this.decoder = null;
       }
     }
@@ -356,11 +360,16 @@ export class WindowVideoDecoder {
       }
     }
     if (isConfig) {
-      this.configData = nalData;
+      // Copy only rare tiny config packets so they do not pin a larger WS ArrayBuffer.
+      this.configData = nalData instanceof Uint8Array
+        ? nalData.slice()
+        : new Uint8Array(nalData.slice(0));
       // Akış kimliği değiştiyse (bkz. describeStream) temiz çözücü + yeni keyframe; eskiden ancak ilk 'Decoding error'dan sonra.
       // Keyframe istenmez: yeni akışınki bu paketin hemen arkasından gelir (gelmezse ilk delta ister). Tekrar oynatma da sürer.
-      if (this.decoder && describeStream(nalData, this._isAv1).key !== this._streamKey) this._dropDecoder();
-      this._ensureDecoder(nalData);
+      if (this.decoder && describeStream(this.configData, this._isAv1).key !== this._streamKey) {
+        this._dropDecoder();
+      }
+      this._ensureDecoder(this.configData);
       return;
     }
     this._noteReplayChunk(isKeyFrame, ptsUs);
@@ -399,10 +408,12 @@ export class WindowVideoDecoder {
       this.hasReceivedKeyFrame = true;
       // AV1 yapılandırması (av1C/OBU) Annex B değildir: ham önek olarak EKLENEMEZ; keyframe kendi dizi başlığını taşır.
       if (this.configData && !this._isAv1) {
-        const merged = new Uint8Array(this.configData.byteLength + nalData.byteLength);
-        merged.set(new Uint8Array(this.configData), 0);
-        merged.set(new Uint8Array(nalData), this.configData.byteLength);
-        data = merged.buffer;
+        const cfg = this.configData instanceof Uint8Array ? this.configData : new Uint8Array(this.configData);
+        const nal = nalData instanceof Uint8Array ? nalData : new Uint8Array(nalData);
+        const merged = new Uint8Array(cfg.byteLength + nal.byteLength);
+        merged.set(cfg, 0);
+        merged.set(nal, cfg.byteLength);
+        data = merged;
       }
     }
 
@@ -443,31 +454,37 @@ export class WindowVideoDecoder {
       return;
     }
 
-    const displayW = videoFrame.displayWidth;
-    const displayH = videoFrame.displayHeight;
+    let displayW = 0;
+    let displayH = 0;
+    let sizeChanged = false;
+    try {
+      displayW = videoFrame.displayWidth;
+      displayH = videoFrame.displayHeight;
 
-    const sizeChanged =
-      this.canvas.width !== displayW ||
-      this.canvas.height !== displayH;
+      sizeChanged =
+        this.canvas.width !== displayW ||
+        this.canvas.height !== displayH;
 
-    if (sizeChanged) {
-      if (this.onBeforeResolutionChange && this.canvas.width > 0 && this.canvas.height > 0) {
-        try {
-          this.onBeforeResolutionChange(this.canvas);
-        } catch (err) {
-          console.warn('[VideoDecoder] onBeforeResolutionChange error:', err);
+      if (sizeChanged) {
+        if (this.onBeforeResolutionChange && this.canvas.width > 0 && this.canvas.height > 0) {
+          try {
+            this.onBeforeResolutionChange(this.canvas);
+          } catch (err) {
+            console.warn('[VideoDecoder] onBeforeResolutionChange error:', err);
+          }
         }
+        this.canvas.width = displayW;
+        this.canvas.height = displayH;
+        this.currentFrameWidth = displayW;
+        this.currentFrameHeight = displayH;
+        this.ctx2d.imageSmoothingEnabled = true;
+        this.ctx2d.imageSmoothingQuality = 'high';
       }
-      this.canvas.width = displayW;
-      this.canvas.height = displayH;
-      this.currentFrameWidth = displayW;
-      this.currentFrameHeight = displayH;
-      this.ctx2d.imageSmoothingEnabled = true;
-      this.ctx2d.imageSmoothingQuality = 'high';
-    }
 
-    this.ctx2d.drawImage(videoFrame, 0, 0);
-    videoFrame.close(); // MANDATORY
+      this.ctx2d.drawImage(videoFrame, 0, 0);
+    } finally {
+      videoFrame.close(); // MANDATORY — even if drawImage throws
+    }
 
     // Client-side SyncFence notification: new native buffer rendered to canvas
     if (sizeChanged && this.onFrameResolutionChanged) {
@@ -491,19 +508,28 @@ export class WindowVideoDecoder {
   }
 
   _paintCropped(videoFrame) {
-    const frameW = videoFrame.displayWidth;
-    const frameH = videoFrame.displayHeight;
-    const crop = this.getCropRect(frameW, frameH);
+    let frameW = 0;
+    let frameH = 0;
+    let crop = null;
+    try {
+      frameW = videoFrame.displayWidth;
+      frameH = videoFrame.displayHeight;
+      crop = this.getCropRect(frameW, frameH);
 
-    if (this.canvas.width !== crop.sw || this.canvas.height !== crop.sh) {
-      this.canvas.width = crop.sw;
-      this.canvas.height = crop.sh;
-      this.ctx2d.imageSmoothingEnabled = true;
-      this.ctx2d.imageSmoothingQuality = 'high';
+      if (this.canvas.width !== crop.sw || this.canvas.height !== crop.sh) {
+        this.canvas.width = crop.sw;
+        this.canvas.height = crop.sh;
+        if (this.ctx2d) {
+          this.ctx2d.imageSmoothingEnabled = true;
+          this.ctx2d.imageSmoothingQuality = 'high';
+        }
+      }
+
+      this.ctx2d?.drawImage(videoFrame, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, crop.sw, crop.sh);
+    } finally {
+      videoFrame.close(); // MANDATORY
     }
-
-    this.ctx2d.drawImage(videoFrame, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, crop.sw, crop.sh);
-    videoFrame.close(); // MANDATORY
+    if (!crop) return;
 
     // onFrameResolutionChanged KAYNAK akış boyutunu bildirir (kırpmayı değil) — dokunma
     // eşlemesi ve teşhis için tam olarak aynı sözleşme.

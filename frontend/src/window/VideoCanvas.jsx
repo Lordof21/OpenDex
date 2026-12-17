@@ -42,6 +42,7 @@ import { resolveFit } from './fitModes.js';
 import { fitRect, morphProgress, morphRect, pixelExactBox } from './windowMath/index.js';
 import { t } from '../i18n/index.js';
 import { PRESENT_BELOW, createSharpPresenter, presentScale } from '../media/sharpPresenter.js';
+import { isPipWebview } from '../lib/tauriShell.js';
 
 const DRAG_MIN_PX = 8;
 
@@ -71,9 +72,13 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
   // full-size canvas (still under the pointer, still what screenshots and recording read) is made transparent (media/sharpPresenter).
   const presenterRef = useRef(null);
   const presenterApiRef = useRef(null);
+  const presenterDeadRef = useRef(false);
   const presentingRef = useRef(false);
   const presentBoxRef = useRef({ w: 0, h: 0 });
   const zoomRef = useRef(1);
+  const sharpenRef = useRef('adaptive');
+  const dirtyThumbRef = useRef(false);
+  const freezeClearTimerRef = useRef(null);
   const surfaceRef = useRef(null);
   const [hasFrame, setHasFrame] = useState(false);
   const [isFreezeActive, setIsFreezeActive] = useState(false);
@@ -84,43 +89,71 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
   const liveSettings = useLiveSettings();
   const globalFit = liveSettings?.video_fit_mode || 'contain'; // backend video_fit_mode (contain|fill|cover)
   const sharpeningMode = liveSettings?.sharpening_mode || 'adaptive';
+  sharpenRef.current = sharpeningMode;
   const pixelPerfectDpr = liveSettings?.pixel_perfect_dpr ?? true;
 
   // Görüntü ölçeği: pencere modu (auto → genel ayar) tek tabloya (fitModes.js) çözülür; Hub, ayar panelleri ve
   // bu render AYNI sözlüğü kullanır.
   const { key: fitKey, css: effectiveFitMode, zoom: zoomScale } = resolveFit(win.videoFitMode, globalFit);
   zoomRef.current = zoomScale;
-  // A still screen sends no frames: a zoom change re-presents the last one.
-  useEffect(() => { presentFrame(); }, [zoomScale]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A still screen sends no frames: a zoom or sharpening change re-presents the last one.
+  useEffect(() => { presentFrame(); }, [zoomScale, sharpeningMode]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const cssFilterFor = (mode) => (
+    mode === 'ultra'
+      ? 'url(#dex-sharpen-ultra) contrast(1.04)'
+      : mode === 'adaptive'
+      ? 'url(#dex-sharpen-adaptive)'
+      : 'none'
+  );
+  const glslSharpenFor = (mode) => (mode === 'ultra' ? 0.7 : mode === 'adaptive' ? 0.35 : 0);
 
   // The full-size canvas fades out under the presenter only while it presents; the switch is made on the elements (not through
   // React state): it can change with any frame and must not re-render the window.
   const setPresenting = (on) => {
     if (presentingRef.current === on) return;
     presentingRef.current = on;
-    if (canvasRef.current) canvasRef.current.style.opacity = on ? '0' : '';
+    if (canvasRef.current) {
+      canvasRef.current.style.opacity = on ? '0' : '';
+      // Remove SVG feConvolveMatrix filter while invisible behind presenterRef so Skia drops offscreen filter textures.
+      canvasRef.current.style.filter = on ? 'none' : cssFilterFor(sharpenRef.current);
+    }
     if (presenterRef.current) presenterRef.current.style.visibility = on ? 'visible' : 'hidden';
+    if (!on) presenterApiRef.current?.park?.();
   };
   // Every rendered frame: how small is it shown? Below PRESENT_BELOW it is drawn area-averaged at that size; otherwise CSS is near 1:1.
   const presentFrame = () => {
     const source = canvasRef.current;
-    const api = presenterApiRef.current;
-    if (!source || !api || !(source.width > 0)) return setPresenting(false);
+    const el = presenterRef.current;
+    if (!source || !el || !(source.width > 0)) return setPresenting(false);
     const { w: boxW, h: boxH } = presentBoxRef.current;
     const dpr = typeof window !== 'undefined' && window.devicePixelRatio > 0 ? window.devicePixelRatio : 1;
     const k = presentScale(boxW, boxH, source.width, source.height, dpr, zoomRef.current || 1);
     if (k >= PRESENT_BELOW) return setPresenting(false);
-    const drawn = api.present(source, Math.max(1, Math.round(source.width * k)), Math.max(1, Math.round(source.height * k)));
+    // Lazy WebGL2 creation: 1:1 windows allocate zero WebGL2 contexts (saves 10–25 MB/window & preserves 16-context budget).
+    if (!presenterApiRef.current && !presenterDeadRef.current) {
+      presenterApiRef.current = createSharpPresenter(el);
+      if (!presenterApiRef.current) presenterDeadRef.current = true;
+    }
+    const api = presenterApiRef.current;
+    if (!api) return setPresenting(false);
+    const drawn = api.present(
+      source,
+      Math.max(1, Math.round(source.width * k)),
+      Math.max(1, Math.round(source.height * k)),
+      glslSharpenFor(sharpenRef.current),
+    );
     return setPresenting(drawn);
   };
   useEffect(() => {
     const el = presenterRef.current;
     const source = canvasRef.current;
     if (!el || !source) return undefined;
-    presenterApiRef.current = createSharpPresenter(el);
+    presenterDeadRef.current = false;
     const lost = (event) => {
       event.preventDefault?.();
       presenterApiRef.current = null;
+      presenterDeadRef.current = true;
       setPresenting(false);
     };
     el.addEventListener('webglcontextlost', lost);
@@ -271,6 +304,7 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
     const freezeCanvas = freezeCanvasRef.current;
     return () => {
       if (moveRaf.current) cancelAnimationFrame(moveRaf.current);
+      clearTimeout(freezeClearTimerRef.current);
       // A 2D canvas keeps its (GPU) pixels until the garbage collector reaches the element — minutes after the window closed.
       // Zero size frees the backing store now. Only on unmount: while the window lives, a decoder restart keeps the last frame.
       for (const canvas of [liveCanvas, freezeCanvas]) {
@@ -283,16 +317,20 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
   }, []);
 
   // Once the freeze layer has faded out it has no use until the next resolution change; do not keep a second 1080p surface alive.
-  useEffect(() => {
-    if (isFreezeActive) return undefined;
-    const timer = setTimeout(() => {
+  const scheduleFreezeClear = () => {
+    clearTimeout(freezeClearTimerRef.current);
+    freezeClearTimerRef.current = setTimeout(() => {
       const fc = freezeCanvasRef.current;
       if (fc && fc.width > 0) {
         fc.width = 0;
         fc.height = 0;
       }
     }, 400);
-    return () => clearTimeout(timer);
+  };
+  useEffect(() => {
+    if (isFreezeActive) return undefined;
+    scheduleFreezeClear();
+    return () => clearTimeout(freezeClearTimerRef.current);
   }, [isFreezeActive]);
 
   // Safety watchdog: ensure stealthPhase automatically clears after timeout if no live event arrives. A phase that knows
@@ -306,22 +344,24 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
     return () => clearTimeout(timer);
   }, [win.stealthPhase, win.id, stealthDeadlineMs]);
 
-  // Keep the thumbnail cache fresh for the zero-latency taskbar preview.
+  // Keep the thumbnail cache fresh for the zero-latency taskbar preview (not needed in PiP webviews, and skipped when static/hidden).
   useEffect(() => {
-    if (win.minimized || !hasFrame) return;
+    if (win.minimized || !hasFrame || isPipWebview()) return undefined;
 
-    const capture = () => {
+    const capture = (force = false) => {
+      if (!force && (!dirtyThumbRef.current || (typeof document !== 'undefined' && document.hidden))) return;
       if (canvasRef.current && canvasRef.current.width > 0 && canvasRef.current.height > 0) {
+        dirtyThumbRef.current = false;
         setWindowThumbnail(win.id, canvasRef.current);
       }
     };
 
-    capture();
-    const interval = setInterval(capture, 500);
+    capture(true);
+    const interval = setInterval(() => capture(false), 500);
 
     return () => {
       clearInterval(interval);
-      capture();
+      capture(true);
     };
   }, [win.id, win.minimized, hasFrame]);
 
@@ -390,6 +430,7 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
     const decoder = new WindowVideoDecoder(canvasRef.current, {
       onFirstFrame: () => {
         setHasFrame(true);
+        dirtyThumbRef.current = true;
         const w = canvasRef.current?.width || win.deviceW || win.w;
         const h = canvasRef.current?.height || win.deviceH || win.h;
         useWindowStore.getState().onNewResolutionFrameArrived(win.id, { width: w, height: h });
@@ -398,6 +439,7 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
         try {
           const fc = freezeCanvasRef.current;
           if (fc && sourceCanvas && sourceCanvas.width > 0 && sourceCanvas.height > 0) {
+            clearTimeout(freezeClearTimerRef.current);
             fc.width = sourceCanvas.width;
             fc.height = sourceCanvas.height;
             const fctx = fc.getContext('2d', { alpha: false });
@@ -413,8 +455,9 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
       onFrameResolutionChanged: ({ width, height }) => {
         setStreamSize((prev) => (prev?.w === width && prev?.h === height ? prev : { w: width, h: height }));
         useWindowStore.getState().onNewResolutionFrameArrived(win.id, { width, height });
-        // New matching frame rendered to live canvas: smoothly fade out the freeze layer
-        setIsFreezeActive(false);
+        // Always schedule backing-store zeroing directly so React 18 batching (false->true->false in _paint) cannot leak freezeCanvas.
+        scheduleFreezeClear();
+        requestAnimationFrame(() => setIsFreezeActive(false));
         const dpr = (pixelPerfectDpr && typeof window !== 'undefined' && window.devicePixelRatio > 0) ? window.devicePixelRatio : 1;
         const cw = canvasRef.current?.offsetWidth || win.canvasW || (win.w - 2);
         const ch = canvasRef.current?.offsetHeight || win.canvasH || (win.h - 38);
@@ -429,6 +472,7 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
         );
       },
       onFrameRendered: ({ width, height, sizeChanged }) => {
+        dirtyThumbRef.current = true;
         presentFrame();
         if (sizeChanged) setStreamSize((prev) => (prev?.w === width && prev?.h === height ? prev : { w: width, h: height }));
         const store = useWindowStore.getState();
@@ -637,11 +681,9 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
         style={{
           ...(exactBox ? { left: exactBox.left, top: exactBox.top, width: exactBox.width, height: exactBox.height } : null),
           imageRendering: sharpeningMode === 'off' ? 'auto' : '-webkit-optimize-contrast',
-          filter: sharpeningMode === 'ultra'
-            ? 'url(#dex-sharpen-ultra) contrast(1.04)'
-            : sharpeningMode === 'adaptive'
-            ? 'url(#dex-sharpen-adaptive)'
-            : 'none',
+          filter: (presentingRef.current || win.frozen || win.handoffToPhone || win.appLockPending || win.minimized)
+            ? 'none'
+            : cssFilterFor(sharpeningMode),
           transform: `scale(${zoomScale}) translateZ(0)`,
           transformOrigin: activeTransformOrigin,
           userSelect: 'none',
@@ -667,11 +709,8 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
         style={{
           ...(exactBox ? { left: exactBox.left, top: exactBox.top, width: exactBox.width, height: exactBox.height } : null),
           visibility: 'hidden',
-          filter: sharpeningMode === 'ultra'
-            ? 'url(#dex-sharpen-ultra) contrast(1.04)'
-            : sharpeningMode === 'adaptive'
-            ? 'url(#dex-sharpen-adaptive)'
-            : 'none',
+          // Sharpening runs inside sharpPresenter's GLSL fragment shader — zero SVG feConvolveMatrix offscreen surfaces.
+          filter: 'none',
           transform: `scale(${zoomScale}) translateZ(0)`,
           transformOrigin: activeTransformOrigin,
         }}
@@ -696,12 +735,14 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
         }}
       />
 
-      <KeymapperOverlay
-        win={win}
-        isEditing={isEditingKeymap}
-        onCloseEdit={() => setEditWindowId(null)}
-        isHeaderOpen={isHeaderOpen}
-      />
+      {(isEditingKeymap || keymapNodes.length > 0) && (
+        <KeymapperOverlay
+          win={win}
+          isEditing={isEditingKeymap}
+          onCloseEdit={() => setEditWindowId(null)}
+          isHeaderOpen={isHeaderOpen}
+        />
+      )}
       <MouseLookBadge status={mouseLook.status} />
 
       {/* Real-time Latency & Network Diagnostics HUD in top-right of screen */}

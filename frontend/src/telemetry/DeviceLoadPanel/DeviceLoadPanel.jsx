@@ -272,7 +272,10 @@ export function DeviceLoadPanel(motionProps) {
       copy: (r) => THERMAL_LEVELS[r.thermal]?.label ?? '—',
     },
   ];
-  const tableRows = useMemo(() => [...samples].reverse().map((s) => ({ ...s, id: s.t })), [samples]);
+  const tableRows = useMemo(
+    () => (tableView ? [...samples].reverse().map((s) => ({ ...s, id: s.t })) : []),
+    [samples, tableView],
+  );
   const copyTable = async () => {
     const text = [tableColumns.map((c) => c.label), ...tableRows.map((r) => tableColumns.map((c) => c.copy(r)))].map((row) => row.join('\t')).join('\n');
     try {

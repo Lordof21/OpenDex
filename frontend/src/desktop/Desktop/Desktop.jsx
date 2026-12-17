@@ -2,11 +2,11 @@
 // Complete with 17x7 slot grid, multi-wallpaper engine, dynamic scaling, custom folder icons,
 // drag-and-drop rearrangement, floating status badge, and desktop/icon context menus.
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { Suspense, lazy, useState, useEffect, useRef } from 'react';
 
 import { useIconDrag } from '../useIconDrag.js';
-import ManageIconsDialog from '../ManageIconsDialog.jsx';
-import WallpaperDialog from '../wallpaper/WallpaperDialog.jsx';
+const ManageIconsDialog = lazy(() => import('../ManageIconsDialog.jsx'));
+const WallpaperDialog = lazy(() => import('../wallpaper/WallpaperDialog.jsx'));
 import { useWallpaper } from '../wallpaper/useWallpaper.js';
 import { useWallpaperStore } from '../wallpaper/wallpaperStore.js';
 import { desktopStats } from '../manageIcons.js';
@@ -304,19 +304,27 @@ export default function Desktop() {
       />
 
       {/* Arka plan: kapak resmi galerisi, resimlerim, renkler, ayarlar (WallpaperDialog) */}
-      <WallpaperDialog open={showWallpaper} onClose={() => setShowWallpaper(false)} />
+      {showWallpaper && (
+        <Suspense fallback={null}>
+          <WallpaperDialog open={showWallpaper} onClose={() => setShowWallpaper(false)} />
+        </Suspense>
+      )}
 
       {/* Simgeleri yönet: hangi uygulamalar masaüstünde görünsün (ManageIconsDialog) */}
-      <ManageIconsDialog
-        open={showHiddenModal}
-        onClose={() => setShowHiddenModal(false)}
-        apps={apps}
-        layout={layout}
-        custom={custom}
-        cells={CELLS}
-        getDefaultLayout={() => buildDefaultSlots(apps)}
-        onLayoutChange={applyManagedLayout}
-      />
+      {showHiddenModal && (
+        <Suspense fallback={null}>
+          <ManageIconsDialog
+            open={showHiddenModal}
+            onClose={() => setShowHiddenModal(false)}
+            apps={apps}
+            layout={layout}
+            custom={custom}
+            cells={CELLS}
+            getDefaultLayout={() => buildDefaultSlots(apps)}
+            onLayoutChange={applyManagedLayout}
+          />
+        </Suspense>
+      )}
 
       {/* Active Folder Window Modal */}
       <DesktopFolderDialog

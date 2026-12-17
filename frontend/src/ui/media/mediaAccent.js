@@ -6,6 +6,7 @@
 // Kapak gri/renksizse ya da çözülemezse null: arayüz sistemin kendi `--primary` rengine döner.
 
 import { useEffect, useState } from 'react';
+import { artCacheKey } from './coverCache.js';
 
 export const ACCENT_L = 0.6;
 const SAMPLE = 24;           // kapak 24x24'e indirilir: yüzlerce piksel yeter, maliyet ihmal edilebilir
@@ -84,9 +85,16 @@ function sampleArt(url) {
         canvas.width = SAMPLE;
         canvas.height = SAMPLE;
         const ctx = canvas.getContext('2d', { willReadFrequently: true });
-        if (!ctx) return resolve(null);
+        if (!ctx) {
+          canvas.width = 0;
+          canvas.height = 0;
+          return resolve(null);
+        }
         ctx.drawImage(img, 0, 0, SAMPLE, SAMPLE);
-        resolve(accentToCss(pickAccent(ctx.getImageData(0, 0, SAMPLE, SAMPLE).data)));
+        const css = accentToCss(pickAccent(ctx.getImageData(0, 0, SAMPLE, SAMPLE).data));
+        canvas.width = 0;
+        canvas.height = 0;
+        resolve(css);
       } catch {
         resolve(null);
       }
@@ -99,15 +107,16 @@ function sampleArt(url) {
 /** Kapağın ortam rengi (CSS) ya da null. Aynı kapak bir kez çözülür; eşzamanlı istekler tek işi paylaşır. */
 export function loadArtAccent(url) {
   if (!url) return Promise.resolve(null);
-  if (cache.has(url)) return Promise.resolve(cache.get(url));
-  if (inflight.has(url)) return inflight.get(url);
+  const key = artCacheKey(url);
+  if (cache.has(key)) return Promise.resolve(cache.get(key));
+  if (inflight.has(key)) return inflight.get(key);
   const job = sampleArt(url).then((css) => {
-    inflight.delete(url);
+    inflight.delete(key);
     if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value);
-    cache.set(url, css);
+    cache.set(key, css);
     return css;
   });
-  inflight.set(url, job);
+  inflight.set(key, job);
   return job;
 }
 
@@ -116,25 +125,26 @@ export function loadArtAccent(url) {
  * kapak tamamen kalkınca renk hemen sistem rengine döner.
  */
 export function useArtAccent(url) {
-  const [state, setState] = useState(() => ({ url, accent: url ? cache.get(url) ?? null : null }));
+  const key = artCacheKey(url);
+  const [state, setState] = useState(() => ({ key, accent: key ? cache.get(key) ?? null : null }));
 
   useEffect(() => {
-    if (!url) {
-      setState({ url, accent: null });
+    if (!url || !key) {
+      setState({ key: '', accent: null });
       return undefined;
     }
     let live = true;
     loadArtAccent(url).then((accent) => {
-      if (live) setState({ url, accent });
+      if (live) setState({ key, accent });
     });
     return () => {
       live = false;
     };
-  }, [url]);
+  }, [url, key]);
 
-  if (!url) return null;
-  if (state.url === url) return state.accent;
-  return cache.has(url) ? cache.get(url) : state.accent;
+  if (!url || !key) return null;
+  if (state.key === key) return state.accent;
+  return cache.has(key) ? cache.get(key) : state.accent;
 }
 
 /** Test yardımcısı: önbelleği boşaltır. */

@@ -100,26 +100,48 @@ export default function WorkspaceCanvas({ win }) {
   // (Hiç görevi olmayan container bu durum sayılmaz: davranış eskisi gibi kalır.)
   const tasksNow = win.tasks || [];
   const hasLiveTasks = !(tasksNow.length > 0 && tasksNow.every((t) => t.handoffToPhone));
+  const dirtyThumbRef = useRef(false);
 
-  // Görev çubuğu önizlemesi için son kare önbelleği (VideoCanvas ile aynı sözleşme): küçültülmüş / örtülü Çalışma Alanı da tam karesiyle önizlenir.
+  // Release 2D GPU backing store immediately on unmount.
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    return () => {
+      if (canvas) {
+        canvas.width = 0;
+        canvas.height = 0;
+      }
+    };
+  }, []);
+
+  // Görev çubuğu önizlemesi için son kare önbelleği: sadece yeni kare geldiğinde güncellenir.
   useEffect(() => {
     if (win.minimized || !hasFrame) return undefined;
-    const capture = () => {
+    const capture = (force = false) => {
+      if (!force && (!dirtyThumbRef.current || (typeof document !== 'undefined' && document.hidden))) return;
       const canvas = canvasRef.current;
-      if (canvas && canvas.width > 0 && canvas.height > 0) setWindowThumbnail(win.id, canvas);
+      if (canvas && canvas.width > 0 && canvas.height > 0) {
+        dirtyThumbRef.current = false;
+        setWindowThumbnail(win.id, canvas);
+      }
     };
-    capture();
-    const interval = setInterval(capture, 500);
+    capture(true);
+    const interval = setInterval(() => capture(false), 500);
     return () => {
       clearInterval(interval);
-      capture();
+      capture(true);
     };
   }, [win.id, win.minimized, hasFrame]);
 
   useEffect(() => {
     if (!hasLiveTasks) return undefined;
     const decoder = new WindowVideoDecoder(canvasRef.current, {
-      onFirstFrame: () => setHasFrame(true),
+      onFirstFrame: () => {
+        dirtyThumbRef.current = true;
+        setHasFrame(true);
+      },
+      onFrameRendered: () => {
+        dirtyThumbRef.current = true;
+      },
       // Stream çözünürlüğü SADECE dokunma ölçeği + teşhis içindir.
       // deviceW/deviceH'ye ASLA yazılmaz — orası VD uzayı (task.bounds'un
       // yaşadığı yer), bu ise stream uzayı. Eskiden burası deviceW'yi

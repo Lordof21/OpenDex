@@ -1,6 +1,7 @@
 // The WebView2 memory governor: lower the memory target only when nothing is playing and the user is away; restore it at once otherwise.
 import { describe, expect, it, vi } from 'vitest';
 import { IDLE_BEFORE_LOW_MS, createMemoryGovernor, hasLiveStream } from '../src/lib/webviewMemory.js';
+import { markPipClosed, markPipOpen } from '../src/window/pip/pipRegistry.js';
 
 function governor() {
   const calls = [];
@@ -34,6 +35,17 @@ describe('hasLiveStream', () => {
     expect(hasLiveStream([{ id: 'f', kind: 'files' }])).toBe(false);
     expect(hasLiveStream([{ id: 'u', kind: 'updates' }])).toBe(false);
     expect(hasLiveStream([{ id: 'crop-1', sourceTaskId: 't1', minimized: false }])).toBe(true);
+  });
+
+  it('a window popped out to a Tauri PiP is not live in the main webview', () => {
+    markPipOpen('w1');
+    try {
+      expect(hasLiveStream([stream], { checkPip: true })).toBe(false);
+      expect(hasLiveStream([stream], { checkPip: false })).toBe(true);
+    } finally {
+      markPipClosed('w1');
+    }
+    expect(hasLiveStream([stream], { checkPip: true })).toBe(true);
   });
 });
 

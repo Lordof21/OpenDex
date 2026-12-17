@@ -49,18 +49,18 @@ export default function LatencyHudOverlay({ win, decoder, hasFrame }) {
   const anchorRef = useRef(null);
   const rtt = useBackendRtt();
 
-  useEffect(() => startBackendRttProbe(), []);
+  useEffect(() => (isVisible ? startBackendRttProbe() : undefined), [isVisible]);
 
   useEffect(() => {
     // A new decoder starts a new measurement: the previous decoder's last numbers must not linger as if current.
     setStats(null);
-    if (!decoder || typeof decoder.onStats !== 'function') return undefined;
+    if (!isVisible || !decoder || typeof decoder.onStats !== 'function') return undefined;
     const handleStats = (next) => setStats(next);
     decoder.onStats(handleStats);
     return () => {
       if (typeof decoder.offStats === 'function') decoder.offStats(handleStats);
     };
-  }, [decoder]);
+  }, [decoder, isVisible]);
 
   // Keyboard shortcut F8: Toggle HUD visibility. Keys are delivered to the window of the document that has the focus, so
   // the listener belongs to the window THIS overlay is drawn in: a window popped out to Picture-in-Picture lives in

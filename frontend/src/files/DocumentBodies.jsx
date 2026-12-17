@@ -54,30 +54,25 @@ function Frame({ state, onOpen, children }) {
 }
 
 // ── PDF ────────────────────────────────────────────────────────────────────────────────────────────
-function PdfPage({ pdf, number, width, ratio, root }) {
-  const holder = useRef(null);
+function PdfPage({ pdf, number, width, ratio, near, observeRef }) {
   const canvas = useRef(null);
-  const [near, setNear] = useState(typeof IntersectionObserver === 'undefined' && number <= 3);
 
-  useEffect(() => {
-    if (typeof IntersectionObserver === 'undefined' || !holder.current) return undefined;
-    const observer = new IntersectionObserver(([hit]) => setNear(hit.isIntersecting), { root, rootMargin: '700px 0px' });
-    observer.observe(holder.current);
-    return () => observer.disconnect();
-  }, [root]);
-
-  // Yalnız görünürlüğe yakın sayfalar çizilir; uzaklaşınca canvas boşaltılır (büyük PDF'te bellek sınırlı kalır).
+  // Yalnız görünürlüğe yakın sayfalar çizilir; uzaklaşınca canvas boşaltılır ve pdf.js sayfa kaynakları temizlenir.
   useEffect(() => {
     if (!near || !width || !canvas.current) return undefined;
     const target = canvas.current;
     const job = pdf.render(number, target, width);
     job.catch(() => {});
-    return () => { job.cancel(); target.width = 0; target.height = 0; };
+    return () => {
+      job.cancel();
+      target.width = 0;
+      target.height = 0;
+    };
   }, [near, width, pdf, number]);
 
   return (
-    <div ref={holder} style={{ width, minHeight: width * ratio }} className="mx-auto mb-3 bg-white shadow-window" data-page={number}>
-      <canvas ref={canvas} className="block" aria-label={t('files.sayfa_number', { number })} />
+    <div ref={observeRef} style={{ width, minHeight: width * ratio }} className="mx-auto mb-3 bg-white shadow-window" data-page={number}>
+      {near && <canvas ref={canvas} className="block" aria-label={t('files.sayfa_number', { number })} />}
     </div>
   );
 }
@@ -86,6 +81,13 @@ function PdfPages({ pdf }) {
   const [host, setHost] = useState(null);
   const [width, setWidth] = useState(0);
   const [ratio, setRatio] = useState(1.414);
+  const [nearPages, setNearPages] = useState(() => (
+    typeof IntersectionObserver === 'undefined' ? new Set([1, 2, 3]) : new Set()
+  ));
+  const observerRef = useRef(null);
+  const nodesRef = useRef(new Map());
+  const evictedCountRef = useRef(0);
+
   useEffect(() => {
     if (!host) return undefined;
     const measure = () => setWidth(Math.max(240, Math.min(Math.floor(host.clientWidth - 24), 900)));
@@ -95,11 +97,61 @@ function PdfPages({ pdf }) {
     observer.observe(host);
     return () => observer.disconnect();
   }, [host]);
+
+  // Single shared IntersectionObserver across all pages (replaces N observers on N-page PDFs) with tighter 300px margin.
+  useEffect(() => {
+    if (!host || typeof IntersectionObserver === 'undefined') return undefined;
+    const observer = new IntersectionObserver((entries) => {
+      let leftCount = 0;
+      setNearPages((prev) => {
+        let next = null;
+        for (const entry of entries) {
+          const n = Number(entry.target.dataset.page);
+          if (!Number.isFinite(n)) continue;
+          if (entry.isIntersecting && !prev.has(n)) {
+            next ??= new Set(prev);
+            next.add(n);
+          } else if (!entry.isIntersecting && prev.has(n)) {
+            next ??= new Set(prev);
+            next.delete(n);
+            leftCount += 1;
+          }
+        }
+        return next || prev;
+      });
+      if (leftCount > 0) {
+        evictedCountRef.current += leftCount;
+        if (evictedCountRef.current >= 12) {
+          evictedCountRef.current = 0;
+          pdf.cleanup?.();
+        }
+      }
+    }, { root: host, rootMargin: '300px 0px' });
+    observerRef.current = observer;
+    nodesRef.current.forEach((el) => observer.observe(el));
+    return () => {
+      observer.disconnect();
+      observerRef.current = null;
+    };
+  }, [host, pdf]);
+
   useEffect(() => { let live = true; pdf.pageRatio(1).then((r) => { if (live && r > 0) setRatio(r); }).catch(() => {}); return () => { live = false; }; }, [pdf]);
   const numbers = useMemo(() => Array.from({ length: pdf.pageCount }, (_, i) => i + 1), [pdf]);
+  const bindPage = (n) => (el) => {
+    const prev = nodesRef.current.get(n);
+    if (prev && prev !== el) observerRef.current?.unobserve(prev);
+    if (el) {
+      nodesRef.current.set(n, el);
+      observerRef.current?.observe(el);
+    } else {
+      nodesRef.current.delete(n);
+    }
+  };
   return (
     <div ref={setHost} tabIndex={0} aria-label={t('files.pdf_pagecount_sayfa', { pageCount: pdf.pageCount })} className="dex-scroll h-full overflow-auto rounded-lg bg-muted/40 p-3">
-      {numbers.map((n) => <PdfPage key={n} pdf={pdf} number={n} width={width} ratio={ratio} root={host} />)}
+      {numbers.map((n) => (
+        <PdfPage key={n} pdf={pdf} number={n} width={width} ratio={ratio} near={nearPages.has(n)} observeRef={bindPage(n)} />
+      ))}
     </div>
   );
 }

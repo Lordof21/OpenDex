@@ -22,6 +22,7 @@ const FRAGMENT = `#version 300 es
 precision highp float;
 uniform sampler2D frame;
 uniform vec2 ratio;          // source size / target size, per axis (>= 1)
+uniform float sharpen;       // 0.0 = off, ~0.35 = adaptive, ~0.70 = ultra (replaces heavy SVG feConvolveMatrix)
 in vec2 uv;
 out vec4 color;
 void main() {
@@ -29,11 +30,20 @@ void main() {
   vec2 level = vec2(textureSize(frame, int(lod)));
   vec2 foot = ratio / exp2(lod);                 // the pixel's footprint in this level's texels (1..2)
   vec2 d = (foot * 0.25) / level;                // four taps a quarter footprint from the centre
-  vec3 c = textureLod(frame, uv + vec2(-d.x, -d.y), lod).rgb
-         + textureLod(frame, uv + vec2( d.x, -d.y), lod).rgb
-         + textureLod(frame, uv + vec2(-d.x,  d.y), lod).rgb
-         + textureLod(frame, uv + vec2( d.x,  d.y), lod).rgb;
-  color = vec4(c * 0.25, 1.0);
+  vec3 c = (textureLod(frame, uv + vec2(-d.x, -d.y), lod).rgb
+          + textureLod(frame, uv + vec2( d.x, -d.y), lod).rgb
+          + textureLod(frame, uv + vec2(-d.x,  d.y), lod).rgb
+          + textureLod(frame, uv + vec2( d.x,  d.y), lod).rgb) * 0.25;
+  if (sharpen > 0.001) {
+    vec2 px = foot / level;
+    vec3 n = textureLod(frame, uv + vec2(0.0, -px.y), lod).rgb;
+    vec3 s = textureLod(frame, uv + vec2(0.0,  px.y), lod).rgb;
+    vec3 e = textureLod(frame, uv + vec2( px.x, 0.0), lod).rgb;
+    vec3 w = textureLod(frame, uv + vec2(-px.x, 0.0), lod).rgb;
+    vec3 avg = (n + s + e + w) * 0.25;
+    c = clamp(c + (c - avg) * sharpen, 0.0, 1.0);
+  }
+  color = vec4(c, 1.0);
 }`;
 
 /** Below this scale (shown size / frame size, in device pixels) the presenter is worth it; above, CSS is near 1:1 and fine. */
@@ -90,6 +100,7 @@ export function createSharpPresenter(canvas) {
   }
   const ratioAt = gl.getUniformLocation(program, 'ratio');
   const frameAt = gl.getUniformLocation(program, 'frame');
+  const sharpenAt = gl.getUniformLocation(program, 'sharpen');
   const texture = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, texture);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
@@ -102,10 +113,11 @@ export function createSharpPresenter(canvas) {
   gl.uniform1i(frameAt, 0);
   const vao = gl.createVertexArray();
   gl.bindVertexArray(vao);
+  let hasFullTex = false;
 
   return {
     /** Draws `source` (a canvas / VideoFrame) into this canvas at `w`×`h`. False when the context is gone. */
-    present(source, w, h) {
+    present(source, w, h, sharpenStrength = 0) {
       if (gl.isContextLost()) return false;
       const sw = source.width || source.displayWidth;
       const sh = source.height || source.displayHeight;
@@ -119,9 +131,29 @@ export function createSharpPresenter(canvas) {
       gl.bindTexture(gl.TEXTURE_2D, texture);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
       gl.generateMipmap(gl.TEXTURE_2D);
+      hasFullTex = true;
       gl.uniform2f(ratioAt, Math.max(1, sw / w), Math.max(1, sh / h));
+      if (sharpenAt) gl.uniform1f(sharpenAt, sharpenStrength);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       return true;
+    },
+    /** Releases the full-res mipmapped texture and drawing buffer while hidden/1:1 without killing the GL context. */
+    park() {
+      if (gl.isContextLost()) return;
+      try {
+        if (hasFullTex) {
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D, texture);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+          hasFullTex = false;
+        }
+        if (canvas.width > 1 || canvas.height > 1) {
+          canvas.width = 1;
+          canvas.height = 1;
+        }
+      } catch {
+        // already gone
+      }
     },
     /**
      * Lets go of the GPU objects and shrinks the drawing buffer, but leaves the CONTEXT alive: a context given up with loseContext stays lost on

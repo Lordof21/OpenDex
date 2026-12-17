@@ -13,6 +13,7 @@ mod flyout;
 mod gpu;
 mod launch;
 mod pip_edges;
+mod pip_ghost;
 mod pointer;
 mod presence;
 mod restart;
@@ -63,6 +64,8 @@ fn main() {
         // File manager: the shell token + native pickers (files.rs) — the only way a PC path outside the roots is vouched for.
         .invoke_handler(tauri::generate_handler![
             webview_memory::webview_memory_level,
+            pip_ghost::pip_ghost_show,
+            pip_ghost::pip_ghost_hide,
             gpu::gpu_preference,
             gpu::set_gpu_preference,
             restart::restart_app,

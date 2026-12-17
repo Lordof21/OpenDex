@@ -28,18 +28,27 @@ async function iconFrames(pkg) {
   const res = await fetch(authedUrl(`/api/apps/icon-v2/${encodeURIComponent(pkg)}`), { cache: 'no-store' });
   if (!res.ok) throw new Error(`icon ${res.status}`);
   const image = await createImageBitmap(await res.blob());
-  return Promise.all(ICON_SIZES.map(async (size) => {
-    const canvas = document.createElement('canvas');
-    canvas.width = size;
-    canvas.height = size;
-    const context = canvas.getContext('2d');
-    context.imageSmoothingQuality = 'high';
-    const scale = Math.min(size / image.width, size / image.height);
-    const [width, height] = [image.width * scale, image.height * scale];
-    context.drawImage(image, (size - width) / 2, (size - height) / 2, width, height);
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
-    return Array.from(new Uint8Array(await blob.arrayBuffer()));
-  }));
+  try {
+    return await Promise.all(ICON_SIZES.map(async (size) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      try {
+        const context = canvas.getContext('2d');
+        context.imageSmoothingQuality = 'high';
+        const scale = Math.min(size / image.width, size / image.height);
+        const [width, height] = [image.width * scale, image.height * scale];
+        context.drawImage(image, (size - width) / 2, (size - height) / 2, width, height);
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+        return Array.from(new Uint8Array(await blob.arrayBuffer()));
+      } finally {
+        canvas.width = 0;
+        canvas.height = 0;
+      }
+    }));
+  } finally {
+    image.close?.();
+  }
 }
 
 const saved = new Map(); // package → the promise of its icon file

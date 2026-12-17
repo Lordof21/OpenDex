@@ -17,6 +17,7 @@ import {
   EMPTY_SELECTION, clearSelection, clickSelect, invertSelection, marqueeSelect, moveFocus, reconcile, selectAll, toggleFocused,
 } from './selection.js';
 import { filterEntries, makeComparator, mergeSorted, prepareAll, sortEntries } from './sortEntries.js';
+import { resetThumbCache } from './thumbCache.js';
 import { t } from '../i18n/index.js';
 
 export const FLUSH_MS = 70;
@@ -79,6 +80,7 @@ export function effectiveView(pane) {
   return looksLikeMediaFolder(pane.entries) ? 'grid' : 'list';
 }
 
+const MAX_HISTORY = 50;
 const scrollMemory = new Map();
 export const rememberScroll = (key, top) => scrollMemory.set(key, top);
 export const recalledScroll = (key) => scrollMemory.get(key) ?? 0;
@@ -126,10 +128,17 @@ export const useFilesStore = create((set, get) => {
 
     closeWindowState(winId) {
       for (const p of win(winId)?.panes || []) p.abort?.abort();
+      for (const key of [...scrollMemory.keys()]) {
+        if (key.startsWith(`${winId}:`)) scrollMemory.delete(key);
+      }
       set((s) => {
         const { [winId]: _gone, ...rest } = s.wins;
         return { wins: rest };
       });
+      if (Object.keys(get().wins).length === 0) {
+        resetThumbCache();
+        forgetScrollMemory();
+      }
     },
 
     // ───────────────────────────────────────────────────────────────────────────────────────── yerler
@@ -158,8 +167,9 @@ export const useFilesStore = create((set, get) => {
     navigate(winId, pi, loc, { push = true, select = null, rename = false } = {}) {
       const p = pane(winId, pi);
       if (!p || !loc) return Promise.resolve();
-      const history = push ? [...p.history.slice(0, p.hi + 1), loc] : p.history;
-      patchPane(winId, pi, { loc, history, hi: push ? history.length - 1 : p.hi, search: null, query: '', renaming: null });
+      const rawHistory = push ? [...p.history.slice(0, p.hi + 1), loc] : p.history;
+      const history = rawHistory.length > MAX_HISTORY ? rawHistory.slice(-MAX_HISTORY) : rawHistory;
+      patchPane(winId, pi, { loc, history, hi: push ? history.length - 1 : Math.min(p.hi, history.length - 1), search: null, query: '', renaming: null });
       return get().load(winId, pi, { mode: 'navigate', select, rename });
     },
 

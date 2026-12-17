@@ -7,11 +7,11 @@ export function useApps() {
   const [apps, setApps] = useState([]);
   useEffect(() => {
     let alive = true;
-    const load = () => fetchAppList({ force: true }).then((list) => alive && setApps(list)).catch(() => {});
-    load();
+    const load = (force = false) => fetchAppList(force ? { force: true } : undefined).then((list) => alive && setApps(list)).catch(() => {});
+    load(false);
     // A new phone, or the backend coming back: the list may be another one.
     const stop = subscribeToBackendEvents((event) => {
-      if (event.type === 'device_connected' || event.type === '__stream_open') load();
+      if (event.type === 'device_connected' || event.type === '__stream_open') load(true);
     });
     return () => {
       alive = false;

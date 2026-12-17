@@ -47,10 +47,14 @@ export async function openPdf(buffer) {
     /** Sayfayı `cssWidth` CSS pikselinde canvas'a çizer; iptal edilebilir söz döner. */
     render(number, canvas, cssWidth) {
       let task;
+      let page;
       let cancelled = false;
       const done = (async () => {
-        const page = await doc.getPage(number);
-        if (cancelled) return;
+        page = await doc.getPage(number);
+        if (cancelled) {
+          page.cleanup?.();
+          return;
+        }
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         const base = page.getViewport({ scale: 1 });
         const viewport = page.getViewport({ scale: (cssWidth / base.width) * dpr });
@@ -58,12 +62,18 @@ export async function openPdf(buffer) {
         canvas.height = Math.floor(viewport.height);
         canvas.style.width = `${cssWidth}px`;
         canvas.style.height = `${viewport.height / dpr}px`;
-        task = page.render({ canvas, viewport });
+        const canvasContext = canvas.getContext?.('2d', { alpha: false });
+        task = page.render(canvasContext ? { canvasContext, viewport } : { canvas, viewport });
         await task.promise;
       })();
-      done.cancel = () => { cancelled = true; task?.cancel(); };
+      done.cancel = () => {
+        cancelled = true;
+        task?.cancel();
+        page?.cleanup?.();
+      };
       return done;
     },
+    cleanup: () => doc.cleanup?.(),
     destroy: () => loadingTask.destroy(),
   };
 }

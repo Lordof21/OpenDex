@@ -9,16 +9,20 @@
 
 import { isFilesWindow } from '../window/filesWindow.js';
 import { isUpdatesWindow } from '../window/updatesWindow.js';
+import { isInPip, onPipRegistryChange } from '../window/pip/pipRegistry.js';
+import { DESKTOP_HIDDEN_EVENT, DESKTOP_SHOW_EVENT } from '../flyout/protocol.js';
+import { listenShell } from './tauriShell.js';
 import { logger } from './logger.js';
 import { inTauri } from './isTauri.js';
 
 export const IDLE_BEFORE_LOW_MS = 20_000;
 const ACTIVITY_THROTTLE_MS = 1000;
 
-/** True when something on screen is a running video: a stream window, a Workspace with a member on the shared display, a DeX crop of one. */
-export function hasLiveStream(windows) {
+/** True when something on screen in THIS webview is a running video: a stream window, a Workspace with a member on the shared display, a DeX crop of one. */
+export function hasLiveStream(windows, { checkPip = inTauri() } = {}) {
   return (windows || []).some((win) => {
-    if (win.minimized) return false;                         // a minimized window's stream is frozen
+    if (win.minimized || win.appClosedOnPhone) return false; // minimized / closed-on-phone windows do not play
+    if (checkPip && isInPip(win.id)) return false;           // rendered in its own Tauri PiP webview, not in main
     if (win.isEcoWorkspace) return (win.tasks || []).some((task) => !task.handoffToPhone);
     if (isFilesWindow(win) || isUpdatesWindow(win)) return false;   // OpenDeX's own pages: no video
     return !win.frozen && !win.handoffToPhone;
@@ -95,14 +99,26 @@ async function nativeSetLevel(level) {
 export function installWebviewMemoryGovernor(store, { setLevel = nativeSetLevel } = {}) {
   if (!inTauri() && setLevel === nativeSetLevel) return () => {};
   const governor = createMemoryGovernor({ setLevel });
-  governor.setLive(hasLiveStream(store.getState().windows));
+  let desktopHidden = false;
   let wasLive = null;
-  const unsubscribe = store.subscribe((state) => {
-    const live = hasLiveStream(state.windows);
+  const syncLive = () => {
+    const live = !desktopHidden && hasLiveStream(store.getState().windows);
     if (live !== wasLive) {
       wasLive = live;
       governor.setLive(live);
     }
+  };
+  syncLive();
+  const unsubscribe = store.subscribe(syncLive);
+  const stopPip = onPipRegistryChange(syncLive);
+  const stopHidden = listenShell(DESKTOP_HIDDEN_EVENT, () => {
+    desktopHidden = true;
+    syncLive();
+  });
+  const stopShow = listenShell(DESKTOP_SHOW_EVENT, () => {
+    desktopHidden = false;
+    syncLive();
+    governor.activity();
   });
 
   let lastActivity = 0;
@@ -117,6 +133,9 @@ export function installWebviewMemoryGovernor(store, { setLevel = nativeSetLevel 
 
   return () => {
     unsubscribe();
+    stopPip();
+    stopHidden();
+    stopShow();
     events.forEach((name) => window.removeEventListener(name, onActivity, { capture: true }));
     governor.dispose();
   };

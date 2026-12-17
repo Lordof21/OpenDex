@@ -15,7 +15,7 @@ import { useDeviceLoadStore } from '../telemetry/deviceLoadStore.js';
 import { useDeviceHubStore } from '../devices/deviceHubStore.js';
 import { useUpdatesStore } from '../updates/updatesStore.js';
 import { logger } from '../lib/logger.js';
-import { isFlyoutWebview } from '../lib/tauriShell.js';
+import { isFlyoutWebview, isOwnAppWebview, isPipWebview, isSecondaryWebview } from '../lib/tauriShell.js';
 import { t } from '../i18n/index.js';
 
 const RECONNECT_DELAYS_MS = [1000, 2000, 5000];
@@ -116,10 +116,11 @@ export function handleEvent(event) {
     case 'notification_received':
     case 'notification_updated':
     case 'notification_cleared':
-      notificationStore.applyBackendEvent(event);
+      if (!isPipWebview() && !isOwnAppWebview()) notificationStore.applyBackendEvent(event);
       break;
     case 'device_media_update':
     case 'media_update': {
+      if (isPipWebview() || isOwnAppWebview()) break;
       const p = event.payload || {};
       const title  = (p.title  || '—').slice(0, 50);
       const artist = (p.artist || '—').slice(0, 40);
@@ -187,8 +188,8 @@ export function handleEvent(event) {
       systemStore.setThermalLevel(event.payload.level);
       break;
     case 'device_load_sample':
-      // Telefon Yükü panel: ingested even while the panel is closed (it opens on a filled chart).
-      useDeviceLoadStore.getState().ingest(event.payload);
+      // Telefon Yükü panel: only the main desktop webview owns this 2-hour telemetry store.
+      if (!isSecondaryWebview()) useDeviceLoadStore.getState().ingest(event.payload);
       break;
     // Per-app audio: the backend owns routing; the store derives the audio channels from it.
     case 'app_audio_mode':
@@ -214,6 +215,8 @@ export function handleEvent(event) {
       if (SESSION_ENDED_REASONS.has(event.payload?.reason)) {
         systemStore.setConnectionState('disconnected');
         windowStore.closeAllWindows();
+        notificationStore.clearSession?.();
+        if (!isSecondaryWebview()) useDeviceLoadStore.getState().reset();
       } else {
         systemStore.setConnectionState('reconnecting');
       }
@@ -402,14 +405,17 @@ export function connectEventStream() {
   socket.onopen = () => {
     reconnectAttempt = 0;
     notifyEventListeners({ type: '__stream_open', payload: {} });
-    if (!isFlyoutWebview()) useWindowStore.getState().syncWindowsWithBackend();
-    syncDeviceState(); // device list + connection state missed while the stream was down
-    const systemStore = useSystemStore.getState();
-    systemStore.fetchBatteryInfo();
-    systemStore.fetchHardwareStates();
-    systemStore.fetchVolumeStreams();
+    const secondary = isSecondaryWebview();
+    if (!secondary) useWindowStore.getState().syncWindowsWithBackend();
+    if (!isPipWebview() && !isOwnAppWebview()) {
+      syncDeviceState(); // device list + connection state missed while the stream was down
+      const systemStore = useSystemStore.getState();
+      systemStore.fetchBatteryInfo();
+      systemStore.fetchHardwareStates();
+      systemStore.fetchVolumeStreams();
+    }
     // Audio events missed while the stream was down (a window closed, a route changed) — re-read the whole state.
-    useAudioMixerStore.getState().refresh();
+    if (!isOwnAppWebview()) useAudioMixerStore.getState().refresh();
   };
   socket.onclose = () => {
     socket = null;

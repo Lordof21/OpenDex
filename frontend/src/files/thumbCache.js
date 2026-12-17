@@ -8,7 +8,8 @@ import { fetchThumbBlob } from './fsApi.js';
 import { locKey } from './paths.js';
 
 export const MAX_ACTIVE = 4;
-export const MAX_CACHED = 400;
+export const MAX_CACHED = 200;
+const MAX_FAILED = 1000;
 
 const cache = new Map();            // anahtar → { url, refs }  (Map sırası = en az yakın zamanda kullanılan başta)
 const failed = new Set();           // küçük resmi olmayan (ya da çözülemeyen) girdiler: tekrar denenmez
@@ -71,6 +72,7 @@ export function requestThumb(loc, px, version, signal) {
           return resolve({ url, release: () => release(key) });
         } catch (err) {
           if (err?.name === 'AbortError') return abort();
+          if (failed.size >= MAX_FAILED) failed.delete(failed.values().next().value);
           failed.add(key);          // 501 (türü yok), 413, çözülemedi…: simge kalır, sürekli yeniden denenmez
           return resolve(null);
         }
@@ -95,7 +97,9 @@ function release(key) {
 
 /** Yalnız testler: durumu sıfırla. */
 export function resetThumbCache() {
-  for (const { url } of cache.values()) URL.revokeObjectURL(url);
+  for (const { url } of cache.values()) {
+    try { URL.revokeObjectURL?.(url); } catch {}
+  }
   cache.clear();
   failed.clear();
   waiting.length = 0;

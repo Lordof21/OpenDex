@@ -62,6 +62,10 @@ class SessionAudioPlayer {
 
     const events = ['click', 'pointerdown', 'keydown', 'touchstart'];
     const unlock = () => {
+      if (!this.active) {
+        cleanup();
+        return;
+      }
       if (this.ctx && this.ctx.state === 'suspended') {
         this.ctx.resume().then(() => {
           if (this.ctx?.state === 'running') {
@@ -169,6 +173,7 @@ class SessionAudioPlayer {
 
   stop() {
     this.active = false;
+    this._gestureCleanup?.();
     clearTimeout(this.reconnectTimer);
     this.reconnectTimer = null;
     this._flushScheduled();
@@ -229,10 +234,10 @@ class SessionAudioPlayer {
     const isConfig = (ptsAndFlags >> 62n) & 1n;
     if (isConfig) return; // config packet carries no samples
     const ptsUs = Number(ptsAndFlags & ((1n << 61n) - 1n));
-    this.feedPCM(buffer.slice(HEADER_SIZE), ptsUs);
+    this.feedPCM(buffer, ptsUs, HEADER_SIZE);
   }
 
-  feedPCM(pcmBuffer, ptsUs) {
+  feedPCM(pcmBuffer, ptsUs, byteOffset = 0) {
     if (!this.ctx) return;
     if (this.ctx.state === 'suspended') {
       this._tryResume();
@@ -242,9 +247,10 @@ class SessionAudioPlayer {
       return;
     }
 
-    const frames = Math.floor(pcmBuffer.byteLength / BYTES_PER_FRAME);
+    const byteLength = pcmBuffer.byteLength - byteOffset;
+    const frames = Math.floor(byteLength / BYTES_PER_FRAME);
     if (frames === 0) return;
-    const int16 = new Int16Array(pcmBuffer, 0, frames * CHANNELS);
+    const int16 = new Int16Array(pcmBuffer, byteOffset, frames * CHANNELS);
     const audioBuffer = this.ctx.createBuffer(CHANNELS, frames, SAMPLE_RATE);
     for (let ch = 0; ch < CHANNELS; ch += 1) {
       const channel = audioBuffer.getChannelData(ch);
