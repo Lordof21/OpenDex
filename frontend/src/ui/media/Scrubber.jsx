@@ -23,9 +23,11 @@ const SIZES = {
   // lg: medya merkezi afişi — ince iz (4 px) üzerine gelince 6 px'e kalınlaşır, tıklama alanı 28 px
   lg: { hit: 'h-7', track: 'h-1 group-hover/scrub:h-1.5 group-focus-visible/scrub:h-1.5', thumb: 'size-3.5' },
 };
-const TRACKS = {
-  panel: 'bg-foreground/15',
-  taskbar: 'bg-taskbar-foreground/15',
+const TONES = {
+  panel: { track: 'bg-foreground/15', fill: 'bg-[var(--media-ink)]', time: 'text-muted-foreground', timeActive: 'text-foreground', timeHover: 'hover:text-foreground' },
+  taskbar: { track: 'bg-taskbar-foreground/15', fill: 'bg-[var(--media-ink)]', time: 'text-muted-foreground', timeActive: 'text-foreground', timeHover: 'hover:text-foreground' },
+  // on dark glass over a cover: light in both themes
+  glass: { track: 'bg-scrim-foreground/25', fill: 'bg-scrim-foreground', time: 'text-scrim-foreground/70', timeActive: 'text-scrim-foreground', timeHover: 'hover:text-scrim-foreground' },
 };
 
 const clamp = (v, lo = 0, hi = 100) => Math.min(hi, Math.max(lo, v));
@@ -54,6 +56,7 @@ export function Scrubber({
   const shown = clamp(drag ?? typed ?? percent);
   const preview = drag ?? hover;
   const dims = SIZES[size] || SIZES.md;
+  const colors = TONES[tone] || TONES.panel;
 
   useEffect(() => () => clearTimeout(keyTimer.current), []);
 
@@ -123,14 +126,15 @@ export function Scrubber({
   const inline = showTimes && timesLayout === 'inline';
 
   const elapsedEl = (
-    <span className={cn(inline && 'w-10 shrink-0 text-right', drag !== null && 'font-semibold text-foreground')}>{formatTime(elapsedMs)}</span>
+    <span className={cn(inline && 'w-10 shrink-0 text-right', drag !== null && cn('font-semibold', colors.timeActive))}>{formatTime(elapsedMs)}</span>
   );
   const totalEl = durationMs > 0 ? (
     <button
       type="button"
       onClick={() => setRemaining((r) => !r)}
       className={cn(
-        'rounded transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        'rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        colors.timeHover,
         inline ? 'w-10 shrink-0 text-left' : 'px-1',
       )}
       data-tooltip={remaining ? t('ui.toplam_sureyi_goster') : t('ui.kalan_sureyi_goster')}
@@ -142,7 +146,7 @@ export function Scrubber({
   ) : (
     <span className={cn(inline && 'w-10 shrink-0 text-left', live && 'font-semibold text-[var(--media-ink)]')}>{totalText}</span>
   );
-  const timeText = 'font-mono text-[11px] font-medium tabular-nums text-muted-foreground';
+  const timeText = cn('font-mono text-[11px] font-medium tabular-nums', colors.time);
 
   return (
     <div className={cn(inline && cn('flex items-center gap-2.5', timeText), className)}>
@@ -172,16 +176,17 @@ export function Scrubber({
           seekable ? 'cursor-pointer' : 'cursor-default',
         )}
       >
-        <span className={cn('relative w-full overflow-hidden rounded-full transition-[height] duration-150', dims.track, TRACKS[tone] || TRACKS.panel, !seekable && 'opacity-70')}>
+        <span className={cn('relative w-full overflow-hidden rounded-full transition-[height] duration-150', dims.track, colors.track, !seekable && 'opacity-70')}>
           <span
-            className={cn('absolute inset-y-0 left-0 rounded-full bg-[var(--media-ink)]', drag === null && 'transition-[width] duration-[250ms] ease-linear')}
+            className={cn('absolute inset-y-0 left-0 rounded-full', colors.fill, drag === null && 'transition-[width] duration-[250ms] ease-linear')}
             style={{ width: `${shown}%` }}
           />
         </span>
         {seekable && (
           <span
             className={cn(
-              'pointer-events-none absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[var(--media-ink)] shadow-md transition-[opacity,transform] duration-150',
+              'pointer-events-none absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full shadow-md transition-[opacity,transform] duration-150',
+              colors.fill,
               dims.thumb,
               drag !== null ? 'scale-125 opacity-100 ring-4 ring-[var(--media-ink-soft)]' : 'opacity-0 group-hover/scrub:opacity-100 group-focus-visible/scrub:opacity-100 [@media(hover:none)]:opacity-100',
             )}

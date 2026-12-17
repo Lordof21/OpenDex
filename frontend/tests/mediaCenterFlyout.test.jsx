@@ -1,7 +1,7 @@
 // The media page of the tray panel: the sound line (which volume it drives, the route button) and the cover's two fits.
 // Outside the tray panel none of it is there.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 
 vi.mock('../src/lib/api.js', () => ({
   BASE: 'http://localhost:8710',
@@ -118,7 +118,7 @@ describe('tray panel media page', () => {
 
     it('a tab keeps its place when the list is reordered', () => {
       const [a, b, c] = [session(), other('Chrome', false), other('YouTube', false)];
-      const names = () => screen.getAllByRole('tab').map((tab) => tab.dataset.tooltip);
+      const names = () => screen.getAllByRole('tab').map((tab) => tab.getAttribute('aria-label'));
       const { rerender } = render(many([a, b, c]));
       const before = names();
       rerender(many([c, a, b]));
@@ -147,6 +147,125 @@ describe('tray panel media page', () => {
       useAudioMixerStore.setState({ apps: app('pc') });
       render(many([session(), other('Chrome', false)]));
       expect(screen.getByTestId('mixer-caption')).toHaveTextContent('Müzik');
+    });
+
+    describe('another stream’s controls, without choosing it', () => {
+      const video = () => other('YouTube', true);
+      const tab = () => screen.getByRole('tab', { name: 'YouTube: YouTube parçası' });
+      const peek = () => screen.queryByTestId('media-session-peek');
+      const wait = (ms) => act(() => { vi.advanceTimersByTime(ms); });
+      const controls = () => ({ ...fns(), onToggle: vi.fn(), onSeek: vi.fn() });
+      const open = (f = controls()) => {
+        render(many([session(), video()], f));
+        fireEvent.pointerOver(tab());
+        wait(200);
+        return f;
+      };
+
+      beforeEach(() => vi.useFakeTimers());
+      afterEach(() => vi.useRealTimers());
+
+      it('resting on its tab opens them; brushing past does not', () => {
+        render(many([session(), video()], controls()));
+        fireEvent.pointerOver(tab());
+        wait(40);
+        fireEvent.pointerOut(tab());
+        wait(600);
+        expect(peek()).toBeNull();
+        fireEvent.pointerOver(tab());
+        wait(200);
+        expect(peek()).toHaveTextContent('YouTube parçası');
+      });
+
+      it('one click on its position bar seeks that stream and leaves the page where it is', () => {
+        const f = open();
+        const bar = within(peek()).getByRole('slider');
+        bar.getBoundingClientRect = () => ({ left: 100, width: 200 });
+        const press = (type) => fireEvent(bar, new MouseEvent(type, { bubbles: true, cancelable: true, clientX: 250 }));
+        press('pointerdown');
+        press('pointerup');
+        expect(f.onSeek).toHaveBeenCalledTimes(1);
+        expect(f.onSeek).toHaveBeenCalledWith('com.app.YouTube', 75);
+        expect(f.onSelect).not.toHaveBeenCalled();
+      });
+
+      it('its button plays or pauses that stream only', () => {
+        const f = open();
+        fireEvent.click(within(peek()).getByRole('button', { name: 'Duraklat' }));
+        expect(f.onToggle).toHaveBeenCalledTimes(1);
+        expect(f.onToggle.mock.calls[0][0].id).toBe('com.app.YouTube');
+        expect(f.onSelect).not.toHaveBeenCalled();
+      });
+
+      it('the position bar has a row of its own, below the name and the buttons', () => {
+        open();
+        const drawer = peek().querySelector('.media-peek-drawer');
+        expect(drawer).toContainElement(within(peek()).getByRole('slider'));
+        expect(drawer).not.toContainElement(within(peek()).getByRole('button', { name: 'Duraklat' }));
+        expect(peek()).toHaveTextContent('Sanatçı');
+      });
+
+      it.each([['Önceki parça', -1], ['Sonraki parça', 1]])('%s skips that stream, not the one on the page', (name, dir) => {
+        const f = open({ ...controls(), onStep: vi.fn() });
+        fireEvent.click(within(peek()).getByRole('button', { name }));
+        expect(f.onStep).toHaveBeenCalledTimes(1);
+        expect(f.onStep.mock.calls[0][0]).toBe(dir);
+        expect(f.onStep.mock.calls[0][1].id).toBe('com.app.YouTube');
+        expect(f.onSelect).not.toHaveBeenCalled();
+      });
+
+      it('its cover and name take that stream to the page', () => {
+        const f = open();
+        fireEvent.click(within(peek()).getByRole('button', { name: /YouTube parçası/ }));
+        expect(f.onSelect).toHaveBeenCalledWith('com.app.YouTube');
+        expect(peek()).toBeNull();
+      });
+
+      it('they stay while the pointer crosses into them and go once it has left', () => {
+        open();
+        fireEvent.pointerOut(tab());
+        wait(120);
+        fireEvent.pointerOver(peek());
+        wait(1000);
+        expect(peek()).not.toBeNull();
+        fireEvent.pointerOut(peek());
+        wait(600);
+        expect(peek()).toBeNull();
+      });
+
+      it('a drag that wanders off the card keeps it until the button is released', () => {
+        open();
+        fireEvent.pointerDown(within(peek()).getByRole('slider'));
+        fireEvent.pointerOut(peek());
+        wait(1000);
+        expect(peek()).not.toBeNull();
+        fireEvent.pointerUp(window);
+        wait(600);
+        expect(peek()).toBeNull();
+      });
+
+      it('keyboard focus opens them; Escape closes them and nothing else', () => {
+        render(many([session(), video()], controls()));
+        act(() => tab().focus());
+        wait(200);
+        expect(peek()).not.toBeNull();
+        expect(fireEvent.keyDown(tab(), { key: 'Escape' })).toBe(false);
+        expect(peek()).toBeNull();
+      });
+
+      it('the panel’s letter shortcuts do not act on the other stream from inside them', () => {
+        const f = { ...controls(), onStep: vi.fn() };
+        open(f);
+        fireEvent.keyDown(within(peek()).getByRole('button', { name: 'Duraklat' }), { key: 'n' });
+        expect(f.onStep).not.toHaveBeenCalled();
+      });
+
+      it('the chosen tab has none', () => {
+        render(many([session(), video()], controls()));
+        fireEvent.pointerOver(screen.getByRole('tab', { selected: true }));
+        wait(600);
+        expect(peek()).toBeNull();
+      });
     });
 
     it('the taskbar’s media centre keeps its list', () => {

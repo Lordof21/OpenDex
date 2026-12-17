@@ -539,9 +539,11 @@
   transform-origin: 50% 50%;
   animation: media-kenburns 26s ease-in-out infinite alternate;
   animation-play-state: paused;
+}
+.media-kenburns[data-running='true'] {
+  animation-play-state: running;
   will-change: transform;
 }
-.media-kenburns[data-running='true'] { animation-play-state: running; }
 @keyframes media-kenburns {
   /* Kapağı kırpmayacak kadar hafif: en çok %1,5 kenar payı (eskiden %9'a kadar yakınlaşıp kenarları yiyordu). */
   from { transform: scale(1) translate3d(0, 0, 0); }
@@ -573,6 +575,26 @@
     pointer-events: auto;
     transition-delay: 110ms;
   }
+}
+/* Başka yayının mini oynatıcısı (taskbar/media-center/SessionPeek.jsx): üzerine gelince kart, konum kaydırıcısının satırı
+   kadar aşağı açılır. Kırpma clip-path ile: süre balonu kaydırıcının üstüne taşabilmeli. */
+.media-peek-drawer {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+  transition: grid-template-rows 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease-out;
+}
+.media-peek-drawer > * { min-height: 0; clip-path: inset(-48px -12px 0); }
+@media (hover: hover) {
+  .media-peek:is(:hover, :has(:focus-visible), :has([data-dragging])) .media-peek-drawer {
+    grid-template-rows: 1fr;
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .media-peek-drawer { transition: none; }
 }
 /* Oynat ⇄ Duraklat: üçgen ikiye ayrılıp iki çubuğa dönüşür (yollar mediaCenterModel.js'te, komut sayıları eşit). */
 .media-glyph-path { transition: d 220ms cubic-bezier(0.22, 1, 0.36, 1); }

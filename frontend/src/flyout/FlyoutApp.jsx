@@ -26,12 +26,12 @@ import { PAGER_EASE, PAGER_MS, Page } from './Pager.jsx';
 import { Travels } from '../ui/travel.jsx';
 import { SPRING } from './Expandable.jsx';
 import { PhoneFootprintView } from '../taskbar/PhoneFootprint.jsx';
-import { invokeShell, listenShell } from '../lib/tauriShell.js';
+import { emitToShell, invokeShell, listenShell } from '../lib/tauriShell.js';
 import { t } from '../i18n/index.js';
 import { TABS, useFlyoutStore } from './flyoutStore.js';
 import { useLauncherStore } from '../taskbar/launcher/launcherStore.js';
 import { askForState, connectDesktopMirror, sendCommand } from './desktopMirror.js';
-import { DESKTOP_VISIBLE_EVENT, PANEL_VISIBILITY_EVENT } from './protocol.js';
+import { DESKTOP_VISIBLE_EVENT, PANEL_HIDDEN_EVENT, PANEL_VISIBILITY_EVENT } from './protocol.js';
 import { needsAttention, targetWindow } from './flyoutModel.js';
 import FlyoutHeader from './FlyoutHeader.jsx';
 import PhonePane from './panes/PhonePane.jsx';
@@ -39,7 +39,6 @@ import AppsPane from './panes/AppsPane.jsx';
 import WindowPane from './panes/WindowPane.jsx';
 import MediaView from './panes/MediaView.jsx';
 import SettingsView from './panes/SettingsView.jsx';
-import { usePanelEntrance } from './usePanelEntrance.js';
 
 /** Sub-screens that are about this computer, not about the phone: they work without one. */
 const WITHOUT_PHONE = ['devices', 'settings'];
@@ -47,6 +46,8 @@ const WITHOUT_PHONE = ['devices', 'settings'];
 const hide = () => invokeShell('flyout_hide');
 /** The tab pill moves in step with the pages under it: one gesture, not two. */
 const PILL_WITH_PAGE = { duration: PAGER_MS / 1000, ease: PAGER_EASE };
+/** Longer than the media cover's flight back into the Phone tab: the other tabs are built only after it has landed. */
+const OTHER_TABS_AFTER_MS = 650;
 const isTextField = (el) => el?.tagName === 'INPUT' || el?.tagName === 'TEXTAREA' || el?.isContentEditable;
 
 /** What every opening re-reads: the panel was not watching while it was hidden. */
@@ -71,6 +72,7 @@ function useFlyoutSession() {
       if (!visible) {
         document.activeElement?.blur();   // no focus ring waiting on the next opening
         panel.hidden();
+        emitToShell('main', PANEL_HIDDEN_EVENT, null);
         return;
       }
       panel.shown();
@@ -131,6 +133,7 @@ export default function FlyoutApp() {
   const device = useSystemStore((s) => s.activeDevice);
   const tab = useFlyoutStore((s) => s.tab);
   const view = useFlyoutStore((s) => s.view);
+  const visible = useFlyoutStore((s) => s.visible);
   const connected = connectionState === 'connected';
   // A short drop keeps the screens (greyed out) instead of swapping them for the connect page.
   const reconnecting = connectionState === 'reconnecting' && Boolean(device);
@@ -142,8 +145,6 @@ export default function FlyoutApp() {
   useEffect(() => {
     if (stranded) useFlyoutStore.getState().setView(null);
   }, [stranded]);
-  const content = useRef(null);
-  usePanelEntrance(content, useFlyoutStore((s) => s.opening), useFlyoutStore((s) => s.hiddenAt));
   // The media screen is entered and left by its cover flying between the two places: a screen sliding and fading under it
   // would take the cover with it.
   const previous = useRef(shownView);
@@ -176,7 +177,7 @@ export default function FlyoutApp() {
         onContextMenu={(e) => { if (!isTextField(e.target)) e.preventDefault(); }}
         className="relative flex h-screen w-screen select-none flex-col overflow-hidden bg-background text-foreground"
       >
-        <div ref={content} className="flex min-h-0 flex-1 flex-col">
+        <div className="flex min-h-0 flex-1 flex-col">
           {/* One group: what carries a name from one screen to the next is matched across them. */}
           <LayoutGroup id="fly">
           {/* First in the group: just before a screen (or the app list's shape) changes, everyone's place is noted. Without
@@ -192,7 +193,7 @@ export default function FlyoutApp() {
             transition={paneTransition}
             className="flex min-h-0 flex-1 flex-col"
           >
-            {shownView ? <Detail view={shownView} /> : phone ? <Tabbed tab={tab} stale={reconnecting} /> : <Disconnected />}
+            {shownView ? (visible ? <Detail view={shownView} /> : null) : phone ? <Tabbed tab={tab} stale={reconnecting} visible={visible} /> : <Disconnected />}
           </motion.div>
           </LayoutGroup>
         </div>
@@ -208,21 +209,31 @@ export default function FlyoutApp() {
   );
 }
 
-function Tabbed({ tab, stale }) {
+function Tabbed({ tab, stale, visible }) {
   const windows = useWindowStore((s) => s.windows);
   const attention = useSystemStore((s) => needsAttention({ battery: s.batteryInfo, thermal: s.thermalLevel, linkWeak: s.linkWeak }));
   const target = targetWindow(windows);
-  // Mounted tabs stay mounted: scroll position and search survive switching.
+  // Mounted tabs stay mounted while visible; when hidden, inactive tabs unmount to free DOM/image memory.
   const [opened, setOpened] = useState(() => new Set([tab]));
   useEffect(() => {
     setOpened((current) => (current.has(tab) ? current : new Set(current).add(tab)));
   }, [tab]);
-  // The other pages are built while nothing moves, so the first slide to them does not stutter.
   useEffect(() => {
+    if (!visible) {
+      setOpened((current) => (current.size <= 1 && current.has(tab) ? current : new Set([tab])));
+      return undefined;
+    }
     if (typeof window.requestIdleCallback !== 'function') return undefined;
-    const idle = window.requestIdleCallback(() => setOpened(new Set(TABS)), { timeout: 1200 });
-    return () => window.cancelIdleCallback?.(idle);
-  }, []);
+    // Idle time exists between an animation's frames too, so "when idle" alone would build them in the middle of one.
+    let idle = null;
+    const timer = setTimeout(() => {
+      idle = window.requestIdleCallback(() => setOpened(new Set(TABS)), { timeout: 1200 });
+    }, OTHER_TABS_AFTER_MS);
+    return () => {
+      clearTimeout(timer);
+      if (idle !== null) window.cancelIdleCallback?.(idle);
+    };
+  }, [visible, tab]);
 
   const tabs = [
     { id: 'phone', label: t('flyout.telefon'), icon: Smartphone, badge: attention },
@@ -244,7 +255,8 @@ function Tabbed({ tab, stale }) {
         transition={PILL_WITH_PAGE}
       />
       {/* React 18 knows no `inert` prop: the attribute is written as a string. */}
-      <div className={`relative min-h-0 flex-1 overflow-hidden ${stale ? 'opacity-50' : ''}`} inert={stale ? '' : undefined}>
+      {/* Clipped sideways only (the pages slide): the media cover flies back in from above this box. */}
+      <div className={`relative min-h-0 flex-1 [overflow-x:clip] ${stale ? 'opacity-50' : ''}`} inert={stale ? '' : undefined}>
         {TABS.filter((id) => id === tab || opened.has(id)).map((id) => {
           const Body = panes[id];
           return (

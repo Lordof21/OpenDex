@@ -10,7 +10,7 @@
 // Açılınca odak panele geçer (kısayollar çalışsın), kapanınca önceki öğeye döner. Kısayollar: K/Boşluk · J/L · N/P.
 // Hareket yalnız transform/opacity; "hareketi azalt" tercihinde kademeli giriş ve kaymalar kapanır.
 
-import React, { forwardRef, useCallback, useContext, useEffect, useRef } from 'react';
+import React, { forwardRef, useCallback, useContext, useEffect, useMemo, useRef } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { ArrowUpRight, Pause } from 'lucide-react';
 import { EmbeddedPanel, PanelShell } from '../PanelShell.jsx';
@@ -87,7 +87,7 @@ function NowPlaying({ session, sessions, playing, apiRef, onSelect, onToggle, on
           oran kapak geçişiyle aynı anda yumuşakça değişir (PosterArt). Tek esnek öğe odur: panel sığmazsa 200 px'e kadar kısalır. */}
       <PosterArt session={session} playing={playing} directionRef={directionRef}>
         {many
-          ? <SessionTabs sessions={sessions} activeId={session.id} onSelect={onSelect} onOpenApp={onOpenApp} />
+          ? <SessionTabs sessions={sessions} activeId={session.id} onSelect={onSelect} onOpenApp={onOpenApp} onToggle={onToggle} onStep={onStep} onSeek={onSeek} />
           : <AppChip session={session} onOpenApp={onOpenApp} />}
         {!embedded && <RouteChip pkg={session.package} className={`shrink-0 px-2.5 ${ART_CHIP}`} tooltipPosition="bottom" tooltipAlign="end" />}
       </PosterArt>
@@ -156,7 +156,9 @@ export const MediaCenter = forwardRef(function MediaCenter({
   const active = sessions.find((session) => session.id === activeId) || sessions[0] || null;
   const others = sessions.filter((session) => session.id !== active?.id);
   const playingCount = sessions.filter((session) => session.is_playing).length;
-  const accent = useArtAccent(active ? getAlbumArtUrl(active.art) : null);
+  const activeArt = active?.art || null;
+  const accentUrl = useMemo(() => (activeArt ? getAlbumArtUrl(activeArt) : null), [activeArt]);
+  const accent = useArtAccent(accentUrl);
   const apiRef = useRef(null);
   const panelRef = useRef(null);
 

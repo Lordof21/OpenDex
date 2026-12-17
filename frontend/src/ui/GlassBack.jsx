@@ -12,7 +12,7 @@ export function GlassBack({ onClick, label = t('flyout.geri'), className }) {
       aria-label={label}
       onClick={onClick}
       className={cn(
-        'grid size-9 shrink-0 cursor-pointer place-items-center rounded-full bg-background/60 text-foreground shadow-[0_2px_12px_rgba(0,0,0,0.16)] ring-1 ring-foreground/10 outline-none backdrop-blur-xl backdrop-saturate-150',
+        'grid size-9 shrink-0 cursor-pointer place-items-center rounded-full bg-background/60 text-foreground shadow-[0_2px_12px_rgba(0,0,0,0.16)] ring-1 ring-foreground/10 outline-none backdrop-blur-md',
         'transition-[background-color,transform] duration-150 hover:bg-background/80 focus-visible:ring-2 focus-visible:ring-ring active:scale-90',
         className,
       )}
