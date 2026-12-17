@@ -20,6 +20,7 @@ export function SegmentedControl({
   size = 'sm',
   stopPropagation = false, // pencere başlığı popover'ında tıklama pencereyi odaklamasın
   stretch = false, // segmentler kutunun tamamına eşit yayılır (dar yerde metin kısalır)
+  columns, // verilirse segmentler bu kadar sütunlu ızgaraya dizilir (tek sıraya sığmayan yerde)
   className,
 }) {
   // The chosen segment's ink slides to the next one pressed (the panels' language); one id per control.
@@ -29,7 +30,8 @@ export function SegmentedControl({
     <div
       role={semantics === 'radio' ? 'radiogroup' : 'group'}
       aria-label={label}
-      className={cn('flex shrink-0 items-center gap-0.5 rounded-full bg-background p-0.5', className)}
+      className={cn('flex shrink-0 items-center gap-0.5 rounded-full bg-background p-0.5', columns && 'grid rounded-2xl', className)}
+      style={columns ? { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` } : undefined}
     >
       {options.map(({ value: v, label: text, icon: Icon, title, disabled }, index) => {
         const active = value === v;

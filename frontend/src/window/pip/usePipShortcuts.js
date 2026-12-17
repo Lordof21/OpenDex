@@ -18,6 +18,7 @@ import { useEffect, useRef } from 'react';
 import { WM_ACTIONS, matchWmShortcut } from '../wmShortcuts.js';
 import { takeScreenshot } from '../screenshot.js';
 import { toggleRecording } from '../recording.js';
+import { openArea } from '../captureStore.js';
 import { hasLayout, isGameMode, toggleLayoutFor } from '../../keymapper/keymapStore.js';
 import { useSystemStore } from '../../state/systemStore.js';
 import { t } from '../../i18n/index.js';
@@ -67,6 +68,9 @@ export function usePipShortcuts({ win, os, onClose, onSendToWorkspace }) {
           break;
         case WM_ACTIONS.record:
           toggleRecording(current.id, current.title);
+          break;
+        case WM_ACTIONS.area:
+          openArea(current.id, current.title);
           break;
         case WM_ACTIONS.workspaceArrow:
           if (event.key === 'ArrowDown') sendToWorkspace();

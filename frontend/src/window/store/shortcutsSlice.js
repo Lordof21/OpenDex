@@ -5,6 +5,7 @@
 import { useSystemStore } from '../../state/systemStore.js';
 import { takeScreenshot } from '../screenshot.js';
 import { toggleRecording } from '../recording.js';
+import { openArea } from '../captureStore.js';
 import { WM_ACTIONS, matchWmShortcut } from '../wmShortcuts.js';
 import { hasLayout, isGameMode, toggleLayoutFor } from '../../keymapper/keymapStore.js';
 import { t } from '../../i18n/index.js';
@@ -61,6 +62,13 @@ export function createShortcutsSlice(set, get) {
           domEvent.preventDefault();
           const focused = focusedWindow();
           if (focused) toggleRecording(focused.id, focused.title);
+          return true;
+        }
+
+        case WM_ACTIONS.area: {
+          domEvent.preventDefault();
+          const focused = focusedWindow();
+          if (focused) openArea(focused.id, focused.title);
           return true;
         }
 

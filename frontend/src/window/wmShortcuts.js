@@ -19,6 +19,7 @@ export const WM_ACTIONS = Object.freeze({
   openFiles: 'open-files',
   toggleKeymap: 'toggle-keymap',
   screenshot: 'screenshot',
+  area: 'area',
   record: 'record',
   snapArrow: 'snap-arrow',
 });
@@ -65,6 +66,8 @@ export function matchWmShortcut(e, { game = false, layout = false } = {}) {
   if (e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey && key === 'e') return WM_ACTIONS.openFiles;
   // Ctrl+Shift+S → odaktaki pencerenin ekran görüntüsü (Resimler\OpenDeX + pano)
   if (e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey && key === 's') return WM_ACTIONS.screenshot;
+  // Ctrl+Shift+A → odaktaki pencerenin bir bölümünü fareyle seç (ekran görüntüsü ya da video)
+  if (e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey && key === 'a') return WM_ACTIONS.area;
   // Ctrl+Alt+R → odaktaki pencerenin video kaydını başlat / durdur (Ctrl+Shift+R tarayıcıda "yeniden yükle"dir)
   if (e.ctrlKey && e.altKey && !e.shiftKey && !e.metaKey && (key === 'r' || e.code === 'KeyR')) return WM_ACTIONS.record;
   // Win+D veya Ctrl+Shift+D → masaüstünü göster

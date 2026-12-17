@@ -27,6 +27,9 @@ import { useSystemStore } from '../../state/systemStore.js';
 import { logger } from '../../lib/logger.js';
 import { t } from '../../i18n/index.js';
 import { pushEscapeHandler } from '../../lib/escapeStack.js';
+import { openArea } from '../captureStore.js';
+import { takeScreenshot } from '../screenshot.js';
+import { toggleRecording } from '../recording.js';
 
 export function useWindowHub({
   win,
@@ -185,6 +188,14 @@ export function useWindowHub({
     workspaceSent,
     onSend: handleSendToWorkspace,
     variant: isFrontendOnlyWindow(win) ? 'workspace-crop' : 'video',
+    // A window with a picture can be captured (the phone mirror too: it is a stream); Files, the crop window and the Workspace have none.
+    capture: !win.isEcoWorkspace && !isFrontendOnlyWindow(win) ? {
+      winId: win.id,
+      onShot: () => { takeScreenshot(win.id, win.title); },
+      // The selection is made over the picture, so the Hub gets out of its way.
+      onArea: () => { setHubOpen(false); openArea(win.id, win.title); },
+      onRecord: () => { toggleRecording(win.id, win.title); },
+    } : undefined,
   };
 
   return { hubOpen, setHubOpen, toggleHub, hubButtonRef, hubPanelRef, hasAppSession, panelProps };

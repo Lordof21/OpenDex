@@ -1,14 +1,19 @@
-// A window's video recording: its picture, with its own sound where this page plays it, written to Videos\OpenDeX a second at
-// a time (a long recording never sits in memory, and one cut short is still a playable file).
+// A window's video recording: its picture, with its own sound where this page plays it, written to the video folder (Videos\OpenDeX
+// unless the settings name another) a second at a time (a long recording never sits in memory, and one cut short is still a playable
+// file).
 //
 // The picture is copied onto a canvas of a fixed size (the encoder cannot follow a resize of the window): a window that changes
-// shape during the recording is fitted inside it.
+// shape during the recording is fitted inside it. `region`: only a part of the picture, kept as fractions of it so it stays on the same
+// content when the picture's size changes; when the picture turns from portrait to landscape the part means nothing, and the
+// recording ends there (what was recorded is saved).
 import { create } from 'zustand';
 import { inTauri } from '../lib/isTauri.js';
 import { logger } from '../lib/logger.js';
 import { useSystemStore } from '../state/systemStore.js';
 import { appAudioMixer } from '../media/appAudioMixer.js';
 import { pictureOf, screenshotName } from './screenshot.js';
+import { areaRecording, closeArea, showShelf } from './captureStore.js';
+import { evenSize, fromFraction, toFraction, turned } from './captureRegion.js';
 import { t } from '../i18n/index.js';
 
 export const FPS = 30;
@@ -28,7 +33,6 @@ export const useRecordingStore = create(() => ({ since: {} }));
 
 const running = new Map(); // window id → stop()
 const toast = (message, tone) => useSystemStore.getState().pushToast?.(message, { tone });
-const even = (n) => Math.max(2, n - (n % 2));
 
 export const recordingType = () => TYPES.find((type) => window.MediaRecorder?.isTypeSupported?.(type)) || null;
 
@@ -61,7 +65,12 @@ async function openSink(name, extension) {
   };
 }
 
-export async function startRecording(winId, title) {
+/**
+ * @param {string} winId
+ * @param {string} title
+ * @param {{x:number,y:number,w:number,h:number}|null} region  a rectangle of the picture in its own pixels; null: all of it
+ */
+export async function startRecording(winId, title, region = null) {
   if (running.has(winId)) return false;
   const first = pictureOf(winId);
   const type = recordingType();
@@ -74,11 +83,15 @@ export async function startRecording(winId, title) {
   let timer = null;
   try {
     const canvas = document.createElement('canvas');
-    canvas.width = even(first.width);
-    canvas.height = even(first.height);
+    const start = { w: first.width, h: first.height };
+    const fraction = region ? toFraction(region, start) : null;
+    const wanted = region || { x: 0, y: 0, w: first.width, h: first.height };
+    canvas.width = evenSize(wanted.w);
+    canvas.height = evenSize(wanted.h);
     const context = canvas.getContext('2d', { alpha: false });
     let source = first;
     let lostAt = null;
+    let turnedAway = false;
     const draw = () => {
       if (!source.isConnected) source = pictureOf(winId) || source;
       if (!source.isConnected) {
@@ -87,18 +100,27 @@ export async function startRecording(winId, title) {
         return;
       }
       lostAt = null;
-      const scale = Math.min(canvas.width / source.width, canvas.height / source.height);
-      const [w, h] = [source.width * scale, source.height * scale];
+      const size = { w: source.width, h: source.height };
+      if (fraction && turned(start, size) && !turnedAway) {
+        turnedAway = true;
+        toast(t('record.area_turned'), 'warning');
+        stopRecording(winId);
+        return;
+      }
+      const part = fraction ? fromFraction(fraction, size) : { x: 0, y: 0, w: size.w, h: size.h };
+      const scale = Math.min(canvas.width / part.w, canvas.height / part.h);
+      const [w, h] = [part.w * scale, part.h * scale];
       context.fillStyle = 'black';
       context.fillRect(0, 0, canvas.width, canvas.height);
-      context.drawImage(source, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h);
+      context.drawImage(source, part.x, part.y, part.w, part.h, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h);
     };
     draw();
+    const startedAt = Date.now();
 
     const stream = canvas.captureStream(FPS);
     sound = appAudioMixer.tap(winId);
     if (sound) stream.addTrack(sound.track);
-    const sink = await openSink(screenshotName(title), type.startsWith('video/mp4') ? 'mp4' : 'webm');
+    const sink = await openSink(screenshotName(title, new Date(), Boolean(region)), type.startsWith('video/mp4') ? 'mp4' : 'webm');
     const recorder = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: BITS_PER_SECOND });
     let queue = Promise.resolve();
     let broken = null;
@@ -114,6 +136,7 @@ export async function startRecording(winId, title) {
       sound?.stop();
       running.delete(winId);
       mark(winId, null);
+      if (fraction) closeArea();                                // the region's frame goes with its recording
     };
     running.set(winId, async () => {
       end();
@@ -123,7 +146,7 @@ export async function startRecording(winId, title) {
         await queue;
         const path = await sink.close();
         if (broken) throw broken;
-        toast(t(sound ? 'record.saved' : 'record.saved_silent', { path }), 'success');
+        showShelf({ winId, kind: 'video', title, path, silent: !sound, seconds: Math.round((Date.now() - startedAt) / 1000) });
       } catch (err) {
         logger.warn('record', 'kayıt tamamlanamadı', err);
         toast(t('record.failed'), 'error');
@@ -132,6 +155,7 @@ export async function startRecording(winId, title) {
     timer = setInterval(draw, 1000 / FPS);
     recorder.start(CHUNK_MS);
     mark(winId, Date.now());
+    if (fraction) areaRecording(fraction);
     return true;
   } catch (err) {
     clearInterval(timer);

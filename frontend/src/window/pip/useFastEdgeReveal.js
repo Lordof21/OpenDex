@@ -23,7 +23,7 @@ export const REVEAL_MIN_SPEED = 0.06;    // px/ms yukarı yönde (≈ 480 px/sn;
 export const REVEAL_WINDOW_MS = 120;      // hızın ölçüldüğü süre
 export const REVEAL_HOLD_MS = 1000;       // açılan başlığın EN AZ açık kalma süresi (DeX penceresi de aynısını kullanır)
 export const REVEAL_CLOSE_DELAY_MS = 350;
-const KEEP_OPEN_PX = 44;                  // PiP açıkken: başlık (32) + pay; bunun altına inince kapanma sayacı başlar
+const KEEP_OPEN_PX = 48;                  // PiP açıkken: başlık (36) + pay; bunun altına inince kapanma sayacı başlar
 
 /** Hızlı üst-kenar hareketini algılar. `containerRef` verilirse üst kenar o elemanındır (yoksa pencerenin üstü). */
 export function useFastEdgeIntent({ enabled, onIntent, containerRef = null }) {

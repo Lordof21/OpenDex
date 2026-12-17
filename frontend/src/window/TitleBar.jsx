@@ -1,7 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import {
-  Camera,
   ChevronLeft,
   Copy,
   Minus,
@@ -17,7 +16,6 @@ import { useOsWindowController } from './titlebar/useOsWindowController.js';
 import SnapLayoutMenu from './titlebar/SnapLayoutMenu.jsx';
 import AudioButton from './titlebar/AudioButton.jsx';
 import ReloadPageButton from './titlebar/ReloadPageButton.jsx';
-import { takeScreenshot } from './screenshot.js';
 import RecordButton from './titlebar/RecordButton.jsx';
 import { isFrontendOnlyWindow } from './frontendOnly.js';
 import { isMirrorPackage } from './mirrorPackage.js';
@@ -141,11 +139,11 @@ export default function TitleBar({
       // Başlığın görünür/gizli olduğuna WindowFrame karar verir (isHeaderHidden — tek karar fonksiyonu); gizliyse bu
       // çubuk zaten üst-şerit hover kabuğunun İÇİNDE render edilir. Burada ayrıca opacity oynatmak "başlık görünmez
       // ama 44 px yer kaplıyor" hatasını doğuruyordu.
-      // Başlık DeX'te ve PiP'te aynı, ince (32 px, 24 px düğmeler): görüntüye daha çok yer kalır. Boyutlar CSS'ten gelir; küçültme yalnız
+      // Başlık DeX'te ve PiP'te aynı (36 px, 28 px düğmeler; Windows 11 32, Android masaüstü penceresi 40): görüntüye daha çok yer kalır. Boyutlar CSS'ten gelir; küçültme yalnız
       // başlığın kendi düğmelerinedir — içinde açılan menü ve ses penceresi (role=menuitem / role=dialog) kendi boyutunda kalır.
       className={cn(
         'relative z-30 flex shrink-0 items-center justify-between border-b border-frame-border bg-frame pl-3 pr-1.5 select-none cursor-default',
-        'h-8 [&_button:not([role=menuitem]):not([role=dialog]_*)]:size-6 [&_svg:not([role=dialog]_*)]:size-3.5',
+        'h-9 [&_button:not([role=menuitem]):not([role=dialog]_*)]:size-7 [&_svg:not([role=dialog]_*)]:size-4',
       )}
       // Kaplanmış / snap'li pencere de başlıktan taşınır (eski boyuta döner); mutlak tam ekran taşınmaz.
       // PiP'te (çerçevesiz işletim sistemi penceresi) sürüklemeyi PipApp'in onDragStart'ı işletim sistemine devreder.
@@ -206,12 +204,9 @@ export default function TitleBar({
         {/* Chromium-based app: reload the foreground tab (appears only when the window really has a page; the Hub has it too). */}
         {density === 'full' && <ReloadPageButton windowId={win.id} enabled={hasAppSession} />}
 
-        {density === 'full' && !isFiles && (
-          <WindowControl label={t('screenshot.take')} onClick={() => takeScreenshot(win.id, win.title)}>
-            <Camera className="size-4" />
-          </WindowControl>
-        )}
-        {!isFiles && <RecordButton winId={win.id} title={win.title} idle={density === 'full'} as={WindowControl} />}
+        {/* Screenshot, area and video start from the Hub (Capture card) and the shortcuts; the header shows only a running
+            recording — a red stop with the time — so it can always be ended without opening the Hub. */}
+        {!isFiles && <RecordButton winId={win.id} title={win.title} idle={false} as={WindowControl} />}
 
         {/* Transfer to Phone (a narrow DeX header drops it: a right-click on the header still offers it). A quiet dot on
             the icon, once the prediction is known (handoff_manager.HandoffManager.predict_seamless_handoff): green =

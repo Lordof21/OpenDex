@@ -9,10 +9,12 @@
 // Birden çok değerli her ayar seçenekleriyle birlikte görünür (tek tıkla seçilir; eskiden "Döndür" ile sırayla dolaşılıyordu). "Genele uy"
 // seçiliyken yanında o an geçerli olan yazar. Ayrıntı metinleri ipucundadır: panel ~750 px'ten ~470 px'e indi.
 
-import React, { forwardRef } from 'react';
+import React, { createContext, forwardRef, useCallback, useContext, useEffect, useLayoutEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
+  Camera,
   Check,
+  Crop,
   Globe,
   Keyboard,
   LockKeyhole,
@@ -21,6 +23,8 @@ import {
   Pin,
   RotateCw,
   Send,
+  Square,
+  Video,
 } from 'lucide-react';
 import AppIcon from '../../ui/AppIcon.jsx';
 import { Kick } from '../../ui/Kick.jsx';
@@ -30,6 +34,30 @@ import { cn } from '../../lib/utils.js';
 import { t } from '../../i18n/index.js';
 import { FIT_MODES } from '../fitModes.js';
 import { HEADER_MODE_LABELS, PRELANDING_LABELS } from '../windowModel.js';
+import { useRecordingStore } from '../recording.js';
+import { hubLayout, narrowColumns } from './hubLayout.js';
+
+/** True inside a Hub too narrow for a name and its choices on one line. */
+const HubNarrow = createContext(false);
+
+/** The inner size of the window the node sits in, following its resizes. null until measured. */
+function useWindowBox(node) {
+  const [box, setBox] = useState(null);
+  useLayoutEffect(() => {
+    const host = node?.offsetParent || node?.parentElement;
+    if (!host) return undefined;
+    const read = () => {
+      const next = { width: host.clientWidth, height: host.clientHeight };
+      setBox((was) => (was && was.width === next.width && was.height === next.height ? was : next));
+    };
+    read();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(read);
+    observer.observe(host);
+    return () => observer.disconnect();
+  }, [node]);
+  return box;
+}
 
 /** Hub's width (the Workspace task hub uses the same). */
 export const HUB_PANEL_WIDTH_PX = 320;
@@ -106,11 +134,20 @@ export const HubPanel = forwardRef(function HubPanel(
     // 'video' (varsayılan) | 'workspace-crop': DeX-içi kırpma penceresinde akış eylemleri (görüntü ölçeği, dinamik DP, tuş düzeni,
     // ayrı PiP, Workspace'e gönder, ön-iniş) anlamsızdır — gizlenir.
     variant = 'video',
+    // "Yakala": ekran görüntüsü · alan seç · video kaydı. `{ winId, onShot, onArea, onRecord }`; verilmezse (görüntüsü olmayan pencere) kart yok.
+    capture,
   },
   ref
 ) {
-  const effectiveRef = panelRef || ref;
+  const outerRef = panelRef || ref;
+  const [node, setNode] = useState(null);
+  const effectiveRef = useCallback((element) => {
+    setNode(element);
+    if (typeof outerRef === 'function') outerRef(element);
+    else if (outerRef) outerRef.current = element;
+  }, [outerRef]);
   const isCrop = variant === 'workspace-crop';
+  const layout = hubLayout(useWindowBox(node), { canSplit: !isCrop });
   const onOff = (on) => (on ? t('common.acik_2') : t('common.kapali_2'));
 
   // Dinamik DP: seçim segmentlerde görünür; ipucu ya neden etkisiz olduğunu ya da "Genele uy"un o anki sonucunu söyler.
@@ -193,23 +230,22 @@ export const HubPanel = forwardRef(function HubPanel(
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, y: -7, scale: 0.985 }}
       transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-      style={{ top: headerHeight + 4, maxHeight: `calc(100% - ${headerHeight + 12}px)` }}
+      style={{ top: headerHeight + 4, maxHeight: `calc(100% - ${headerHeight + 12}px)`, ...(layout.width ? { width: layout.width } : null) }}
       className="absolute right-2 z-[120] flex w-[min(320px,calc(100%-16px))] origin-top-right isolate flex-col overflow-hidden rounded-[22px] border border-border/70 bg-popover/95 text-popover-foreground shadow-window select-none backdrop-blur-2xl"
       role="dialog"
       aria-label={t('window.pencere_hub_i')}
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
     >
+      <HubNarrow.Provider value={layout.narrow}>
       {/* The window's name and stream, then its settings as cards on the ground (the panels' language). */}
-      <div className="flex shrink-0 items-center gap-2.5 px-3.5 pb-2 pt-3">
-        {(iconPkg || title) && <AppIcon pkg={iconPkg} displayName={title} size={28} />}
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-[12.5px] font-semibold tracking-[-0.01em]">{title || t('window.pencere_hub_i')}</p>
-          {metrics && <p className="truncate font-mono text-[10.5px] text-muted-foreground" data-testid="hub-metrics">{metrics}</p>}
-        </div>
-      </div>
+      {!layout.tiny && <HubBand iconPkg={iconPkg} title={title} metrics={metrics} />}
 
-      <div className="dex-scroll min-h-0 overflow-y-auto overscroll-contain px-2.5 pb-2.5 [scrollbar-gutter:stable]">
+      <div className="dex-scroll min-h-0 overflow-y-auto overscroll-contain px-2.5 pb-2 [scrollbar-gutter:stable]">
+        {layout.tiny && <HubBand iconPkg={iconPkg} title={title} metrics={metrics} inline />}
+        <div data-testid="hub-columns" className={layout.columns === 2 ? 'grid grid-cols-2 items-start gap-x-2.5' : undefined}>
+        <div className="min-w-0">
+        {capture && !isCrop && <HubCapture capture={capture} />}
         {!isCrop && (
           <>
             <HubSection>{t('common.goruntu')}</HubSection>
@@ -267,7 +303,9 @@ export const HubPanel = forwardRef(function HubPanel(
             </HubCard>
           </>
         )}
+        </div>
 
+        <div className="min-w-0">
         <HubSection>{t('common.pencere')}</HubSection>
         <HubCard>
         <div className={cn('grid gap-1', windowTiles.length >= 4 ? 'grid-cols-4' : windowTiles.length === 3 ? 'grid-cols-3' : 'grid-cols-2')}>
@@ -302,18 +340,75 @@ export const HubPanel = forwardRef(function HubPanel(
         )}
 
         {actionTiles.length > 0 && (
-          <div className={cn('mt-2 grid gap-1', actionTiles.length >= 3 ? 'grid-cols-3' : 'grid-cols-2')}>{actionTiles}</div>
+          <div className={cn('mt-1.5 grid gap-1', actionTiles.length >= 3 ? 'grid-cols-3' : 'grid-cols-2')}>
+            {actionTiles.length >= 3 ? actionTiles : actionTiles.map((tile) => React.cloneElement(tile, { size: 'wide' }))}
+          </div>
         )}
+        </div>
+        </div>
       </div>
+      </HubNarrow.Provider>
     </motion.div>
   );
 });
 
 // ───────────────────────────────────────── ortak parçalar (WorkspaceTaskHub da kullanır)
 
+/** Icon, name and stream size. `inline`: inside the scrolling part, in a window too short to keep it pinned. */
+function HubBand({ iconPkg, title, metrics, inline = false }) {
+  return (
+    <div data-testid="hub-band" className={cn('flex shrink-0 items-center gap-2.5', inline ? 'px-1 pt-2' : 'px-3.5 pb-1 pt-2.5')}>
+      {(iconPkg || title) && <AppIcon pkg={iconPkg} displayName={title} size={28} />}
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-[12.5px] font-semibold tracking-[-0.01em]">{title || t('window.pencere_hub_i')}</p>
+        {metrics && <p className="truncate font-mono text-[10.5px] text-muted-foreground" data-testid="hub-metrics">{metrics}</p>}
+      </div>
+    </div>
+  );
+}
+
+const clock = (ms) => {
+  const seconds = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+};
+
+/** "Yakala": a screenshot, a part of the window, a recording. While one runs the recording tile is a red stop with its time. */
+function HubCapture({ capture }) {
+  const since = useRecordingStore((s) => s.since[capture.winId]);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!since) return undefined;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [since]);
+  return (
+    <>
+      <HubSection>{t('capture.baslik')}</HubSection>
+      <HubCard>
+        <div className="grid grid-cols-3 gap-1">
+          <HubTile key="shot" size="mini" toggle={false} testId="hub-shot" icon={<Camera className="size-4" />} label={t('capture.ekran_goruntusu')} hint={t('capture.goruntu_ipucu')} onClick={capture.onShot} />
+          <HubTile key="area" size="mini" toggle={false} testId="hub-area" icon={<Crop className="size-4" />} label={t('capture.alan')} hint={t('capture.alan_ipucu')} onClick={capture.onArea} />
+          <HubTile
+            key="record"
+            size="mini"
+            toggle={false}
+            testId="hub-record"
+            icon={since ? <Square className="size-3.5 fill-current" /> : <Video className="size-4" />}
+            label={since ? `${t('record.durdur')} ${clock(now - since)}` : t('capture.kayit')}
+            hint={t(since ? 'record.stop' : 'record.start')}
+            className={since ? 'bg-destructive text-destructive-foreground hover:bg-destructive/90 hover:text-destructive-foreground' : undefined}
+            onClick={capture.onRecord}
+          />
+        </div>
+      </HubCard>
+    </>
+  );
+}
+
 /** A group's name over its card: sentence case, like every panel's. */
 export function HubSection({ children }) {
-  return <p className="px-2 pb-1 pt-2 text-[11.5px] font-semibold text-muted-foreground">{children}</p>;
+  return <p className="px-2 pb-0.5 pt-1.5 text-[11.5px] font-semibold leading-4 text-muted-foreground">{children}</p>;
 }
 
 /** A group of settings on a card (16 px corners, the parts inside 12 px). */
@@ -331,10 +426,13 @@ export function HubDivider() {
  * otherwise they sit to the right of the name and wrap below it when the panel is narrow. `hint`: what applies now (shown under the name).
  */
 export function HubChoice({ label, hint, options, value, onChange, stack: stackAsked = false, testId }) {
-  // More than three values do not fit beside the name in a 300 px Hub ('Ö…', '→…'): they take a line of their own.
-  const stack = stackAsked || options.length > 3;
+  // More than three values do not fit beside the name in a 300 px Hub ('Ö…', '→…'), and in a narrower Hub not even three do:
+  // the name takes a line of its own, and choices that do not fit on one line go into a grid.
+  const narrow = useContext(HubNarrow);
+  const stack = stackAsked || narrow || options.length > 3;
+  const columns = narrow && options.length > 3 ? narrowColumns(options.length) : undefined;
   return (
-    <div data-testid={testId} className={cn('flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-xl px-2 py-1.5', stack && 'flex-col items-stretch')}>
+    <div data-testid={testId} className={cn('flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl px-2 py-1', stack && 'flex-col items-stretch')}>
       <div className={cn('min-w-0', stack ? 'flex items-baseline justify-between gap-2' : 'flex-1')}>
         <span className="block truncate text-[12px] font-semibold leading-4">{label}</span>
         {hint && <span className="block truncate text-[10.5px] leading-[14px] text-muted-foreground">{hint}</span>}
@@ -346,6 +444,7 @@ export function HubChoice({ label, hint, options, value, onChange, stack: stackA
         onChange={onChange}
         stopPropagation
         stretch={stack}
+        columns={columns}
         className={cn('bg-muted', stack ? 'w-full' : 'ml-auto')}
       />
     </div>
@@ -365,7 +464,7 @@ export function HubAction({ icon, label, detail, onClick, trailing, emphasized =
       title={compact ? detail : undefined}
       className={cn(
         'group/action flex h-auto w-full items-center justify-start gap-2.5 rounded-xl px-2 text-left transition-colors hover:bg-accent cursor-pointer disabled:cursor-progress disabled:opacity-70 disabled:hover:bg-transparent',
-        compact || dense ? 'py-1.5' : 'py-2.5',
+        compact ? 'py-1.5' : dense ? 'py-1' : 'py-2.5',
         (emphasized || checked) && 'bg-secondary',
         destructive && 'hover:bg-destructive/10'
       )}
@@ -393,7 +492,7 @@ export function HubAction({ icon, label, detail, onClick, trailing, emphasized =
 }
 
 /**
- * Karo. `size`: 'tile' (büyük, simge üstte), 'mini' (küçük, simge üstte, tek sırada dörde kadar), 'row' (tek satır). `toggle`: açık/kapalı
+ * Karo. `size`: 'tile' (büyük, simge üstte), 'mini' (küçük, simge üstte, tek sırada dörde kadar), 'wide' (alçak, simge solda, ad iki satıra kadar), 'row' (tek satır). `toggle`: açık/kapalı
  * bir ayar (aria-pressed, açıkken nokta); false → tek seferlik eylem. `hint` yalnız ipucunda (mini) ya da altta (tile) görünür.
  */
 export function HubTile({ icon, label, hint, active = false, onClick, className, badge, testId, compact = false, size, toggle = true, disabled = false }) {
@@ -404,12 +503,13 @@ export function HubTile({ icon, label, hint, active = false, onClick, className,
       data-testid={testId}
       disabled={disabled}
       aria-busy={disabled || undefined}
-      title={kind === 'mini' ? (hint ? `${label} — ${hint}` : label) : undefined}
+      title={kind === 'mini' || kind === 'wide' ? (hint ? `${label} — ${hint}` : label) : undefined}
       className={cn(
         'relative flex min-w-0 overflow-hidden rounded-xl text-center transition-[background-color,color,transform] duration-150 cursor-pointer active:scale-[0.97] disabled:cursor-progress disabled:opacity-70',
         kind === 'row' && 'min-h-10 flex-row items-center justify-center gap-2 px-2 py-2',
         kind === 'tile' && 'min-h-[74px] flex-col items-center justify-center gap-1.5 px-2 py-2',
-        kind === 'mini' && 'min-h-[58px] flex-col items-center justify-center gap-1 px-1 py-1.5',
+        kind === 'mini' && 'min-h-[52px] flex-col items-center justify-center gap-0.5 px-1 py-1',
+        kind === 'wide' && 'min-h-10 flex-row items-center justify-center gap-1.5 px-2 py-1',
         toggle && active
           ? 'bg-primary text-primary-foreground shadow-sm hover:bg-primary/90 hover:text-primary-foreground'
           : 'bg-muted text-muted-foreground hover:bg-accent hover:text-accent-foreground',
@@ -429,7 +529,9 @@ export function HubTile({ icon, label, hint, active = false, onClick, className,
       </span>
       <span className={cn(
         'whitespace-normal font-semibold',
-        kind === 'row' ? 'min-w-0 truncate text-[10.5px] leading-[14px]' : 'line-clamp-2 w-full text-[10.5px] leading-[13px]',
+        kind === 'row' ? 'min-w-0 truncate text-[10.5px] leading-[14px]'
+          : kind === 'wide' ? 'line-clamp-2 min-w-0 text-left text-[10.5px] leading-[13px]'
+            : 'line-clamp-2 w-full text-[10.5px] leading-[13px]',
       )}
       >
         {label}
