@@ -72,6 +72,11 @@ export function createSharpPresenter(canvas) {
     gl = null;
   }
   if (!gl) return null;
+  if (gl.isContextLost()) {
+    // A canvas hands out the context it made first, and a lost one stays lost: say what it is instead of a shader error with no text.
+    console.warn('[sharpPresenter] disabled: the canvas context was lost before it could be used');
+    return null;
+  }
   let program;
   try {
     program = gl.createProgram();
@@ -118,12 +123,18 @@ export function createSharpPresenter(canvas) {
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       return true;
     },
+    /**
+     * Lets go of the GPU objects and shrinks the drawing buffer, but leaves the CONTEXT alive: a context given up with loseContext stays lost on
+     * its canvas, and React (StrictMode in development: effect, cleanup, effect) builds the next presenter on the very same canvas — which then
+     * found a dead context and never presented. The canvas goes away with its window; the context goes with it.
+     */
     destroy() {
       try {
         gl.deleteTexture(texture);
         gl.deleteVertexArray(vao);
         gl.deleteProgram(program);
-        gl.getExtension('WEBGL_lose_context')?.loseContext();
+        canvas.width = 1;
+        canvas.height = 1;
       } catch {
         // already gone
       }

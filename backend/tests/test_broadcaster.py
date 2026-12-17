@@ -299,11 +299,11 @@ async def test_health_lines_are_debug_when_calm_and_info_when_a_counter_moves():
     assert stream_health_lines(reg, last) == [] and "w1" not in last
 
 
-async def test_the_replay_cache_is_capped_at_about_twelve_seconds_so_a_long_gop_is_not_replayed():
+async def test_the_replay_cache_is_capped_at_about_two_seconds_so_a_long_gop_is_not_replayed():
     """The patched server's keyframe interval is 60 s: a client joining mid-GOP must get a keyframe REQUEST (cheap), not
-    tens of MB of deltas replayed (and decoded) first."""
+    seconds of deltas replayed (and decoded) first — and no window may hold that much in memory for it."""
     b = FrameBroadcaster("t")
-    assert FrameBroadcaster.GOP_CACHE_LIMIT <= 12 * 60
+    assert FrameBroadcaster.GOP_CACHE_LIMIT <= 2 * 60
     asked: list[str] = []
     b.keyframe_requester = asked.append
     await b.broadcast(b"K", is_key_frame=True)

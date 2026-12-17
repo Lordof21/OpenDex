@@ -30,8 +30,9 @@ describe('hasLiveStream', () => {
     expect(hasLiveStream([{ ...container, minimized: true }])).toBe(false);
   });
 
-  it('a Files window has no video; a DeX crop of a Workspace task does', () => {
+  it('Files and Updates windows have no video; a DeX crop of a Workspace task does', () => {
     expect(hasLiveStream([{ id: 'f', kind: 'files' }])).toBe(false);
+    expect(hasLiveStream([{ id: 'u', kind: 'updates' }])).toBe(false);
     expect(hasLiveStream([{ id: 'crop-1', sourceTaskId: 't1', minimized: false }])).toBe(true);
   });
 });

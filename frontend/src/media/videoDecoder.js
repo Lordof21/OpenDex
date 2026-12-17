@@ -116,6 +116,8 @@ export class WindowVideoDecoder {
     this._pending = [];
     this._warnedAt = new Map();
     this._statsInterval = setInterval(() => this._emitStats(), 1000);
+    // Set while the pictures replayed to us on joining are being decoded (see _onWireNotice).
+    this._replay = null;
   }
 
   // Çözücüye AYNI ANDA verilen paket sayısı. Gerisi `_pending`'de bekler ve çözücü boşaldıkça (dequeue) akar — hiçbir paket atlanmaz
@@ -123,6 +125,10 @@ export class WindowVideoDecoder {
   static MAX_IN_FLIGHT = 16;
   // Bekleyen paket sayısı bunu aşarsa çözücü gerçekten yetişemiyordur: temiz bir decoder ile bir sonraki keyframe'ten devam edilir.
   static MAX_PENDING = 2000;
+  // Tekrar oynatma bitmeden çözücü bu kadar süre boş kalırsa elde tutulan kare çizilir (bazı çözücüler son kareyi yeni girdi gelene dek vermez).
+  static REPLAY_SETTLE_MS = 400;
+  // Tekrar oynatmayı çizmeden bekleme üst sınırı: yavaş bir çözücü pencereyi boş bırakmasın.
+  static REPLAY_MAX_MS = 5000;
 
   /** Aynı uyarıyı en çok 2 sn'de bir yazar (kopan bir çözücü saniyede yüzlerce satır üretip günlüğü ve arka ucu boğuyordu). */
   _warnThrottled(key, ...args) {
@@ -153,9 +159,10 @@ export class WindowVideoDecoder {
       this.ws.onopen = () => {
         this._backoff = 0;
       };
-      this.ws.onmessage = (ev) => this._onWireChunk(ev.data);
+      this.ws.onmessage = (ev) => (typeof ev.data === 'string' ? this._onWireNotice(ev.data) : this._onWireChunk(ev.data));
       this.ws.onclose = (ev) => {
         this.ws = null;
+        this._endReplay();
         if (!this.destroyed) {
           if (ev?.code === 4404) {
             this._backoff = this._backoff ? Math.min(8000, this._backoff * 2) : 1000;
@@ -216,13 +223,93 @@ export class WindowVideoDecoder {
     }
   }
 
-  _resyncDecoder(reason) {
+  /**
+   * The backend's only text message on this socket: `{"replay": N}`, sent first when the next N pictures are old ones from its cache
+   * (the last keyframe and the frames since it). They have to be decoded to reach the live picture, and they must not be painted:
+   * painted, a PiP that opens shows the last seconds again, fast-forwarded.
+   */
+  _onWireNotice(text) {
+    let count;
+    try {
+      count = JSON.parse(text)?.replay;
+    } catch {
+      return;
+    }
+    if (!Number.isInteger(count) || count < 2) return;
+    this._endReplay();
+    this._replay = { total: count, left: count, endPts: null, held: null, timer: null, since: performance.now() };
+  }
+
+  /** Counts the replayed pictures as they arrive, to learn the timestamp of the last one. */
+  _noteReplayChunk(isKeyFrame, ptsUs) {
+    const replay = this._replay;
+    if (!replay || replay.endPts !== null) return;
+    if (isKeyFrame && replay.left < replay.total) {
+      replay.endPts = ptsUs; // a live keyframe arrived first: the backend dropped the rest of the replay
+      return;
+    }
+    replay.left -= 1;
+    if (replay.left === 0) replay.endPts = ptsUs;
+  }
+
+  /** True when this decoded picture belongs to the replay: it is held back instead of painted (the previous one is closed). */
+  _holdForReplay(videoFrame) {
+    const replay = this._replay;
+    if (!replay) return false;
+    if (replay.endPts !== null && videoFrame.timestamp >= replay.endPts) {
+      this._endReplay();
+      return false;
+    }
+    if (replay.held) {
+      this._stats.onSkip(replay.held.timestamp);
+      replay.held.close();
+    }
+    replay.held = videoFrame;
+    clearTimeout(replay.timer);
+    replay.timer = setTimeout(() => this._onReplayQuiet(), WindowVideoDecoder.REPLAY_SETTLE_MS);
+    return true;
+  }
+
+  /** No picture came out for a while during a replay: wait on while the decoder still has work, otherwise show what we have. */
+  _onReplayQuiet() {
+    const replay = this._replay;
+    if (!replay) return;
+    const work = (this.decoder ? this.decoder.decodeQueueSize || 0 : 0) + this._pending.length;
+    if (work > 0 && performance.now() - replay.since < WindowVideoDecoder.REPLAY_MAX_MS) {
+      replay.timer = setTimeout(() => this._onReplayQuiet(), WindowVideoDecoder.REPLAY_SETTLE_MS);
+      return;
+    }
+    const frame = replay.held;
+    replay.held = null;
+    this._endReplay();
+    if (!frame) return;
+    const ts = frame.timestamp; // _paint kareyi kapatır
+    this._paint(frame);
+    this._stats.onFrameRendered(performance.now(), ts);
+  }
+
+  _endReplay() {
+    const replay = this._replay;
+    if (!replay) return;
+    this._replay = null;
+    clearTimeout(replay.timer);
+    replay.held?.close();
+  }
+
+  /** Drops the decoder and whatever waits for it; the next keyframe gets a fresh one. */
+  _dropDecoder() {
     try { this.decoder?.close(); } catch (e) {}
     this.decoder = null;
     this.hasReceivedKeyFrame = false;
     this._pending.length = 0;
     this._pacer.reset();
     this._stats.onResync();
+  }
+
+  /** The chain broke (decoder error, backlog): start over, and ask for the keyframe that lets it. */
+  _resyncDecoder(reason) {
+    this._endReplay();
+    this._dropDecoder();
     if (reason) this._warnThrottled(`resync-${reason}`, `[VideoDecoder] resync (${reason}) — keyframe isteniyor`);
     this._requestKeyframe();
   }
@@ -271,10 +358,12 @@ export class WindowVideoDecoder {
     if (isConfig) {
       this.configData = nalData;
       // Akış kimliği değiştiyse (bkz. describeStream) temiz çözücü + yeni keyframe; eskiden ancak ilk 'Decoding error'dan sonra.
-      if (this.decoder && describeStream(nalData, this._isAv1).key !== this._streamKey) this._resyncDecoder(null);
+      // Keyframe istenmez: yeni akışınki bu paketin hemen arkasından gelir (gelmezse ilk delta ister). Tekrar oynatma da sürer.
+      if (this.decoder && describeStream(nalData, this._isAv1).key !== this._streamKey) this._dropDecoder();
       this._ensureDecoder(nalData);
       return;
     }
+    this._noteReplayChunk(isKeyFrame, ptsUs);
 
     // A decoder is built for a KEYFRAME only. A delta can never start a chain: building (and hardware-initialising) a fresh
     // VideoDecoder for every delta that arrives while a keyframe is awaited used to churn decoders at the stream's frame rate
@@ -329,6 +418,7 @@ export class WindowVideoDecoder {
       videoFrame.close();
       return;
     }
+    if (this._holdForReplay(videoFrame)) return;
     const pending = (this.decoder ? this.decoder.decodeQueueSize || 0 : 0) + this._pending.length;
     if (!this._pacer.shouldPaint(pending, performance.now())) {
       // Daha yeni kareler çözülmeyi bekliyor: bu eski kareyi ekrana basmak "hızlı sarma"
@@ -445,6 +535,7 @@ export class WindowVideoDecoder {
     }
     this._statsListeners?.clear();
     this.destroyed = true;
+    this._endReplay();
     this.onFrameResolutionChanged = null;
     this.onFrameRendered = null;
     this.onFirstFrame = null;

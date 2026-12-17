@@ -28,9 +28,13 @@ INPUT_MESSAGE_TYPES = frozenset({*_TOUCH_ACTION_TYPES, "scroll", "hover", "clipb
 ws_log_limiter = BackoffLogLimiter(intervals=(1.0, 2.0, 4.0, 8.0), max_interval=8.0)
 
 
-async def _pump_broadcaster(ws: WebSocket, broadcaster: FrameBroadcaster) -> None:
+async def _pump_broadcaster(ws: WebSocket, broadcaster: FrameBroadcaster, *, announce_replay: bool = False) -> None:
     client_id, queue = broadcaster.register()
+    replay = broadcaster.replay_frames() if announce_replay else 0  # no await since register(): the count is its replay
     try:
+        if replay > 1:
+            # Told first, so the client decodes these without painting them (they are old pictures).
+            await ws.send_text(json.dumps({"replay": replay}))
         while True:
             chunk = await queue.get()
             if chunk == CLOSE_SENTINEL:
@@ -60,7 +64,7 @@ async def _read_client_requests(ws: WebSocket, broadcaster: FrameBroadcaster) ->
 
 
 async def _serve_video_client(ws: WebSocket, broadcaster: FrameBroadcaster) -> None:
-    pump = asyncio.create_task(_pump_broadcaster(ws, broadcaster), name="video-ws-pump")
+    pump = asyncio.create_task(_pump_broadcaster(ws, broadcaster, announce_replay=True), name="video-ws-pump")
     requests = asyncio.create_task(_read_client_requests(ws, broadcaster), name="video-ws-requests")
     try:
         await asyncio.wait({pump, requests}, return_when=asyncio.FIRST_COMPLETED)
@@ -72,7 +76,8 @@ async def _serve_video_client(ws: WebSocket, broadcaster: FrameBroadcaster) -> N
 @ws_router.websocket("/ws/video/{window_id}")
 async def ws_video(ws: WebSocket, window_id: str):
     """One window's H.264 video: scrcpy's 12-byte packet headers followed by NAL units, forwarded as the encoder wrote them
-    (the frontend parses the same layout). The client may send the text `keyframe` when its decoder needs a key frame."""
+    (the frontend parses the same layout). A client that joins mid-stream is first sent the text `{"replay": N}`: the next N
+    frames are cached ones. The client may send the text `keyframe` when its decoder needs a key frame."""
     await ws.accept()
     broadcaster = ws.app.state.ctx.broadcasters.get(window_id)
     if broadcaster is None:

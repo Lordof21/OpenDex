@@ -56,11 +56,11 @@ class FrameBroadcaster:
     # Bunun ÜSTÜNDE tıkalı istemcinin zinciri kırılmadan devam edilemez (yaklaşık
     # 2 sn @60fps). Ortadan kare atmak yerine kuyruk silinir ve keyframe beklenir.
     HARD_QUEUE_CAP = 120
-    # Cap of the keyframe-anchored replay cache: ~12 s of chunks at 60 fps. With the patched server's 60 s keyframe
-    # interval a GOP is far longer than that — replaying 30+ s of deltas to a client that joins (tens of MB, seconds of
-    # decoding) is worse than asking the encoder for a keyframe, which is now a frame away. Aşılırsa önbellek GEÇERSİZ
-    # kılınır (boşluklu GOP asla yeniden oynatılmaz); yeni istemciler anahtar kare ister (register()).
-    GOP_CACHE_LIMIT = 720
+    # Cap of the keyframe-anchored replay cache: ~2 s of chunks at 60 fps. A client that joins has to receive and decode all
+    # of it before it reaches the live picture, and until then it is held in memory for every window — while a keyframe can
+    # simply be asked for (register()). A cap of 720 (~12 s) cost tens of MB and 2-3 s of decoding when a PiP opened.
+    # Aşılırsa önbellek GEÇERSİZ kılınır (boşluklu GOP asla yeniden oynatılmaz); yeni istemciler anahtar kare ister.
+    GOP_CACHE_LIMIT = 120
     # A client that waits for a keyframe asks again this often until one arrives. The request made when it registered can
     # be dropped (the requester rate-limits, and holds back while a resize waits for its session packet): without a retry
     # the client would stare at black until the encoder's own periodic keyframe — 60 s on the patched server.
@@ -142,6 +142,10 @@ class FrameBroadcaster:
             # been produced yet — frames_total is 0 — and the first keyframe is already on its way: no request.)
             self.request_keyframe("late client, no keyframe cached")
         return client_id, queue
+
+    def replay_frames(self) -> int:
+        """How many cached (old) frames a client registering right now is sent before the live ones."""
+        return len(self._gop)
 
     def unregister(self, client_id: int) -> None:
         self._queues.pop(client_id, None)

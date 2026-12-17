@@ -8,6 +8,7 @@
 // Native side: src-tauri/src/webview_memory.rs. Outside Tauri (browser, tests) every call is a no-op.
 
 import { isFilesWindow } from '../window/filesWindow.js';
+import { isUpdatesWindow } from '../window/updatesWindow.js';
 import { logger } from './logger.js';
 import { inTauri } from './isTauri.js';
 
@@ -19,7 +20,7 @@ export function hasLiveStream(windows) {
   return (windows || []).some((win) => {
     if (win.minimized) return false;                         // a minimized window's stream is frozen
     if (win.isEcoWorkspace) return (win.tasks || []).some((task) => !task.handoffToPhone);
-    if (isFilesWindow(win)) return false;                    // no video
+    if (isFilesWindow(win) || isUpdatesWindow(win)) return false;   // OpenDeX's own pages: no video
     return !win.frozen && !win.handoffToPhone;
   });
 }

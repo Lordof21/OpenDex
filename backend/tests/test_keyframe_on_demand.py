@@ -3,7 +3,9 @@ client's decoder — a stalled link that overflowed its queue, a decode error, a
 picture for all of it. A client that cannot continue now asks for a keyframe (RESET_VIDEO) and has one in a few hundred
 milliseconds."""
 import asyncio
+import json
 
+import pytest
 from fastapi import FastAPI
 from starlette.testclient import TestClient
 
@@ -254,6 +256,29 @@ def test_the_video_socket_still_delivers_frames_and_releases_the_client_on_disco
         import time
         time.sleep(0.02)
     assert broadcaster.client_count == 0
+
+
+@pytest.mark.parametrize("deltas", [0, 1, 5])
+def test_a_client_that_joins_is_told_how_many_of_the_frames_are_cached_ones(deltas):
+    registry = BroadcasterRegistry()
+    broadcaster = registry.get_or_create("w1")
+
+    async def fill():
+        broadcaster.remember_config(b"CFG")
+        await broadcaster.broadcast(b"K", is_key_frame=True)
+        for i in range(deltas):
+            await broadcaster.broadcast(b"d%d" % i)
+
+    asyncio.run(fill())
+
+    with TestClient(_app(registry)).websocket_connect("/ws/video/w1") as ws:
+        if deltas:
+            assert json.loads(ws.receive_text()) == {"replay": deltas + 1}
+        assert ws.receive_bytes() == b"CFG"                      # a lone keyframe is just shown: no announcement
+        assert ws.receive_bytes() == b"K"
+        for i in range(deltas):
+            assert ws.receive_bytes() == b"d%d" % i
+        ws.close()
 
 
 # ------------------------------------------------------------------ patched server: a keyframe without an encoder restart
