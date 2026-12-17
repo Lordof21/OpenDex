@@ -22,7 +22,7 @@ vi.mock('../src/desktop/appRegistry.js', async (orig) => {
   return { ...real, fetchAppList: vi.fn().mockImplementation(async () => [...real.BUILTIN_SYSTEM_APPS, ...APPS]), refreshAppList: vi.fn() };
 });
 
-import Desktop, { foldersFromLayout, restoreMissingBuiltins } from '../src/desktop/Desktop.jsx';
+import Desktop, { foldersFromLayout, restoreMissingBuiltins } from '../src/desktop/Desktop/Desktop.jsx';
 import { ThemeProvider } from '../src/state/ThemeContext.jsx';
 import { getAppLayout, saveAppLayout } from '../src/settings/settingsApi.js';
 

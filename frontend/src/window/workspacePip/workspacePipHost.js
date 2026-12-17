@@ -12,7 +12,7 @@ import { createRoot } from 'react-dom/client';
 import WorkspaceTaskPipView from './WorkspaceTaskPipView.jsx';
 import { computePipWindowSize, pixelScale } from './cropMath.js';
 import { isHeaderHidden } from '../windowModel.js';
-import { pipInnerSizeFor } from '../windowMath.js';
+import { pipInnerSizeFor } from '../windowMath/index.js';
 import { getLiveSettings } from '../../settings/liveSettings.js';
 import { t } from '../../i18n/index.js';
 import { inTauri } from '../../lib/isTauri.js';

@@ -26,7 +26,7 @@ import { api } from '../src/lib/api.js';
 import { useWorkspaceCropResize } from '../src/window/workspacePip/useWorkspaceCropResize.js';
 import { useWorkspaceTaskFeed } from '../src/window/workspacePip/useWorkspaceTaskFeed.js';
 import { CROP_RESIZE_DEBOUNCE_MS } from '../src/window/workspacePip/cropMath.js';
-import { calculateWorkspaceTaskDpi, resolveTaskDensity } from '../src/window/windowMath.js';
+import { calculateWorkspaceTaskDpi, resolveTaskDensity } from '../src/window/windowMath/index.js';
 
 const RESIZE_URL = '/api/windows/workspace/resize-task';
 const resizeCalls = () => api.post.mock.calls.filter(([url]) => url === RESIZE_URL);

@@ -16,7 +16,7 @@ vi.mock('../src/settings/settingsApi.js', () => ({
 vi.mock('../src/window/WorkspaceCanvas.jsx', () => ({ default: () => <div data-testid="workspace-canvas" />, computeWorkspaceViewport: () => ({}) }));
 vi.mock('../src/window/ResizeHandle.jsx', () => ({ default: () => null }));
 
-import WindowFrame from '../src/window/WindowFrame.jsx';
+import WindowFrame from '../src/window/WindowFrame/WindowFrame.jsx';
 import { REVEAL_HOLD_MS, REVEAL_MIN_SPEED } from '../src/window/pip/useFastEdgeReveal.js';
 import { useWindowStore } from '../src/window/windowStore.js';
 

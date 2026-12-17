@@ -6,7 +6,7 @@ import { useSystemStore } from '../state/systemStore.js';
 import { useLiveSettings } from '../settings/liveSettings.js';
 import { cn } from '../lib/utils.js';
 import { computeWorkspaceViewport } from './WorkspaceCanvas.jsx';
-import { calculateWorkspaceTaskDpi, applySubpixelRule, resolveTaskDensity, occlusionClipPath } from './windowMath.js';
+import { calculateWorkspaceTaskDpi, applySubpixelRule, resolveTaskDensity, occlusionClipPath } from './windowMath/index.js';
 import {
   openWorkspaceTaskPip,
   closeWorkspaceTaskPip,

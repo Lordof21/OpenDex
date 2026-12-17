@@ -39,7 +39,7 @@ import { cn } from '../lib/utils.js';
 import { windowStackZ } from '../ui/zIndex.js';
 import { useSystemStore } from '../state/systemStore.js';
 import { useWindowStore } from '../window/windowStore.js';
-import { TASKBAR_H } from '../window/windowMath.js';
+import { TASKBAR_H } from '../window/windowMath/index.js';
 import { Chip, Highlight, SETTINGS_CARD, SettingsUiProvider } from './controls.jsx';
 import { useSettingsController } from './useSettingsController.js';
 import { useLiveSettings } from './liveSettings.js';

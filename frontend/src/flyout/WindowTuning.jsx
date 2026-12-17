@@ -11,7 +11,7 @@ import { useSystemStore } from '../state/systemStore.js';
 import { useLiveSettings } from '../settings/liveSettings.js';
 import { DPI_PRESETS, RESOLUTION_OPTIONS, TARGET_DP } from '../taskbar/dexOptions.js';
 import { AUTO_DENSITY_LEVELS } from '../window/windowStore.js';
-import { SETTINGS_MAX_DPI, SETTINGS_MIN_DPI, customModeOf, customResolutionOf, customSizeIssue, CUSTOM_RESOLUTION_MAX, CUSTOM_RESOLUTION_MIN } from '../window/windowMath.js';
+import { SETTINGS_MAX_DPI, SETTINGS_MIN_DPI, customModeOf, customResolutionOf, customSizeIssue, CUSTOM_RESOLUTION_MAX, CUSTOM_RESOLUTION_MIN } from '../window/windowMath/index.js';
 import { addCustomResolution, customResolutionLabel, loadCustomResolutions, removeCustomResolution } from '../window/customResolutions.js';
 import { RollingNumber } from '../ui/RollingNumber.jsx';
 import { t } from '../i18n/index.js';

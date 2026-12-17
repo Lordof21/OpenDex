@@ -12,7 +12,7 @@ import {
   dpiForMode,
   layoutClassOf,
   normalizeAutoDensity,
-} from '../src/window/windowMath.js';
+} from '../src/window/windowMath/index.js';
 import { normalizeDpiPolicy, policyArgs, targetDisplaySizeForWindow } from '../src/window/windowModel.js';
 
 describe('çarpanlar', () => {

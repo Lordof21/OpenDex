@@ -6,7 +6,7 @@ import React from 'react';
 import { AnimatePresence } from 'framer-motion';
 import HubPanel from '../titlebar/HubPanel.jsx';
 import PipResizeGrips from './PipResizeGrips.jsx';
-import { PIP_HEADER_H_PX } from '../windowMath.js';
+import { PIP_HEADER_H_PX } from '../windowMath/index.js';
 import { cn } from '../../lib/utils.js';
 
 /**

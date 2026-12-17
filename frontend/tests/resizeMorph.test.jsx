@@ -31,7 +31,7 @@ vi.mock('../src/settings/settingsApi.js', () => ({
 
 import VideoCanvas from '../src/window/VideoCanvas.jsx';
 import { useWindowStore } from '../src/window/windowStore.js';
-import { fitRect, morphProgress, morphRect, resizeMorph } from '../src/window/windowMath.js';
+import { fitRect, morphProgress, morphRect, resizeMorph } from '../src/window/windowMath/index.js';
 
 describe('fitRect — the geometry of object-fit, in numbers', () => {
   it('fill covers the box; contain leaves bars on the short side; cover overflows on the long side', () => {

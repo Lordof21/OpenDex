@@ -6,7 +6,7 @@
 import { useCallback } from 'react';
 import WorkspaceTaskPipView from './workspacePip/WorkspaceTaskPipView.jsx';
 import { frameForBounds } from './workspacePip/cropMath.js';
-import { appViewportBox } from './windowMath.js';
+import { appViewportBox } from './windowMath/index.js';
 import { chromeForMode, isHeaderHidden, modeOf } from './windowModel.js';
 import { useWindowStore } from './windowStore.js';
 import { useLiveSettings } from '../settings/liveSettings.js';

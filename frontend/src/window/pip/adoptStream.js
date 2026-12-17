@@ -5,7 +5,7 @@ import { api } from '../../lib/api.js';
 import { getSettings } from '../../settings/settingsApi.js';
 import { useWindowStore } from '../windowStore.js';
 import { chromeForMode, isHeaderHidden, settingsForWindow } from '../windowModel.js';
-import { appViewportBox, devicePixelRatioSafe, isFixedMode, mirrorCanvasSize, pixelExactBox } from '../windowMath.js';
+import { appViewportBox, devicePixelRatioSafe, isFixedMode, mirrorCanvasSize, pixelExactBox } from '../windowMath/index.js';
 
 /**
  * The geometry patch that shows a `stream`-sized picture 1:1 in `win`'s desktop frame, or null when the frame stays as it is: it

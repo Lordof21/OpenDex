@@ -69,7 +69,7 @@ const NOT_TEXT_FIELDS = {
   'telemetry/TimeChart.jsx': 'grafik: Enter seçili anı sabitler (metin girilmez)',
   'notifications/NotificationCard.jsx': 'kart: Enter/Boşluk kartı açar (metin girilmez)',
   'notifications/NotificationCenterList.jsx': 'mesaj satırı: Enter/Boşluk bildirimi açar (metin girilmez)',
-  'desktop/Desktop.jsx': 'genel kısayol (Enter simgeyi açar); kendi yeniden adlandırma kutusu isImeKey kullanır',
+  'desktop/Desktop/Desktop.jsx': 'genel kısayol (Enter simgeyi açar); kendi yeniden adlandırma kutusu isImeKey kullanır',
 };
 function jsxFiles(dir) {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((d) => {

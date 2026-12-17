@@ -6,7 +6,7 @@
 // currently owns the panel before falling back to the normal in-app window.
 
 import { useWindowStore, isHeaderHidden, pipInnerSizeFor } from '../windowStore.js';
-import { devicePixelRatioSafe, mirrorCanvasSize } from '../windowMath.js';
+import { devicePixelRatioSafe, mirrorCanvasSize } from '../windowMath/index.js';
 import { getSettings } from '../../settings/settingsApi.js';
 import { logger } from '../../lib/logger.js';
 import { identifyAppWindow } from '../../links/appLinks.js';

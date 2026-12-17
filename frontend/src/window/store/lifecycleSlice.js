@@ -14,7 +14,7 @@ import {
   getSavedAppGeometry,
   isFixedMode,
   saveAppGeometry,
-} from '../windowMath.js';
+} from '../windowMath/index.js';
 import {
   canvasBoxFor,
   initialRestorePatch,

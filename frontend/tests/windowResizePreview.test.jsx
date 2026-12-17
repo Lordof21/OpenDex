@@ -19,7 +19,7 @@ vi.mock('../src/window/ResizeHandle.jsx', async () => {
   return { ...actual, default: () => null };
 });
 
-import WindowFrame from '../src/window/WindowFrame.jsx';
+import WindowFrame from '../src/window/WindowFrame/WindowFrame.jsx';
 import { useWindowStore } from '../src/window/windowStore.js';
 
 const WIN = {

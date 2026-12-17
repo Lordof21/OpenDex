@@ -15,7 +15,7 @@ import { useReleaseWhenHidden } from './useReleaseWhenHidden.js';
 import { hasLayout, layoutKey, useKeymapStore } from '../keymapper/keymapStore.js';
 import { useMouseLook } from '../keymapper/useMouseLook.js';
 import MouseLookBadge from '../keymapper/MouseLookBadge.jsx';
-import { workspaceTaskAt, workspaceTasksAbove } from './windowMath.js';
+import { workspaceTaskAt, workspaceTasksAbove } from './windowMath/index.js';
 import WorkspaceTaskFrame from './WorkspaceTaskFrame.jsx';
 import { logger } from '../lib/logger.js';
 import { setWindowThumbnail } from '../state/windowThumbnailCache.js';

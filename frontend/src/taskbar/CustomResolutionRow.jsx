@@ -8,7 +8,7 @@ import { t as tt } from '../i18n/index.js';
 import { useSystemStore } from '../state/systemStore.js';
 import {
   CUSTOM_RESOLUTION_MAX, CUSTOM_RESOLUTION_MIN, customModeOf, customResolutionOf, customSizeIssue,
-} from '../window/windowMath.js';
+} from '../window/windowMath/index.js';
 import {
   addCustomResolution,
   customResolutionLabel,

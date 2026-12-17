@@ -15,7 +15,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api.js';
 import { logger } from '../../lib/logger.js';
 import { newOpId } from '../../lib/opId.js';
-import { resolveTaskDensity } from '../windowMath.js';
+import { resolveTaskDensity } from '../windowMath/index.js';
 import { CROP_RESIZE_DEBOUNCE_MS, isViewInSync, pixelScale, planCropResize } from './cropMath.js';
 import { isPrimaryButtonDown } from '../pip/pipBridge.js';
 

@@ -18,7 +18,7 @@ vi.mock('../src/settings/settingsApi.js', () => ({
 vi.mock('../src/window/VideoCanvas.jsx', () => ({ default: () => <div data-testid="video-canvas" /> }));
 vi.mock('../src/window/ResizeHandle.jsx', () => ({ default: () => null }));
 
-import WindowFrame from '../src/window/WindowFrame.jsx';
+import WindowFrame from '../src/window/WindowFrame/WindowFrame.jsx';
 import { awaitingFrameBox, useWindowStore } from '../src/window/windowStore.js';
 import { useSystemStore } from '../src/state/systemStore.js';
 

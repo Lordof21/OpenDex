@@ -15,7 +15,7 @@ vi.mock('../src/settings/settingsApi.js', () => ({
 
 import { useWindowStore } from '../src/window/windowStore.js';
 import { boxForHeaderChange } from '../src/window/windowModel.js';
-import { FRAME_BORDER_PX, FRAME_CHROME_H_PX } from '../src/window/windowMath.js';
+import { FRAME_BORDER_PX, FRAME_CHROME_H_PX } from '../src/window/windowMath/index.js';
 
 const HEADER = FRAME_CHROME_H_PX - FRAME_BORDER_PX;
 

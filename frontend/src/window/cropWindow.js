@@ -5,7 +5,7 @@
 // (cropPackage.js), `resolutionLocked` her zaman true'dur (akış çözünürlüğü yok). İçeriğini Sub-PiP ile AYNI görünüm
 // çizer (WorkspaceTaskPipView); pencere boyutlanınca görev Workspace'te gerçekten o boyuta gelir.
 
-import { appViewportBox, devicePixelRatioSafe } from './windowMath.js';
+import { appViewportBox, devicePixelRatioSafe } from './windowMath/index.js';
 import { chromeForMode, initialRestorePatch, isHeaderHidden } from './windowModel.js';
 import { frameForBounds, pixelScale } from './workspacePip/cropMath.js';
 import { cropPackageKey } from './cropPackage.js';

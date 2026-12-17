@@ -40,7 +40,7 @@ import { useSystemStore } from '../state/systemStore.js';
 import { logger } from '../lib/logger.js';
 import { newOpId } from '../lib/opId.js';
 import { resolveFit } from './fitModes.js';
-import { fitRect, morphProgress, morphRect, pixelExactBox } from './windowMath.js';
+import { fitRect, morphProgress, morphRect, pixelExactBox } from './windowMath/index.js';
 import { t } from '../i18n/index.js';
 import { PRESENT_BELOW, createSharpPresenter, presentScale } from '../media/sharpPresenter.js';
 

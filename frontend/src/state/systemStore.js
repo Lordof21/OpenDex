@@ -6,7 +6,7 @@ import { create } from 'zustand';
 import { api } from '../lib/api.js';
 import { logger } from '../lib/logger.js';
 import { newOpId } from '../lib/opId.js';
-import { setPhoneMetrics } from '../window/windowMath.js';
+import { setPhoneMetrics } from '../window/windowMath/index.js';
 import { t as tt } from '../i18n/index.js';
 
 let toastSeq = 0;

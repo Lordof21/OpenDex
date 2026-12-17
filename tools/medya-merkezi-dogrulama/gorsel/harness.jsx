@@ -3,7 +3,7 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import './src/index.css';
-import Taskbar from './src/taskbar/Taskbar.jsx';
+import Taskbar from './src/taskbar/Taskbar/Taskbar.jsx';
 import { useNotificationStore } from './src/state/notificationStore.js';
 import { useSystemStore } from './src/state/systemStore.js';
 import { useAudioMixerStore } from './src/state/audioMixerStore.js';

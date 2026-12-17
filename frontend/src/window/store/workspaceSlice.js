@@ -12,7 +12,7 @@ import { closeTracker } from './closeTracker.js';
 import { resolveAppDisplayName } from '../../desktop/appRegistry.js';
 import { useSystemStore } from '../../state/systemStore.js';
 import { logger } from '../../lib/logger.js';
-import { appViewportBox, cascadePosition, devicePixelRatioSafe, resolveTaskDensity } from '../windowMath.js';
+import { appViewportBox, cascadePosition, devicePixelRatioSafe, resolveTaskDensity } from '../windowMath/index.js';
 import { buildCropWindow, cropWindowId, isCropWindow } from '../cropWindow.js';
 import { frameForBounds, pixelScale, planCropResize } from '../workspacePip/cropMath.js';
 import { getLiveSettings } from '../../settings/liveSettings.js';

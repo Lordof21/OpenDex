@@ -6,7 +6,7 @@ import {
   calculateDynamicFitDpi,
   calculateWorkspaceTaskDpi,
   resolveTaskDensity,
-} from '../src/window/windowMath.js';
+} from '../src/window/windowMath/index.js';
 
 // Yazı boyutu: ekranda dp başına CSS piksel = (VD'de dp başına piksel) × ölçek = (dpi / 160) × ölçek.
 const cssPxPerDp = (dpi, scale) => (dpi / 160) * scale;

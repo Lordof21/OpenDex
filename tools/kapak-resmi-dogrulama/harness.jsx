@@ -5,7 +5,7 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import './src/index.css';
-import Desktop from './src/desktop/Desktop.jsx';
+import Desktop from './src/desktop/Desktop/Desktop.jsx';
 import WallpaperLayer from './src/desktop/wallpaper/WallpaperLayer.jsx';
 import { useWallpaper, useWallpaperSlideshow } from './src/desktop/wallpaper/useWallpaper.js';
 import { useWallpaperStore } from './src/desktop/wallpaper/wallpaperStore.js';

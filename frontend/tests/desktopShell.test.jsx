@@ -21,7 +21,7 @@ vi.mock('../src/desktop/appRegistry.js', async (orig) => {
   return { ...real, fetchAppList: vi.fn().mockResolvedValue(real.DEFAULT_FALLBACK_APPS), refreshAppList: vi.fn().mockResolvedValue(real.DEFAULT_FALLBACK_APPS) };
 });
 
-import Desktop from '../src/desktop/Desktop.jsx';
+import Desktop from '../src/desktop/Desktop/Desktop.jsx';
 import { ThemeProvider } from '../src/state/ThemeContext.jsx';
 import { useWallpaperStore } from '../src/desktop/wallpaper/wallpaperStore.js';
 import { DEFAULT_FALLBACK_APPS, fetchAppList, refreshAppList } from '../src/desktop/appRegistry.js';

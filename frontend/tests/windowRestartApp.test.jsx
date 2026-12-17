@@ -19,7 +19,7 @@ vi.mock('../src/window/WorkspaceCanvas.jsx', () => ({ default: () => <div data-t
 vi.mock('../src/window/WorkspaceCropCanvas.jsx', () => ({ default: () => <div data-testid="crop-canvas" /> }));
 vi.mock('../src/window/ResizeHandle.jsx', () => ({ default: () => null }));
 
-import WindowFrame from '../src/window/WindowFrame.jsx';
+import WindowFrame from '../src/window/WindowFrame/WindowFrame.jsx';
 import { api } from '../src/lib/api.js';
 import { useSystemStore } from '../src/state/systemStore.js';
 import { useWindowStore } from '../src/window/windowStore.js';

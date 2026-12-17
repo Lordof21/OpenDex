@@ -1,6 +1,6 @@
 // 1:1 sunum kutusu (windowMath.pixelExactBox): akış kutuya yakınsa ölçeklenmez, fiziksel piksele oturur.
 import { describe, expect, it } from 'vitest';
-import { PIXEL_EXACT_SLACK_PX, pixelExactBox } from '../src/window/windowMath.js';
+import { PIXEL_EXACT_SLACK_PX, pixelExactBox } from '../src/window/windowMath/index.js';
 
 describe('pixelExactBox', () => {
   it('800 px akış 801 px kutuda ölçeklenmez: kendi boyutunda, ortalanmış', () => {
@@ -33,7 +33,7 @@ describe('pixelExactBox', () => {
 });
 
 // ── Pencere el değiştirirken (DeX ⇄ PiP) telefona dokunulmaz: boyutlar ve "zaten oturuyor" kararı
-import { pipCanvasBox, pipInnerSizeFor, streamFitsTarget } from '../src/window/windowMath.js';
+import { pipCanvasBox, pipInnerSizeFor, streamFitsTarget } from '../src/window/windowMath/index.js';
 
 describe('streamFitsTarget', () => {
   it('akış istenecek boyutun 1:1 payı içindeyse oturuyordur', () => {
@@ -50,8 +50,8 @@ describe('streamFitsTarget', () => {
 });
 
 describe('PiP çerçevesi', () => {
-  it('sabit başlıkta kutu = pencere − kenarlık (2) − başlık (32); DeX başlığının 44 px\'i değil', () => {
-    expect(pipCanvasBox(1000, 800)).toEqual({ w: 998, h: 766 });
+  it('sabit başlıkta kutu = pencere − kenarlık (2) − başlık (36); DeX başlığının 44 px\'i değil', () => {
+    expect(pipCanvasBox(1000, 800)).toEqual({ w: 998, h: 762 });
   });
 
   it('başlık görüntünün üstüne biniyorsa yalnız kenarlık düşer; büyütülmüş/tam ekranda hiçbiri', () => {

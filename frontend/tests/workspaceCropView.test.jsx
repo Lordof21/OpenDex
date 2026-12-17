@@ -276,7 +276,7 @@ describe('WorkspaceCropCanvas', () => {
     it('serbest pencerenin çerçevesi görevin 1:1 kutusuna çekilir (başlık dahil); görev boyutlanmaz', () => {
       render(<WorkspaceCropCanvas win={CROP} />);
       const win = useWindowStore.getState().windows.find((w) => w.id === CROP.id);
-      expect([win.w, win.h]).toEqual([802, 634]); // 800×600 canvas + kenarlık + 32 px başlık
+      expect([win.w, win.h]).toEqual([802, 638]); // 800×600 canvas + kenarlık + 36 px başlık
       expect(api.post.mock.calls.filter(([u]) => u === '/api/windows/workspace/resize-task')).toHaveLength(0);
     });
 

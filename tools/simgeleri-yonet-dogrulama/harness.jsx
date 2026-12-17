@@ -3,7 +3,7 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import './src/index.css';
-import Desktop from './src/desktop/Desktop.jsx';
+import Desktop from './src/desktop/Desktop/Desktop.jsx';
 import { ThemeProvider } from './src/state/ThemeContext.jsx';
 import { setApiToken } from './src/lib/apiToken.js';
 

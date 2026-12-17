@@ -30,12 +30,12 @@
 
 import { create } from 'zustand';
 
-export * from './windowMath.js';
+export * from './windowMath/index.js';
 export * from './windowModel.js';
 export * from './fitModes.js';
 
 import { createLifecycleSlice } from './store/lifecycleSlice.js';
-import { createGeometrySlice } from './store/geometrySlice.js';
+import { createGeometrySlice } from './store/geometry/geometrySlice.js';
 import { createContinuitySlice } from './store/continuitySlice.js';
 import { createShortcutsSlice } from './store/shortcutsSlice.js';
 import { createWorkspaceSlice } from './store/workspaceSlice.js';

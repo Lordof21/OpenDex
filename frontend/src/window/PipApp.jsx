@@ -8,7 +8,7 @@ import { AnimatePresence } from 'framer-motion';
 import {
   useWindowStore, getSavedAppGeometry, settingsForWindow, targetDisplaySizeForMode, dpiPolicyOf, policyArgs, pipCanvasBox,
 } from './windowStore.js';
-import { PIP_HEADER_H_PX, devicePixelRatioSafe, pixelExactBox } from './windowMath.js';
+import { PIP_HEADER_H_PX, devicePixelRatioSafe, pixelExactBox } from './windowMath/index.js';
 import { connectEventStream } from '../events/eventStream.js';
 import BootSplash from '../startup/BootSplash.jsx';
 import TitleBar from './TitleBar.jsx';

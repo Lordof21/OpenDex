@@ -15,7 +15,7 @@ import { useWheelKineticScroll } from '../useWheelKineticScroll.js';
 import { api } from '../../lib/api.js';
 import { logger } from '../../lib/logger.js';
 import { newOpId } from '../../lib/opId.js';
-import { pixelExactBox } from '../windowMath.js';
+import { pixelExactBox } from '../windowMath/index.js';
 import { computeCropRect, cropPointToStream } from './cropMath.js';
 import { useWorkspaceTaskFeed } from './useWorkspaceTaskFeed.js';
 import { useWorkspaceCropResize } from './useWorkspaceCropResize.js';

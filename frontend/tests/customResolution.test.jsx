@@ -24,7 +24,7 @@ import {
 } from '../src/window/customResolutions.js';
 import {
   customModeOf, customResolutionOf, customSizeIssue, isFixedMode, targetDisplaySizeForMode,
-} from '../src/window/windowMath.js';
+} from '../src/window/windowMath/index.js';
 
 describe('custom resolution modes (custom_<w>x<h>)', () => {
   it('a mode carries its size; sizes are made even, and one out of range is refused (never silently clamped)', () => {

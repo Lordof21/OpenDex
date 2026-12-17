@@ -1,7 +1,7 @@
 // "Sığdır": a picture is drawn 1:1, never stretched or squeezed by a few pixels to fill its window. That holds only if the size asked of
 // the phone never exceeds the picture area, whatever size the window is.
 import { describe, expect, it } from 'vitest';
-import { exactFitDisplaySize, pixelExactBox } from '../src/window/windowMath.js';
+import { exactFitDisplaySize, pixelExactBox } from '../src/window/windowMath/index.js';
 
 describe('the requested stream and the 1:1 rule', () => {
   it('every window size at the usual Windows scalings is drawn 1:1', () => {

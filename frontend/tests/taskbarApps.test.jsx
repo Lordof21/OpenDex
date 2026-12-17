@@ -15,7 +15,7 @@ vi.mock('../src/lib/api.js', () => ({
 }));
 vi.mock('../src/notifications/NotificationSound.js', () => ({ playNotificationEarcon: vi.fn() }));
 
-import Taskbar from '../src/taskbar/Taskbar.jsx';
+import Taskbar from '../src/taskbar/Taskbar/Taskbar.jsx';
 import { useWindowStore } from '../src/window/windowStore.js';
 import { useNotificationStore } from '../src/state/notificationStore.js';
 import { useSystemStore } from '../src/state/systemStore.js';

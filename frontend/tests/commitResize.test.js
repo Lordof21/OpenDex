@@ -60,7 +60,7 @@ describe('commitResize — call sites', () => {
   it('no caller passes the old, never-existing boolean 5th argument; every caller hands its settings over', async () => {
     const { readFileSync } = await import('node:fs');
     const { join } = await import('node:path');
-    for (const file of ['window/WindowFrame.jsx', 'window/PipApp.jsx', 'window/ResizeHandle.jsx', 'window/store/geometrySlice.js']) {
+    for (const file of ['window/WindowFrame/usePipLifecycle.js', 'window/WindowFrame/useWindowAutoResize.js', 'window/PipApp.jsx', 'window/ResizeHandle.jsx', 'window/store/geometry/transitions.js', 'window/store/geometry/resolutionSlice.js']) {
       const text = readFileSync(join(__dirname, '..', 'src', file), 'utf8');
       const calls = [...text.matchAll(/commitResize\(([^;]*?)\)\s*(?:\.catch|;)/g)].map((m) => m[1]);
       expect(calls.length, file).toBeGreaterThan(0);

@@ -12,7 +12,7 @@ vi.mock('../src/lib/api.js', () => ({
 import { api } from '../src/lib/api.js';
 import { handleEvent } from '../src/events/eventStream.js';
 import { historyCursor, useDeviceLoadStore } from '../src/telemetry/deviceLoadStore.js';
-import { DeviceLoadPanel, DeviceLoadTrayButton } from '../src/telemetry/DeviceLoadPanel.jsx';
+import { DeviceLoadPanel, DeviceLoadTrayButton } from '../src/telemetry/DeviceLoadPanel/DeviceLoadPanel.jsx';
 import { TimeChart } from '../src/telemetry/TimeChart.jsx';
 import {
   bitsPerPixel,

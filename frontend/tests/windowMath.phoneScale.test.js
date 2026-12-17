@@ -1,6 +1,6 @@
 // "Telefon ölçeği": the stream's long side = the phone's long side in dp.
 import { afterEach, describe, expect, it } from 'vitest';
-import { dpiForMode, hasPhoneMetrics, phoneScaleDpi, setPhoneMetrics } from '../src/window/windowMath.js';
+import { dpiForMode, hasPhoneMetrics, phoneScaleDpi, setPhoneMetrics } from '../src/window/windowMath/index.js';
 import { normalizeDpiPolicy, targetDisplaySizeForWindow } from '../src/window/windowModel.js';
 
 const PHONE = { phone_width: 1080, phone_height: 2400, phone_density: 440 };

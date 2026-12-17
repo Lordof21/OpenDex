@@ -16,7 +16,7 @@ vi.mock('../src/lib/api.js', () => ({
 }));
 vi.mock('../src/notifications/NotificationSound.js', () => ({ playNotificationEarcon: vi.fn() }));
 
-import Taskbar from '../src/taskbar/Taskbar.jsx';
+import Taskbar from '../src/taskbar/Taskbar/Taskbar.jsx';
 import { useNotificationStore } from '../src/state/notificationStore.js';
 
 const YT = 'com.google.android.youtube';

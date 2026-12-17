@@ -1,6 +1,6 @@
 // "Telefon ölçeği", birebir: the stream is the phone's screen whatever the window; the window keeps the phone's shape.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { lockToPicture, phoneStreamSize, setPhoneMetrics, targetDisplaySizeForMode } from '../src/window/windowMath.js';
+import { lockToPicture, phoneStreamSize, setPhoneMetrics, targetDisplaySizeForMode } from '../src/window/windowMath/index.js';
 
 const PHONE = { phone_width: 1220, phone_height: 2712, phone_density: 520 };
 

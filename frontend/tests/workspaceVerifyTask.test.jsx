@@ -32,7 +32,7 @@ import WorkspaceCanvas from '../src/window/WorkspaceCanvas.jsx';
 import { VERIFY_MIN_INTERVAL_MS } from '../src/window/store/workspaceSlice.js';
 import { useWindowStore } from '../src/window/windowStore.js';
 import { useSystemStore } from '../src/state/systemStore.js';
-import { workspaceTaskAt } from '../src/window/windowMath.js';
+import { workspaceTaskAt } from '../src/window/windowMath/index.js';
 
 const task = (id, bounds, over = {}) => ({ windowId: id, package: `com.${id}`, bounds, density: 210, densityMode: 'auto', ...over });
 const ecoWin = (tasks) => ({

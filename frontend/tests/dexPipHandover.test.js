@@ -1,7 +1,7 @@
 // Windows moving between the desktop and their own OS windows: only the place the picture is drawn changes. The receiving window is
 // sized from the stream, 1:1; nothing is asked of the phone.
 import { describe, expect, it } from 'vitest';
-import { mirrorCanvasSize } from '../src/window/windowMath.js';
+import { mirrorCanvasSize } from '../src/window/windowMath/index.js';
 import { boxForStream } from '../src/window/pip/adoptStream.js';
 import { chromeForMode } from '../src/window/windowModel.js';
 

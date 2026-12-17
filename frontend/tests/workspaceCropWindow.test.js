@@ -18,7 +18,7 @@ import { api } from '../src/lib/api.js';
 import { useWindowStore } from '../src/window/windowStore.js';
 import { CROP_KIND, buildCropWindow, cropWindowId, initialCropBox, isCropWindow } from '../src/window/cropWindow.js';
 import { CROP_PACKAGE_PREFIX, cropPackageKey, isCropPackage, realPackageOf } from '../src/window/cropPackage.js';
-import { getSavedAppGeometry, saveAppGeometry, FRAME_BORDER_PX, FRAME_CHROME_H_PX } from '../src/window/windowMath.js';
+import { getSavedAppGeometry, saveAppGeometry, FRAME_BORDER_PX, FRAME_CHROME_H_PX } from '../src/window/windowMath/index.js';
 
 const TASK = { windowId: 'task-1', package: 'com.whatsapp', title: 'WhatsApp', bounds: [100, 50, 900, 650] };
 const ECO = { id: 'eco-workspace', isEcoWorkspace: true, package: 'opendex.workspace', tasks: [TASK], focused: false, minimized: false, zIndex: 1 };

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   applySubpixelRule,
   calculateWorkspaceTaskDpi,
-} from '../src/window/windowMath.js';
+} from '../src/window/windowMath/index.js';
 
 describe('Subpixel Math & Workspace DPI (Plan §1.2 & §4)', () => {
   describe('applySubpixelRule', () => {

@@ -1,6 +1,6 @@
 // Workspace'te üst üste binen freeform görevler: çerçeve sırası, arkadaki çerçevenin kırpılması ve "tek başlık" hakemi.
 import { describe, expect, it } from 'vitest';
-import { occlusionClipPath, workspaceTasksAbove } from '../src/window/windowMath.js';
+import { occlusionClipPath, workspaceTasksAbove } from '../src/window/windowMath/index.js';
 import {
   EDGE_DWELL_MS, anyTaskHeaderOpen, setContainerHeaderWins, setTaskHeaderOpen, useContainerHeaderWins,
 } from '../src/window/workspaceHeaderArbiter.js';

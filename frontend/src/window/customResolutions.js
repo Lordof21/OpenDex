@@ -1,6 +1,6 @@
 // "Özel boyut" presets: the fixed stream sizes the user saved (`custom_<w>x<h>` resolution modes, windowMath.customModeOf), kept in this
 // browser so they are one click away on every window. A broken or missing record is an empty list, never an error.
-import { customResolutionOf } from './windowMath.js';
+import { customResolutionOf } from './windowMath/index.js';
 
 const KEY = 'opendex_custom_resolutions';
 export const CUSTOM_RESOLUTION_LIMIT = 8;

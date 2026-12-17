@@ -4,9 +4,9 @@
 
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence } from 'framer-motion';
-import Desktop from './desktop/Desktop.jsx';
-import WindowFrame from './window/WindowFrame.jsx';
-import Taskbar from './taskbar/Taskbar.jsx';
+import Desktop from './desktop/Desktop/Desktop.jsx';
+import WindowFrame from './window/WindowFrame/WindowFrame.jsx';
+import Taskbar from './taskbar/Taskbar/Taskbar.jsx';
 import DexQuickPanelHost from './taskbar/DexQuickPanelHost.jsx';
 import SettingsPanel from './settings/SettingsPanel.jsx';
 import ConnectDialog from './devices/ConnectDialog.jsx';

@@ -27,7 +27,7 @@ vi.mock('../src/desktop/appRegistry.js', async (orig) => {
   return { ...real, fetchAppList: vi.fn().mockResolvedValue(APPS), refreshAppList: vi.fn().mockResolvedValue(APPS) };
 });
 
-import Desktop, { scaleMargin } from '../src/desktop/Desktop.jsx';
+import Desktop, { scaleMargin } from '../src/desktop/Desktop/Desktop.jsx';
 import { ThemeProvider } from '../src/state/ThemeContext.jsx';
 
 const KEY = 'opendex_desktop_scale';

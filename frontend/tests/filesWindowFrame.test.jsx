@@ -19,7 +19,7 @@ vi.mock('../src/window/WorkspaceCropCanvas.jsx', () => ({ default: () => <div da
 vi.mock('../src/window/ResizeHandle.jsx', () => ({ default: () => null }));
 vi.mock('../src/files/FilesApp.jsx', () => ({ default: ({ win }) => <div data-testid="files-app" data-win={win.id} /> }));
 
-import WindowFrame from '../src/window/WindowFrame.jsx';
+import WindowFrame from '../src/window/WindowFrame/WindowFrame.jsx';
 import { useWindowStore } from '../src/window/windowStore.js';
 import { buildFilesWindow } from '../src/window/filesWindow.js';
 

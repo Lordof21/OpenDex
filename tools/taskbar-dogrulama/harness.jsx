@@ -5,7 +5,7 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import './src/index.css';
-import Taskbar from './src/taskbar/Taskbar.jsx';
+import Taskbar from './src/taskbar/Taskbar/Taskbar.jsx';
 import { ThemeProvider } from './src/state/ThemeContext.jsx';
 import { useWindowStore } from './src/window/windowStore.js';
 import { setApiToken } from './src/lib/apiToken.js';

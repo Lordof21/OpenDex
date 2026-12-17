@@ -4,7 +4,7 @@ let liveSettings = null;
 vi.mock('../src/settings/liveSettings.js', () => ({ getLiveSettings: () => liveSettings, useLiveSettings: () => liveSettings }));
 
 import { chromeFor } from '../src/window/ResizeHandle.jsx';
-import { FRAME_BORDER_PX, FRAME_CHROME_H_PX } from '../src/window/windowMath.js';
+import { FRAME_BORDER_PX, FRAME_CHROME_H_PX } from '../src/window/windowMath/index.js';
 
 // A DeX crop window: no VideoCanvas, so never a measured canvasW/canvasH; its header follows the general setting.
 const cropWin = { id: 'crop-1', kind: 'workspace-crop', w: 900, h: 700, headerMode: 'follow' };
