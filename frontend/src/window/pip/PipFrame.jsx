@@ -6,6 +6,7 @@ import React from 'react';
 import { AnimatePresence } from 'framer-motion';
 import HubPanel from '../titlebar/HubPanel.jsx';
 import PipResizeGrips from './PipResizeGrips.jsx';
+import { pipBorderClass } from './pipBorder.js';
 import { PIP_HEADER_H_PX } from '../windowMath/index.js';
 import { cn } from '../../lib/utils.js';
 
@@ -23,7 +24,7 @@ export default function PipFrame({ os, headerOverlay, headerRevealed, titleBar, 
     <div
       className={cn(
         'relative flex h-full w-full flex-col overflow-hidden bg-video-backdrop',
-        !os.maximized && !os.fullscreen && 'border border-frame-border',
+        pipBorderClass(os),
       )}
     >
       {headerOverlay ? (

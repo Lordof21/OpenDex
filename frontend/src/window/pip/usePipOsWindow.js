@@ -25,17 +25,23 @@ export const PIP_RESIZE_DIRECTIONS = Object.freeze([
 const MOVE_MS = 170;
 const easeOut = (p) => 1 - (1 - p) ** 3;
 
-/** The OS window's box in CSS (logical) px. */
+/**
+ * The VISIBLE box of the OS window in CSS (logical) px. Its inner position, not its outer one: Windows keeps an invisible border around a
+ * frameless window that has a shadow (~7 px left, right and bottom), and the outer corner is the border's.
+ */
 async function boxOf(w) {
-  const [position, size, scale] = await Promise.all([w.outerPosition(), w.innerSize(), w.scaleFactor()]);
+  const [position, size, scale] = await Promise.all([w.innerPosition(), w.innerSize(), w.scaleFactor()]);
   return { x: position.x / scale, y: position.y / scale, w: size.width / scale, h: size.height / scale };
 }
 
 /** Moves / resizes the OS window to `to` over a short ease-out (the OS itself has no animation for a programmatic change). */
 async function animateBox(w, from, to, ms = MOVE_MS) {
   const { LogicalPosition, LogicalSize } = await import('@tauri-apps/api/dpi');
+  // `to` is where the visible box must land; setPosition places the outer corner.
+  const [outer, inner, scale] = await Promise.all([w.outerPosition(), w.innerPosition(), w.scaleFactor()]);
+  const border = { x: (inner.x - outer.x) / scale, y: (inner.y - outer.y) / scale };
   const apply = (b) => Promise.all([
-    w.setPosition(new LogicalPosition(Math.round(b.x), Math.round(b.y))),
+    w.setPosition(new LogicalPosition(Math.round(b.x) - border.x, Math.round(b.y) - border.y)),
     w.setSize(new LogicalSize(Math.round(b.w), Math.round(b.h))),
   ]);
   const started = performance.now();
@@ -61,17 +67,37 @@ export const workArea = () => ({
   h: window.screen?.availHeight || window.innerHeight,
 });
 
+const NO_EDGES = Object.freeze({ left: false, top: false, right: false, bottom: false });
+const EDGE_SETTLE_MS = 120;   // a drag reports every pixel: the edges are read when it pauses
+
+/** Which sides of `box` lie on the work area's edge (or past it). */
+function touchedEdges(box, area) {
+  const slack = 1.5;
+  return {
+    left: box.x <= area.x + slack,
+    top: box.y <= area.y + slack,
+    right: box.x + box.w >= area.x + area.w - slack,
+    bottom: box.y + box.h >= area.y + area.h - slack,
+  };
+}
+
 export function usePipOsWindow() {
   const [maximized, setMaximized] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
+  const [edges, setEdges] = useState(NO_EDGES);
   const pushRef = useRef(0);   // how far the window was pushed down when the header grew against the top of the screen
 
   useEffect(() => {
     let dead = false;
-    let unlisten = null;
+    let timer = null;
+    const offs = [];
     (async () => {
       const w = await osWindow();
       if (!w) return;
+      const readEdges = async () => {
+        const next = touchedEdges(await boxOf(w), workArea());
+        if (!dead) setEdges((prev) => (Object.keys(next).every((k) => next[k] === prev[k]) ? prev : next));
+      };
       const sync = async () => {
         const [isMax, isFull] = await Promise.all([w.isMaximized(), w.isFullscreen()]);
         if (!dead) {
@@ -79,14 +105,23 @@ export function usePipOsWindow() {
           setFullscreen(isFull);
         }
       };
+      const moved = () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => { readEdges().catch(swallow); }, EDGE_SETTLE_MS);
+      };
+      const keep = (off) => {
+        if (dead) off();
+        else offs.push(off);
+      };
       await sync();
-      const off = await w.onResized(() => { sync().catch(swallow); });
-      if (dead) off();
-      else unlisten = off;
+      keep(await w.onResized(() => { sync().catch(swallow); moved(); }));
+      readEdges().catch(swallow);
+      keep(await w.onMoved(moved));
     })().catch(swallow);
     return () => {
       dead = true;
-      if (unlisten) unlisten();
+      clearTimeout(timer);
+      offs.forEach((off) => off());
     };
   }, []);
 
@@ -144,5 +179,5 @@ export function usePipOsWindow() {
     [run],
   );
 
-  return { maximized, fullscreen, ...actions };
+  return { maximized, fullscreen, edges, ...actions };
 }

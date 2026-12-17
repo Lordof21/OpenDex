@@ -36,7 +36,7 @@ import { isFrontendOnlyWindow } from '../frontendOnly.js';
 import { FILES_DEFAULT_SIZE, buildFilesWindow, isFilesPackage, isFilesWindow, nextFilesId } from '../filesWindow.js';
 import { UPDATES_DEFAULT_SIZE, UPDATES_PACKAGE, buildUpdatesWindow, isUpdatesPackage, isUpdatesWindow } from '../updatesWindow.js';
 import { isMirrorPackage } from '../mirrorPackage.js';
-import { resolveAppDisplayName } from '../../desktop/appRegistry.js';
+import { appTitleFor, resolveAppDisplayName } from '../../desktop/appRegistry.js';
 import { clearWindowThumbnail } from '../../state/windowThumbnailCache.js';
 import { logger } from '../../lib/logger.js';
 import { applyVisibleOrder } from '../../taskbar/taskbarModel.js';
@@ -47,6 +47,9 @@ import { t as tt } from '../../i18n/index.js';
 // each focus asks the phone whether the app is still there (find_task, 2 per click in the 2026-10-27 log). The second
 // call for the same window within this window of time only bumps the local z-order. Not store state: no render needed.
 const FOCUS_POST_DEDUPE_MS = 300;
+// A click on the window that already has the focus is no news either. It is still sent this often, not never: the focus
+// request is also what reopens an app that was left from inside its window.
+const FOCUS_POST_REPEAT_MS = 5000;
 let lastFocusPost = { id: null, at: 0 };
 
 // Package -> in-flight openWindow() promise. Not store state on purpose: it's
@@ -455,7 +458,7 @@ export function createLifecycleSlice(set, get) {
               return {
                 windowId: bw.window_id,
                 package: bw.package,
-                title: bw.package.split('.').pop() || bw.package,
+                title: appTitleFor(bw.package),
                 bounds,
                 density: bw.task_density ?? null,
                 densityMode: bw.task_density_mode || 'auto',
@@ -501,7 +504,7 @@ export function createLifecycleSlice(set, get) {
             return {
               id: bw.window_id,
               package: bw.package,
-              title: isMirror ? tt('common.telefon_ekranini_yansit') : (bw.package.split('.').pop() || bw.package),
+              title: isMirror ? tt('common.telefon_ekranini_yansit') : appTitleFor(bw.package),
               x: clampedX,
               y: clampedY,
               w: initW,
@@ -640,7 +643,9 @@ export function createLifecycleSlice(set, get) {
       // yeniden başlatma niyetli olduğundan görev de rahatsız edilmez).
       if (isFrontendOnlyWindow(win)) return;
       const now = Date.now();
-      if (lastFocusPost.id === id && now - lastFocusPost.at < FOCUS_POST_DEDUPE_MS) return;
+      const settled = win.focused && !win.frozen && !win.minimized;
+      const quietFor = settled ? FOCUS_POST_REPEAT_MS : FOCUS_POST_DEDUPE_MS;
+      if (lastFocusPost.id === id && now - lastFocusPost.at < quietFor) return;
       lastFocusPost = { id, at: now };
       // Fire-and-forget: backend uses focus for MRU budget ordering.
       // Each window runs on its own isolated virtual display — focus NEVER

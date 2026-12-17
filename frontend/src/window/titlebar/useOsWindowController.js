@@ -13,6 +13,7 @@ import { identifyAppWindow } from '../../links/appLinks.js';
 import { isFilesWindow } from '../filesWindow.js';
 import { isUpdatesWindow } from '../updatesWindow.js';
 import { isTauriHost, sendPipCommand } from '../pip/pipBridge.js';
+import { stashOverlayState } from '../pip/pipOverlayState.js';
 
 /** Tauri PiP penceresinin kendisini kapatır (PiP'in içinden çağrılır). */
 export function closeThisTauriWindow() {
@@ -74,6 +75,7 @@ export function useOsWindowController({ win, pipWindow, setPipWindow }) {
           // OpenDeX's own apps have no phone picture: their page is themselves (window/OwnAppRoot.jsx), at their own size.
           const own = isFilesWindow(win) || isUpdatesWindow(win);
           const size = own ? { w: win.w || 960, h: win.h || 640 } : await pipInitialSize(win);
+          if (!own) stashOverlayState(win);   // the lock prompt / phone / closed overlays it already has: the PiP takes them once, at the start
           newPip = new WebviewWindow(`os-window-${win.id}`, {
             url: own
               ? `/?app=${win.kind}&win=${encodeURIComponent(win.id)}`

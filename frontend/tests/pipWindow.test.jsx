@@ -41,7 +41,9 @@ const osWindow = {
   startDragging: vi.fn().mockResolvedValue(undefined),
   startResizeDragging: vi.fn().mockResolvedValue(undefined),
   onResized: vi.fn().mockResolvedValue(() => {}),
+  onMoved: vi.fn().mockResolvedValue(() => {}),
   outerPosition: vi.fn().mockResolvedValue({ x: 0, y: 0 }),
+  innerPosition: vi.fn().mockResolvedValue({ x: 0, y: 0 }),
   innerSize: vi.fn().mockResolvedValue({ width: 702, height: 534 }),
   scaleFactor: vi.fn().mockResolvedValue(1),
   setPosition: vi.fn().mockResolvedValue(undefined),
@@ -86,11 +88,33 @@ afterEach(() => {
   window.history.replaceState({}, '', '/');
 });
 
-describe('PiP penceresi — başlık', () => {
-  it('başlık ince (32 px); DeX penceresinin 44 px başlığı değildir', async () => {
+describe('PiP penceresi — masaüstündeki pencerenin katmanları', () => {
+  it('PiP açılırken bekleyen uygulama kilidi ve "telefonda" durumu PiP\'te de görünür (olay bir daha gelmez)', async () => {
+    localStorage.setItem('opendex.pip-overlays.w1', JSON.stringify({
+      appLock: { phase: 'waiting', since: 5, dynamic: false, message: '' },
+      handoff: { message: 'm' },
+    }));
     await mountPip();
-    const bar = screen.getByText('com.game').closest('[class*="border-b"]');
-    expect(bar.className).toContain('h-8');
+    const win = useWindowStore.getState().windows.find((w) => w.id === 'w1');
+    expect(win.appLockPending).toBe(true);
+    expect(win.appLockPhase).toBe('waiting');
+    expect(win.handoffToPhone).toBe(true);
+    expect(localStorage.getItem('opendex.pip-overlays.w1')).toBeNull();       // taken once
+  });
+
+  it('katmanı olmayan pencere katmansız açılır', async () => {
+    await mountPip();
+    const win = useWindowStore.getState().windows.find((w) => w.id === 'w1');
+    expect(win.appLockPending).toBeFalsy();
+    expect(win.handoffToPhone).toBe(false);
+  });
+});
+
+describe('PiP penceresi — başlık', () => {
+  it('başlık 36 px; DeX penceresinin 44 px başlığı değildir', async () => {
+    await mountPip();
+    const bar = screen.getByText('Game').closest('[class*="border-b"]');
+    expect(bar.className).toContain('h-9');
     expect(bar.className).not.toContain('h-11');
   });
 
@@ -260,10 +284,10 @@ describe('PiP penceresi — başlık kipi (hover)', () => {
     await mountPip();
     useWindowStore.setState((s) => ({ windows: s.windows.map((w) => (w.id === 'w1' ? { ...w, headerMode: 'pinned' } : w)) }));
     await waitFor(() => expect(document.querySelector('[data-pip-fullscreen-header]')).toBeNull());
-    expect(screen.getByText('com.game').closest('[class*="border-b"]').className).toContain('h-8');
+    expect(screen.getByText('Game').closest('[class*="border-b"]').className).toContain('h-9');
   });
 
-  it('varsayılan (genel ayara uy, ayar kapalı): başlık akışta, 32 px yer tutar', async () => {
+  it('varsayılan (genel ayara uy, ayar kapalı): başlık akışta, 36 px yer tutar', async () => {
     const view = await mountPip();
     expect(view.container.querySelector('[data-pip-fullscreen-header]')).toBeNull();
   });
@@ -315,7 +339,7 @@ describe('PiP penceresi — kenardan çekme: pencere yerinde kalır, hayalet ayr
 
   beforeEach(() => {
     Object.values(ghostWindow).forEach((fn) => fn.mockClear());
-    window.innerWidth = 702;    // 700 × 500 picture + 2 px border + 32 px header
+    window.innerWidth = 702;    // 700 × 500 picture + 2 px border + 36 px header
     window.innerHeight = 534;
     boxSpy = vi.spyOn(HTMLDivElement.prototype, 'getBoundingClientRect').mockImplementation(() => ({
       left: 0, top: 0, right: 700, bottom: 500, width: 700, height: 500, x: 0, y: 0, toJSON() {},
@@ -406,7 +430,7 @@ describe('PiP penceresi — kendi çerçevesi', () => {
 
   it('başlığa basış pencereyi işletim sistemine sürükletir; çift tık büyütür / eski boyuta döndürür', async () => {
     await mountPip();
-    const title = screen.getByText('com.game');
+    const title = screen.getByText('Game');
     fireEvent.pointerDown(title, { button: 0, detail: 1 });
     await waitFor(() => expect(osWindow.startDragging).toHaveBeenCalledTimes(1));
     expect(osWindow.toggleMaximize).not.toHaveBeenCalled();
@@ -560,10 +584,10 @@ describe('PiP penceresi — açılışta telefona dokunulmaz', () => {
 });
 
 describe('PiP penceresi — açılış boyutu DeX penceresindeki görüntüyle aynı', () => {
-  it('canvas ölçülmüşse pencere o kutu + PiP çerçevesi kadar açılır (sabit başlıkta 32 px, hover başlıkta 0)', async () => {
+  it('canvas ölçülmüşse pencere o kutu + PiP çerçevesi kadar açılır (sabit başlıkta 36 px, hover başlıkta 0)', async () => {
     const { pipInitialSize } = await import('../src/window/titlebar/useOsWindowController.js');
     getSettings.mockResolvedValue({ header_hover_mode: false });
-    expect(await pipInitialSize({ id: 'w', package: 'com.game', w: 900, h: 700, canvasW: 864, canvasH: 806 })).toEqual({ w: 866, h: 840 });
+    expect(await pipInitialSize({ id: 'w', package: 'com.game', w: 900, h: 700, canvasW: 864, canvasH: 806 })).toEqual({ w: 866, h: 844 });
     getSettings.mockResolvedValue({ header_hover_mode: true });
     expect(await pipInitialSize({ id: 'w', package: 'com.game', w: 900, h: 700, canvasW: 864, canvasH: 806 })).toEqual({ w: 866, h: 808 });
   });

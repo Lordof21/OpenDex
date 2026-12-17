@@ -20,6 +20,7 @@ import DropHint from '../drops/DropHint.jsx';
 import VideoCanvas from './VideoCanvas.jsx';
 import SharpenFilters from './SharpenFilters.jsx';
 import HubPanel from './titlebar/HubPanel.jsx';
+import CaptureLayer from './CaptureLayer.jsx';
 import { useWindowHub } from './titlebar/useWindowHub.js';
 import { closeThisTauriWindow } from './titlebar/useOsWindowController.js';
 import Toasts from '../ui/Toasts.jsx';
@@ -27,11 +28,14 @@ import { usePipShortcuts } from './pip/usePipShortcuts.js';
 import PipResizeGrips from './pip/PipResizeGrips.jsx';
 import { useFastEdgeReveal } from './pip/useFastEdgeReveal.js';
 import { usePipOsWindow } from './pip/usePipOsWindow.js';
+import { pipBorderClass } from './pip/pipBorder.js';
 import { servePipThumbnails } from './pip/pipThumbnail.js';
 import { usePipHeaderGrow } from './pip/usePipHeaderGrow.js';
 import { usePipResizeGhost } from './pip/usePipResizeGhost.js';
 import { isPrimaryButtonDown, pickPipState, sendPipCommand } from './pip/pipBridge.js';
 import { usePipStateSync } from './pip/usePipStateSync.js';
+import { takeOverlayState } from './pip/pipOverlayState.js';
+import { appTitleFor } from '../desktop/appRegistry.js';
 import { isHeaderHidden } from './windowModel.js';
 import { getSettings } from '../settings/settingsApi.js';
 import { useLiveSettings } from '../settings/liveSettings.js';
@@ -81,7 +85,8 @@ export default function PipApp({ winId }) {
         const found = Array.isArray(windowsList) && windowsList.find((w) => w.window_id === winId);
         if (found) {
           const appMeta = Array.isArray(appsList) && appsList.find((a) => a.package === found.package);
-          const displayTitle = appMeta?.display_name || found.package;
+          const displayTitle = appTitleFor(found.package, appMeta?.display_name);
+          const overlays = takeOverlayState(winId);   // what the desktop's window already showed (lock prompt, on the phone, closed there)
           const saved = getSavedAppGeometry(found.package);
 
           useWindowStore.setState((s) => {
@@ -114,6 +119,8 @@ export default function PipApp({ winId }) {
                   headerMode: saved?.headerMode,
                   overrides: saved?.overrides,
                   pinned: pinnedAtOpen,
+                  handoffToPhone: Boolean(found.handoff_to_phone),
+                  ...overlays,
                 },
               ],
             };
@@ -375,7 +382,7 @@ export default function PipApp({ winId }) {
     <div
       className={cn(
         'relative flex h-full w-full flex-col overflow-hidden bg-video-backdrop',
-        !os.maximized && !os.fullscreen && 'border border-frame-border',
+        pipBorderClass(os),
       )}
     >
       {/* Tam ekranda (ve başlık kipi "hover" / genel ayar "gizli" iken) başlık görüntünün ÜSTÜNE biner: görüntü kutunun tamamını kaplar ve
@@ -405,6 +412,7 @@ export default function PipApp({ winId }) {
       <DropHint over={dropOver} />
 
       <AnimatePresence>{hub.hubOpen && <HubPanel {...hub.panelProps} headerHeight={PIP_HEADER_H_PX} />}</AnimatePresence>
+      <CaptureLayer winId={winId} />
 
       <PipResizeGrips onResize={ghost.begin} onPrepare={ghost.prepare} disabled={os.maximized || os.fullscreen} />
     </div>
