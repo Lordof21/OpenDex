@@ -50,11 +50,7 @@ Geliştirirken buraya satır ekle; çeviri turundan sonra sil. (`npm run i18n:to
 
 | Anahtar(lar) | Nerede (dosya / ekran) | Not |
 |---|---|---|
-| flyout.devam_et, flyout.ekran, flyout.telefon_sesi, flyout.tum_pencere_ayarlari | flyout/panes/*.jsx — tepsi paneli (376 px) | tr+en yazıldı. `ekran` bir anahtarın altındaki kısa addır |
-| flyout.alan, flyout.uyarlanan, flyout.sabit_boyut | flyout/WindowTuning.jsx — tepsi paneli, dar karolar (≈82 ve 104 px) | tr+en yazıldı. `alan` = mantıksal alan kipinin kısa adı; `uyarlanan` / `sabit_boyut` = çözünürlük grup başlıkları |
-| flyout.telefonda_ayar_yok, flyout.esitleme_mikserde, flyout.ses_yuvarlak_ipucu | flyout/panes/WindowPane.jsx, ui/RouteDot.jsx — tepsi paneli | tr+en yazıldı |
-| flyout.uygula, flyout.onizleme | flyout/WindowTuning.jsx — tepsi paneli, yoğunluk kipine bakarken başlıktaki düğme ve rozet (dar: ≈60 px) | tr+en yazıldı. `onizleme` = henüz uygulanmamış değerin rozeti |
-| standby.* (6 anahtar) | standby/StandbyPanel.jsx — kapalıyken tepsi simgesine tıklayınca açılan panel | tr+en yazıldı. `{{key}}` kısayoldur, çevrilmez; panel 300 px, metinler kısa kalsın |
+| `wintoast.*` (17), `errors.call_not_ringing`, `errors.call_action_failed` | Ayarlar › Güç & Cihaz › Windows ve Windows bildirimlerinin üstündeki yazılar | Düğme yazıları kısa kalmalı (Aç / Reddet / Kopyala); `{{code}}` ve `{{reason}}` korunur. 2026-12-16 |
 
 ## Metni değişenler (çeviri eskidi, otomatik bulunamaz)
 
