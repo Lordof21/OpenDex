@@ -1,20 +1,19 @@
-// Bildirim panelinin alt "bugün" alanı: tarih kartı + hafta şeridi (açılınca tam ay) + odak sayacı.
+// Bildirim panelinin alt "bugün" alanı, Windows'un düzeninde: kapalıyken tek satır tarih + ok, altında odak sayacı; açılınca tam ay.
 // Başlığın tamamı açma/kapama düğmesidir. Haftanın ilk günü ve gün adları dilin yerel ayarından gelir (calendarModel.js).
-// Tepsi panelinin dilinde: bugün mürekkep dairede ve hafta şeridi ile ay arasında YERİNE UÇAR (paylaşılan düzen).
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ChevronDown, ChevronLeft, ChevronRight, Minus, Play, Plus, Square } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ChevronUp, Minus, Play, Plus, Square } from 'lucide-react';
 import { cn } from '../lib/utils.js';
 import { EASE_SLIDE, EASE_OUT } from '../notifications/notificationMotion.js';
 import { activeLocale, t } from '../i18n/index.js';
-import { focusProgress, monthCells, sameDay, weekOf, weekStartIndex, weekdayNames } from './calendarModel.js';
+import { focusProgress, monthCells, weekStartIndex, weekdayNames } from './calendarModel.js';
 
 const ICON_BUTTON = 'grid size-7 place-items-center rounded-full text-muted-foreground outline-none transition-[background-color,color,transform] duration-150 hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring active:scale-90 cursor-pointer';
 const INK = { type: 'spring', stiffness: 420, damping: 40, mass: 0.8 };
 
-/** Today's ink: one element that travels between the week strip and the month. */
+/** Today's ink: the filled circle behind today's number. */
 function TodayInk() {
-  return <motion.span layoutId="calendar-today" aria-hidden="true" className="absolute inset-0 rounded-full bg-primary" transition={INK} />;
+  return <span aria-hidden="true" className="absolute inset-0 rounded-full bg-primary" />;
 }
 const slide = (open) => ({
   initial: { height: 0, opacity: 0 },
@@ -49,7 +48,7 @@ function FocusRing({ progress, children }) {
 
 function FocusRow({ minutes, onMinutes, active, clock, onToggle }) {
   return (
-    <div className="mx-2 mb-2 flex h-[52px] items-center justify-between gap-3 rounded-2xl border border-border/70 bg-card px-3 shadow-xs">
+    <div className="flex h-[52px] items-center justify-between gap-3 border-t border-border/70 px-3">
       {active ? (
         <div className="flex min-w-0 items-center gap-3">
           <FocusRing progress={focusProgress(clock, minutes)}>
@@ -135,11 +134,7 @@ export default function CalendarDock({ now, focus, reduced }) {
   const cells = monthCells(cursor.year, cursor.month, start);
   const atCurrentMonth = cursor.month === date.getMonth() && cursor.year === date.getFullYear();
   const names = weekdayNames(locale, start, 'short');
-  const narrow = weekdayNames(locale, start, 'narrow');
-  const week = weekOf(date, start);
-  const badgeDay = new Intl.DateTimeFormat(locale, { weekday: 'short' }).format(date);
-  const longDay = new Intl.DateTimeFormat(locale, { weekday: 'long' }).format(date);
-  const longDate = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', year: 'numeric' }).format(date);
+  const todayLabel = new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long' }).format(date);
 
   return (
     <motion.section
@@ -151,42 +146,15 @@ export default function CalendarDock({ now, focus, reduced }) {
         onClick={toggle}
         aria-expanded={expanded}
         aria-label={expanded ? t('taskbar.takvimi_kucult') : t('taskbar.takvimi_genislet')}
-        className="group/date flex w-full items-center gap-3 px-4 pb-2.5 pt-3 text-left outline-none transition-colors hover:bg-accent/30 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring cursor-pointer"
+        className="group/date flex h-12 w-full items-center justify-between gap-3 pl-4 pr-2 text-left outline-none transition-colors hover:bg-accent/30 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring cursor-pointer"
       >
-        <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-primary leading-none text-primary-foreground shadow-xs transition-transform duration-200 group-hover/date:-rotate-3">
-          <span className="grid place-items-center gap-0.5">
-            <span className="text-[11.5px] font-semibold opacity-90">{badgeDay}</span>
-            <span className="text-[20px] font-bold tabular-nums">{date.getDate()}</span>
-          </span>
-        </span>
-        <span className="min-w-0 flex-1 leading-tight">
-          <span className="block truncate text-[15px] font-semibold leading-5 capitalize">{longDay}</span>
-          <span className="block truncate text-[12px] capitalize text-muted-foreground">{longDate}</span>
-        </span>
-        <motion.span animate={{ rotate: expanded ? 180 : 0 }} transition={{ duration: 0.24, ease: EASE_OUT }} className="grid size-7 place-items-center rounded-full text-muted-foreground transition-colors group-hover/date:bg-muted group-hover/date:text-foreground">
-          <ChevronDown className="size-4" />
+        <span className="min-w-0 truncate text-[14px] font-semibold first-letter:uppercase">{todayLabel}</span>
+        <motion.span animate={{ rotate: expanded ? 180 : 0 }} transition={{ duration: 0.24, ease: EASE_OUT }} className="grid size-8 shrink-0 place-items-center rounded-xl text-muted-foreground transition-colors group-hover/date:bg-muted group-hover/date:text-foreground">
+          <ChevronUp className="size-4" />
         </motion.span>
       </button>
 
       <AnimatePresence initial={false}>
-        {!expanded && (
-          <motion.div key="week" {...(reduced ? {} : slide(true))} className="overflow-hidden">
-            <div className="grid grid-cols-7 gap-0.5 px-3 pb-2.5" aria-hidden="true">
-              {week.map((day, i) => {
-                const today = sameDay(day, date);
-                return (
-                  <span key={i} className="grid place-items-center gap-0.5 py-0.5">
-                    <span className="text-[11px] font-semibold text-muted-foreground">{narrow[i]}</span>
-                    <span className={cn('relative grid size-8 place-items-center rounded-full text-[13px] font-medium tabular-nums', today ? 'z-10 font-bold text-primary-foreground' : 'text-foreground/80')}>
-                      {today && <TodayInk />}
-                      <span className="relative">{day.getDate()}</span>
-                    </span>
-                  </span>
-                );
-              })}
-            </div>
-          </motion.div>
-        )}
         {expanded && (
           <motion.div key="month" {...(reduced ? {} : slide(true))} className="overflow-hidden">
             <div className="px-4 pb-3" onWheel={onWheel}>
@@ -251,7 +219,6 @@ export default function CalendarDock({ now, focus, reduced }) {
                       const inMonth = day >= 1 && day <= totalDays;
                       const today = inMonth && atCurrentMonth && day === date.getDate();
                       return (
-                        // A circle of the week strip's size, so today's ink keeps its shape on the way.
                         <span key={index} className="grid h-8 select-none place-items-center tabular-nums">
                           <span
                             className={cn(

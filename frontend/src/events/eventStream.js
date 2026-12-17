@@ -413,6 +413,7 @@ export function connectEventStream() {
   };
   socket.onclose = () => {
     socket = null;
+    notifyEventListeners({ type: '__stream_closed', payload: {} });
     onStreamClosed();
   };
 }

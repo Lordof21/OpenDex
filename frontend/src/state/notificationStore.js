@@ -8,6 +8,15 @@ import { useSystemStore } from './systemStore.js';
 import { t as tt } from '../i18n/index.js';
 import { noteMediaCommand } from '../audioFocus/focusNudge.js';
 
+// Set while something outside the page announces notifications (Windows notifications, winToasts/): its sound replaces the chime.
+let announcedElsewhere = null;
+export function setExternalAnnouncer(fn) {
+  announcedElsewhere = fn;
+}
+
+// Each heads-up arrival, numbered: a new message under the same id is the same card and must still get its own countdown.
+let toastSeq = 0;
+
 // Paket başına zamanlayıcılar (store durumu DEĞİL: yalnızca uygulama koruması, arayüz bunlardan render etmez).
 const artRetryTimers = new Map(); // pkg -> { trackId, timers[] }   kapak gelmeyen yeni şarkıda `fresh` okuma merdiveni
 const verifyTimers = new Map(); //   pkg -> timers[]                DeX eyleminden sonra telefondaki gerçek durumu doğrulama
@@ -145,11 +154,12 @@ export const useNotificationStore = create((set, get) => ({
       let updatedToasts = state.activeToasts;
       if (!isOngoing) {
         const filteredToasts = state.activeToasts.filter((t) => t.id !== item.id);
-        updatedToasts = [itemWithUnread, ...filteredToasts].slice(0, 3);
+        toastSeq += 1;
+        updatedToasts = [{ ...itemWithUnread, toastSeq }, ...filteredToasts].slice(0, 3);
       }
 
       // Sound: NEVER play sound for media player or ongoing system notifications!
-      if (state.soundEnabled && !isOngoing) {
+      if (state.soundEnabled && !isOngoing && !announcedElsewhere?.()) {
         playNotificationEarcon();
       }
 

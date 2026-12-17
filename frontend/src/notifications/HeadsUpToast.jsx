@@ -24,7 +24,13 @@ const HeadsUpToast = React.forwardRef(function HeadsUpToast({ toast, index = 0, 
   // Remaining-time timer: pausing keeps what is left instead of restarting the full duration.
   const remainingRef = useRef(TOAST_DURATION_MS);
   const startedRef = useRef(0);
+  const arrivalRef = useRef(toast.toastSeq);
   useEffect(() => {
+    // A new message in this card (also one that brings it back while it fades out, its timer already spent): the full time again.
+    if (arrivalRef.current !== toast.toastSeq) {
+      arrivalRef.current = toast.toastSeq;
+      remainingRef.current = TOAST_DURATION_MS;
+    }
     if (paused) return undefined;
     startedRef.current = Date.now();
     const timer = setTimeout(() => dismissToast(toast.id), remainingRef.current);
@@ -32,7 +38,7 @@ const HeadsUpToast = React.forwardRef(function HeadsUpToast({ toast, index = 0, 
       clearTimeout(timer);
       remainingRef.current = Math.max(400, remainingRef.current - (Date.now() - startedRef.current));
     };
-  }, [paused, toast.id, dismissToast]);
+  }, [paused, toast.id, toast.toastSeq, dismissToast]);
 
   const model = toCardModel(toast);
 
@@ -70,6 +76,7 @@ const HeadsUpToast = React.forwardRef(function HeadsUpToast({ toast, index = 0, 
           !stacked && (
             <span className="absolute inset-x-0 bottom-0 h-[2px] overflow-hidden bg-notification-hover/60" aria-hidden="true">
               <span
+                key={toast.toastSeq}
                 className="notif-countdown notif-progress block h-full"
                 style={{
                   animationDuration: `${TOAST_DURATION_MS}ms`,

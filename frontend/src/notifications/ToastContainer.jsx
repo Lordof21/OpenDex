@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, LayoutGroup } from 'framer-motion';
 import { useNotificationStore } from '../state/notificationStore.js';
 import HeadsUpToast from './HeadsUpToast.jsx';
@@ -9,7 +9,23 @@ import { t } from '../i18n/index.js';
 export default function ToastContainer() {
   const activeToasts = useNotificationStore((s) => s.activeToasts);
   const [hover, setHover] = useState(false);
+  const stackRef = useRef(null);
+  const empty = activeToasts.length === 0;
   const expanded = hover || activeToasts.length <= 1;
+
+  // A card that goes away under the pointer sends no mouseleave. Without these two, the pause outlives it and the next
+  // notification stays on screen: nothing listed means nothing is hovered, and a pointer seen elsewhere has left.
+  useEffect(() => {
+    if (empty) setHover(false);
+  }, [empty]);
+  useEffect(() => {
+    if (!hover) return undefined;
+    const onMove = (event) => {
+      if (!stackRef.current?.contains(event.target)) setHover(false);
+    };
+    document.addEventListener('pointermove', onMove);
+    return () => document.removeEventListener('pointermove', onMove);
+  }, [hover]);
 
   return (
     <aside
@@ -18,8 +34,9 @@ export default function ToastContainer() {
       className="pointer-events-none fixed right-4 top-4 z-headsUpToast w-[min(23rem,calc(100vw-2rem))]"
     >
       <div
+        ref={stackRef}
         className="pointer-events-auto relative flex flex-col gap-2.5"
-        onMouseEnter={() => setHover(true)}
+        onMouseEnter={() => setHover(!empty)}
         onMouseLeave={() => setHover(false)}
       >
         <LayoutGroup>
