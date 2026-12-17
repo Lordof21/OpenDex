@@ -66,9 +66,9 @@ class _Audio:
 
 async def _manager(tmp_path, monkeypatch) -> WindowManager:
     await settings_db.init(tmp_path / "settings.db")
-    monkeypatch.setattr(wm_module, "ScrcpyServer", _Server)
+    monkeypatch.setattr(wm_module.opening, "ScrcpyServer", _Server)
     monkeypatch.setattr(reconfigure_module, "ScrcpyServer", _Server)
-    monkeypatch.setattr(wm_module, "coordinate_window_lifecycle", lambda **kw: asyncio.sleep(0))
+    monkeypatch.setattr(wm_module.opening, "coordinate_window_lifecycle", lambda **kw: asyncio.sleep(0))
     wm = WindowManager(
         adb=None, settings=Settings(UNFREEZE_GRACE_DELAY_S=0), events=EventBus(),
         broadcasters=BroadcasterRegistry(), session_audio=_Audio(), capability_probe=_Probe(), device_manager=None,

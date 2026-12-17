@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.windows import cdp_refresher as cr
+from app.windows import cdp_refresh as cr
 
 
 def test_the_verdict_needs_a_real_width_change_and_a_symptom():
@@ -107,7 +107,7 @@ def test_a_reload_that_the_app_did_itself_gets_the_locator_of_before_the_move_to
     """The page that reloaded itself reports the top: what was read BEFORE (y, containers, locator) is the truth for the same page."""
     import inspect
 
-    assert '("t", "playing", "y", "c", "l")' in inspect.getsource(cr.BrowserTabAutoAttachWatcher)
+    assert '("t", "playing", "y", "c", "l")' in inspect.getsource(cr.session_decisions.DecisionMixin)
 
 
 def test_the_nudge_carries_a_locator_and_drops_one_that_is_malformed():

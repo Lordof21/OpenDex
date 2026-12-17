@@ -101,7 +101,7 @@ def tasks(monkeypatch):
 
 
 async def _manager(monkeypatch, tmp_db, phone, daemon=None, **settings):
-    monkeypatch.setattr(wm_module, "ScrcpyServer", _Server)
+    monkeypatch.setattr(wm_module.opening, "ScrcpyServer", _Server)
     monkeypatch.setattr(reconfigure_module, "ScrcpyServer", _Server)
     defaults = dict(
         UNFREEZE_GRACE_DELAY_S=0, DENSITY_REFRESH_VERIFY_TIMEOUT_S=0.6, DENSITY_REFRESH_POLL_S=0.05,
@@ -307,7 +307,7 @@ async def test_closing_a_window_schedules_the_cached_process_cleanup(monkeypatch
         scheduled.append(name)
         coro.close()
 
-    monkeypatch.setattr(wm_module, "spawn_background", fake_spawn)
+    monkeypatch.setattr(wm_module.closing, "spawn_background", fake_spawn)
     await manager.close_window(handle.window_id)
 
     assert any(n and n.startswith("density-discard-") for n in scheduled)

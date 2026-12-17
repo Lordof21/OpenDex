@@ -21,8 +21,8 @@ ADB_MODULE = "device/adb.py"
 # attribute name -> {module (relative to app/): why it may call it}
 ADB_ONLY_ENTRY_POINTS = {
     "shell_direct": {
-        "device/device_daemon_client.py": "the daemon's own lifecycle: pgrep / pkill / spawn — it is not there yet, or it is what is being killed",
-        "main.py": "pkill of a stale daemon after a jar update — the daemon would be killing its own shell",
+        "device/device_daemon_client/connection.py": "the daemon's own lifecycle: pgrep / pkill / spawn — it is not there yet, or it is what is being killed",
+        "bootstrap/session.py": "pkill of a stale daemon after a jar update — the daemon would be killing its own shell",
         "device/usb_stability.py": "runs before the daemon exists and restarts adbd (`svc usb …`), which kills the daemon — a command through it would die with the reply",
         "telemetry/hub.py": "the fallback round-trip probe, which must time adb itself (not the daemon) when the daemon cannot be pinged",
     },
@@ -72,7 +72,7 @@ def bypasses(module, tree):
         elif name == "create_subprocess_exec":
             found.append(f"{module}:{call.lineno} starts a process of its own — adb processes belong to Adb")
     for node in ast.walk(tree):
-        if isinstance(node, ast.Attribute) and node.attr in {"ADB_PATH", "adb_path"} and module not in {"config.py", "main.py"}:
+        if isinstance(node, ast.Attribute) and node.attr in {"ADB_PATH", "adb_path"} and module not in {"config.py", "bootstrap/context.py"}:
             found.append(f"{module}:{node.lineno} reads the adb binary path — only Adb launches it")
     return found
 

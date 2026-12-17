@@ -15,7 +15,7 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from .cdp_refresher import get_json, open_cdp_session
+from .cdp_refresh import get_json, open_cdp_session
 
 if TYPE_CHECKING:
     from ..device.adb import Adb

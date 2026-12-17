@@ -91,7 +91,7 @@ def _no_gateway(monkeypatch):
     from app.device import network_utils
 
     monkeypatch.setattr(network_utils, "get_windows_gateway_ip", AsyncMock(return_value=None))
-    monkeypatch.setattr("app.main.asyncio.sleep", AsyncMock())
+    monkeypatch.setattr("app.bootstrap.transport.asyncio.sleep", AsyncMock())
 
 
 @pytest.mark.asyncio
@@ -189,7 +189,7 @@ async def test_windows_are_parked_on_the_phone_and_rebuilt_on_the_new_transport(
     async def fake_unfreeze(wid):
         wm._sessions[wid].server, wm._sessions[wid].state.frozen = new_server, False
 
-    monkeypatch.setattr(wm_module, "move_task_to_display", fake_move)
+    monkeypatch.setattr(wm_module.parking, "move_task_to_display", fake_move)
     monkeypatch.setattr(deep_navigator, "find_task_id_for_package", fake_find)
     monkeypatch.setattr(wm_module.android_shell, "bring_to_front", AsyncMock())
     wm._reconfigure.freeze, wm._reconfigure.unfreeze = fake_freeze, fake_unfreeze
@@ -209,14 +209,14 @@ async def test_windows_are_parked_on_the_phone_and_rebuilt_on_the_new_transport(
 # `adb tcpip` opens a port that asks for no password. It is closed with `adb usb` when the session ends (disconnect, exit, the start of
 # the next bind) — only when the user's setting says so, only the plain-TCP port, never a pairing-code (TLS) session.
 def _closing(monkeypatch, *, setting="ask", choice=None, tcp_port="5555", serial=WIFI):
-    from app import main as main_module
+    from app.bootstrap import transport as transport_module
 
     ctx = _ctx(tcp_port=tcp_port)
     ctx.serial = serial
     ctx.adb.usb = AsyncMock(side_effect=lambda *a, **k: ctx.order.append("usb"))
     ctx.tcpip_exit_choice = choice
     settings = MagicMock(adb_tcpip_on_exit=setting)
-    monkeypatch.setattr(main_module.settings_db, "get_project_settings", AsyncMock(return_value=settings))
+    monkeypatch.setattr(transport_module.settings_db, "get_project_settings", AsyncMock(return_value=settings))
     return ctx
 
 
@@ -280,8 +280,8 @@ async def test_a_failing_restart_or_unreadable_setting_never_raises(monkeypatch)
     ctx = _closing(monkeypatch)
     ctx.adb.usb = AsyncMock(side_effect=AdbError(["usb"], 1, "error: closed"))         # the transport dies with the restart
     assert await ctx.close_tcpip(WIFI, reason="shutdown") is True
-    from app import main as main_module
-    monkeypatch.setattr(main_module.settings_db, "get_project_settings", AsyncMock(side_effect=RuntimeError("no db")))
+    from app.bootstrap import transport as transport_module
+    monkeypatch.setattr(transport_module.settings_db, "get_project_settings", AsyncMock(side_effect=RuntimeError("no db")))
     assert await ctx.close_tcpip(WIFI, reason="shutdown") is False
 
 

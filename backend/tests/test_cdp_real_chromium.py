@@ -1,4 +1,4 @@
-"""The page-side scripts of cdp_refresher in a REAL Chromium (headless Chrome driven over CDP, the way the backend drives the phone's Chrome).
+"""The page-side scripts of cdp_refresh in a REAL Chromium (headless Chrome driven over CDP, the way the backend drives the phone's Chrome).
 
 What the mock-socket tests cannot say: whether the user's place (the locator, cdp_locator.py) survives another window width AND another
 site variant — a desktop and a mobile page with different markup — whether a page that sized itself in script is recognised, whether text
@@ -23,7 +23,7 @@ import urllib.request
 import pytest
 import websockets
 
-from app.windows import cdp_refresher as cr
+from app.windows import cdp_refresh as cr
 
 _CANDIDATES = [
     r"C:\Program Files\Google\Chrome\Application\chrome.exe",

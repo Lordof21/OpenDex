@@ -342,7 +342,7 @@ async def _watch_browser_tabs(adb: Adb, serial: str, pkg_name: str, wlog: loggin
     window the mobile site, a tablet / DeX one the desktop site) and ``dpi`` gives them the window's real scale (Chrome would otherwise run them
     at x1.2 of it). Never raises, never holds the window up."""
     try:
-        from .cdp_refresher import start_window_watcher
+        from .cdp_refresh import start_window_watcher
         from .web_inspector import inspect_app_runtime
         profile = await asyncio.wait_for(inspect_app_runtime(adb, serial, pkg_name), timeout=3.0)
         if profile.is_browser_cdp and profile.cdp_socket:
@@ -520,7 +520,7 @@ async def coordinate_window_lifecycle(
             )
 
         # 4b. A browser in a window: its tabs follow the WINDOW's mode (desktop site) for as long as the window lives — a tab the phone
-        #     loaded as the mobile site is switched (video and scroll kept), new tabs start as desktop (cdp_refresher watcher).
+        #     loaded as the mobile site is switched (video and scroll kept), new tabs start as desktop (cdp_refresh watcher).
         if auto_start and not is_app_lock_flow:
             window = sessions.get(win_id)
             await _watch_browser_tabs(

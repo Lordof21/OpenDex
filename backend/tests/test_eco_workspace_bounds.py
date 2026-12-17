@@ -97,7 +97,7 @@ class _FakeSettings:
 @pytest.fixture(autouse=True)
 def _patch_scrcpy(monkeypatch):
     import app.windows.eco_workspace as mod
-    monkeypatch.setattr(mod, "ScrcpyServer", _FakeScrcpyServer)
+    monkeypatch.setattr(mod.manager, "ScrcpyServer", _FakeScrcpyServer)
 
 
 @pytest.fixture(autouse=True)

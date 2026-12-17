@@ -20,8 +20,8 @@ import pytest
 
 from app.config import Settings
 from app.schemas.settings import ProjectSettings
-from app.windows import cdp_refresher as cr
-from app.windows.cdp_refresher import (
+from app.windows import cdp_refresh as cr
+from app.windows.cdp_refresh import (
     _build_nudge_script,
     _find_active_page_target,
     _landed_on_stale_page,
@@ -89,7 +89,7 @@ class FakeWebSocket:
 
 def document_ready(session_id: str | None = None) -> list[dict]:
     """What a tab sends when a reload / navigation has brought its NEW document and that document is ready: the main frame navigated,
-    then DOMContentLoaded — the restore's cue (cdp_refresher._DOCUMENT_READY_EVENT)."""
+    then DOMContentLoaded — the restore's cue (cdp_refresh._DOCUMENT_READY_EVENT)."""
     extra = {"sessionId": session_id} if session_id else {}
     return [
         {"method": "Page.frameNavigated", "params": {"frame": {"id": "F", "url": "https://a.example/"}}, **extra},
@@ -442,13 +442,13 @@ async def test_bidirectional_handoff_and_reclaim_cdp_integration():
 
     with (
         patch("app.device.deep_navigator.find_task_id_for_package", AsyncMock(return_value="999")),
-        patch("app.windows.handoff_manager.move_task_to_display", AsyncMock(return_value=True)),
+        patch("app.windows.handoff_manager.deps.move_task_to_display", AsyncMock(return_value=True)),
         patch("app.device.android_shell.bring_to_front", AsyncMock(return_value="OK")),
-        patch("app.windows.handoff_manager.inspect_app_runtime", AsyncMock(
+        patch("app.windows.handoff_manager.deps.inspect_app_runtime", AsyncMock(
             return_value=MagicMock(is_browser_cdp=True, cdp_socket="chrome_devtools_remote", is_pure_native=False, has_web_engine=True)
         )),
-        patch("app.windows.handoff_manager.capture_browser_scroll_state", AsyncMock(return_value=captured_scroll)) as mock_capture,
-        patch("app.windows.handoff_manager.refresh_browser_layout_inplace", AsyncMock(return_value=True)) as mock_refresh,
+        patch("app.windows.handoff_manager.deps.capture_browser_scroll_state", AsyncMock(return_value=captured_scroll)) as mock_capture,
+        patch("app.windows.handoff_manager.deps.refresh_browser_layout_inplace", AsyncMock(return_value=True)) as mock_refresh,
     ):
         # 1. Handoff: DeX -> Phone
         handoff_ok = await handoff.handoff_to_phone("win-chrome")
@@ -855,7 +855,7 @@ async def test_frozen_tabs_cannot_hold_the_refresh_for_seconds():
 
 @pytest.mark.asyncio
 async def test_active_tab_is_found_even_when_earlier_tabs_do_not_answer():
-    from app.windows.cdp_refresher import _find_active_page_target
+    from app.windows.cdp_refresh import _find_active_page_target
 
     tabs = _many_tabs(6)
     visible_ws = FakeWebSocket("tab_4", is_visible=True)

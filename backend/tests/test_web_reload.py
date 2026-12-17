@@ -1,4 +1,4 @@
-"""web_reload.py + cdp_refresher.soft_reload_active_tab — the user's explicit "Sayfayı yenile" for a Chromium-based window.
+"""web_reload.py + cdp_refresh.soft_reload_active_tab — the user's explicit "Sayfayı yenile" for a Chromium-based window.
 
 Contract: a NORMAL reload (cache honoured) of the FOREGROUND tab only; never part of an automatic path; whether a window has
 a page to reload is asked of the phone, not answered from a list of browser names.
@@ -11,7 +11,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from app.windows import web_reload
-from app.windows.cdp_refresher import soft_reload_active_tab
+from app.windows.cdp_refresh import soft_reload_active_tab
 from app.windows.web_inspector import AppRuntimeProfile
 
 from test_cdp_layout_integration import FakeCdpAdb, FakeWebSocket

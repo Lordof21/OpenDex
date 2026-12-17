@@ -496,7 +496,7 @@ async def test_clock_estimate_keeps_its_own_fix_on_the_phones_clock_and_answers_
         await asyncio.sleep(0.01)
         assert client._writer.written.decode().count("ping") == sent
 
-        monkeypatch.setattr(module, "_CLOCK_REFRESH_AFTER_NS", 0)                   # stale: answered at once, refreshed behind
+        monkeypatch.setattr(module.audio, "_CLOCK_REFRESH_AFTER_NS", 0)                   # stale: answered at once, refreshed behind
         assert await client.clock_estimate() is not None
         await asyncio.sleep(0.2)
         assert client._writer.written.decode().count("ping") > sent
@@ -549,7 +549,7 @@ async def test_a_metered_rpc_is_counted_under_its_name_and_a_carried_shell_comma
     from app.telemetry.adb_meter import AdbMeter
 
     meter = AdbMeter()
-    monkeypatch.setattr(module, "adb_meter", meter)
+    monkeypatch.setattr(module.rpc, "adb_meter", meter)
     client = _connected_client()
     asyncio.ensure_future(client.get_hardware_states())
     await asyncio.sleep(0)

@@ -3,7 +3,7 @@
 Why a button and not a reflex: after a resize a web page can come out wrong (text laid out for the old width, a stale zoom).
 Reloading it by itself after every resize would reload a page the user is reading — lost form input, restarted media and one
 more full render on the phone's CPU per resize. So the cheap, safe thing is offered when it is needed and costs nothing when
-it is not: a NORMAL reload of the foreground tab through the DevTools socket (cdp_refresher.soft_reload_active_tab) — the app,
+it is not: a NORMAL reload of the foreground tab through the DevTools socket (cdp_refresh.soft_reload_active_tab) — the app,
 its other tabs and the process are untouched.
 
 Package-agnostic: whether a window has a page to reload is asked of the phone (a DevTools socket that really belongs to the
@@ -15,7 +15,7 @@ import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from .cdp_refresher import soft_reload_active_tab
+from .cdp_refresh import soft_reload_active_tab
 from .mirror_packages import is_internal_package
 from .web_inspector import inspect_app_runtime
 

@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Any, Callable
 
 from ..device import android_shell
 from ..events import EventBus
-from .cdp_refresher import refresh_browser_layout_inplace, start_browser_auto_attach_watcher
+from .cdp_refresh import refresh_browser_layout_inplace, start_browser_auto_attach_watcher
 from .web_inspector import inspect_app_runtime
 
 if TYPE_CHECKING:

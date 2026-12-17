@@ -148,7 +148,7 @@ async def test_a_handoff_whose_move_fails_is_reported_as_failed(mock_adb, events
     events.on("app_handoff_to_phone", lambda **data: announced.append(data))
 
     with patch("app.device.deep_navigator.find_task_id_for_package", AsyncMock(return_value="888")), \
-            patch("app.windows.handoff_manager.move_task_to_display", AsyncMock(side_effect=RuntimeError("adb: timed out"))):
+            patch("app.windows.handoff_manager.deps.move_task_to_display", AsyncMock(side_effect=RuntimeError("adb: timed out"))):
         ok = await handoff.handoff_to_phone("win-4")
 
     assert ok is False
@@ -553,11 +553,11 @@ async def test_browser_with_cdp_triggers_live_nudge_without_restarting_process(m
 
     with (
         patches[0], patches[1], patches[2],
-        patch("app.windows.handoff_manager.inspect_app_runtime", AsyncMock(
+        patch("app.windows.handoff_manager.deps.inspect_app_runtime", AsyncMock(
             return_value=MagicMock(is_browser_cdp=True, cdp_socket="chrome_devtools_remote", is_pure_native=False, has_web_engine=True)
         )),
-        patch("app.windows.handoff_manager.start_browser_auto_attach_watcher", start_watcher),
-        patch("app.windows.handoff_manager.refresh_browser_layout_inplace", nudge),
+        patch("app.windows.handoff_manager.deps.start_browser_auto_attach_watcher", start_watcher),
+        patch("app.windows.handoff_manager.deps.refresh_browser_layout_inplace", nudge),
     ):
         assert await handoff.handoff_to_phone("win-3") is True
 
@@ -671,7 +671,7 @@ async def test_enter_freeform_via_shell_triggers_mode_5_transition(mock_adb, eve
     """_enter_freeform_via_shell, tam ekrandaki görevi am start --windowingMode 5 ile HyperOS Shell geçişine sokar."""
     handoff, session, density, _log, _phases, patches = _prelanding_rig(mock_adb, events, settings, prelanding_setting=False)
     with (
-        patch("app.windows.handoff_manager.read_task_windowing", AsyncMock(return_value=MagicMock(found=True, windowing_mode=1))),
+        patch("app.windows.handoff_manager.deps.read_task_windowing", AsyncMock(return_value=MagicMock(found=True, windowing_mode=1))),
         patch("app.device.android_shell.bring_to_front", AsyncMock(return_value="OK")) as mock_bring_to_front,
         patch("asyncio.sleep", AsyncMock()),
     ):
@@ -932,7 +932,7 @@ async def test_the_phone_is_woken_while_the_apps_runtime_is_read_not_before_it(m
     with (
         patches[0], patches[1], patches[2],
         patch("app.device.android_shell.wake_and_unlock", wake),
-        patch("app.windows.handoff_manager.inspect_app_runtime", probe),
+        patch("app.windows.handoff_manager.deps.inspect_app_runtime", probe),
     ):
         assert await handoff.handoff_to_phone("win-3") is True
 
@@ -1045,10 +1045,10 @@ def _browser_rig(mock_adb, events, settings, monkeypatch, *, reloaded_front=Fals
     monkeypatch.setattr(settings, "HANDOFF_PRELANDING_STABILIZE_S", 0.0)
     monkeypatch.setattr(settings, "HANDOFF_PRELANDING_QUIET_STABILIZE_S", 0.0)
     monkeypatch.setattr("app.windows.handoff_manager.android_shell.phone_size", AsyncMock(return_value=(1220, 2712)))
-    monkeypatch.setattr("app.windows.handoff_manager.inspect_app_runtime", AsyncMock(
+    monkeypatch.setattr("app.windows.handoff_manager.deps.inspect_app_runtime", AsyncMock(
         return_value=MagicMock(is_browser_cdp=True, cdp_socket="chrome_devtools_remote", is_pure_native=False, has_web_engine=True)))
     capture = AsyncMock(return_value={"url": "https://a.example/", "scrollY": 900})
-    monkeypatch.setattr("app.windows.handoff_manager.capture_browser_scroll_state", capture)
+    monkeypatch.setattr("app.windows.handoff_manager.deps.capture_browser_scroll_state", capture)
 
     async def settled(*_a, **_k):
         log.append("SETTLED")
@@ -1061,9 +1061,9 @@ def _browser_rig(mock_adb, events, settings, monkeypatch, *, reloaded_front=Fals
         start_watcher.args = (key, phone_dpr, resume)
         return watcher
 
-    monkeypatch.setattr("app.windows.handoff_manager.start_browser_auto_attach_watcher", start_watcher)
+    monkeypatch.setattr("app.windows.handoff_manager.deps.start_browser_auto_attach_watcher", start_watcher)
     nudge = AsyncMock(side_effect=lambda *a, **k: log.append("NUDGE") or True)
-    monkeypatch.setattr("app.windows.handoff_manager.refresh_browser_layout_inplace", nudge)
+    monkeypatch.setattr("app.windows.handoff_manager.deps.refresh_browser_layout_inplace", nudge)
     return handoff, session, log, patches, capture, start_watcher, nudge
 
 
@@ -1105,7 +1105,7 @@ async def test_a_handoff_that_fails_before_the_move_gives_the_window_its_own_wat
     handoff, session, log, patches, _capture, _start, _nudge = _browser_rig(mock_adb, events, settings, monkeypatch)
     monkeypatch.setattr(handoff, "_phone_foreground_task", AsyncMock(side_effect=RuntimeError("phone gone")))
     window_watcher = MagicMock()
-    monkeypatch.setattr("app.windows.handoff_manager.start_window_watcher", window_watcher)
+    monkeypatch.setattr("app.windows.handoff_manager.deps.start_window_watcher", window_watcher)
     with patches[0], patches[1], patches[2]:
         await handoff.handoff_to_phone("win-3")
     assert "WATCHER" in log and "MOVE_WCT" not in log

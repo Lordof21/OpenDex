@@ -70,7 +70,7 @@ def _build(monkeypatch, *, find_returns, move_raises: bool):
     from app.device import deep_navigator
     from app.device import android_shell
 
-    monkeypatch.setattr(hm_module, "move_task_to_display", _fake_move)
+    monkeypatch.setattr(hm_module.deps, "move_task_to_display", _fake_move)
     monkeypatch.setattr(deep_navigator, "find_task_id_for_package", _fake_find)
     monkeypatch.setattr(android_shell, "phone_density", _fake_dpi)
 

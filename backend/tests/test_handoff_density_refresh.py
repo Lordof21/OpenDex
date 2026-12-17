@@ -93,7 +93,7 @@ async def test_reclaim_restarts_the_process_that_moved_from_phone_density_to_the
     handoff = _handoff(phone, daemon, rec, cfg, session)
 
     with (
-        patch("app.windows.handoff_manager.move_task_to_display", AsyncMock()),
+        patch("app.windows.handoff_manager.deps.move_task_to_display", AsyncMock()),
         patch("app.device.android_shell.bring_to_front", AsyncMock()),
     ):
         assert await handoff.reclaim("win-test") is True
@@ -113,7 +113,7 @@ async def test_reclaim_does_not_kill_an_app_that_holds_a_media_session(tasks):
     handoff = _handoff(phone, daemon, rec, cfg, _session(phone.package))
 
     with (
-        patch("app.windows.handoff_manager.move_task_to_display", AsyncMock()),
+        patch("app.windows.handoff_manager.deps.move_task_to_display", AsyncMock()),
         patch("app.device.android_shell.bring_to_front", AsyncMock()),
     ):
         await handoff.reclaim("win-test")
@@ -129,7 +129,7 @@ async def test_reclaim_leaves_an_app_that_lets_android_rebuild_it_alone(tasks):
     handoff = _handoff(phone, daemon, rec, cfg, _session("com.example.plain"))
 
     with (
-        patch("app.windows.handoff_manager.move_task_to_display", AsyncMock()),
+        patch("app.windows.handoff_manager.deps.move_task_to_display", AsyncMock()),
         patch("app.device.android_shell.bring_to_front", AsyncMock()),
     ):
         await handoff.reclaim("win-test")
@@ -148,7 +148,7 @@ async def test_reclaim_does_not_restart_a_process_that_was_replaced_by_the_trans
         phone.reborn()  # the task could not be moved; the app was relaunched on the window under its density
 
     with (
-        patch("app.windows.handoff_manager.move_task_to_display", move_that_relaunches),
+        patch("app.windows.handoff_manager.deps.move_task_to_display", move_that_relaunches),
         patch("app.device.android_shell.bring_to_front", AsyncMock()),
     ):
         await handoff.reclaim("win-test")
@@ -164,7 +164,7 @@ async def test_reclaim_without_density_difference_touches_nothing(tasks):
     handoff = _handoff(phone, daemon, rec, cfg, _session(phone.package, dpi=520))  # window already at the phone's 520
 
     with (
-        patch("app.windows.handoff_manager.move_task_to_display", AsyncMock()),
+        patch("app.windows.handoff_manager.deps.move_task_to_display", AsyncMock()),
         patch("app.device.android_shell.bring_to_front", AsyncMock()),
     ):
         await handoff.reclaim("win-test")
@@ -183,7 +183,7 @@ async def test_handoff_to_phone_settles_the_process_on_the_window_display_before
     handoff = _handoff(phone, daemon, rec, cfg, _session(phone.package))
 
     with (
-        patch("app.windows.handoff_manager.move_task_to_display", AsyncMock()),
+        patch("app.windows.handoff_manager.deps.move_task_to_display", AsyncMock()),
         patch("app.device.android_shell.bring_to_front", AsyncMock(return_value="OK")),
         patch("app.device.android_shell.wake_and_unlock", AsyncMock()),
         patch.object(handoff, "_settle_phone_windowing", AsyncMock()),
@@ -214,7 +214,7 @@ async def test_reclaim_never_pulls_the_window_display_to_the_phone_density(tasks
     handoff = _handoff(phone, daemon, rec, cfg, _session(phone.package, dpi=180))
 
     with (
-        patch("app.windows.handoff_manager.move_task_to_display", AsyncMock()),
+        patch("app.windows.handoff_manager.deps.move_task_to_display", AsyncMock()),
         patch("app.device.android_shell.bring_to_front", AsyncMock()),
     ):
         await handoff.reclaim("win-test")
@@ -234,7 +234,7 @@ async def test_handoff_without_prelanding_never_pulls_the_window_display_to_the_
     handoff = _handoff(phone, daemon, rec, cfg, _session(phone.package, dpi=180))
 
     with (
-        patch("app.windows.handoff_manager.move_task_to_display", AsyncMock()),
+        patch("app.windows.handoff_manager.deps.move_task_to_display", AsyncMock()),
         patch("app.device.android_shell.bring_to_front", AsyncMock(return_value="OK")),
         patch("app.device.android_shell.wake_and_unlock", AsyncMock()),
         patch.object(handoff, "_settle_phone_windowing", AsyncMock()),
@@ -265,7 +265,7 @@ async def test_an_app_that_rebuilt_itself_on_the_move_gets_no_second_refresh(tas
         daemon.set_display_density = AsyncMock(side_effect=lambda *a, **k: phone.recreate() or True)
 
     with (
-        patch("app.windows.handoff_manager.move_task_to_display", move_and_rebuild),
+        patch("app.windows.handoff_manager.deps.move_task_to_display", move_and_rebuild),
         patch("app.device.android_shell.bring_to_front", AsyncMock(return_value="OK")),
         patch("app.device.android_shell.wake_and_unlock", AsyncMock()),
         patch.object(handoff, "_settle_phone_windowing", AsyncMock()),

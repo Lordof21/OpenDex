@@ -1,0 +1,326 @@
+"""AppContext, the transport part: USB <-> Wi-Fi switching and the password-less 5555 port."""
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import logging
+import time
+
+from ..device.adb import is_wireless
+from ..events import spawn_background
+from ..schemas import (
+    DeviceState,
+)
+from ..storage import settings_db
+from .common import _transport_of
+
+log = logging.getLogger("app.main")  # one logger for the whole composition root (logging_config keys on this name)
+
+
+class TransportSwitchError(RuntimeError):
+    """The USB -> Wi-Fi switch could not prove a wireless link; the session stays on USB.
+
+    `code` is the machine-readable reason the UI translates (the message is only a Turkish fallback):
+    `no_device` (nothing bound), `unverified` (no candidate address became THIS phone), `failed` (anything else)."""
+
+    def __init__(self, message: str = "", code: str = "failed") -> None:
+        super().__init__(message)
+        self.code = code
+
+
+# Android's own address as a Wi-Fi hotspot (tethering default) — tried last when the phone reports no Wi-Fi IP.
+HOTSPOT_DEFAULT_IP = "192.168.43.1"
+
+
+class TransportMixin:
+    async def switch_transport(self, new_serial: str) -> None:
+        """Seamlessly switches active session from USB to Wi-Fi without dropping windows or flashing pairing UI. If the
+        switch fails the session goes back to the previous link when that is still usable, else it ends cleanly (the
+        bootstrap binds whatever is available) — never a session left half-moved."""
+        async with self._session_lock:
+            if self.serial == new_serial:
+                return
+            old_serial, old_android_id = self.serial, self.android_id
+            if old_serial is None:
+                await self._bind_locked(new_serial)
+                return
+            if await self._is_other_phone(new_serial, old_android_id):
+                # Another phone, not another link of this one: its windows cannot move there. End this session (its
+                # windows close — the UI asked the user first) and bring the other phone up from scratch.
+                log.info("[SWITCH] %s başka bir telefon — oturum kapatılıp yeniden kuruluyor", new_serial)
+                await self._unbind_locked(disconnect_adb=False, restart_bootstrap=False, reason="device_switch")
+                await self._bind_locked(new_serial)
+                return
+            try:
+                await self._switch_locked(old_serial, new_serial)
+            except Exception as exc:
+                await self._recover_failed_switch(old_serial, old_android_id, new_serial, exc)
+                raise
+
+    async def _is_other_phone(self, serial: str, android_id: str | None) -> bool:
+        """Is `serial` a link of a DIFFERENT phone than `android_id`? False when either side cannot be told (the switch then
+        runs as a transport switch and fails cleanly if the link is unusable)."""
+        if not android_id:
+            return False
+        other = self.device_manager.android_id_of(serial)
+        if other is None:
+            with contextlib.suppress(Exception):
+                other = await self.device_manager.get_android_id(serial)
+        return other is not None and other != android_id
+
+    async def connect_device(self, serial: str) -> None:
+        """The user picked this link (Device Center, the connect dialog): it becomes the session — bound when there is none,
+        moved to when it is another link of the same phone, a clean change of session when it is another phone. Once it is
+        up, a pause the user's earlier disconnect put on automatic connecting ends. (Not before: the bootstrap would race
+        this choice for another phone. A choice that fails leaves the pause as it was.)"""
+        self._bind_retry_after = 0.0
+        if self.serial != serial:
+            await self.switch_transport(serial)
+        self.auto_connect_paused = False
+
+    async def _switch_locked(self, old_serial: str | None, new_serial: str) -> None:
+        # Same rationale as bind_device: a pairing listener from a still-open
+        # QR/pairing screen is now pointless once we're switching to a
+        # concrete serial, and would otherwise idle out with an
+        # alarming-looking (but harmless) traceback.
+        if self.pairing_listener_task and not self.pairing_listener_task.done():
+            self.pairing_listener_task.cancel()
+
+        log.info("Seamlessly switching transport from %s to %s", old_serial, new_serial)
+        self.serial = new_serial
+        await self.startup.reset("binding")
+        await self.startup.update(transport=_transport_of(new_serial), model=self.device_manager.cached_model(new_serial))
+        self.android_id = await self.device_manager.get_android_id(new_serial)
+        self.device_manager.remember_identity(new_serial, self.android_id)
+
+        # Stop background services on old serial (preserve notification cache for dedup)
+        await self._stop_services(clear_notifications=False)
+
+        # The daemon over the new link BEFORE anything else: the process on the phone survived the switch, only the
+        # forward and the socket are new — healthy in moments. Its greeting re-establishes per-app audio captures (the
+        # phone keeps them for a few seconds after the old link dropped), and the migration's own commands use it.
+        await self._bring_up_daemon(new_serial)
+        await self.startup.update(services="starting")
+        profile = await self.window_manager.bind_device(new_serial, self.android_id)
+        await self._optional("ses yönlendirme", self.app_audio.on_device_bound(new_serial, profile.android_api))
+        if old_serial:
+            await self.window_manager.migrate_transport(old_serial, new_serial)
+
+        await self._optional("termal izleme", self.thermal_monitor.start(new_serial, self._on_thermal))
+        await self._optional("yük izleme", self.load_monitor.start(new_serial))
+        await self.supervisor.start(new_serial, self.android_id)
+        await self._optional("bildirimler", self._call_sync(self.notifications.start, new_serial))
+        spawn_background(self._remember_device(new_serial))
+
+        # Emit device_connected with new transport — NEVER emit device_lost!
+        await self.event_bus.emit(
+            "device_connected",
+            android_id=self.android_id,
+            transport=_transport_of(new_serial),
+        )
+        await self.startup.update(device="bound", services="ready")
+        log.info("Seamless handover to %s complete! encoder_limit=%d", new_serial, profile.encoder_limit)
+
+    async def _recover_failed_switch(
+        self, old_serial: str | None, old_android_id: str | None, new_serial: str, exc: Exception,
+    ) -> None:
+        log.warning(
+            "[SWITCH] %s → %s geçişi başarısız (%s: %s) — önceki bağlantıya dönülüyor", old_serial, new_serial,
+            type(exc).__name__, exc,
+        )
+        self._bind_failures += 1
+        await self._announce_bind_failure(new_serial, exc)
+        await self._stop_services(clear_notifications=False)
+        usable = bool(old_serial and old_android_id) and any(
+            d.serial == old_serial and d.state == DeviceState.DEVICE for d in self.device_manager.current()
+        )
+        if usable:
+            try:
+                await self._resume_session(old_serial, old_android_id)
+                log.info("[SWITCH] oturum %s üzerinde sürüyor", old_serial)
+                return
+            except Exception as err:  # noqa: BLE001
+                log.warning("[SWITCH] önceki bağlantıya dönülemedi: %s: %s", type(err).__name__, err)
+        # Nothing to go back to: end the session cleanly — windows closed, UI told, the bootstrap binds what is there.
+        log.warning("[SWITCH] oturum sonlandırılıyor; açılış döngüsü kullanılabilir telefona yeniden bağlanacak")
+        await self._unbind_locked(disconnect_adb=False, pause_bootstrap_s=1.0, reason="switch_failed")
+
+    async def _resume_session(self, serial: str, android_id: str) -> None:
+        """Services back on a link the session already had (its windows are still there)."""
+        self.serial, self.android_id = serial, android_id
+        await self.startup.reset("binding")
+        await self.startup.update(transport=_transport_of(serial), model=self.device_manager.cached_model(serial))
+        await self._bring_up_daemon(serial)
+        profile = await self.window_manager.bind_device(serial, android_id)
+        await self._start_services(serial, profile)
+        await self.startup.update(device="bound", services="ready")
+
+    async def switch_to_tcpip(self, port: int = 5555) -> str:
+        """USB -> Wi-Fi with `adb tcpip`, windows included. Returns the verified wireless serial; raises
+        TransportSwitchError (still on USB, windows restored) when no wireless link could be proven.
+
+        1. The phone's Wi-Fi IPs are read over the still-stable USB link (right after `adb tcpip` adbd restarts and
+           every shell answers "error: closed" for ~1 s — reading then is the reported race).
+        2. adbd already listening on `port` (an earlier switch) → just connect; no restart, windows migrate live.
+        3. Otherwise the restart would kill every USB-started scrcpy server and with it the apps on their displays:
+           the device supervisor is stopped (the restart is not an unplug) and every window parked on the phone
+           first (WindowManager.quiesce_for_transport_switch); then `adb tcpip`, wait for adbd, connect.
+        4. Success = `ip:port` listed as `device` AND the same ANDROID_ID — only then does the session move
+           (switch_transport rebuilds the windows over Wi-Fi). Candidates: the phone's own IPs, then the PC's gateway
+           and the Android hotspot default (the PC on the phone's hotspot)."""
+        usb = self.serial
+        if usb is None:
+            raise TransportSwitchError("Bağlı cihaz yok.", code="no_device")
+        if ":" in usb:
+            return usb  # already wireless
+        ips = await self.device_manager.get_device_wifi_ips(usb, attempts=3)
+        self.transport_switching = True
+        quiesced = False
+        try:
+            if await self._adb_tcp_port(usb) == port:
+                wireless = await self._connect_wireless(ips, port)
+                if wireless:
+                    await self.switch_transport(wireless)
+                    return wireless
+            await self.supervisor.stop()
+            await self.window_manager.quiesce_for_transport_switch()
+            quiesced = True
+            await self.adb.tcpip(port, serial=usb)
+            await self._wait_for_device(usb, timeout_s=8.0)  # adbd back on USB (cable still in)
+            ips = ips or await self.device_manager.get_device_wifi_ips(usb, attempts=4)
+            wireless = await self._connect_wireless(ips, port)
+            if not wireless:
+                raise TransportSwitchError(
+                    "Kablosuz bağlantı doğrulanamadı — USB kablosunu ÇIKARMAYIN. Telefon ile bilgisayarın aynı ağda "
+                    "olduğundan ve güvenlik duvarının 5555 portunu engellemediğinden emin olun.",
+                    code="unverified",
+                )
+            await self.switch_transport(wireless)
+            return wireless
+        except BaseException:
+            if quiesced and self.serial == usb:
+                # Still on USB: bring the parked windows back here and resume supervision.
+                with contextlib.suppress(Exception):
+                    await self._wait_for_device(usb, timeout_s=5.0)
+                    await self.window_manager.rebuild_after_transport_switch()
+                with contextlib.suppress(Exception):
+                    await self.supervisor.start(usb, self.android_id)
+            raise
+        finally:
+            self.transport_switching = False
+
+    async def _adb_tcp_port(self, serial: str) -> int | None:
+        with contextlib.suppress(Exception):
+            return int((await self.adb.shell("getprop service.adb.tcp.port", serial=serial, timeout_s=2.0)).strip())
+        return None
+
+    async def _opendex_tcp_port(self, serial: str) -> int | None:
+        """The password-less port `adb tcpip` left open, as seen through `serial`; None when there is none, or when the link is
+        on another port (Android's own wireless debugging: pairing code, TLS — never touched)."""
+        port = await self._adb_tcp_port(serial)
+        if not port or port <= 0:
+            return None
+        if ":" in serial and serial.rpartition(":")[2] != str(port):
+            return None
+        return port
+
+    async def tcpip_exit_question(self) -> int | None:
+        """The port the user must be asked about before leaving, or None when there is nothing to ask."""
+        if self.serial is None:
+            return None
+        if (await settings_db.get_project_settings()).adb_tcpip_on_exit != "ask":
+            return None
+        return await self._opendex_tcp_port(self.serial)
+
+    async def close_tcpip(self, serial: str, *, reason: str) -> bool:
+        """Closes the password-less port `adb tcpip` opened on the phone (`adb usb`: adbd stops listening on TCP and restarts in USB
+        mode) once nobody needs it any more — it asks for no password, so it is not left open for the next stranger on the network.
+        The user's answer decides, then the setting (`adb_tcpip_on_exit`; "ask" with nobody to ask closes). Only a plain-TCP port.
+        Best effort — never raises. True when the restart was sent.
+
+        Over a Wi-Fi link the restart ends that link (an error answer is the normal outcome); over USB the session's own
+        scrcpy servers die with adbd, so callers use it only where no window is left (a session that ended, the backend's exit,
+        the start of a new bind)."""
+        try:
+            choice = self.tcpip_exit_choice
+            if choice is None:
+                choice = (await settings_db.get_project_settings()).adb_tcpip_on_exit != "keep"
+            if not choice:
+                return False
+            port = await self._opendex_tcp_port(serial)
+            if port is None:
+                return False
+            try:
+                await self.adb.usb(serial=serial)
+            except Exception as exc:                             # noqa: BLE001 — the transport dies with the restart
+                log.debug("[ADB Wireless] adb usb (%s) cevabı: %s", serial, exc)
+            log.info("🔒 [ADB Wireless] %s: şifresiz %d kapısı kapatıldı (%s)", serial, port, reason)
+            return True
+        except Exception as exc:                                 # noqa: BLE001
+            log.debug("[ADB Wireless] %s: 5555 kapatılamadı (%s): %s", serial, reason, exc)
+            return False
+
+    async def _close_stale_tcpip_on_bind(self, serial: str) -> None:
+        """A USB bind finds the port still open (a session that ended without closing it: a crash, a kill, a switch back to the
+        cable): closed now, before any window exists to be disturbed by adbd's restart. A new session starts here, so the answer
+        given for the previous one is used up."""
+        if is_wireless(serial):
+            self.tcpip_exit_choice = None
+            return
+        closed = await self.close_tcpip(serial, reason="bind")
+        self.tcpip_exit_choice = None
+        if closed:
+            await self._wait_for_device(serial, timeout_s=8.0)
+
+    async def _wait_for_device(self, serial: str, timeout_s: float) -> bool:
+        """True once `adb devices` lists `serial` as `device` (polled every 250 ms)."""
+        deadline = time.monotonic() + timeout_s
+        while True:
+            with contextlib.suppress(Exception):
+                devices = await self.device_manager.list_devices()
+                if any(d.serial == serial and d.state == DeviceState.DEVICE for d in devices):
+                    return True
+            if time.monotonic() >= deadline:
+                return False
+            await asyncio.sleep(0.25)
+
+    async def _connect_wireless(self, ips: list[str], port: int) -> str | None:
+        """First candidate that becomes a `device` over TCP and is THIS phone (same ANDROID_ID) — a gateway/hotspot
+        guess may well be another device. adbd needs a moment to listen after a restart: each gets 3 attempts."""
+        from ..device.network_utils import get_windows_gateway_ip
+
+        fallbacks = [await get_windows_gateway_ip(timeout_s=2.0), HOTSPOT_DEFAULT_IP]
+        for ip in dict.fromkeys([*ips, *(f for f in fallbacks if f)]):
+            serial = f"{ip}:{port}"
+            for attempt in range(3):
+                try:
+                    await self.adb.connect(ip, port, timeout_s=5.0)
+                except Exception as exc:
+                    log.info("[ADB Wireless] %s bağlanamadı (%d/3): %s", serial, attempt + 1, exc)
+                    await asyncio.sleep(0.6)
+                    continue
+                if await self._wait_for_device(serial, timeout_s=4.0):
+                    same = await self.device_manager.get_android_id(serial) == self.android_id
+                    if same:
+                        log.info("[ADB Wireless] %s doğrulandı (device, aynı ANDROID_ID)", serial)
+                        return serial
+                    log.warning("[ADB Wireless] %s başka bir cihaz — atlanıyor", serial)
+                with contextlib.suppress(Exception):
+                    await self.adb.disconnect(serial)
+                break
+        return None
+
+    async def connect_and_activate(self, ip: str, port: int):
+        """Connects to ip:port and makes it the active session: bind_device if
+        no session was active, switch_transport (clean handover, no leaked
+        background services — see Cihaz Geçiş Planı §2.5/§8.4) otherwise.
+        Shared by the manual-IP pairing endpoint and the Known Devices
+        'reconnect' endpoint so this policy lives in exactly one place."""
+        device = await self.pairing.connect_manual(ip, port)
+        if self.serial != device.serial:
+            if self.serial:
+                await self.switch_transport(device.serial)
+            else:
+                await self.bind_device(device.serial)
+        self.auto_connect_paused = False  # connecting to an address is the user's own choice (see connect_device)
+        return device

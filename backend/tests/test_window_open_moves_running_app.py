@@ -27,7 +27,7 @@ class _SpyControl:
 @pytest.fixture
 def spy(monkeypatch):
     control = _SpyControl()
-    original = wm_module.bring_up_server
+    original = wm_module.opening.bring_up_server
 
     async def bring_up(server, spawn, *, start_app=None):
         sockets = await original(server, spawn, start_app=None)
@@ -36,7 +36,7 @@ def spy(monkeypatch):
             await control.send(serialize_start_app(start_app))
         return sockets
 
-    monkeypatch.setattr(wm_module, "bring_up_server", bring_up)
+    monkeypatch.setattr(wm_module.opening, "bring_up_server", bring_up)
     return control
 
 

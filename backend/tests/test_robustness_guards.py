@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 import app.main as main_module
+from app.bootstrap import process_guard
 from app.config import Settings
 from app.events import EventBus
 from app.main import _is_own_backend_image, create_app
@@ -93,7 +94,7 @@ def test_only_a_previous_opendex_backend_may_be_killed_for_holding_the_port(imag
 
 @pytest.mark.parametrize("image", ["python.exe", "pythonw.exe", "python3.12.exe"])
 def test_a_dev_interpreter_is_killed_only_when_it_answers_as_opendex(image, monkeypatch):
-    monkeypatch.setattr(main_module, "_is_opendex_listening", lambda port: port == 8710)
+    monkeypatch.setattr(process_guard, "_is_opendex_listening", lambda port: port == 8710)
     assert _is_own_backend_image(image, 8710) is True
     assert _is_own_backend_image(image, 5000) is False       # somebody's Flask/uvicorn on another port: left alone
     assert _is_own_backend_image("node.exe", 8710) is False
@@ -107,17 +108,17 @@ def test_opendex_listening_recognises_the_health_shape_and_nothing_else(monkeypa
         return lambda url, timeout=None: io.BytesIO(body)
 
     monkeypatch.setattr(urllib.request, "urlopen", answer(b'{"ok": true, "version": "1.0", "auth": "bearer"}'))
-    assert main_module._is_opendex_listening(8710) is True
+    assert process_guard._is_opendex_listening(8710) is True
     monkeypatch.setattr(urllib.request, "urlopen", answer(b'{"ok": true}'))
-    assert main_module._is_opendex_listening(8710) is False
+    assert process_guard._is_opendex_listening(8710) is False
     monkeypatch.setattr(urllib.request, "urlopen", answer(b"<html>hi</html>"))
-    assert main_module._is_opendex_listening(8710) is False
+    assert process_guard._is_opendex_listening(8710) is False
 
     def refuse(url, timeout=None):
         raise OSError("connection refused")
 
     monkeypatch.setattr(urllib.request, "urlopen", refuse)
-    assert main_module._is_opendex_listening(8710) is False
+    assert process_guard._is_opendex_listening(8710) is False
 
 
 # ---------------------------------------------------------------------------------------------------- WS message size

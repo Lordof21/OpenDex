@@ -55,7 +55,7 @@ class _World:
 
 @pytest.fixture
 async def world(monkeypatch, tmp_db):
-    monkeypatch.setattr(wm_module, "ScrcpyServer", _FakeScrcpyServer)
+    monkeypatch.setattr(wm_module.opening, "ScrcpyServer", _FakeScrcpyServer)
     monkeypatch.setattr(reconfigure_module, "ScrcpyServer", _FakeScrcpyServer)
     _FakeScrcpyServer.call_log = []
     _FakeScrcpyServer.fail_next_connect = False
@@ -70,7 +70,7 @@ async def world(monkeypatch, tmp_db):
             w.on_phone, w.task_on_vd = str(task_id), None
 
     monkeypatch.setattr(deep_navigator, "find_task_id_for_package", find_task)
-    monkeypatch.setattr(wm_module, "move_task_to_display", move)
+    monkeypatch.setattr(wm_module.parking, "move_task_to_display", move)
 
     async def discard(self, package):
         w.discarded.append(package)

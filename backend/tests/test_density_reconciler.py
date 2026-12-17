@@ -1124,12 +1124,12 @@ async def test_a_browser_window_that_only_changed_size_is_not_process_restarted(
     """Measured on the phone (2026-11-10): a chapter half way down came back at its first page after a resize at another density —
     the settle restarted Chrome 1.2 s after the resize and every page reloaded from the top. Its tab watcher already gives the tabs
     the window's scale; the process is left alive."""
-    from app.windows import cdp_refresher
+    from app.windows import cdp_refresh
 
     phone = FakePhone("com.android.chrome")
     daemon = FakeDaemon(phone)
     rec = make(phone, daemon)
-    monkeypatch.setattr(cdp_refresher, "get_browser_auto_attach_watcher", lambda pkg: _WindowWatcher() if pkg == "com.android.chrome" else None)
+    monkeypatch.setattr(cdp_refresh, "get_browser_auto_attach_watcher", lambda pkg: _WindowWatcher() if pkg == "com.android.chrome" else None)
     before = await rec.snapshot("com.android.chrome")
 
     outcome = await rec.settle("com.android.chrome", before=before, display="9", reason="resize")
@@ -1143,12 +1143,12 @@ async def test_a_browser_window_that_only_changed_size_is_not_process_restarted(
     ("resize", None),                       # no window watcher: not a DevTools browser in a window
 ])
 async def test_only_a_resize_of_a_browser_window_skips_the_restart(tasks, monkeypatch, reason, watcher):
-    from app.windows import cdp_refresher
+    from app.windows import cdp_refresh
 
     phone = FakePhone("com.android.chrome")
     daemon = FakeDaemon(phone)
     rec = make(phone, daemon)
-    monkeypatch.setattr(cdp_refresher, "get_browser_auto_attach_watcher", lambda pkg: watcher)
+    monkeypatch.setattr(cdp_refresh, "get_browser_auto_attach_watcher", lambda pkg: watcher)
     before = await rec.snapshot("com.android.chrome")
 
     outcome = await rec.settle("com.android.chrome", before=before, display="9", reason=reason)
@@ -1157,12 +1157,12 @@ async def test_only_a_resize_of_a_browser_window_skips_the_restart(tasks, monkey
 
 
 async def test_the_hard_refresh_policy_still_restarts_a_browser_window(tasks, monkeypatch):
-    from app.windows import cdp_refresher
+    from app.windows import cdp_refresh
 
     phone = FakePhone("com.android.chrome")
     daemon = FakeDaemon(phone)
     rec = make(phone, daemon)
-    monkeypatch.setattr(cdp_refresher, "get_browser_auto_attach_watcher", lambda pkg: _WindowWatcher())
+    monkeypatch.setattr(cdp_refresh, "get_browser_auto_attach_watcher", lambda pkg: _WindowWatcher())
     monkeypatch.setattr(rec, "_policy", AsyncMock(return_value=(True, True)))   # the user asked for it
     before = await rec.snapshot("com.android.chrome")
 

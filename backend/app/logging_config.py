@@ -123,7 +123,7 @@ TRACE_CATEGORIES: dict[str, tuple[str, ...]] = {
     ),
     "density": ("app.windows.density_reconciler", "app.windows.app_restart", "app.windows.parked_apps"),
     "continuity": ("app.windows.app_presence",),
-    "web": ("app.windows.cdp_refresher", "app.windows.web_inspector", "app.windows.web_reload"),
+    "web": ("app.windows.cdp_refresh", "app.windows.web_inspector", "app.windows.web_reload"),
     "power": ("app.device.display_power", "app.device.phone_awake"),
     "clipboard": ("app.clipboard.sync",),
     "supervisor": ("app.device.connection_supervisor",),
@@ -142,7 +142,7 @@ TRACE_CATEGORIES: dict[str, tuple[str, ...]] = {
     "video": ("app.streams.video_stream", "app.streams.broadcaster"),
     "adb": (
         "app.device.adb", "app.device.adb_setup", "app.device.device_manager", "app.device.device_tracker", "app.device.capability_probe",
-        "app.device.android_shell", "app.device.tools_jar", "app.device.xml_inspector", "app.device.network_utils", "app.device.network_assessment",
+        "app.device.android_shell", "app.device.tools_jar", "app.device.network_utils", "app.device.network_assessment",
         "app.device.daemon_auth", "app.device.device_queries", "app.device.usb_stability", "app.device.phone_footprint",
     ),
     "scrcpy": ("app.windows.scrcpy_launcher",),

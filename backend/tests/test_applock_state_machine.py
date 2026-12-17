@@ -260,7 +260,7 @@ async def test_retry_app_lock_starts_a_fresh_waiter_and_supersedes_the_old_one(m
     async def _stub(**kw):
         captured.update(kw)
 
-    monkeypatch.setattr(wm_module, "wait_for_app_lock_unlock", _stub)
+    monkeypatch.setattr(wm_module.opening, "wait_for_app_lock_unlock", _stub)
 
     mgr = WindowManager.__new__(WindowManager)
     session = SimpleNamespace(

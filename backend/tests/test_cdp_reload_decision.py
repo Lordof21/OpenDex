@@ -3,7 +3,7 @@
 Measured on a phone (2026-10-21, Chrome 155): claude.ai scrolls an INNER container (window.scrollY is 0), so a plain reload sent it from 30% to
 the bottom; the same address fetched under a mobile and a desktop user agent came back as the same page (a responsive site needs no reload);
 YouTube (m. / www) is a real variant and keeps its video second and play state across the reload. These tests pin the decision and the
-page-side scripts the cdp_refresher builds.
+page-side scripts the cdp_refresh builds.
 """
 from __future__ import annotations
 
@@ -15,8 +15,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from app.windows import cdp_refresher as cr
-from app.windows.cdp_refresher import (
+from app.windows import cdp_refresh as cr
+from app.windows.cdp_refresh import (
     _build_nudge_script,
     _find_active_page_target,
     _probe_js,
@@ -421,7 +421,7 @@ async def test_a_page_that_does_not_fit_the_phone_is_reloaded_even_if_it_is_the_
 
 @pytest.mark.asyncio
 async def test_a_measurement_that_never_answers_ends_in_a_reload(monkeypatch):
-    monkeypatch.setattr(cr, "_PROBE_TIMEOUT_S", 0.15)
+    monkeypatch.setattr(cr.session_decisions, "_PROBE_TIMEOUT_S", 0.15)
     browser = _ReactiveBrowser({"TAB_A": _tab()}, probe=None)
     try:
         await _watch(browser, settle_s=0.05)
@@ -445,7 +445,8 @@ async def test_a_tab_without_a_baseline_is_reloaded_at_once_like_before():
 
 @pytest.mark.asyncio
 async def test_with_the_measurement_switched_off_every_wrong_site_tab_is_reloaded(monkeypatch):
-    monkeypatch.setattr(cr, "_SKIP_REDUNDANT_RELOAD", False)
+    for module in (cr.session_base, cr.session_decisions, cr.tab_ops):
+        monkeypatch.setattr(module, "_SKIP_REDUNDANT_RELOAD", False)
     browser = _ReactiveBrowser({"TAB_A": _tab()}, probe=_SAME)
     try:
         await _watch(browser, settle_s=0.3)
@@ -866,7 +867,7 @@ async def test_a_front_tab_that_fits_its_place_is_kept_with_everything_in_it():
 
 @pytest.mark.asyncio
 async def test_a_fit_check_that_never_answers_does_not_hold_the_settle_for_ever(monkeypatch):
-    monkeypatch.setattr(cr, "_FIT_TIMEOUT_S", 0.2)
+    monkeypatch.setattr(cr.session_decisions, "_FIT_TIMEOUT_S", 0.2)
     browser = _ReactiveBrowser({"TAB_A": _tab({"mobile": True}, fit=None)}, probe=_SAME)
     try:
         original_send = browser.send
@@ -960,7 +961,7 @@ async def _reconnecting_watcher(browsers, **kw):
 
 @pytest.mark.asyncio
 async def test_a_watcher_whose_connection_drops_comes_back_and_puts_its_overrides_on_the_tabs_again(monkeypatch):
-    monkeypatch.setattr(cr, "_RECONNECT_BACKOFF_S", (0.05,))
+    monkeypatch.setattr(cr.watcher, "_RECONNECT_BACKOFF_S", (0.05,))
     first = _ReactiveBrowser({"TAB_A": _tab({"mobile": True})}, probe=_SAME)
     second = _ReactiveBrowser({"TAB_A": _tab({"mobile": True, "loadedAs": "mobile"})}, probe=_SAME)
     watcher, patches = await _reconnecting_watcher([first, second])
@@ -983,7 +984,7 @@ async def test_a_watcher_whose_connection_drops_comes_back_and_puts_its_override
 
 @pytest.mark.asyncio
 async def test_a_tab_opened_while_the_link_was_down_gets_the_identity_it_should_have_had(monkeypatch):
-    monkeypatch.setattr(cr, "_RECONNECT_BACKOFF_S", (0.05,))
+    monkeypatch.setattr(cr.watcher, "_RECONNECT_BACKOFF_S", (0.05,))
     first = _ReactiveBrowser({"TAB_A": _tab({"mobile": True})}, probe=_SAME)
     second = _ReactiveBrowser({"TAB_A": _tab({"mobile": True}), "TAB_B": {"session": "S_B", "url": "https://b.example/", "state": {**_STATE, "mobile": False, "visible": False}}}, probe=_SAME)
     watcher, patches = await _reconnecting_watcher([first, second])
@@ -1000,8 +1001,8 @@ async def test_a_tab_opened_while_the_link_was_down_gets_the_identity_it_should_
 
 @pytest.mark.asyncio
 async def test_a_watcher_that_cannot_reach_the_browser_for_long_gives_up_and_unregisters(monkeypatch):
-    monkeypatch.setattr(cr, "_RECONNECT_BACKOFF_S", (0.05,))
-    monkeypatch.setattr(cr, "_RECONNECT_GIVE_UP_S", 0.3)
+    monkeypatch.setattr(cr.watcher, "_RECONNECT_BACKOFF_S", (0.05,))
+    monkeypatch.setattr(cr.watcher, "_RECONNECT_GIVE_UP_S", 0.3)
     first = _ReactiveBrowser({"TAB_A": _tab({"mobile": True})}, probe=_SAME)
     patches = (patch("urllib.request.urlopen", return_value=MagicMock(read=lambda: _VERSION.encode())),
                patch("websockets.connect", side_effect=[first] + [ConnectionRefusedError("no DevTools socket")] * 100))
@@ -1022,7 +1023,7 @@ async def test_a_watcher_that_cannot_reach_the_browser_for_long_gives_up_and_unr
 
 @pytest.mark.asyncio
 async def test_stopping_a_watcher_that_is_waiting_to_reconnect_ends_it_at_once(monkeypatch):
-    monkeypatch.setattr(cr, "_RECONNECT_BACKOFF_S", (30.0,))
+    monkeypatch.setattr(cr.watcher, "_RECONNECT_BACKOFF_S", (30.0,))
     first = _ReactiveBrowser({"TAB_A": _tab({"mobile": True})}, probe=_SAME)
     watcher, patches = await _reconnecting_watcher([first])
     try:
@@ -1072,7 +1073,7 @@ async def test_a_watcher_that_is_already_the_phones_is_left_alone_by_the_landing
 
 @pytest.mark.asyncio
 async def test_releasing_every_watcher_detaches_them_and_leaves_none_registered(monkeypatch):
-    monkeypatch.setattr(cr, "_RECONNECT_BACKOFF_S", (0.05,))
+    monkeypatch.setattr(cr.watcher, "_RECONNECT_BACKOFF_S", (0.05,))
     browser = _ReactiveBrowser({"TAB_A": _tab({"mobile": True})}, probe=_SAME)
     watcher, patches = await _reconnecting_watcher([browser])
     try:

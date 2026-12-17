@@ -87,7 +87,7 @@ def _reads(*states):
     async def read(adb, serial, task_id):
         return queue.pop(0) if len(queue) > 1 else queue[0]
 
-    return patch.object(eco_module, "read_task_windowing", read)
+    return patch.object(eco_module.resizing, "read_task_windowing", read)
 
 
 async def test_a_healthy_member_is_reordered_to_the_front_but_never_rebuilt(manager):
@@ -200,7 +200,7 @@ async def test_an_unknown_window_a_parked_member_and_a_failing_read_are_harmless
     async def boom(*a, **k):
         raise RuntimeError("daemon gone")
 
-    with patch.object(eco_module, "read_task_windowing", boom):
+    with patch.object(eco_module.resizing, "read_task_windowing", boom):
         check = await manager.verify_workspace_task(window_id)
     assert check.status == "unknown" and "daemon gone" in check.reason
 
@@ -236,7 +236,7 @@ async def test_a_task_that_arrives_fullscreen_is_put_right_without_a_press(manag
         return _state(display=eco.display_id, mode=FULLSCREEN if len(reads) == 1 else FREEFORM)
 
     q = await manager._test_events.subscribe()
-    with patch.object(eco_module, "read_task_windowing", read), patch("app.device.android_shell.bring_to_front", AsyncMock()) as front:
+    with patch.object(eco_module.resizing, "read_task_windowing", read), patch("app.device.android_shell.bring_to_front", AsyncMock()) as front:
         handle = await manager.open_window_in_workspace("com.app.a")
         await _until(lambda: front.await_count == 1)
 
@@ -257,7 +257,7 @@ async def test_the_arrival_check_leaves_a_healthy_task_alone(manager):
         reads.append(task_id)
         return _state(display=eco.display_id)
 
-    with patch.object(eco_module, "read_task_windowing", read), patch("app.device.android_shell.bring_to_front", AsyncMock()) as front:
+    with patch.object(eco_module.resizing, "read_task_windowing", read), patch("app.device.android_shell.bring_to_front", AsyncMock()) as front:
         await manager.open_window_in_workspace("com.app.a")
         await _until(lambda: len(reads) >= 2)
 
@@ -276,7 +276,7 @@ async def test_the_arrival_check_stops_when_the_task_is_gone(manager):
         reads.append(task_id)
         return _state(display=eco.display_id, mode=FULLSCREEN)
 
-    with patch.object(eco_module, "read_task_windowing", read), patch("app.device.android_shell.bring_to_front", AsyncMock()):
+    with patch.object(eco_module.resizing, "read_task_windowing", read), patch("app.device.android_shell.bring_to_front", AsyncMock()):
         handle = await manager.open_window_in_workspace("com.app.a")
         eco.get_task(handle.window_id).parked = True      # sent to the phone before the check came due
         import asyncio

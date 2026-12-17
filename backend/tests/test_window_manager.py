@@ -200,7 +200,7 @@ async def manager(monkeypatch, tmp_db):
     # — tmp_db gives every test its own fresh, isolated file so
     # this suite never depends on some OTHER test file having called
     # settings_db.init() first.
-    monkeypatch.setattr(wm_module, "ScrcpyServer", _FakeScrcpyServer)
+    monkeypatch.setattr(wm_module.opening, "ScrcpyServer", _FakeScrcpyServer)
     # freeze/unfreeze/resize now live in session_reconfigure.py, which holds
     # its own independent `ScrcpyServer` binding — patch that too so a test
     # that opens (wm_module) then freezes/unfreezes (session_reconfigure)
@@ -272,7 +272,7 @@ async def _noop(sent):
 async def test_closing_the_window_of_an_app_on_the_phone_keeps_the_browser_watcher(manager, monkeypatch):
     """The app stays on the phone: the watcher that holds its tabs at the phone's scale and site must outlive the window."""
     stopped = []
-    monkeypatch.setattr(wm_module, "stop_browser_auto_attach_watcher", stopped.append)
+    monkeypatch.setattr(wm_module.closing, "stop_browser_auto_attach_watcher", stopped.append)
     await manager.bind_device("SER", "android-1")
     handle = await manager.open_window("com.android.chrome")
     stopped.clear()
@@ -343,7 +343,7 @@ async def test_unfreeze_waits_the_configured_grace_delay(monkeypatch, tmp_db):
     display/encoder is apparently not instantaneous even after our own
     sockets-closed-first stop() returns. A short grace period consistently
     avoided it in testing; verify it's actually applied, not just documented."""
-    monkeypatch.setattr(wm_module, "ScrcpyServer", _FakeScrcpyServer)
+    monkeypatch.setattr(wm_module.opening, "ScrcpyServer", _FakeScrcpyServer)
     # freeze/unfreeze/resize now live in session_reconfigure.py, which holds
     # its own independent `ScrcpyServer` binding — patch that too so a test
     # that opens (wm_module) then freezes/unfreezes (session_reconfigure)
@@ -589,7 +589,7 @@ async def test_apply_quality_settings_pauses_instead_of_closing_a_window_that_fa
 # ---------------------------------------------------------------------------
 
 async def test_concurrent_resizes_on_different_windows_are_serialized(manager, monkeypatch):
-    monkeypatch.setattr(wm_module, "ScrcpyServer", _RaceDetectingFakeScrcpyServer)
+    monkeypatch.setattr(wm_module.opening, "ScrcpyServer", _RaceDetectingFakeScrcpyServer)
     monkeypatch.setattr(reconfigure_module, "ScrcpyServer", _RaceDetectingFakeScrcpyServer)
     _RaceDetectingFakeScrcpyServer.active_count = 0
     _RaceDetectingFakeScrcpyServer.max_concurrent = 0
@@ -607,7 +607,7 @@ async def test_concurrent_resizes_on_different_windows_are_serialized(manager, m
 
 
 async def test_concurrent_opens_of_different_packages_are_serialized(manager, monkeypatch):
-    monkeypatch.setattr(wm_module, "ScrcpyServer", _RaceDetectingFakeScrcpyServer)
+    monkeypatch.setattr(wm_module.opening, "ScrcpyServer", _RaceDetectingFakeScrcpyServer)
     monkeypatch.setattr(reconfigure_module, "ScrcpyServer", _RaceDetectingFakeScrcpyServer)
     _RaceDetectingFakeScrcpyServer.active_count = 0
     _RaceDetectingFakeScrcpyServer.max_concurrent = 0
@@ -632,7 +632,7 @@ async def test_concurrent_opens_of_different_packages_are_serialized(manager, mo
 
 @pytest.fixture
 async def flex_manager(monkeypatch, tmp_db):
-    monkeypatch.setattr(wm_module, "ScrcpyServer", _FlexCapableFakeScrcpyServer)
+    monkeypatch.setattr(wm_module.opening, "ScrcpyServer", _FlexCapableFakeScrcpyServer)
     monkeypatch.setattr(reconfigure_module, "ScrcpyServer", _FlexCapableFakeScrcpyServer)
     _FakeScrcpyServer.call_log = []
     _FakeScrcpyServer.fail_next_connect = False
@@ -742,7 +742,7 @@ async def test_flex_resize_disabled_uses_legacy_path(manager, monkeypatch):
     default) a resize never sends a RESIZE_DISPLAY payload — even on a device
     with flex_display_supported=True cached from a previous run."""
     monkeypatch.setattr(manager._settings, "ENABLE_FLEX_DISPLAY", False)
-    monkeypatch.setattr(wm_module, "ScrcpyServer", _FlexCapableFakeScrcpyServer)
+    monkeypatch.setattr(wm_module.opening, "ScrcpyServer", _FlexCapableFakeScrcpyServer)
     monkeypatch.setattr(reconfigure_module, "ScrcpyServer", _FlexCapableFakeScrcpyServer)
     _FlexCapableFakeScrcpyServer.manager = manager
     _FlexCapableFakeScrcpyServer.fail_next_resize = False
@@ -864,7 +864,7 @@ async def stress_manager(monkeypatch, tmp_db):
     # preconditions) still go through window_manager's own binding. Patch both
     # so this fixture's fake covers everything a stress-test scenario touches.
     monkeypatch.setattr(stress_test_module, "ScrcpyServer", _StressTestFakeScrcpyServer)
-    monkeypatch.setattr(wm_module, "ScrcpyServer", _StressTestFakeScrcpyServer)
+    monkeypatch.setattr(wm_module.opening, "ScrcpyServer", _StressTestFakeScrcpyServer)
     _StressTestFakeScrcpyServer.succeed_count = 999
     _StressTestFakeScrcpyServer.created = 0
     _StressTestFakeScrcpyServer.stop_calls = 0
@@ -1283,7 +1283,7 @@ class _LivePumpFlexServer(_FlexCapableFakeScrcpyServer):
 
 
 async def test_a_pump_ending_mid_resize_defers_instead_of_rebuilding(flex_manager, monkeypatch):
-    monkeypatch.setattr(wm_module, "ScrcpyServer", _LivePumpFlexServer)
+    monkeypatch.setattr(wm_module.opening, "ScrcpyServer", _LivePumpFlexServer)
     monkeypatch.setattr(reconfigure_module, "ScrcpyServer", _LivePumpFlexServer)
     handle = await _open_flex_window(flex_manager)
     session = flex_manager.get_session(handle.window_id)
@@ -1454,7 +1454,7 @@ async def test_a_size_the_server_would_not_change_still_gets_its_density(flex_ma
 
 
 async def test_a_deferred_resize_keeps_the_asked_density_for_the_next_encoder_start(flex_manager, monkeypatch):
-    monkeypatch.setattr(wm_module, "ScrcpyServer", _LivePumpFlexServer)
+    monkeypatch.setattr(wm_module.opening, "ScrcpyServer", _LivePumpFlexServer)
     monkeypatch.setattr(reconfigure_module, "ScrcpyServer", _LivePumpFlexServer)
     handle = await _open_flex_window(flex_manager)
     server = flex_manager.get_session(handle.window_id).server
@@ -1570,10 +1570,10 @@ def browser_place(monkeypatch):
     async def settle(package, saved):
         place.calls.append(("settle", package, saved))
 
-    monkeypatch.setattr(wm_module, "has_window_place", lambda package: place.window)
-    monkeypatch.setattr(wm_module, "capture_window_place", capture)
-    monkeypatch.setattr(wm_module, "update_window_place", update)
-    monkeypatch.setattr(wm_module, "settle_window_place", settle)
+    monkeypatch.setattr(wm_module.resizing, "has_window_place", lambda package: place.window)
+    monkeypatch.setattr(wm_module.resizing, "capture_window_place", capture)
+    monkeypatch.setattr(wm_module.resizing, "update_window_place", update)
+    monkeypatch.setattr(wm_module.resizing, "settle_window_place", settle)
     return place
 
 
@@ -1584,13 +1584,13 @@ async def test_a_browser_window_reads_where_its_page_is_before_it_changes_size_a
     handle = await manager.open_window("com.android.chrome")
     session = manager.get_session(handle.window_id)
     resized_at_capture = []
-    capture = wm_module.capture_window_place
+    capture = wm_module.resizing.capture_window_place
 
     async def capture_and_note(package, *size):
         resized_at_capture.append((session.target_display_w, session.target_display_h))
         return await capture(package, *size)
 
-    wm_module.capture_window_place = capture_and_note
+    wm_module.resizing.capture_window_place = capture_and_note
     before = (session.target_display_w, session.target_display_h)
     await manager.resize_window(handle.window_id, 448, 984, dpi=220)
     for _ in range(100):                                            # the settle runs in the background (a busy machine takes longer)

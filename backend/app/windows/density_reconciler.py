@@ -158,8 +158,8 @@ INVALID = "invalid_package"
 
 
 def _stands_in_a_window_as_a_browser(package: str) -> bool:
-    """Does a DevTools tab watcher serve ``package`` for a window right now? (cdp_refresher's registry is the one place that knows.)"""
-    from .cdp_refresher import get_browser_auto_attach_watcher
+    """Does a DevTools tab watcher serve ``package`` for a window right now? (cdp_refresh's registry is the one place that knows.)"""
+    from .cdp_refresh import get_browser_auto_attach_watcher
     watcher = get_browser_auto_attach_watcher(package)
     return watcher is not None and watcher.place == "window"
 
@@ -570,7 +570,7 @@ class DensityReconciler:
                 return RefreshOutcome(ADAPTED, package, detail=adapted, identity=after)
             hard = escalate
         if not hard and reason.startswith("resize") and _stands_in_a_window_as_a_browser(package):
-            # A browser in a WINDOW that only changed size: its tab watcher (cdp_refresher) has already given every tab the window's real
+            # A browser in a WINDOW that only changed size: its tab watcher (cdp_refresh) has already given every tab the window's real
             # scale and identity, and the page's own place is put back after the resize. The restart this ladder ends in kills the process:
             # every page reloads from the top (measured on the phone, 2026-11-10: a chapter half way down came back at its first page after
             # 1440 -> 448 px at another density, the restart ran 1.2 s after the resize). Handoffs and reclaims are not touched.

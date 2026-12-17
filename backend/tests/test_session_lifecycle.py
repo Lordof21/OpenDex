@@ -194,7 +194,7 @@ async def test_the_bootstrap_retries_a_failed_bind_with_growing_pauses_and_succe
     in_bootstrap = {"on": False}
 
     async def spy(awaitable, timeout):
-        # `app.main.asyncio` IS the asyncio module: this patch sees every wait_for in the process, e.g. a 2 s adb timeout while a
+        # `app.bootstrap.session.asyncio` IS the asyncio module: this patch sees every wait_for in the process, e.g. a 2 s adb timeout while a
         # failed bind is undone. Only the bootstrap's own pause — waiting on `_device_list_changed` (an Event) — is recorded.
         is_pause = getattr(awaitable, "__qualname__", "") == "Event.wait"
         if in_bootstrap["on"] and is_pause and timeout is not None:
@@ -202,7 +202,7 @@ async def test_the_bootstrap_retries_a_failed_bind_with_growing_pauses_and_succe
             timeout = 0.001  # do not actually wait
         return await real_wait_for(awaitable, timeout)
 
-    monkeypatch.setattr("app.main.asyncio.wait_for", spy)
+    monkeypatch.setattr("app.bootstrap.session.asyncio.wait_for", spy)
     in_bootstrap["on"] = True
 
     h.ctx.bootstrap_task = asyncio.create_task(h.ctx.device_bootstrap())  # as lifespan registers it

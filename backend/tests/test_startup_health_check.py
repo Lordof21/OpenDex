@@ -257,7 +257,7 @@ async def test_a_shell_command_carried_by_the_daemon_is_counted_once_under_what_
 
     meter = AdbMeter()
     monkeypatch.setattr("app.device.adb.adb_meter", meter)
-    monkeypatch.setattr("app.device.device_daemon_client.adb_meter", meter)
+    monkeypatch.setattr("app.device.device_daemon_client.rpc.adb_meter", meter)
     client = DeviceDaemonClient(adb=None, events=MagicMock())
     client._serial, client.daemon_capabilities = SERIAL, {"shell", "ping"}
     client._writer = _Link(client)

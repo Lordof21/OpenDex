@@ -31,8 +31,8 @@ def _fresh_log_limiters(monkeypatch):
     from app.logging_config import BackoffLogLimiter
 
     monkeypatch.setattr(DeviceDaemonClient, "_expected_build", staticmethod(lambda: None))
-    monkeypatch.setattr(ddc, "_shell_log_limiter", BackoffLogLimiter(intervals=(5.0,), max_interval=5.0, reset_timeout=600.0))
-    monkeypatch.setattr(ddc, "_conn_log_limiter", BackoffLogLimiter(intervals=(5.0,), max_interval=5.0, reset_timeout=600.0))
+    monkeypatch.setattr(ddc.shell, "_shell_log_limiter", BackoffLogLimiter(intervals=(5.0,), max_interval=5.0, reset_timeout=600.0))
+    monkeypatch.setattr(ddc.connection, "_conn_log_limiter", BackoffLogLimiter(intervals=(5.0,), max_interval=5.0, reset_timeout=600.0))
 
 
 class Link:
@@ -236,8 +236,8 @@ async def test_while_the_handshake_is_pending_the_socket_is_not_yet_usable():
 
 @pytest.fixture
 def quick_grace(monkeypatch):
-    monkeypatch.setattr(ddc, "_SHELL_REPLY_GRACE_S", 0.02)
-    monkeypatch.setattr(ddc, "_PING_TIMEOUT_S", 0.02)
+    monkeypatch.setattr(ddc.shell, "_SHELL_REPLY_GRACE_S", 0.02)
+    monkeypatch.setattr(ddc.connection, "_PING_TIMEOUT_S", 0.02)
 
 
 async def test_a_lost_reply_from_a_daemon_that_still_answers_ping_pauses_nothing(quick_grace):
@@ -376,7 +376,7 @@ async def test_ping_measures_the_round_trip():
 
 
 async def test_ping_is_none_when_unanswered_or_unsupported(monkeypatch):
-    monkeypatch.setattr(ddc, "_PING_TIMEOUT_S", 0.05)
+    monkeypatch.setattr(ddc.connection, "_PING_TIMEOUT_S", 0.05)
     assert await make_client(caps={"media_action"}).ping() is None
     assert await make_client(lambda body: {"type": "error"}).ping() is None
     assert await make_client(lambda body: None).ping() is None
@@ -399,7 +399,7 @@ async def test_proc_probe_with_no_packages_still_reads_the_counters():
 
 @pytest.mark.parametrize("reply", [None, {"type": "proc_probe_result", "ok": False}, {"ok": True, "out": 5}])
 async def test_proc_probe_is_none_whenever_the_daemon_cannot_answer(reply, monkeypatch):
-    monkeypatch.setattr(ddc, "_PROC_PROBE_TIMEOUT_S", 0.05)
+    monkeypatch.setattr(ddc.device, "_PROC_PROBE_TIMEOUT_S", 0.05)
     client = make_client(lambda body: reply)
     assert await client.proc_probe(["com.a"]) is None
 
@@ -570,7 +570,7 @@ async def test_rejections_trigger_a_restart_with_our_key_but_only_a_few_times(ca
 
 
 async def test_a_daemon_that_never_greets_is_given_up_on(monkeypatch):
-    monkeypatch.setattr(ddc, "_HANDSHAKE_TIMEOUT_S", 0.05)
+    monkeypatch.setattr(ddc.connection, "_HANDSHAKE_TIMEOUT_S", 0.05)
     client = make_client()
     client._reader = asyncio.StreamReader()  # connected, silent
     client._running = True
@@ -580,7 +580,7 @@ async def test_a_daemon_that_never_greets_is_given_up_on(monkeypatch):
 
 
 async def test_a_quiet_daemon_after_the_greeting_is_normal(monkeypatch):
-    monkeypatch.setattr(ddc, "_HANDSHAKE_TIMEOUT_S", 0.05)
+    monkeypatch.setattr(ddc.connection, "_HANDSHAKE_TIMEOUT_S", 0.05)
     client = make_client()
     reader = asyncio.StreamReader()
     client._reader, client._running, client._awaiting_greeting = reader, True, False

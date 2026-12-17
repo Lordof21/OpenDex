@@ -177,7 +177,7 @@ async def test_reclaim_lands_the_task_fullscreen_on_the_vd(monkeypatch):
     async def fake_land(adb, serial, package, display_id, **kw):
         landed.append((package, str(display_id), str(kw.get("task_id"))))
 
-    monkeypatch.setattr(hm_module, "land_fullscreen", fake_land)
+    monkeypatch.setattr(hm_module.deps, "land_fullscreen", fake_land)
     mgr, session, _adb, moves, _seen = _build(monkeypatch, find_returns="42", move_raises=False)
 
     await mgr.reclaim("w1")
@@ -195,7 +195,7 @@ async def test_a_failed_move_lands_nothing_and_a_workspace_member_is_never_force
     async def fake_land(*a, **k):
         landed.append(a)
 
-    monkeypatch.setattr(hm_module, "land_fullscreen", fake_land)
+    monkeypatch.setattr(hm_module.deps, "land_fullscreen", fake_land)
     mgr, session, *_ = _build(monkeypatch, find_returns="42", move_raises=True)
     await mgr.reclaim("w1")
     assert landed == []  # nothing was moved: relaunch starts it fullscreen on the VD anyway

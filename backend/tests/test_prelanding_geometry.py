@@ -62,7 +62,7 @@ def _handoff_patches(order, *, phone_size=PHONE_SIZE):
         order.append("move")
 
     return (
-        patch("app.windows.handoff_manager.move_task_to_display", move),
+        patch("app.windows.handoff_manager.deps.move_task_to_display", move),
         patch("app.device.android_shell.bring_to_front", AsyncMock(return_value="OK")),
         patch("app.device.android_shell.wake_and_unlock", AsyncMock()),
         patch("app.device.android_shell.phone_size", AsyncMock(return_value=phone_size)),
@@ -205,7 +205,7 @@ async def test_the_move_waits_until_the_app_has_taken_the_new_size(tasks):
         order.append("read")
         return TaskWindowingState(task_id=str(task_id), found=True, windowing_mode=1, bounds=next(boxes))
 
-    with patch.object(hm_module, "read_task_windowing", read):
+    with patch.object(hm_module.deps, "read_task_windowing", read):
         await _to_phone(handoff, order)
 
     assert order == ["read", "read", "read", "move"]
@@ -228,7 +228,7 @@ async def test_a_letterboxed_app_that_settled_where_android_put_it_does_not_hold
         order.append("read")
         return TaskWindowingState(task_id=str(task_id), found=True, windowing_mode=1, bounds=next(boxes))
 
-    with patch.object(hm_module, "read_task_windowing", read):
+    with patch.object(hm_module.deps, "read_task_windowing", read):
         await asyncio.wait_for(_to_phone(handoff, order), 2.0)
 
     assert order == ["read", "read", "read", "move"]
@@ -245,7 +245,7 @@ async def test_a_geometry_that_cannot_be_read_does_not_hold_the_move_up(tasks):
         order.append("read")
         return TaskWindowingState(task_id=str(task_id), found=False)
 
-    with patch.object(hm_module, "read_task_windowing", unreadable):
+    with patch.object(hm_module.deps, "read_task_windowing", unreadable):
         await asyncio.wait_for(_to_phone(handoff, order), 2.0)
 
     assert order == ["read", "move"]  # one look, no polling
@@ -279,7 +279,7 @@ async def test_reclaim_returns_the_display_to_the_window_geometry_before_the_app
     async def move(*args, **kwargs):
         order.append("move")
 
-    with patch.object(hm_module, "move_task_to_display", move), patch("app.device.android_shell.bring_to_front", AsyncMock()):
+    with patch.object(hm_module.deps, "move_task_to_display", move), patch("app.device.android_shell.bring_to_front", AsyncMock()):
         assert await handoff.reclaim("win-test") is True
     await rec.wait_idle()
 
@@ -299,7 +299,7 @@ async def test_reclaim_brings_the_window_back_at_the_size_it_was_dragged_to_on_t
     session = _landed_session(phone)
     handoff = _wired(phone, daemon, rec, cfg, session)
 
-    with patch.object(hm_module, "move_task_to_display", AsyncMock()), patch("app.device.android_shell.bring_to_front", AsyncMock()):
+    with patch.object(hm_module.deps, "move_task_to_display", AsyncMock()), patch("app.device.android_shell.bring_to_front", AsyncMock()):
         assert await handoff.reclaim("win-test", Geometry(1500, 900, 0)) is True
     await rec.wait_idle()
 
@@ -316,7 +316,7 @@ async def test_reclaim_leaves_a_geometry_the_user_chose_while_the_app_was_on_the
     session.target_display_w, session.target_display_h, session.dpi = 1280, 720, 180  # the window was resized meanwhile
     handoff = _wired(phone, daemon, rec, cfg, session)
 
-    with patch.object(hm_module, "move_task_to_display", AsyncMock()), patch("app.device.android_shell.bring_to_front", AsyncMock()):
+    with patch.object(hm_module.deps, "move_task_to_display", AsyncMock()), patch("app.device.android_shell.bring_to_front", AsyncMock()):
         await handoff.reclaim("win-test")
     await rec.wait_idle()
 

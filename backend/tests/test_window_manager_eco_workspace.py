@@ -182,9 +182,9 @@ async def manager(monkeypatch, tmp_db):
     # Every module that captured its OWN `ScrcpyServer` binding at import
     # time needs patching independently — "patch where it's looked up, not
     # where it's defined" (this exact codebase's own established gotcha).
-    monkeypatch.setattr(wm_module, "ScrcpyServer", _FakeScrcpyServer)
+    monkeypatch.setattr(wm_module.opening, "ScrcpyServer", _FakeScrcpyServer)
     monkeypatch.setattr(reconfigure_module, "ScrcpyServer", _FakeScrcpyServer)
-    monkeypatch.setattr(eco_workspace_module, "ScrcpyServer", _FakeScrcpyServer)
+    monkeypatch.setattr(eco_workspace_module.manager, "ScrcpyServer", _FakeScrcpyServer)
     monkeypatch.setattr(task_teleporter_module, "ScrcpyServer", _FakeScrcpyServer)
     _FakeScrcpyServer.call_log = []
     _FakeScrcpyServer._next_display_id = 100
@@ -1582,7 +1582,7 @@ async def _eco_member_with_task(manager, monkeypatch, *, found_on_phone: bool):
         where["task_on_phone"] = found_on_phone
 
     monkeypatch.setattr(nav, "find_task_id_for_package", find_task)
-    monkeypatch.setattr(wm, "move_task_to_display", move)
+    monkeypatch.setattr(wm.parking, "move_task_to_display", move)
     manager._adb.shell_calls.clear()
     return handle
 
