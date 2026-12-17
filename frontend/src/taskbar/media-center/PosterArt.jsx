@@ -117,7 +117,16 @@ export function useShownCover({ art, artPending, pkg, directionRef, preload = pr
   return { shown, holding };
 }
 
-function CoverLayer({ shown }) {
+function CoverLayer({ shown, framed }) {
+  if (shown.kind === 'image' && framed) {
+    // A wide cover in a tall box: the picture whole, in the middle; above and below it, the same picture out of focus.
+    return (
+      <span className="absolute inset-0 overflow-hidden" data-art-state="image" data-art-framed="true">
+        <img src={shown.src} alt="" draggable={false} decoding="async" className="absolute inset-0 size-full scale-125 object-cover opacity-70 blur-2xl" aria-hidden="true" />
+        <img src={shown.src} alt="" draggable={false} decoding="async" className="absolute inset-0 size-full object-contain" />
+      </span>
+    );
+  }
   if (shown.kind === 'image') {
     return (
       <span className="absolute inset-0" data-art-state="image">
@@ -150,7 +159,8 @@ function CoverLayer({ shown }) {
   );
 }
 
-const PANEL_POSTER_MAX = 'min(300px, 52vh)';
+/** In the tray panel a cover wider than this is shown whole (framed); a squarer one fills the box. */
+export const FRAMED_FROM_RATIO = 1.45;
 
 export function PosterArt({ session, playing, directionRef, preload, children }) {
   const reduce = useReducedMotion();
@@ -184,11 +194,13 @@ export function PosterArt({ session, playing, directionRef, preload, children })
       variants={travels ? undefined : artEnter}
       data-testid="media-poster-frame"
       data-poster-grown={grown ? 'true' : undefined}
-      className="relative box-content min-h-[152px] shrink pb-12 transition-[aspect-ratio,max-height] duration-[480ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
-      // Inside the tray panel nothing shares the height: the art takes what the taskbar version leaves to the desktop.
-      style={{ aspectRatio: String(ratio ?? POSTER_BASE_RATIO), maxHeight: embedded ? PANEL_POSTER_MAX : posterMaxHeight(grown) }}
+      className={embedded
+        // The tray panel's page has a fixed height: the art is the one part that stretches, the controls sit on the bottom.
+        ? 'relative min-h-[150px] flex-1 basis-0'
+        : 'relative box-content min-h-[152px] shrink pb-12 transition-[aspect-ratio,max-height] duration-[480ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none'}
+      style={embedded ? undefined : { aspectRatio: String(ratio ?? POSTER_BASE_RATIO), maxHeight: posterMaxHeight(grown) }}
     >
-      <Frame {...(travels ? { layoutId: 'nav-media-art', style: { borderRadius: 0 } } : {})} className="absolute inset-x-0 top-0 bottom-12 overflow-hidden" data-testid="media-poster">
+      <Frame {...(travels ? { layoutId: 'nav-media-art', style: { borderRadius: 0 } } : {})} className={cn('absolute inset-x-0 top-0 overflow-hidden', embedded ? 'bottom-0' : 'bottom-12')} data-testid="media-poster">
         <AnimatePresence initial={false} custom={shown.dir}>
           <motion.div
             key={shown.key}
@@ -202,7 +214,7 @@ export function PosterArt({ session, playing, directionRef, preload, children })
             className="absolute inset-0"
           >
             <span className="media-kenburns absolute inset-0" data-running={playing && !reduce ? 'true' : 'false'}>
-              <CoverLayer shown={shown} />
+              <CoverLayer shown={shown} framed={embedded && shown.ratio > FRAMED_FROM_RATIO} />
             </span>
           </motion.div>
         </AnimatePresence>
@@ -225,7 +237,7 @@ export function PosterArt({ session, playing, directionRef, preload, children })
           data-testid="media-poster-dim"
           aria-hidden="true"
         />
-        <span className="media-poster-fade pointer-events-none absolute inset-0 z-[2]" aria-hidden="true" />
+        <span className={cn('media-poster-fade pointer-events-none absolute inset-0 z-[2]', embedded && 'media-poster-fade-panel')} aria-hidden="true" />
 
         {/* Yeni kapak yolda: üst kenarda ince, kayan çubuk (yalnız hâlâ bekleniyorsa; hızlı gelende hiç görünmez). */}
         {hint && (

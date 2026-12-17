@@ -12,6 +12,8 @@ import { t } from '../i18n/index.js';
 //
 // Sessize alma iki biçimde: telefon akışlarında düğme DEĞERİ 0'a çeker (Android'de ayrı bir "sessiz" yok); uygulama
 // kanallarında (`muted` + `onToggleMute`) düzey korunur, yalnız bayrak değişir — açınca eski düzeye dönülür.
+const CAPTION = 'absolute inset-0 flex items-center justify-end pl-9 pr-3.5 text-[10.5px] font-semibold';
+
 export function MixerRow({
   icon: Icon,
   value,
@@ -22,6 +24,7 @@ export function MixerRow({
   onToggleMute,
   className,
   pill = false,          // the panels' 48 px row: a 40 px button and a 40 px track, 4 px from the pill's edge, no second frame
+  caption,               // whose volume this is, written at the end of the track (only where that could be in doubt)
 }) {
   const { trackRef, value: shown, percentage, isDragging, applyValue, sliderProps } = useRelativeDrag({
     value,
@@ -91,6 +94,20 @@ export function MixerRow({
             />
           </div>
         </div>
+        {caption && (
+          // Written twice, the upper one cut to the filled part: the letters stay readable wherever the level ends.
+          <span aria-hidden="true" data-testid="mixer-caption" className={cn('pointer-events-none absolute inset-0 z-[15] transition-opacity duration-150', readout && 'group-hover/level:opacity-0 group-focus-visible/level:opacity-0', isDragging && readout && 'opacity-0')}>
+            <span className={cn(CAPTION, 'text-muted-foreground')}><span className="truncate">{caption}</span></span>
+            <motion.span
+              className={cn(CAPTION, 'text-primary-foreground')}
+              initial={false}
+              animate={{ clipPath: `inset(0 ${100 - percentage}% 0 0)` }}
+              transition={glide}
+            >
+              <span className="truncate">{caption}</span>
+            </motion.span>
+          </span>
+        )}
         {readout && (
           <span
             aria-hidden="true"

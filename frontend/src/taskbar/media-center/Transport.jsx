@@ -5,7 +5,8 @@
 //   arabellek telefon BUFFERING bildirirse düğmenin çevresinde ince bir yay döner
 // Kısayollar (K, J/L, N/P) panelde dinlenir; burada yalnız ipucu olarak `data-tooltip`'te (uygulamanın kendi ipucu) yazar.
 
-import React from 'react';
+import React, { useContext } from 'react';
+import { EmbeddedPanel } from '../PanelShell.jsx';
 import { RotateCcw, RotateCw, SkipBack, SkipForward } from 'lucide-react';
 import { cn } from '../../lib/utils.js';
 import { GLYPH_PAUSE, GLYPH_PLAY } from './mediaCenterModel.js';
@@ -50,7 +51,7 @@ function SkipButton({ dir, onClick }) {
   );
 }
 
-function StepButton({ dir, onClick }) {
+function StepButton({ dir, onClick, embedded }) {
   const label = dir < 0 ? t('common.onceki_parca') : t('common.sonraki_parca');
   const Icon = dir < 0 ? SkipBack : SkipForward;
   return (
@@ -58,24 +59,26 @@ function StepButton({ dir, onClick }) {
       type="button"
       className={cn(
         ROUND,
-        'size-12 text-foreground/85 hover:bg-foreground/[0.07] hover:text-foreground active:scale-[0.94]',
+        'size-12 text-foreground/85 hover:text-foreground active:scale-[0.94]',
+        embedded ? 'border border-border/70 bg-card shadow-xs hover:bg-accent' : 'hover:bg-foreground/[0.07]',
         dir < 0 ? 'active:-translate-x-0.5' : 'active:translate-x-0.5',
       )}
       onClick={onClick}
       aria-label={label}
       data-tooltip={`${label} (${dir < 0 ? 'P' : 'N'})`}
     >
-      <Icon className="size-[22px] fill-current" strokeWidth={1.75} />
+      <Icon className={cn('fill-current', embedded ? 'size-5' : 'size-[22px]')} strokeWidth={1.75} />
     </button>
   );
 }
 
 export function Transport({ playing, buffering = false, onToggle, onStep, onSkip }) {
+  const embedded = useContext(EmbeddedPanel);
   const label = playing ? t('common.duraklat') : t('common.oynat');
   return (
-    <div className="flex items-center justify-center gap-2.5" role="group" aria-label={t('taskbar.oynatma_denetimi')}>
+    <div className={cn('flex items-center justify-center', embedded ? 'gap-4' : 'gap-2.5')} role="group" aria-label={t('taskbar.oynatma_denetimi')}>
       {onSkip && <SkipButton dir={-1} onClick={() => onSkip(-SKIP_MS)} />}
-      <StepButton dir={-1} onClick={() => onStep?.(-1)} />
+      <StepButton dir={-1} embedded={embedded} onClick={() => onStep?.(-1)} />
 
       <span className="relative grid place-items-center">
         {buffering && (
@@ -93,7 +96,8 @@ export function Transport({ playing, buffering = false, onToggle, onStep, onSkip
           data-playing={playing ? 'true' : 'false'}
           className={cn(
             ROUND,
-            'size-[60px] bg-[var(--media-ink)] text-[var(--media-on-ink)] shadow-[0_12px_26px_-12px_var(--media-ink)]',
+            embedded ? 'size-16' : 'size-[60px]',
+            'bg-[var(--media-ink)] text-[var(--media-on-ink)] shadow-[0_12px_26px_-12px_var(--media-ink)]',
             'hover:scale-[1.04] active:scale-[0.94] focus-visible:ring-offset-2 focus-visible:ring-offset-[color:var(--media-surface)]',
           )}
         >
@@ -101,7 +105,7 @@ export function Transport({ playing, buffering = false, onToggle, onStep, onSkip
         </button>
       </span>
 
-      <StepButton dir={1} onClick={() => onStep?.(1)} />
+      <StepButton dir={1} embedded={embedded} onClick={() => onStep?.(1)} />
       {onSkip && <SkipButton dir={1} onClick={() => onSkip(SKIP_MS)} />}
     </div>
   );

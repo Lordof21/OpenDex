@@ -10,10 +10,10 @@
 // Açılınca odak panele geçer (kısayollar çalışsın), kapanınca önceki öğeye döner. Kısayollar: K/Boşluk · J/L · N/P.
 // Hareket yalnız transform/opacity; "hareketi azalt" tercihinde kademeli giriş ve kaymalar kapanır.
 
-import React, { forwardRef, useCallback, useEffect, useRef } from 'react';
+import React, { forwardRef, useCallback, useContext, useEffect, useRef } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
-import { ArrowUpRight } from 'lucide-react';
-import { PanelShell } from '../PanelShell.jsx';
+import { ArrowUpRight, Pause } from 'lucide-react';
+import { EmbeddedPanel, PanelShell } from '../PanelShell.jsx';
 import RouteChip from '../RouteChip.jsx';
 import AppIcon from '../../ui/AppIcon.jsx';
 import { Scrubber } from '../../ui/media/Scrubber.jsx';
@@ -25,9 +25,12 @@ import { PosterArt } from './PosterArt.jsx';
 import { TrackHeadline } from './TrackHeadline.jsx';
 import { Transport } from './Transport.jsx';
 import { SessionSheet } from './SessionSheet.jsx';
+import { SessionTabs } from './SessionTabs.jsx';
+import { SoundDock } from './SoundDock.jsx';
 import { EmptyStage } from './EmptyStage.jsx';
 import { playbackStatus, shortcutFor, skipPercent } from './mediaCenterModel.js';
 import { riseEnter, stageVariants } from './choreography.js';
+import { cn } from '../../lib/utils.js';
 import { t } from '../../i18n/index.js';
 
 // Kapağın üstündeki rozetler: scrim zemin (blur yok — altında kapak kayıyor), açık metin; iki temada aynı okunur.
@@ -53,8 +56,13 @@ function AppChip({ session, onOpenApp }) {
 }
 
 /** Seçili oturumun afişi. Saat burada tutulur; panelin kısayolları `apiRef` üzerinden aynı eylemleri çağırır. */
-function NowPlaying({ session, playing, apiRef, onToggle, onStep, onSeek, onOpenApp }) {
+function NowPlaying({ session, sessions, playing, apiRef, onSelect, onToggle, onStep, onSeek, onOpenApp, onPauseAll }) {
   const clock = useSessionClock(session);
+  // Tepsi panelinde sayfa sabit boyludur: kapak kalan yeri alır, denetimler dibe yaslanır, ses satırı da buradadır.
+  const embedded = useContext(EmbeddedPanel);
+  // Tepsi panelinde birden çok akış: kapağın üstünde sekmeler; liste yoktur.
+  const many = embedded && sessions.length > 1;
+  const playingCount = sessions.filter((s) => s.is_playing).length;
   // Geçiş yönü (sonraki +1 / önceki -1): kapak geçişi hazır olunca bu yönden gelir. Ref: tıklama ile yeni kapağın hazır
   // olması arasında bu bileşen yeniden çizilmeyebilir; PosterArt değeri geçiş ANINDA okur.
   const directionRef = useRef(1);
@@ -74,19 +82,31 @@ function NowPlaying({ session, playing, apiRef, onToggle, onStep, onSeek, onOpen
   apiRef.current = { toggle, step, skip };
 
   return (
-    <section aria-label={t('taskbar.simdi_caliyor')} className="relative flex min-h-0 flex-col">
+    <section aria-label={t('taskbar.simdi_caliyor')} className={cn('relative flex min-h-0 flex-col', embedded && 'flex-1')}>
       {/* Kapak: genişlikten aspect-ratio ile yükselir (4:3 taban; kare/hafif dikey kapakta biraz daha uzun, en çok ekranın %44'ü),
           oran kapak geçişiyle aynı anda yumuşakça değişir (PosterArt). Tek esnek öğe odur: panel sığmazsa 200 px'e kadar kısalır. */}
       <PosterArt session={session} playing={playing} directionRef={directionRef}>
-        <AppChip session={session} onOpenApp={onOpenApp} />
-        <RouteChip pkg={session.package} className={`shrink-0 px-2.5 ${ART_CHIP}`} tooltipPosition="bottom" tooltipAlign="end" />
+        {many
+          ? <SessionTabs sessions={sessions} activeId={session.id} onSelect={onSelect} onOpenApp={onOpenApp} />
+          : <AppChip session={session} onOpenApp={onOpenApp} />}
+        {!embedded && <RouteChip pkg={session.package} className={`shrink-0 px-2.5 ${ART_CHIP}`} tooltipPosition="bottom" tooltipAlign="end" />}
       </PosterArt>
 
-      <div className="relative z-[4] -mt-12 shrink-0 px-5">
-        <motion.div variants={riseEnter}>
+      <div className={cn('relative z-[4] shrink-0', embedded ? '-mt-7 px-4' : '-mt-12 px-5')}>
+        <motion.div variants={riseEnter} className="relative">
           <TrackHeadline session={session} status={status} />
+          {many && playingCount >= 2 && (
+            <button
+              type="button"
+              onClick={onPauseAll}
+              className="absolute -top-[7px] right-0 inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border border-border/70 bg-card px-2.5 text-[11px] font-semibold text-foreground shadow-xs outline-none transition-[background-color,transform] duration-150 hover:bg-accent active:scale-95 focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <Pause className="size-3 fill-current" aria-hidden="true" />
+              {t('taskbar.tumunu_duraklat')}
+            </button>
+          )}
         </motion.div>
-        <motion.div variants={riseEnter} className="mt-4">
+        <motion.div variants={riseEnter} className={embedded ? 'mt-3' : 'mt-4'}>
           <Scrubber
             size="lg"
             showTimes
@@ -99,7 +119,7 @@ function NowPlaying({ session, playing, apiRef, onToggle, onStep, onSeek, onOpen
             onCommit={(percent) => onSeek?.(session.id, percent)}
           />
         </motion.div>
-        <motion.div variants={riseEnter} className="mt-2">
+        <motion.div variants={riseEnter} className={embedded ? 'mt-2.5' : 'mt-2'}>
           <Transport
             playing={playing}
             buffering={status === 'buffering'}
@@ -109,6 +129,11 @@ function NowPlaying({ session, playing, apiRef, onToggle, onStep, onSeek, onOpen
           />
         </motion.div>
       </div>
+      {embedded && (
+        <motion.div variants={riseEnter} className="shrink-0 px-3 pt-3.5">
+          <SoundDock session={session} named={many} />
+        </motion.div>
+      )}
     </section>
   );
 }
@@ -126,6 +151,7 @@ export const MediaCenter = forwardRef(function MediaCenter({
   ...motionProps
 }, ref) {
   const reduce = useReducedMotion();
+  const embedded = useContext(EmbeddedPanel);
   const disconnected = useSystemStore((s) => s.connectionState === 'disconnected');
   const active = sessions.find((session) => session.id === activeId) || sessions[0] || null;
   const others = sessions.filter((session) => session.id !== active?.id);
@@ -179,19 +205,22 @@ export const MediaCenter = forwardRef(function MediaCenter({
       <h2 className="sr-only">{t('taskbar.medya_merkezi')}</h2>
       {/* Panel kaymaz: içerik esnek kapakla ekrana sığar. Kapak en kısa hâlindeyken bile sığmayan çok kısa ekranda son
           çare olarak kayar, ama çubuk gösterilmez. Uzun liste yalnız "Diğer akışlar" içinde kayar. */}
-      <div className="no-scrollbar relative flex max-h-[calc(100vh-82px)] flex-col overflow-y-auto overscroll-contain" data-testid="media-center-body">
+      <div className={cn('no-scrollbar relative flex flex-col overflow-y-auto overscroll-contain', embedded ? 'h-full' : 'max-h-[calc(100vh-82px)]')} data-testid="media-center-body">
         {active ? (
-          <motion.div variants={stageVariants} initial={reduce ? false : 'hidden'} animate="show" className="flex min-h-0 flex-col pb-5">
+          <motion.div variants={stageVariants} initial={reduce ? false : 'hidden'} animate="show" className={cn('flex min-h-0 flex-col', embedded ? 'flex-1 pb-3' : 'pb-5')}>
             <NowPlaying
               session={active}
+              sessions={sessions}
               playing={Boolean(playing)}
               apiRef={apiRef}
+              onSelect={onSelect}
               onToggle={onToggle}
               onStep={onStep}
               onSeek={onSeek}
               onOpenApp={onOpenApp}
+              onPauseAll={onPauseAll}
             />
-            {others.length > 0 && (
+            {!embedded && others.length > 0 && (
               <motion.div variants={riseEnter} className="mx-5 mt-4 shrink-0 border-t border-foreground/[0.07] pt-3.5">
                 <SessionSheet
                   sessions={others}

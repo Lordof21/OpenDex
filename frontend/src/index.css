@@ -518,6 +518,15 @@
     color-mix(in oklab, var(--media-surface) 55%, transparent) 95%,
     var(--media-surface) 100%);
 }
+/* Tepsi panelinde kapağın kutusu başlığın altına kadar iner ve durum satırı son 28 px'e düşer: erime daha erken başlar. */
+.media-poster-fade-panel {
+  background: linear-gradient(180deg,
+    color-mix(in oklab, var(--scrim) 38%, transparent) 0%,
+    transparent 22%,
+    transparent calc(100% - 76px),
+    color-mix(in oklab, var(--media-surface) 72%, transparent) calc(100% - 42px),
+    var(--media-surface) calc(100% - 24px));
+}
 /* Kapak yoksa: kapak renginden iki yumuşak ışık (statik) — boş gri kutu yerine. */
 .media-poster-fallback {
   background:

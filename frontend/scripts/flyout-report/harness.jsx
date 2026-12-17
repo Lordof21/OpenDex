@@ -74,6 +74,15 @@ const SCENARIOS = [
   { id: 'settings-system', title: 'Ayarlar — Sistem', steps: [then(view('settings'), press('#fly-set-tab-system'))] },
   { id: 'footprint', title: 'Telefon ayarları', steps: [view('footprint')] },
   { id: 'media', title: 'Medya ayrıntısı', steps: [view('media')] },
+  { id: 'media-many', title: 'Medya ayrıntısı — üç akış', steps: [then(async () => {
+    const others = ['Spotify', 'YouTube'].map((name) => ({ ...MEDIA, package: pkg(name), title: `${name} parçası`, is_playing: name === 'Spotify' }));
+    const all = [MEDIA, ...others];
+    useNotificationStore.setState({
+      mediaStatus: { ...MEDIA, sessions: all },
+      mediaStatusByPkg: Object.fromEntries(all.map((m) => [m.package, m])),
+      liveSessionPkgs: all.map((m) => m.package),
+    });
+  }, view('media'))] },
   { id: 'wifi', title: 'Wi-Fi ayrıntısı', steps: [view('wifi')] },
   { id: 'bluetooth', title: 'Bluetooth ayrıntısı', steps: [view('bluetooth')] },
   { id: 'battery', title: 'Pil ayrıntısı', steps: [view('battery')] },
