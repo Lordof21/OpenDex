@@ -60,7 +60,7 @@ export function generalRows({ live, save, apply }) {
       },
       { id: 'default-fit', icon: Maximize2, title: t('common.goruntu_sigdirma'), cols: 3, options: named(CANVAS_FIT, FIT_ICONS), current: fit, pick: (value) => save({ video_fit_mode: BACKEND_FIT[value] }) },
       { id: 'bitrate', icon: AudioLines, title: t('common.video_bit_hizi'), cols: 5, options: named(BITRATE_OPTIONS, BITRATE_ICONS), current: bitrate, pick: (value) => save({ video_bit_rate: parseInt(value, 10) * 1_000_000 }) },
-      { id: 'fps', icon: Activity, title: t('common.maksimum_fps'), cols: 3, options: named(FPS_OPTIONS, FPS_ICONS), current: fps, pick: (value) => save({ max_fps: parseInt(value, 10) }) },
+      { id: 'fps', icon: Activity, title: t('common.maksimum_fps'), cols: 4, options: named(FPS_OPTIONS, FPS_ICONS), current: fps, pick: (value) => save({ max_fps: parseInt(value, 10) }) },
       { id: 'codec', icon: Film, title: shortName(t('taskbar.video_kodek_dex_kalitesi')), cols: 4, options: named(CODECS, CODEC_ICONS), current: codec, pick: (value) => save({ video_codec: value }) },
     ],
   };

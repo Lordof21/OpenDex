@@ -48,6 +48,12 @@ describe('searchSettings', () => {
     expect(searchSettings('   ')).toEqual([]);
   });
 
+  it('ekran görüntüsü ve video klasörü aramayla bulunur', () => {
+    for (const query of ['ekran görüntüsü', 'ekran goruntusu', 'görüntü', 'video', 'kayıt klasörü', 'screenshot', 'konum']) {
+      expect(searchSettings(query).map((r) => r.id), query).toContain('captureFolders');
+    }
+  });
+
   it('aksan yazmadan da bulur ("cozunurluk" → Gerçek çözünürlük, Çözünürlük Stratejisi)', () => {
     const ids = searchSettings('cozunurluk').map((r) => r.id);
     expect(ids).toContain('resolutionMode');

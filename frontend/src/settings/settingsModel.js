@@ -173,6 +173,12 @@ export const SETTING_ITEMS = {
     description: t('settings.fareyle_bakis_hizi_1_imlecle'),
     keywords: ['fare', 'mouse', 'hassasiyet', 'duyarlilik', 'sensitivity', 'nisan', 'bakis'],
   },
+  captureFolders: {
+    section: 'windows',
+    title: t('capture.klasorler'),
+    description: `${t('capture.klasor_ekran')} · ${t('capture.klasor_video')}`,
+    keywords: ['ekran görüntüsü', 'ekran goruntusu', 'screenshot', 'video', 'kayıt', 'kayit', 'recording', 'klasör', 'klasörü', 'klasor', 'klasoru', 'folder', 'konum', 'nereye', 'kaydet', 'resimler', 'videolar', 'pictures'],
+  },
   headerHover: {
     section: 'windows',
     title: t('common.surukleyici_baslik_varsayilan'),
@@ -267,6 +273,24 @@ export const SETTING_ITEMS = {
     description: t('presence.lock_desc'),
     keywords: ['kilit', 'uyku', 'lock', 'sleep', 'win+l', 'gizlilik', 'privacy', 'ses', 'duraklat'],
   },
+  windowsSearch: {
+    section: 'power',
+    title: t('links.search_title'),
+    description: t('links.search_desc'),
+    keywords: ['arama', 'ara', 'search', 'windows', 'başlat', 'start', 'menü', 'kısayol', 'uygulama'],
+  },
+  windowsNotifications: {
+    section: 'power',
+    title: t('wintoast.title'),
+    description: t('wintoast.desc'),
+    keywords: ['bildirim', 'notification', 'windows', 'arama', 'call', 'kod', 'otp', 'code', 'whatsapp', 'sms'],
+  },
+  windowsNotificationsHide: {
+    section: 'power',
+    title: t('wintoast.hide_title'),
+    description: t('wintoast.hide_desc'),
+    keywords: ['bildirim', 'notification', 'gizlilik', 'privacy', 'gizle', 'hide', 'mesaj'],
+  },
   panicHotkey: {
     section: 'power',
     title: t('presence.hotkey_title'),
@@ -278,12 +302,6 @@ export const SETTING_ITEMS = {
     title: t('settings.ekran_kilidi_baglantiyi_kesmesin'),
     description: t('settings.kablo_takili_degilken_bile_kilidi'),
     keywords: ['usb', 'kilit', 'adbd', 'daemon', 'kopma', 'baglanti', 'connection'],
-  },
-  inspector: {
-    section: 'advanced',
-    title: t('settings.ogeyi_denetle_xml_inspector_katmani'),
-    description: t('settings.deneysel_ekrandaki_metin_ve_buton'),
-    keywords: ['inspector', 'uiautomator', 'xml', 'dom', t('settings.gelistirici'), 'beta'],
   },
   logs: {
     section: 'advanced',
@@ -471,7 +489,8 @@ export const SHARPEN_OPTIONS = [
 export const FPS_OPTIONS = [
   { value: '15', label: '15 FPS', description: t('settings.dusuk_veri_kullanimi'), tag: t('settings.tasarruf') },
   { value: '30', label: '30 FPS', description: t('settings.standart_akicilik'), tag: t('common.dengeli_2') },
-  { value: '60', label: '60 FPS', description: t('settings.maksimum_akicilik'), tag: t('common.onerilen') },
+  { value: '60', label: '60 FPS', description: t('taskbar.akici'), tag: t('common.onerilen') },
+  { value: '120', label: '120 FPS', description: t('settings.120_hz_ekran_ister'), tag: t('settings.ultra') },
 ];
 
 export const BITRATE_OPTIONS = [

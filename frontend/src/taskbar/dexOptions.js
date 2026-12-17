@@ -53,6 +53,7 @@ export const FPS_OPTIONS = [
   { value: '15', label: '15 FPS', hint: tt('taskbar.tasarruf') },
   { value: '30', label: '30 FPS', hint: tt('common.dengeli') },
   { value: '60', label: '60 FPS', hint: tt('taskbar.akici') },
+  { value: '120', label: '120 FPS', hint: tt('settings.120_hz_ekran_ister') },
 ];
 
 export const TARGET_DP = [

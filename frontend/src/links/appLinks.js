@@ -45,7 +45,7 @@ async function iconFrames(pkg) {
 const saved = new Map(); // package → the promise of its icon file
 
 /** The icon file is written once per run; without it a shortcut simply shows the OpenDeX icon. */
-function ensureIcon(pkg) {
+export function ensureIcon(pkg) {
   if (!saved.has(pkg)) {
     saved.set(pkg, iconFrames(pkg)
       .then((frames) => shell('save_app_icon', { package: pkg, frames }))
@@ -73,6 +73,25 @@ export async function createShortcut(app, place) {
     toast(t('links.shortcut_failed', { name }), 'error');
     return false;
   }
+}
+
+/**
+ * "Show the phone's apps in Windows search": the shell makes the Start menu list exactly `apps` (an empty list takes them all
+ * away again; shortcuts added by hand stay). Returns how many are in place.
+ */
+export async function syncAppSearch(apps) {
+  if (!inTauri()) return 0;
+  const list = (apps || []).filter((app) => isPhoneApp(app.package));
+  const queue = [...list];
+  await Promise.all(Array.from({ length: 4 }, async () => {
+    for (let app = queue.shift(); app; app = queue.shift()) await ensureIcon(app.package);   // the icon file first: the shortcut points at it
+  }));
+  return shell('sync_app_search', {
+    apps: list.map((app) => {
+      const name = app.display_name || app.package;
+      return { package: app.package, name, title: t('links.shortcut_title', { name }) };
+    }),
+  });
 }
 
 /** The popped-out window of an app gets the app's own taskbar button and icon. */

@@ -32,7 +32,6 @@ class ProjectSettings(BaseModel):
     custom_dpi: int = Field(0, ge=0, le=1200)           # 0 = auto
     target_dp: int = Field(0, ge=0, le=4000)            # 0 = auto
     ambient_backdrop: bool = True
-    enable_hybrid_dom: bool = False
     audio_codec: Literal["raw", "opus"] = "raw"
     custom_encoder_limit: int = Field(0, ge=0, le=64)   # 0 = probed value
     header_hover_mode: bool = False
@@ -97,6 +96,11 @@ class ProjectSettings(BaseModel):
     adb_tcpip_on_exit: Literal["ask", "close", "keep"] = "ask"
     # PC kilitlenince ya da uyuyunca: pencerelerin görüntüsü durur, PC'deki ses susar; açılınca kaldığı yerden sürer.
     pause_when_locked: bool = True
+    # Telefon uygulamaları Başlat menüsüne yazılsın mı (Windows araması oradan okur). Yazan ve kaldıran: masaüstü uygulaması.
+    windows_search_apps: bool = False
+    # Telefona gelen bildirimler Windows bildirimi olarak da gösterilsin mi (masaüstü uygulaması); gizliyken yalnız uygulamanın adı yazar.
+    windows_notifications: bool = False
+    windows_notifications_hide_content: bool = False
     # Panik tuşu (her yerden): OpenDeX pencerelerini gizler, sesi susturur, görüntüyü durdurur; yeniden basınca geri getirir.
     panic_hotkey: Literal["off", "ctrl_alt_shift_h", "ctrl_shift_f12"] = "ctrl_alt_shift_h"
     # Pano: "manual" yalnız düğmeye basınca okur ve yazar; "auto" iki tarafta en son kopyalananı ötekine geçirir.

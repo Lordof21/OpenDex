@@ -9,7 +9,7 @@ export const RESOLUTION_ICONS = {
 };
 export const FIT_ICONS = { fit: Minimize2, fill: Expand, cover: Crop };
 export const BITRATE_ICONS = { 4: SignalLow, 8: SignalMedium, 12: SignalHigh, 16: Signal, 20: Rocket };
-export const FPS_ICONS = { 15: Leaf, 30: Scale, 60: Zap };
+export const FPS_ICONS = { 15: Leaf, 30: Scale, 60: Zap, 120: Rocket };
 export const CODEC_ICONS = { auto: Sparkles, h265: Film, av1: Aperture, h264: Clapperboard };
 export const HANDOFF_ICONS = { fullscreen: Maximize, freeform: PictureInPicture2 };
 export const PRELANDING_ICONS = { auto: Sparkles, on: PlaneLanding, off: Ban };

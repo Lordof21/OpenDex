@@ -13,7 +13,6 @@
     "custom_dpi": 0,
     "target_dp": 0,
     "ambient_backdrop": true,
-    "enable_hybrid_dom": false,
     "audio_codec": "raw",
     "custom_encoder_limit": 0,
     "header_hover_mode": false,
@@ -36,6 +35,9 @@
     "phone_footprint": {},
     "adb_tcpip_on_exit": "ask",
     "pause_when_locked": true,
+    "windows_search_apps": false,
+    "windows_notifications": false,
+    "windows_notifications_hide_content": false,
     "panic_hotkey": "ctrl_alt_shift_h",
     "clipboard_mode": "manual",
     "update_check_enabled": true,
@@ -493,6 +495,12 @@
           "key_remote_input": null
         }
       ],
+      "kind": "normal",
+      "silent": false,
+      "dnd": false,
+      "alert_once": false,
+      "progress": null,
+      "otp": null,
       "age_min": 2
     },
     {
@@ -523,6 +531,12 @@
           "key_remote_input": null
         }
       ],
+      "kind": "normal",
+      "silent": false,
+      "dnd": false,
+      "alert_once": false,
+      "progress": null,
+      "otp": null,
       "age_min": 14
     },
     {
@@ -545,6 +559,12 @@
       "shortcut": null,
       "content_intent_id": null,
       "actions": [],
+      "kind": "normal",
+      "silent": false,
+      "dnd": false,
+      "alert_once": false,
+      "progress": null,
+      "otp": null,
       "age_min": 31
     }
   ],

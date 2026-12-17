@@ -7,6 +7,8 @@ import { usePortExitStore } from '../devices/wifiSafety/portExitStore.js';
 import { connectLaunches, dropWaiting, useLaunchStore } from '../links/launches.js';
 import { connectTaskbar } from '../links/taskbar.js';
 import { useWindowStore } from '../window/windowStore.js';
+import { useNotificationStore } from '../state/notificationStore.js';
+import { routeNotificationToWindow } from '../window/useNotificationWindowRouting.js';
 import { isCropWindow } from '../window/cropWindow.js';
 import { openOpenDexSettings } from '../settings/SettingsPanel.jsx';
 import { emitShell, invokeShell, listenShell } from '../lib/tauriShell.js';
@@ -25,11 +27,24 @@ import {
 
 const PUBLISH_DELAY_MS = 120;
 const osWindowLabel = (id) => `os-window-${id}`;     // window/titlebar/useOsWindowController.js
+/** How long a requested app window is waited for (its phone stream starts first), and how often it is looked for. */
+const WINDOW_WAIT_MS = 30_000;
+const WINDOW_POLL_MS = 150;
 
 /** The popped-out OS window of an app window, or null. */
 async function osWindowOf(id) {
   const { WebviewWindow } = await import('@tauri-apps/api/webviewWindow');
   return WebviewWindow.getByLabel(osWindowLabel(id));
+}
+
+/** Puts the app's OS window in front once it exists: it is made seconds after the click that asked for it, and would
+ *  otherwise open behind the program the user is in (desktop.rs, bring_to_front). Once — never again afterwards. */
+async function frontWhenThere(id) {
+  for (let waited = 0; waited <= WINDOW_WAIT_MS; waited += WINDOW_POLL_MS) {
+    if (await osWindowOf(id)) return invokeShell('bring_to_front', { label: osWindowLabel(id) });
+    await new Promise((resolve) => setTimeout(resolve, WINDOW_POLL_MS));
+  }
+  return undefined;
 }
 
 const patchWindow = (id, patch) =>
@@ -41,11 +56,17 @@ async function reveal(id) {
   if (own) {
     await own.unminimize();
     await own.setFocus();
+    await invokeShell('bring_to_front', { label: osWindowLabel(id) });
     return;
   }
   const desktop = await invokeShell('desktop_visible');
-  if (desktop) await invokeShell('show_desktop');
-  else patchWindow(id, { popOutRequested: true });            // WindowFrame opens the OS window, centred
+  if (desktop) {
+    await invokeShell('show_desktop');
+    await invokeShell('bring_to_front', { label: 'main' });
+  } else {
+    patchWindow(id, { popOutRequested: true });               // WindowFrame opens the OS window, centred
+    frontWhenThere(id).catch((err) => logger.warn('flyout', 'pencere öne alınamadı', err));
+  }
   const win = useWindowStore.getState().windows.find((w) => w.id === id);
   if (win?.minimized) await useWindowStore.getState().restoreWindow(id);
   useWindowStore.getState().focusWindow(id);
@@ -57,6 +78,7 @@ async function popOut(id) {
   // No window of its own to give (a crop of the workspace, the shared workspace), or it has one already: show it where it is.
   if (!win || win.isEcoWorkspace || isCropWindow(win) || (await osWindowOf(id))) return reveal(id);
   patchWindow(id, { popOutRequested: true });
+  frontWhenThere(id).catch((err) => logger.warn('flyout', 'pencere öne alınamadı', err));
   if (win.minimized) await useWindowStore.getState().restoreWindow(id);
   return useWindowStore.getState().focusWindow(id);
 }
@@ -73,6 +95,19 @@ export async function open(app, where) {
   else if (win.handoffToPhone) await store().reclaimWindow(win.id);
   if (where === 'window') await popOut(win.id);
   else if (where !== 'phone') await reveal(win.id);
+}
+
+/** A click on a phone notification in Windows: the app comes up where OpenDeX is being used now (the DeX desktop if it is on
+ *  screen, its own window otherwise) and then goes to the message, as a tap in OpenDeX's notification center does. */
+export async function openFromNotification(item) {
+  const desktop = await invokeShell('desktop_visible');
+  if (desktop) {
+    await invokeShell('show_desktop');
+    await invokeShell('bring_to_front', { label: 'main' });
+  }
+  const id = await routeNotificationToWindow(item);
+  if (id && !desktop) await popOut(id);
+  await useNotificationStore.getState().openNotificationItem(item);
 }
 
 // Entering and leaving DeX move the windows between the desktop and their own OS windows. It is only a change of where the picture

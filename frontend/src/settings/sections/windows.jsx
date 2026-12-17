@@ -26,6 +26,8 @@ import {
   ClipboardList,
 } from 'lucide-react';
 import Button from '../../ui/Button.jsx';
+import CaptureFoldersGroup from '../CaptureFoldersGroup.jsx';
+import WindowsGroup from '../WindowsGroup.jsx';
 import { openSetup } from '../../setup/SetupDialog.jsx';
 import { Callout, ChoiceGroup, Group, Page, PrecisionSlider, SliderField, ToggleRow } from '../controls.jsx';
 import { MOUSE_SENSITIVITY_RANGE, useKeymapStore } from '../../keymapper/keymapStore.js';
@@ -185,6 +187,9 @@ export function WindowsSection({ ctl }) {
           />
         </Group>
       </div>
+
+      {/* Screenshots and videos of a window: where they are saved (desktop app only). */}
+      <CaptureFoldersGroup />
     </Page>
   );
 }
@@ -248,6 +253,7 @@ export function PowerSection({ ctl }) {
       <Group title={t('presence.group')}>
         <ToggleRow item="pauseWhenLocked" icon={Lock} checked={v.pauseWhenLocked} onToggle={() => a.toggle('pause_when_locked', v.pauseWhenLocked)} />
       </Group>
+      <WindowsGroup values={v} actions={a} />
       <ChoiceGroup item="clipboardMode" icon={ClipboardList} options={CLIPBOARD_OPTIONS} value={v.clipboardMode} onChange={a.setClipboardMode} columns={2} />
       <ChoiceGroup item="panicHotkey" icon={EyeOff} options={PANIC_HOTKEY_OPTIONS} value={v.panicHotkey} onChange={a.setPanicHotkey} columns={3} />
       <ChoiceGroup item="tcpipOnExit" icon={ShieldCheck} options={TCPIP_EXIT_OPTIONS} value={v.tcpipOnExit} onChange={a.setTcpipOnExit} columns={3} />

@@ -26,7 +26,7 @@ export function StreamSection({ ctl }) {
   return (
     <Page icon={Radio} title={SECTIONS.stream.label} subtitle={SECTIONS.stream.subtitle}>
       <ChoiceGroup item="codec" icon={Cpu} options={CODEC_OPTIONS} value={v.codec} onChange={a.setCodec} columns={2} />
-      <ChoiceGroup item="fps" icon={Activity} options={FPS_OPTIONS} value={v.fps} onChange={a.setFps} columns={3} readout={`${v.fps} FPS`} />
+      <ChoiceGroup item="fps" icon={Activity} options={FPS_OPTIONS} value={v.fps} onChange={a.setFps} columns={4} readout={`${v.fps} FPS`} />
       <ChoiceGroup item="bitrate" icon={AudioLines} options={BITRATE_OPTIONS} value={v.bitrate} onChange={a.setBitrate} columns={3} readout={`${v.bitrate} Mbps`} />
       <ChoiceGroup item="windowLimit" icon={Blocks} options={WINDOW_LIMIT_OPTIONS} value={v.windowLimit} onChange={a.setWindowLimit} columns={3} />
     </Page>
