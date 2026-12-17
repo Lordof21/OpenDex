@@ -399,7 +399,8 @@ def daemon_facts() -> dict[str, list[str]]:
     base = re.findall(r'"([a-z_0-9]+)"', caps_body)
     with_token = re.findall(r'caps\.add\("([a-z_0-9]+)"\)', source)
 
-    dispatch = source[source.index("private static JSONObject handleCommand"):]
+    router = (DAEMON_SRC / "CommandRouter.java").read_text(encoding="utf-8")
+    dispatch = router[router.index("static JSONObject handleCommand"):]
     dispatch = dispatch[: dispatch.index('default: return res.put("type", "error")')]
     commands = list(dict.fromkeys(re.findall(r'case "([a-z_0-9]+)"', dispatch)))
 

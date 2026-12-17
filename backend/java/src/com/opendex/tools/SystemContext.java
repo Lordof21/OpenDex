@@ -15,14 +15,14 @@ import java.lang.reflect.Method;
  *   3. {@code ActivityThread.currentApplication()}.
  * NEVER prints: IconExtractor streams PNG bytes on stdout, so any diagnostic goes to {@link #lastError()} instead.
  */
-final class SystemContext {
+public final class SystemContext {
 
     private static Context context;
     private static volatile String lastError;
 
     private SystemContext() {}
 
-    static synchronized Context get() {
+    public static synchronized Context get() {
         if (context != null) return context;
         if (Looper.getMainLooper() == null) {
             try { Looper.prepareMainLooper(); } catch (Throwable ignored) {}
@@ -58,7 +58,7 @@ final class SystemContext {
         return context;
     }
 
-    static String lastError() {
+    public static String lastError() {
         return lastError;
     }
 

@@ -23,15 +23,15 @@ import java.lang.reflect.Method;
  * that borrows the system context's resolver only to reach the providers. If that resolver cannot be built on some Android
  * version, the system context's own is returned — exactly what this class did before.
  */
-final class ShellContext extends ContextWrapper {
+public final class ShellContext extends ContextWrapper {
 
-    static final String PACKAGE = "com.android.shell";
+    public static final String PACKAGE = "com.android.shell";
     static final int SHELL_UID = 2000;
 
     private static ShellContext instance;
 
     /** Null while the system context is unavailable (see {@link SystemContext#lastError()}); retried on next call. */
-    static synchronized ShellContext get() {
+    public static synchronized ShellContext get() {
         if (instance == null) {
             Context base = SystemContext.get();
             if (base == null) return null;
@@ -76,7 +76,7 @@ final class ShellContext extends ContextWrapper {
     }
 
     /** True when {@link #getContentResolver()} is the shell-identity one (false: the system context's, as before). */
-    synchronized boolean hasShellResolver() {
+    public synchronized boolean hasShellResolver() {
         return getContentResolver() instanceof ShellResolver;
     }
 

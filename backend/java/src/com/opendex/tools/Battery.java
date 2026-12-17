@@ -56,7 +56,7 @@ final class Battery {
         } catch (Throwable t) {
             Log.warn("Battery", "in-process dump failed, forking dumpsys: " + Json.reason(t));
         }
-        return OpenDexDaemon.execCommand("dumpsys battery");
+        return com.opendex.tools.daemon.Exec.execCommand("dumpsys battery");
     }
 
     static JSONObject updateJson() {

@@ -2,7 +2,7 @@
 Automated Java Build Script for OpenDeX Tools
 Compiles every source under java/src (daemon + CLI tools) with javac + R8/d8 and packages
 the single on-device artifact backend/vendor/opendex-tools.jar (see app/device/tools_jar.py).
-Supports Google R8 maximum code obfuscation, shrinking, package flattening, and debug symbol stripping.
+A plain d8 dex by default (the project is open source); `--obfuscate` runs Google R8 instead: shrinking, renaming, debug symbol stripping.
 """
 import os
 import sys
@@ -86,8 +86,8 @@ def assert_no_stub_classes_dexed():
     if leaked:
         raise RuntimeError(f"framework stub classes would be packaged: {leaked}")
 
-def build(obfuscate=True):
-    print("=== OpenDeX Java Build (Max Obfuscation & Hardening) ===")
+def build(obfuscate=False):
+    print("=== OpenDeX Java Build ===")
     android_jar, d8_bat, javac_exe, java_home = find_tools()
     java_exe = str(pathlib.Path(java_home) / "bin" / ("java.exe" if os.name == "nt" else "java"))
     d8_jar = pathlib.Path(d8_bat).parent / "lib" / "d8.jar"
@@ -97,8 +97,7 @@ def build(obfuscate=True):
     print(f"Using Javac       : {javac_exe}")
     print(f"Using JAVA_HOME   : {java_home}")
 
-    # `obfuscate=True` (the default — every call site except the explicit `--no-obfuscate` opt-out) is a promise
-    # that the shipped jar is protected, not a best-effort wish: if the R8 rules or d8.jar aren't where expected
+    # `obfuscate=True` (opt-in, `--obfuscate`) is a promise that the produced jar is protected, not a best-effort wish: if the R8 rules or d8.jar aren't where expected
     # (wrong SDK layout, proguard.pro deleted, build-tools downgraded), the OLD code quietly fell through to plain
     # d8 — a fully readable classes.dex, built and reported as success. A release pipeline must fail loudly here,
     # the same way a CI step that silently skips its tests would be a bug, not a feature.
@@ -106,12 +105,11 @@ def build(obfuscate=True):
     if obfuscate and not r8_ready:
         missing = [str(p) for p in (PROGUARD_RULES, d8_jar) if not p.exists()]
         raise RuntimeError(
-            "R8 obfuscation was requested (default) but required tooling is missing: "
+            "R8 obfuscation was requested but required tooling is missing: "
             + ", ".join(missing)
-            + ". Fix the SDK/build-tools setup, or pass --no-obfuscate to build an UNPROTECTED jar on purpose "
-            "(never for a release)."
+            + ". Fix the SDK/build-tools setup, or build without --obfuscate."
         )
-    print(f"Obfuscation (R8)  : {'ENABLED' if obfuscate else 'DISABLED (--no-obfuscate — do not ship this build)'}")
+    print(f"Obfuscation (R8)  : {'ENABLED' if obfuscate else 'off'}")
 
     # Set JAVA_HOME and PATH for d8.bat / r8
     env = os.environ.copy()
@@ -149,7 +147,7 @@ def build(obfuscate=True):
         print("Compilation Error stdout:\n", res.stdout)
         print("Compilation Error stderr:\n", res.stderr)
         raise RuntimeError("javac compilation failed")
-    print("  -> Classes compiled successfully (debug info stripped).")
+    print("  -> Classes compiled successfully.")
 
     assert_no_stub_classes_dexed()
 
@@ -215,8 +213,7 @@ def build(obfuscate=True):
     if legacy_jar.exists():
         legacy_jar.unlink()
 
-    print("\n[SUCCESS] Obfuscated Java build completed successfully!")
+    print("\n[SUCCESS] Java build completed successfully!")
 
 if __name__ == "__main__":
-    do_obfuscate = "--no-obfuscate" not in sys.argv
-    build(obfuscate=do_obfuscate)
+    build(obfuscate="--obfuscate" in sys.argv)

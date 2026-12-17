@@ -36,6 +36,10 @@ public class NotificationInvoker {
             }
             return launchToDisplay(launchKey, displayId);
         }
+        if ("call".equals(args[0])) {
+            // call <base64 key> answer|decline
+            return callAction(decodeKey(args.length > 1 ? args[1] : ""), args.length > 2 ? args[2] : "");
+        }
 
         boolean isClear = "clear".equals(args[0]);
         boolean isClearAll = "clear_all".equals(args[0]);
@@ -84,6 +88,10 @@ public class NotificationInvoker {
             if (isClear) {
                 if (key.isEmpty()) {
                     return Json.obj("ok", false, "error", "missing_clear_key");
+                }
+                Boolean dismissed = NotificationEvents.dismiss(key);
+                if (dismissed != null) {
+                    return Json.obj("ok", true, "action", "clear", "key", key, "via", "listener", "cleared", dismissed);
                 }
                 String pkg = args.length > 2 ? args[2] : "";
                 int userId = 0;
@@ -136,6 +144,10 @@ public class NotificationInvoker {
                             break;
                         } else if (pts.length == 4) {
                             m.invoke(sb, pkg, null, 0, userId);
+                            sbCleared = true;
+                            break;
+                        } else if (pts.length == 7 && pts[6] == boolean.class) { // Android 17
+                            m.invoke(sb, pkg, userId, key, 1, 1, nv, false);
                             sbCleared = true;
                             break;
                         }
@@ -242,6 +254,59 @@ public class NotificationInvoker {
         return null;
     }
 
+    private static final String[] ANSWER_WORDS = {"answer", "accept", "cevapla", "yanıtla", "kabul", "aç"};
+    private static final String[] DECLINE_WORDS = {"decline", "reject", "reddet", "dismiss", "kapat"};
+    private static final String[] NOT_A_CALL_BUTTON = {"message", "mesaj", "sms", "remind", "hatırlat", "text"};
+
+    /**
+     * Answers or declines the ringing call behind a notification: CallStyle keeps the two PendingIntents in its extras, an
+     * older call notification has them as ordinary buttons, found by their label. Never guesses a button by position.
+     */
+    static JSONObject callAction(String key, String what) {
+        boolean answer = "answer".equals(what);
+        if (!answer && !"decline".equals(what)) return Json.obj("ok", false, "error", "bad_action");
+        if (!NotificationEvents.isConnected()) return Json.obj("ok", false, "error", "listener_not_connected");
+        StatusBarNotification sbn = NotificationEvents.findNotification(key);
+        if (sbn == null || !key.equals(sbn.getKey())) return Json.obj("ok", false, "error", "notification_not_found");
+        Notification n = sbn.getNotification();
+        if (n == null) return Json.obj("ok", false, "error", "notification_not_found");
+
+        PendingIntent pi = null;
+        String via = "extra";
+        try {
+            Object held = n.extras == null ? null : n.extras.get(answer ? "android.answerIntent" : "android.declineIntent");
+            if (held instanceof PendingIntent) pi = (PendingIntent) held;
+        } catch (Throwable ignored) {}
+        if (pi == null && n.actions != null) {
+            via = "button";
+            for (Notification.Action a : n.actions) {
+                if (a != null && a.actionIntent != null && isCallButton(a.title, answer)) {
+                    pi = a.actionIntent;
+                    break;
+                }
+            }
+        }
+        if (pi == null) return Json.obj("ok", false, "error", "no_call_action", "package", sbn.getPackageName());
+        try {
+            pi.send(null, 0, null, null, null, null, startOptions(0).toBundle());
+        } catch (Throwable t) {
+            Throwable cause = t instanceof java.lang.reflect.InvocationTargetException && t.getCause() != null ? t.getCause() : t;
+            return Json.obj("ok", false, "error", Json.reason(cause), "package", sbn.getPackageName());
+        }
+        return Json.obj("ok", true, "action", what, "via", via, "package", sbn.getPackageName());
+    }
+
+    private static boolean isCallButton(CharSequence title, boolean answer) {
+        if (title == null) return false;
+        String text = title.toString().replace('İ', 'i').toLowerCase(java.util.Locale.ROOT);
+        java.util.Set<String> words = new java.util.HashSet<>(java.util.Arrays.asList(text.split("[^\\p{L}]+")));
+        for (String word : words) for (String w : NOT_A_CALL_BUTTON) if (word.startsWith(w)) return false; // "Mesajla reddet": Turkish words carry suffixes
+        boolean yes = false, no = false;
+        for (String w : ANSWER_WORDS) yes |= words.contains(w);
+        for (String w : DECLINE_WORDS) no |= words.contains(w);
+        return answer ? yes && !no : no && !yes;
+    }
+
     private static String decodeKey(String raw) {
         if (raw == null || raw.isEmpty()) return "";
         try {
@@ -274,22 +339,8 @@ public class NotificationInvoker {
             } catch (Throwable ignored) {}
         }
 
-        ActivityOptions opts = ActivityOptions.makeBasic();
-        opts.setLaunchDisplayId(displayId);
-        // The sender (this shell process) may start the activity from the background only if it says so with the strongest mode:
-        // ALLOW_ALWAYS (Android 16). MODE_BACKGROUND_ACTIVITY_START_ALLOWED is not enough on 15+ — the platform logs "Background
-        // activity launch blocked" and the PendingIntent starts nothing (found on the POCO X7 Pro: 2 blocks with mode 1, none with 3).
-        int senderMode = 1;
-        try {
-            senderMode = ActivityOptions.class.getField("MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS").getInt(null);
-        } catch (Throwable ignored) {}
-        try {
-            ActivityOptions.class.getMethod("setPendingIntentBackgroundActivityStartMode", int.class).invoke(opts, senderMode);
-        } catch (Throwable modern) {
-            try {
-                ActivityOptions.class.getMethod("setPendingIntentBackgroundActivityLaunchAllowed", boolean.class).invoke(opts, true);
-            } catch (Throwable ignored) {}
-        }
+        ActivityOptions opts = startOptions(displayId);
+        int senderMode = senderMode();
         boolean sent = false;
         String launchMethod = "pending_intent_display";
         Throwable lastError = null;
@@ -329,6 +380,32 @@ public class NotificationInvoker {
         }
         return Json.obj("ok", true, "action", "launch", "package", sbn.getPackageName(), "display", displayId,
                 "kind", kind, "sender_mode", senderMode, "cleared", cleared);
+    }
+
+    /**
+     * The sender (this shell process) may start an activity from the background only if it says so with the strongest mode:
+     * ALLOW_ALWAYS (Android 16). MODE_BACKGROUND_ACTIVITY_START_ALLOWED is not enough on 15+ — the platform logs "Background
+     * activity launch blocked" and the PendingIntent starts nothing (found on the POCO X7 Pro: 2 blocks with mode 1, none with 3).
+     */
+    private static int senderMode() {
+        try {
+            return ActivityOptions.class.getField("MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS").getInt(null);
+        } catch (Throwable ignored) {
+            return 1;
+        }
+    }
+
+    private static ActivityOptions startOptions(int displayId) {
+        ActivityOptions opts = ActivityOptions.makeBasic();
+        opts.setLaunchDisplayId(displayId);
+        try {
+            ActivityOptions.class.getMethod("setPendingIntentBackgroundActivityStartMode", int.class).invoke(opts, senderMode());
+        } catch (Throwable modern) {
+            try {
+                ActivityOptions.class.getMethod("setPendingIntentBackgroundActivityLaunchAllowed", boolean.class).invoke(opts, true);
+            } catch (Throwable ignored) {}
+        }
+        return opts;
     }
 
     private static Object notificationManager() {

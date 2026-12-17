@@ -173,7 +173,7 @@ final class TaskEvents extends TaskStackListener {
     /** Root tasks via the daemon's reader; refreshes the taskId → package map task_removed relies on. */
     private static JSONArray readTasks() {
         try {
-            JSONArray tasks = OpenDexDaemon.rootTasksJson();
+            JSONArray tasks = com.opendex.tools.daemon.TaskLookup.rootTasksJson();
             // Entries are only ADDED here (a removal callback needs the package of a task the latest snapshot may
             // already miss) and dropped on onTaskRemoved; a task that vanished without a callback is pruned once
             // the map grows large.

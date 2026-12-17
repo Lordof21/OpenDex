@@ -11,13 +11,13 @@ import java.util.concurrent.ConcurrentHashMap;
  * {@code ServiceManager.getService(name)} + {@code Stub.asInterface(binder)}, cached per (name, stub).
  * A failed lookup returns null and is NOT cached, so a service that comes up later is still found.
  */
-final class Binders {
+public final class Binders {
 
     private static final Map<String, Object> CACHE = new ConcurrentHashMap<>();
 
     private Binders() {}
 
-    static Object service(String name, String stubClass) {
+    public static Object service(String name, String stubClass) {
         return CACHE.computeIfAbsent(name + "|" + stubClass, k -> {
             try {
                 Method getService = Class.forName("android.os.ServiceManager").getMethod("getService", String.class);
@@ -31,7 +31,7 @@ final class Binders {
     }
 
     /** IActivityTaskManager (Android 10+ "activity_task"; older/OEM builds expose it under "activity"). */
-    static Object activityTaskManager() {
+    public static Object activityTaskManager() {
         Object atm = service("activity_task", "android.app.IActivityTaskManager$Stub");
         return atm != null ? atm : service("activity", "android.app.IActivityTaskManager$Stub");
     }

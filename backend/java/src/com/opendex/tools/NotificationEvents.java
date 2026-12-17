@@ -194,13 +194,22 @@ final class NotificationEvents extends NotificationListenerService {
                 "category", n.category,
                 "group_summary", (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0);
         try { Json.put(item, "shortcut", n.getShortcutId()); } catch (Throwable ignored) {}
+        String ringing = ringing(n);
+        if (ringing != null) Json.put(item, "ringing", ringing);
         if (rankingMap != null) {
             try {
                 Ranking r = new Ranking();
-                if (rankingMap.getRanking(sbn.getKey(), r)) Json.put(item, "importance", r.getImportance());
+                if (rankingMap.getRanking(sbn.getKey(), r)) {
+                    Json.put(item, "importance", r.getImportance());
+                    if (!r.matchesInterruptionFilter()) Json.put(item, "dnd", true);
+                    // A dialer's and a clock's channel is often silent because the app plays the ringtone itself.
+                    android.app.NotificationChannel channel = r.getChannel();
+                    if (ringing == null && channel != null && channel.getSound() == null) Json.put(item, "silent", true);
+                }
             } catch (Throwable ignored) {}
         }
         Bundle extras = n.extras;
+        progress(item, extras);
         String template = text(extras, Notification.EXTRA_TEMPLATE);
         Json.put(item, "template", template);
         Json.put(item, "title", text(extras, Notification.EXTRA_TITLE));
@@ -217,6 +226,36 @@ final class NotificationEvents extends NotificationListenerService {
         Json.put(item, "media", media || Notification.CATEGORY_TRANSPORT.equals(n.category));
         Json.put(item, "content_intent", launchIntent(n.contentIntent));
         return item;
+    }
+
+    /**
+     * "call" while the notification announces a call that is ringing, "alarm" while it announces an alarm or timer that is
+     * going off, else null. A call notification stays for the whole conversation: CallStyle says which it is (callType 1 =
+     * incoming), an older one rings while it still asks for the full screen.
+     */
+    private static String ringing(Notification n) {
+        try {
+            if (Notification.CATEGORY_CALL.equals(n.category)) {
+                int type = n.extras != null ? n.extras.getInt("android.callType", 0) : 0;
+                if (type == 1) return "call";
+                if (type != 0) return null;
+                return n.fullScreenIntent != null ? "call" : null;
+            }
+            if (Notification.CATEGORY_ALARM.equals(n.category) && n.fullScreenIntent != null) return "alarm";
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
+    private static void progress(JSONObject item, Bundle extras) {
+        if (extras == null) return;
+        try {
+            int max = extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0);
+            boolean indeterminate = extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false);
+            if (max <= 0 && !indeterminate) return;
+            Json.put(item, "progress", extras.getInt(Notification.EXTRA_PROGRESS, 0));
+            Json.put(item, "progress_max", max);
+            Json.put(item, "progress_indeterminate", indeterminate);
+        } catch (Throwable ignored) {}
     }
 
     /**
@@ -243,6 +282,64 @@ final class NotificationEvents extends NotificationListenerService {
             }
         } catch (Throwable ignored) {}
         return null;
+    }
+
+    /**
+     * Dismisses the notification with this key, as swiping it away would, and with the last message of a group its summary too.
+     * A listener's own `cancelNotifications` does this for any app's notification and has kept its signature, unlike
+     * IStatusBarService.onNotificationClear (6 parameters on Android 16, 7 on 17).
+     *
+     * @return null when there is no connected listener (the caller tries another way), otherwise whether it is gone — false for
+     *         one Android does not let be dismissed.
+     */
+    static Boolean dismiss(String key) {
+        NotificationEvents listener = instance;
+        if (key == null || key.isEmpty() || listener == null || !connected) return null;
+        try {
+            StatusBarNotification[] active = listener.getActiveNotifications();
+            if (active == null) return null;
+            StatusBarNotification target = null;
+            for (StatusBarNotification sbn : active) {
+                if (sbn != null && key.equals(sbn.getKey())) target = sbn;
+            }
+            if (target == null) return true;
+            java.util.List<String> keys = new java.util.ArrayList<>();
+            keys.add(key);
+            if (!isSummary(target)) {
+                String summary = null;
+                boolean othersLeft = false;
+                for (StatusBarNotification sbn : active) {
+                    if (sbn == null || key.equals(sbn.getKey()) || !target.getGroupKey().equals(sbn.getGroupKey())) continue;
+                    if (isSummary(sbn)) summary = sbn.getKey();
+                    else othersLeft = true;
+                }
+                if (summary != null && !othersLeft) keys.add(summary);
+            }
+            listener.cancelNotifications(keys.toArray(new String[0]));
+            // NotificationManager cancels on its own thread: give it a moment before saying what happened.
+            for (int i = 0; i < 12; i++) {
+                if (!isActive(listener, key)) return true;
+                Thread.sleep(60);
+            }
+            return false;
+        } catch (Throwable t) {
+            Log.warn("NotificationEvents", "dismiss failed: " + Json.reason(t));
+            return null;
+        }
+    }
+
+    private static boolean isSummary(StatusBarNotification sbn) {
+        Notification n = sbn.getNotification();
+        return n != null && (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0;
+    }
+
+    private static boolean isActive(NotificationEvents listener, String key) {
+        StatusBarNotification[] hit = listener.getActiveNotifications(new String[] {key});
+        if (hit == null) return false;
+        for (StatusBarNotification sbn : hit) {
+            if (sbn != null && key.equals(sbn.getKey())) return true;
+        }
+        return false;
     }
 
     static int userId(StatusBarNotification sbn) {

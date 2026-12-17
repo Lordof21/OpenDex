@@ -19,15 +19,15 @@ public class MediaBridge {
         String cmd = args.length > 0 ? args[0].toLowerCase() : "get";
         try {
             if ("get".equals(cmd)) {
-                System.out.println(OpenDexDaemon.getMediaJson(packageArg(args, 1), true));
+                System.out.println(com.opendex.tools.daemon.MediaSessions.getMediaJson(packageArg(args, 1), true));
             } else if ("seek".equals(cmd)) {
                 long positionMs = args.length > 1 ? Math.round(Double.parseDouble(args[1])) : 0;
                 String pkg = packageArg(args, 2);
-                boolean ok = OpenDexDaemon.invokeMediaSession("seek", pkg, positionMs);
+                boolean ok = com.opendex.tools.daemon.MediaSessions.invokeMediaSession("seek", pkg, positionMs);
                 System.out.println(result(ok, "seek", pkg).put("position", positionMs));
             } else {
                 String pkg = packageArg(args, 1);
-                boolean ok = OpenDexDaemon.invokeMediaSession(cmd, pkg, 0);
+                boolean ok = com.opendex.tools.daemon.MediaSessions.invokeMediaSession(cmd, pkg, 0);
                 System.out.println(result(ok, cmd, pkg));
             }
         } catch (Throwable t) {
@@ -41,11 +41,11 @@ public class MediaBridge {
                 : Json.obj("ok", false, "action", action, "package", pkg,
                         // A named app without a session is reported as such: the caller must not "fix" it with a
                         // global media key, which would act on whichever OTHER app holds media focus.
-                        "error", pkg != null && !OpenDexDaemon.hasMediaSession(pkg) ? "session_gone" : "no_active_media_session");
+                        "error", pkg != null && !com.opendex.tools.daemon.MediaSessions.hasMediaSession(pkg) ? "session_gone" : "no_active_media_session");
     }
 
     /** args[i] as a package name (same sanitising as the daemon's own command parser). */
     private static String packageArg(String[] args, int i) {
-        return OpenDexDaemon.sanitizePkg(args.length > i ? args[i] : null);
+        return com.opendex.tools.daemon.DaemonState.sanitizePkg(args.length > i ? args[i] : null);
     }
 }
