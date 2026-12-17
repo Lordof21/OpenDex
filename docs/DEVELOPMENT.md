@@ -93,7 +93,7 @@ python -m ruff check app                 # what CI enforces (pyflakes rules)
 # frontend
 cd frontend
 npm test                                 # vitest, ≈ 1700 tests
-npm run build                            # production bundle (see BUILD_AND_RELEASE.md: it is obfuscated by default)
+npm run build                            # production bundle (minified; see BUILD_AND_RELEASE.md for the optional obfuscation)
 
 # documentation (from the repository root)
 python scripts/docgen.py                 # regenerate API reference, configuration reference, protocol blocks
@@ -107,7 +107,7 @@ tools/screenshots/run.sh                 # regenerate docs/images
 |---|---|---|
 | `docs/api/openapi.json`, `docs/api/REFERENCE.md` | the FastAPI routes + `backend/app/api/openapi_export.py` | `python scripts/docgen.py` |
 | `docs/CONFIGURATION.md` | `backend/app/config.py` (the comment above each setting is its description) | same |
-| generated blocks in `docs/API.md`, `docs/DAEMON_PROTOCOL.md` | `websockets.py`, `events.py`, `OpenDexDaemon.java`, `FsWire.java` | same |
+| generated blocks in `docs/API.md`, `docs/DAEMON_PROTOCOL.md` | `websockets.py`, `events.py`, `OpenDexDaemon.java`, `CommandRouter.java`, `FsWire.java` | same |
 | `docs/images/*.webp` | the real UI against sample data | `tools/screenshots/run.sh` |
 | `backend/vendor/opendex-tools.jar` | `backend/java/src` | `python backend/java/build.py` (Windows + Android SDK, below) |
 
@@ -134,7 +134,7 @@ The compiled `backend/vendor/opendex-tools.jar` **is committed** (the backend pu
 not finished until the jar is rebuilt and committed with it:
 
 ```bash
-python backend/java/build.py            # javac + R8/d8 → backend/vendor/opendex-tools.jar
+python backend/java/build.py            # javac + d8 → backend/vendor/opendex-tools.jar
 ```
 
 > **Today `build.py` looks for the Android SDK in the Windows locations** (`%LOCALAPPDATA%\Android\Sdk`, `d8.bat`, Android Studio's

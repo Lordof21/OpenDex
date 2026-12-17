@@ -6,7 +6,6 @@ Intentions, not promises. Items marked ⚠ are known gaps that the documentation
 
 * **Native review of the UI translations** (⚠ the 18 non-English, non-Turkish languages are machine-translated — [TRANSLATING.md](TRANSLATING.md)): start with `ku`, `hi`, `th` and `vi`. The backend's error sentences are still Turkish and are not part of the locale files yet.
 * **Restore what OpenDeX changes on the phone** (⚠ the developer multi-window settings stay on after uninstall — [SECURITY_MODEL.md](SECURITY_MODEL.md#what-opendex-changes-on-the-phone)): remember the original values and restore them on unbind, or at least a "reset phone settings" action.
-* **Decide the release hardening default** (obfuscation on/off for the official installer — [BUILD_AND_RELEASE.md](BUILD_AND_RELEASE.md#hardening-of-release-builds-obfuscation--and-why-you-may-not-want-it)).
 * **A first published release** with an automated, reproducible pipeline and a signed installer.
 * **CI on Windows and for releases**: the backend (lint, tests, JVM tests, documentation drift) and frontend (tests, build) workflows exist and run on Linux; a Windows build job and a release workflow do not.
 * **Typed API responses** (⚠ the OpenAPI document describes the answer of only 19 of ~123 operations — [API.md](API.md#responses-without-a-declared-schema)): give the rest `response_model`s so generated clients are typed.

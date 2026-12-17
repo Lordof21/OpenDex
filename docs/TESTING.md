@@ -72,6 +72,6 @@ phone** — and the pull-request template asks which sections were run.
 
 * **Backend CI** — `ruff check app` and the whole backend `pytest` run. That run already contains the documentation drift tests, the OpenAPI snapshot and, because the runner has a JDK,
   the phone helper's JVM tests.
-* **Frontend CI** — `npm test` and a production `npm run build` (with the obfuscation step off: it only slows CI down).
+* **Frontend CI** — `npm test` and a production `npm run build`.
 
 A change to the frontend or the docs does not need a phone to be reviewed, but a change to the daemon, the window manager or the audio path does need the checklist.

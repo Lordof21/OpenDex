@@ -29,7 +29,7 @@ from another language.
 
 **Why is text typed slightly differently from a real keyboard?** Characters with a key code are injected as keys; the few without one (`ç ğ ı ö ş ü …`) go through the clipboard-and-paste path of scrcpy, because there is no keyboard app on the phone.
 
-**Why are the release builds obfuscated if the code is open?** It was added before the project was opened, as friction against copying. It costs contributors and auditors more than it protects, so you can build a plain bundle — [BUILD_AND_RELEASE.md](BUILD_AND_RELEASE.md#hardening-of-release-builds-obfuscation--and-why-you-may-not-want-it) — and it is on the [roadmap](ROADMAP.md) to decide the default.
+**Are the release builds obfuscated?** No. The code is open, so the interface is only minified and the phone helper is a plain dex. Both can be obfuscated on purpose — [BUILD_AND_RELEASE.md](BUILD_AND_RELEASE.md#hardening-of-release-builds-obfuscation--and-why-you-may-not-want-it).
 
 **Multiple phones?** One bound phone at a time; the device centre lets you switch between known phones and between USB and Wi-Fi.
 

@@ -126,8 +126,8 @@ No account, no cloud, no analytics, no crash reporter. The one thing OpenDeX ask
 * **Same-user malware is out of scope** (see the trust boundary above).
 * **The phone's `adb` access is total.** Anyone who can authorise USB/wireless debugging on your phone (or pair a QR code you show) controls it; the Wireless-debugging
   pairing codes OpenDeX shows are the same ones Android would show — keep the QR off screenshots.
-* **The release binaries are obfuscated** ([BUILD_AND_RELEASE.md](BUILD_AND_RELEASE.md#hardening-of-release-builds-obfuscation--and-why-you-may-not-want-it)).
-  That is friction for casual copying, not a security control; none of the defences above depends on it.
+* **The release binaries are not obfuscated** ([BUILD_AND_RELEASE.md](BUILD_AND_RELEASE.md#hardening-of-release-builds-obfuscation--and-why-you-may-not-want-it)).
+  Obfuscation would be friction for casual copying, not a security control; none of the defences above depends on it.
 * **No TLS, no multi-user separation** on the loopback API.
 * The security headers/CSP are tested; the Tauri capability set and the Windows ACL on the token files are **not** independently audited.
 

@@ -2,23 +2,23 @@
 
 # API reference
 
-All 151 operations of the public OpenAPI document ([`openapi.json`](openapi.json), OpenAPI 3.1.0), grouped by tag. Conventions that apply to every operation — authentication, the Origin/Host guard, limits, error shapes — are in [API.md](../API.md); the WebSocket channels and the event types are there too.
+All 153 operations of the public OpenAPI document ([`openapi.json`](openapi.json), OpenAPI 3.1.0), grouped by tag. Conventions that apply to every operation — authentication, the Origin/Host guard, limits, error shapes — are in [API.md](../API.md); the WebSocket channels and the event types are there too.
 
 Paths are relative to `http://127.0.0.1:8710/api/v1` (every operation is also served under `/api`, unversioned). **Auth** `token` = needs the API token; **Device** = answers `409` while no phone is bound.
 
 | Group | Operations |
 |---|---|
 | [general](#general) | 3 |
-| [devices](#devices) | 34 |
+| [devices](#devices) | 36 |
 | [adb](#adb) | 5 |
 | [pairing](#pairing) | 5 |
 | [apps](#apps) | 5 |
-| [windows](#windows) | 24 |
+| [windows](#windows) | 23 |
 | [settings](#settings) | 4 |
 | [audio](#audio) | 8 |
 | [clipboard](#clipboard) | 4 |
 | [input](#input) | 5 |
-| [notifications](#notifications) | 10 |
+| [notifications](#notifications) | 11 |
 | [diagnostics](#diagnostics) | 6 |
 | [telemetry](#telemetry) | 2 |
 | [fs](#fs) | 29 |
@@ -105,6 +105,8 @@ The bound phone: connection state, battery and its diagnostics, volumes, quick t
 | `GET` | `/device/display-power` | Real physical screen state: `on` is true/false, or null when it cannot be read (never guessed). | token | yes |
 | `POST` | `/device/display-power` | Sets the physical screen on/off (idempotent, verified). `on` in the reply is the REAL resulting state. | token | yes |
 | `GET` | `/device/wifi` | {status: {enabled, connected, ssid, rssi, bars, tx/rx_mbps, band, frequency, standard, security, ip, gatewa… | token | yes |
+| `GET` | `/device/hotspot-link` | {over_hotspot, band}: whether this session runs over the phone's own hotspot, and the band it transmits on… | token | yes |
+| `POST` | `/device/hotspot-settings` | Opens the hotspot settings on the phone's own screen. `ok` is false when the phone has no such screen. | token | yes |
 | `GET` | `/device/wifi/networks` | Results of the LAST scan — instant, shown while a fresh scan runs. | token | yes |
 | `POST` | `/device/wifi/scan` | Starts a scan and returns its results (~3 s). | token | yes |
 | `POST` | `/device/wifi/connect` | Joins (and saves) a network with `cmd wifi connect-network`. `state`: initiated \| pending \| failed — the… | token | yes |
@@ -414,6 +416,23 @@ mac, mac_randomized, network_id, …}, saved: [{network_id, ssid, security, kind
 *token required; needs a bound device (`409` otherwise)*
 
 **Responses:** `200` Successful Response · `409` no device bound · `401` token missing/wrong · `403` foreign Origin/Host
+
+### `GET /device/hotspot-link`
+
+{over_hotspot, band}: whether this session runs over the phone's own hotspot, and the band it transmits on
+("2.4" | "5" | "6" | null). Over USB nothing is asked of the phone. A phone that cannot be read is `over_hotspot: false`.
+
+*token required; needs a bound device (`409` otherwise)*
+
+**Responses:** `200` Successful Response · `409` no device bound · `401` token missing/wrong · `403` foreign Origin/Host
+
+### `POST /device/hotspot-settings`
+
+Opens the hotspot settings on the phone's own screen. `ok` is false when the phone has no such screen.
+
+*token required; needs a bound device (`409` otherwise)*
+
+**Responses:** `200` Successful Response · `409` no device bound · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
 
 ### `GET /device/wifi/networks`
 
@@ -736,7 +755,6 @@ Mirror windows: one phone app per virtual display — open, close, resize, densi
 | `POST` | `/windows/restart-app` | Hub → "Uygulamayı yeniden başlat": the window's APP is rebuilt inside the same window — a state-preserving… | token |  |
 | `GET` | `/windows/{window_id}/web-reload` | Does this window's app have a web page the user can reload (Chromium DevTools socket)? Asked when a menu op… | token |  |
 | `POST` | `/windows/reload-page` | Hub → "Sayfayı yenile": a NORMAL reload of the foreground tab of a Chromium-based browser window. Never aut… | token |  |
-| `GET` | `/window/{window_id}/xml-elements` | Zero-Apps ADB XML Element Inspector (Faz 3+ Deneysel Mod). | token |  |
 | `POST` | `/windows/workspace/open` | Eco Workspace'te (paylaşımlı VD, tek encoder) yeni bir freeform pencere açar. | token |  |
 | `POST` | `/windows/workspace/adopt-from-phone` | "Buraya Yolla": telefonda şu an çalışan bir uygulamayı Eco Workspace'e alır. | token |  |
 | `POST` | `/windows/popout` | Bir Eco Workspace penceresini bağımsız masaüstü penceresine tomurcuklar. | token |  |
@@ -962,18 +980,6 @@ Hub → "Sayfayı yenile": a NORMAL reload of the foreground tab of a Chromium-b
 
 **Responses:** `200` Successful Response · `422` Validation Error · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
 
-### `GET /window/{window_id}/xml-elements`
-
-Zero-Apps ADB XML Element Inspector (Faz 3+ Deneysel Mod).
-
-*token required*
-
-| Parameter | In | Type | Required | Notes |
-|---|---|---|---|---|
-| `window_id` | path | string | yes |  |
-
-**Responses:** `200` Successful Response · `422` Validation Error · `401` token missing/wrong · `403` foreign Origin/Host
-
 ### `POST /windows/workspace/open`
 
 Eco Workspace'te (paylaşımlı VD, tek encoder) yeni bir freeform pencere açar.
@@ -1149,7 +1155,6 @@ Updates settings and applies live quality/audio reconfigurations.
 | `custom_dpi` | integer (0–1200) | no | default `0` |
 | `target_dp` | integer (0–4000) | no | default `0` |
 | `ambient_backdrop` | boolean | no | default `true` |
-| `enable_hybrid_dom` | boolean | no | default `false` |
 | `audio_codec` | `"raw"` \| `"opus"` | no | default `"raw"` |
 | `custom_encoder_limit` | integer (0–64) | no | default `0` |
 | `header_hover_mode` | boolean | no | default `false` |
@@ -1172,6 +1177,9 @@ Updates settings and applies live quality/audio reconfigurations.
 | `phone_footprint` | object | no |  |
 | `adb_tcpip_on_exit` | `"ask"` \| `"close"` \| `"keep"` | no | default `"ask"` |
 | `pause_when_locked` | boolean | no | default `true` |
+| `windows_search_apps` | boolean | no | default `false` |
+| `windows_notifications` | boolean | no | default `false` |
+| `windows_notifications_hide_content` | boolean | no | default `false` |
 | `panic_hotkey` | `"off"` \| `"ctrl_alt_shift_h"` \| `"ctrl_shift_f12"` | no | default `"ctrl_alt_shift_h"` |
 | `clipboard_mode` | `"manual"` \| `"auto"` | no | default `"manual"` |
 | `update_check_enabled` | boolean | no | default `true` |
@@ -1462,6 +1470,7 @@ The phone's notifications (list, act, dismiss, open) and media-session control.
 | `POST` | `/notifications/reply` | Direct reply (RemoteInput) is not possible from the shell: a RemoteInput result must be delivered through t… | token |  |
 | `POST` | `/notifications/refresh` | Forces an immediate full re-sync: the daemon listener's list, or `dumpsys notification` without it. | token | yes |
 | `POST` | `/notifications/action` | Invokes an individual notification action button (Media, Mark as read, etc.). | token | yes |
+| `POST` | `/notifications/call` | Answers or declines a call that is ringing on the phone, with the call notification's own button. | token | yes |
 | `GET` | `/media/status` | Fetches real-time MediaSession state (position, duration, is_playing, title, artist, track_id, art_ready).… | token |  |
 | `POST` | `/media/seek` | Executes native MediaSession seekTo to an arbitrary millisecond position. | token | yes |
 | `POST` | `/media/action` | Executes a native playback action (play, pause, toggle, next, prev) via fast daemon socket or CLI fallback. | token | yes |
@@ -1555,6 +1564,23 @@ Invokes an individual notification action button (Media, Mark as read, etc.).
 |---|---|---|---|
 | `id` | string | yes |  |
 | `action_id` | integer | yes |  |
+
+**Responses:** `200` Successful Response · `422` Validation Error · `409` no device bound · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
+
+### `POST /notifications/call`
+
+Answers or declines a call that is ringing on the phone, with the call notification's own button.
+
+Only while it rings: the same notification stays for the conversation that follows, and a late "decline" would end it.
+
+*token required; needs a bound device (`409` otherwise)*
+
+**Request body** (JSON, `CallActionRequest`)
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | string (1–256 chars) | yes |  |
+| `action` | `"answer"` \| `"decline"` | yes |  |
 
 **Responses:** `200` Successful Response · `422` Validation Error · `409` no device bound · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
 

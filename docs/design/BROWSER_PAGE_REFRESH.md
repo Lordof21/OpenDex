@@ -2,7 +2,7 @@
 
 # Tarayıcı sayfası yenileme (CDP) — Chrome handoff / reclaim
 
-Kod: `backend/app/windows/cdp_refresher.py`. Testler: `backend/tests/test_cdp_reload_decision.py`, `test_cdp_layout_integration.py`, `test_handoff_manager.py`. Genel akış: [HANDOFF.md](HANDOFF.md).
+Kod: `backend/app/windows/cdp_refresh/`. Testler: `backend/tests/test_cdp_reload_decision.py`, `test_cdp_layout_integration.py`, `test_handoff_manager.py`. Genel akış: [HANDOFF.md](HANDOFF.md).
 
 ## 1. Sorun
 

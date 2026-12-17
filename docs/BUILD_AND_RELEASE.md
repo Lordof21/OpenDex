@@ -14,7 +14,7 @@ OpenDeX ships **four** things that are built, three of which are committed or bu
 |---|---|---|---|---|
 | **UI bundle** | `frontend/src` | `npm run build` (Vite) | no (`frontend/dist/` is ignored) | inside the Tauri app |
 | **Backend sidecar** `opendex-backend-<triple>[.exe]` | `backend/app` | `python backend/build_nuitka.py --package-sidecar` (Nuitka → native code) | **no** — a build output, `frontend/src-tauri/binaries/*` is ignored (the folder is kept with a `.gitkeep`) | the installer, started by the Tauri shell |
-| **Phone helper** `opendex-tools.jar` | `backend/java/src` | `python backend/java/build.py` (javac + R8/d8) | **yes** — `backend/vendor/opendex-tools.jar` (the backend pushes it to the phone, and runs from a checkout need it) | `vendor/` next to the app |
+| **Phone helper** `opendex-tools.jar` | `backend/java/src` | `python backend/java/build.py` (javac + d8) | **yes** — `backend/vendor/opendex-tools.jar` (the backend pushes it to the phone, and runs from a checkout need it) | `vendor/` next to the app |
 | **scrcpy-server** | upstream `v4.1` and a patched build | `backend/scrcpy/build.py`; upstream fetched by `scripts/fetch-scrcpy-server.ps1` | **yes** — `backend/vendor/scrcpy-server-v4.1`, `…-opendex` (+ `.sha256`) | `vendor/` next to the app |
 
 Why binaries are committed for the last two: the backend must find them in a source checkout, and a rebuild needs an Android SDK most
@@ -28,14 +28,14 @@ checksum. See [`backend/scrcpy/README.md`](../backend/scrcpy/README.md) and [../
 python scripts/build_release.py                 # all four steps
 python scripts/build_release.py --skip-backend  # reuse the sidecar already in frontend/src-tauri/binaries/
 python scripts/build_release.py --skip-installer
-python scripts/build_release.py --no-obfuscate  # plain Java dex and JS bundle (see "Hardening", below)
+python scripts/build_release.py --obfuscate     # obfuscated JS bundle and jar (see "Hardening", below)
 ```
 
 Every step either finishes or stops the whole run; nothing is skipped silently:
 
-1. **Java helper** — `backend/java/build.py`: compiles with `javac`, shrinks and dexes with R8/d8, writes `backend/vendor/opendex-tools.jar`.
-   Needs the Android SDK (`platforms/android-*/android.jar`, `build-tools/*/d8`) and a JDK. If the R8 tools are missing the build **fails**
-   rather than emit an unprotected jar, unless you pass `--no-obfuscate` on purpose.
+1. **Java helper** — `backend/java/build.py`: compiles with `javac`, dexes with d8, writes `backend/vendor/opendex-tools.jar`.
+   Needs the Android SDK (`platforms/android-*/android.jar`, `build-tools/*/d8`) and a JDK. The jar is not obfuscated; `--obfuscate`
+   runs R8 over it instead (`backend/java/proguard.pro`).
 2. **UI** — `npm run build` in `frontend/`.
 3. **Backend sidecar** — `backend/build_nuitka.py --package-sidecar`: compiles the whole backend (interpreter included) to one native
    binary, verifies that no distinctive source text survived inside it, and copies it to
@@ -62,12 +62,12 @@ no sidecar, which is why `npm run tauri dev` works from the first command as des
 
 ## Hardening of release builds (obfuscation) — and why you may not want it
 
-The release pipeline makes reverse engineering of the shipped binaries harder:
+The project is open source, so the JS bundle and the phone helper are **not obfuscated** by default. What each layer does:
 
 | Layer | What is done |
 |---|---|
-| Phone helper (Java) | R8: shrinking, package flattening, debug-info stripping; only entry points are kept (`backend/java/proguard.pro`) |
-| UI bundle (JS) | `javascript-obfuscator`: identifier renaming, compaction and no source maps (`frontend/vite.config.js`). Control-flow flattening, dead-code injection and string-array/split-string encryption are **off**: measured on a hot loop they made the bundle 6–7× slower, which showed up as stutter in the packaged app. The options that fight an inspector (`debugProtection`, `selfDefending`, `disableConsoleOutput`) are off too |
+| Phone helper (Java) | nothing by default (a plain d8 dex). `python backend/java/build.py --obfuscate` runs R8: shrinking, renaming, debug-info stripping |
+| UI bundle (JS) | minified only. With `OPENDEX_OBFUSCATE=1`, `javascript-obfuscator`: identifier renaming, compaction and no source maps (`frontend/vite.config.js`). Control-flow flattening, dead-code injection and string-array/split-string encryption are **off**: measured on a hot loop they made the bundle 6–7× slower, which showed up as stutter in the packaged app. The options that fight an inspector (`debugProtection`, `selfDefending`, `disableConsoleOutput`) are off too |
 | Backend (Python) | Nuitka native compilation, docstrings stripped, a leak check on the result |
 | Shell (Tauri) | `panic = "abort"`; the `devtools` Cargo feature is **on**, so right-click → *Inspect* and F12 work in release builds |
 
@@ -75,10 +75,8 @@ This is *friction, not secrecy*: the project is open source and a determined rea
 left open and the debugger-hostile obfuscator options are off — a contributor or someone auditing the build should be able to look
 inside it. So:
 
-* `npm run build` **obfuscates by default** (that is what the installer gets). **`OPENDEX_NO_OBFUSCATE=1 npm run build`** produces a plain,
-  debuggable bundle (≈ 10 s instead of minutes). `python scripts/build_release.py --no-obfuscate` does that for the JS and the Java dex.
-* Whether the *official* release should keep the hardening is a maintainer decision recorded in [ROADMAP.md](ROADMAP.md); the
-  default has been left as it was.
+* `npm run build` **does not obfuscate**, and that is what the installer gets. **`OPENDEX_OBFUSCATE=1 npm run build`** turns the JS obfuscator
+  on; `python scripts/build_release.py --obfuscate` does it for the JS and the Java dex in a release build.
 
 ## Docker
 

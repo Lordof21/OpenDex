@@ -208,7 +208,7 @@ prose. The shapes below are what the bundled UI reads; remember the rule that fi
 | `GET /device/display-power` | `{ok, on: true\|false\|null, …}` — the real panel state; `POST {on}` answers with the state it verified. |
 | `GET /notifications` | A list of `{id, android_key, package, app_name, title, text, big_text, sub_text, lines[], post_time, timestamp, category, importance, active_window_id, is_ongoing, read, shortcut, actions: [{action_id, title, action_type: "reply"\|"button", reply_placeholder}]}`. Arrivals and removals are announced by the `notification_received` / `_updated` / `_cleared` [events](#event-types) (a smaller payload — fetch this list for the full items). Notification text is never written to the log. |
 | `GET /media/status` | `{active, package, track_id, title, artist, album, art_ready, state, is_playing, position, duration, speed, sessions[]}` (times in milliseconds; `sessions` lists every player, the top-level fields describe the main one) — or `{active: false, error}`. `?fresh=true` asks the phone instead of the cache. |
-| `GET /fs/list` and the rest of `/fs/*` | Entries and transfer jobs; the fields are the `Entry` / `Place` models in `backend/app/fs/models.py` and the transfer-job fields in `backend/app/fs/transfer.py`, and failures carry a stable `code` ([Errors](#errors)). |
+| `GET /fs/list` and the rest of `/fs/*` | Entries and transfer jobs; the fields are the `Entry` / `Place` models in `backend/app/fs/models.py` and the transfer-job fields in `backend/app/fs/transfer/`, and failures carry a stable `code` ([Errors](#errors)). |
 
 If you need one of the remaining shapes, the fastest authority is the handler's docstring (it is the operation's description in the [reference](api/REFERENCE.md)) and the matching
 `frontend/src` store that consumes it. Typing these responses is on the [roadmap](ROADMAP.md).
@@ -228,7 +228,7 @@ rules; a refusal closes the socket with `4401` / `4403` *before* it opens. Other
 <!-- BEGIN GENERATED: ws-routes -->
 | Channel | Direction | Purpose |
 |---|---|---|
-| `/ws/video/{window_id}` | server → client (binary); client → server `keyframe` | One window's H.264 video: scrcpy's 12-byte packet headers followed by NAL units, forwarded as the encoder wrote them (the frontend parses the same layout). The client may send the text `keyframe` when its decoder needs a key frame. |
+| `/ws/video/{window_id}` | server → client (binary); client → server `keyframe` | One window's H.264 video: scrcpy's 12-byte packet headers followed by NAL units, forwarded as the encoder wrote them (the frontend parses the same layout). A client that joins mid-stream is first sent the text `{"replay": N}`: the next N frames are cached ones. The client may send the text `keyframe` when its decoder needs a key frame. |
 | `/ws/audio` | server → client (binary) | The phone's session-wide audio: raw PCM (s16le, stereo, 48 kHz), each chunk behind a 12-byte header. Exactly ONE consumer at a time — a new connection replaces the older one, so a second tab or a hot-reloaded page never plays twice. |
 | `/ws/audio/{window_id}` | server → client (binary) | One window's own audio (per-app capture, Android 13+): the same PCM framing as /ws/audio. One consumer per window — the newest connection wins, same rule as /ws/audio. |
 | `/ws/input/{window_id}` | client → server (JSON) | Touch, scroll and clipboard injection for one window — one persistent connection per window, JSON messages. |

@@ -14,7 +14,7 @@ The daemon is **one long-lived JVM on the phone** (`com.opendex.tools.OpenDexDae
 
 * Source: [`backend/java/src/com/opendex/tools/`](../backend/java/src/com/opendex/tools/) — build with `py backend/java/build.py`
   (output `backend/vendor/opendex-tools.jar`, pushed to `/data/local/tmp/opendex-tools.jar`).
-* Backend client: [`backend/app/device/device_daemon_client.py`](../backend/app/device/device_daemon_client.py).
+* Backend client: [`backend/app/device/device_daemon_client/`](../backend/app/device/device_daemon_client/).
 * Every capability has a fallback on the backend's `adb shell` path, so a phone whose daemon is missing, old or refused still
   works — slower. The daemon is an accelerator, never a hard dependency.
 
@@ -135,7 +135,7 @@ is understood) and `set_task_windowing_bounds` (`set_task_windowing` takes `l,t,
 
 ## Commands
 
-All commands of the main dispatch (`handleCommand` in `OpenDexDaemon.java`) — this list is generated from the source, and a test
+All commands of the main dispatch (`handleCommand` in `CommandRouter.java`) — this list is generated from the source, and a test
 fails if one of them is missing from the tables below:
 
 <!-- BEGIN GENERATED: commands -->

@@ -124,7 +124,7 @@ the Device Center or the connect dialog — a cable still plugged in does not br
 | `schemas/` | Pydantic models; `identifiers.py` is the input-validation boundary for anything that reaches a shell |
 | `events.py` | the event bus and the `EventType` list that is the UI's contract |
 
-Wiring is explicit: `AppContext` (in `main.py`) owns the long-lived services and is read through `app.state.ctx`; routes depend on it
+Wiring is explicit: `AppContext` (in `bootstrap/context.py`) owns the long-lived services and is read through `app.state.ctx`; routes depend on it
 (`api/deps.py`) and never build their own.
 
 ## The frontend, by folder

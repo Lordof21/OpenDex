@@ -1135,6 +1135,72 @@
         "x-requires-device": true
       }
     },
+    "/api/v1/device/hotspot-link": {
+      "get": {
+        "tags": [
+          "devices"
+        ],
+        "summary": "Get Hotspot Link",
+        "description": "{over_hotspot, band}: whether this session runs over the phone's own hotspot, and the band it transmits on\n(\"2.4\" | \"5\" | \"6\" | null). Over USB nothing is asked of the phone. A phone that cannot be read is `over_hotspot: false`.",
+        "operationId": "get_hotspot_link_api_v1_device_hotspot_link_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/NoDevice"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForeignOrigin"
+          }
+        },
+        "x-requires-device": true
+      }
+    },
+    "/api/v1/device/hotspot-settings": {
+      "post": {
+        "tags": [
+          "devices"
+        ],
+        "summary": "Open Hotspot Settings",
+        "description": "Opens the hotspot settings on the phone's own screen. `ok` is false when the phone has no such screen.",
+        "operationId": "open_hotspot_settings_api_v1_device_hotspot_settings_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/NoDevice"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForeignOrigin"
+          },
+          "411": {
+            "$ref": "#/components/responses/LengthRequired"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          }
+        },
+        "x-requires-device": true
+      }
+    },
     "/api/v1/device/wifi/networks": {
       "get": {
         "tags": [
@@ -2858,53 +2924,6 @@
         }
       }
     },
-    "/api/v1/window/{window_id}/xml-elements": {
-      "get": {
-        "tags": [
-          "windows"
-        ],
-        "summary": "Get Window Xml Elements",
-        "description": "Zero-Apps ADB XML Element Inspector (Faz 3+ Deneysel Mod).",
-        "operationId": "get_window_xml_elements_api_v1_window__window_id__xml_elements_get",
-        "parameters": [
-          {
-            "name": "window_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Window Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/ForeignOrigin"
-          }
-        }
-      }
-    },
     "/api/v1/windows/workspace/open": {
       "post": {
         "tags": [
@@ -4365,6 +4384,62 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/InvokeActionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/NoDevice"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForeignOrigin"
+          },
+          "411": {
+            "$ref": "#/components/responses/LengthRequired"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          }
+        },
+        "x-requires-device": true
+      }
+    },
+    "/api/v1/notifications/call": {
+      "post": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Answer Or Decline Call",
+        "description": "Answers or declines a call that is ringing on the phone, with the call notification's own button.\n\nOnly while it rings: the same notification stays for the conversation that follows, and a late \"decline\" would end it.",
+        "operationId": "answer_or_decline_call_api_v1_notifications_call_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CallActionRequest"
               }
             }
           },
@@ -7206,6 +7281,30 @@
         ],
         "title": "BindDeviceRequest"
       },
+      "CallActionRequest": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Id"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "answer",
+              "decline"
+            ],
+            "title": "Action"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "action"
+        ],
+        "title": "CallActionRequest"
+      },
       "ClientLogBatch": {
         "properties": {
           "entries": {
@@ -8609,11 +8708,6 @@
             "title": "Ambient Backdrop",
             "default": true
           },
-          "enable_hybrid_dom": {
-            "type": "boolean",
-            "title": "Enable Hybrid Dom",
-            "default": false
-          },
           "audio_codec": {
             "type": "string",
             "enum": [
@@ -8773,6 +8867,21 @@
             "type": "boolean",
             "title": "Pause When Locked",
             "default": true
+          },
+          "windows_search_apps": {
+            "type": "boolean",
+            "title": "Windows Search Apps",
+            "default": false
+          },
+          "windows_notifications": {
+            "type": "boolean",
+            "title": "Windows Notifications",
+            "default": false
+          },
+          "windows_notifications_hide_content": {
+            "type": "boolean",
+            "title": "Windows Notifications Hide Content",
+            "default": false
           },
           "panic_hotkey": {
             "type": "string",

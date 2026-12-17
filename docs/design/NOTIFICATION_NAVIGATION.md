@@ -24,7 +24,7 @@ Uygulamanın kendi derlenmiş niyeti çalıştığı için paket adı, metin ya 
 | Katman | Dosya |
 |---|---|
 | Java | `backend/java/src/com/opendex/tools/NotificationEvents.java` (`findNotification`), `NotificationInvoker.java` (`launchToDisplay`, `open`/`launch` komutları) |
-| Python | `backend/app/device/notification_invoker.py` (`launch`), `device_daemon_client.py` (`notif_invoke`), `deep_navigator.py` (Tier 0) |
+| Python | `backend/app/device/notification_invoker.py` (`launch`), `device_daemon_client/` (`notif_invoke`), `deep_navigator.py` (Tier 0) |
 
 ## Durum ve kararlar
 

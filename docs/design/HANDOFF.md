@@ -4,7 +4,7 @@
 
 Bu sayfa şu soruları yanıtlar: bir uygulama PC penceresinden telefonun kendi ekranına (Display 0) geçerken ne olur, uygulama **neden** bazen yeniden kurulur ya da durur, kenar "geri" hareketi neden bir ara çalışmıyordu, siyah ekran nereden geliyordu. Ölçümlerin ve eski tartışmaların ayrıntısı [../research/](../research/) altındadır; burada yalnızca **bugün geçerli** olan yapı ve kök nedenler var.
 
-Kod: `backend/app/windows/handoff_manager.py` (akış), `density_reconciler.py` (yoğunluk), `playback_continuity.py` (medya), `cdp_refresher.py` (tarayıcı sayfaları — [BROWSER_PAGE_REFRESH.md](BROWSER_PAGE_REFRESH.md)).
+Kod: `backend/app/windows/handoff_manager/` (akış), `density_reconciler.py` (yoğunluk), `playback_continuity.py` (medya), `cdp_refresh/` (tarayıcı sayfaları — [BROWSER_PAGE_REFRESH.md](BROWSER_PAGE_REFRESH.md)).
 
 ## 1. İlke
 
