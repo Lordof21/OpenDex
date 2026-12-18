@@ -50,7 +50,6 @@ Geliştirirken buraya satır ekle; çeviri turundan sonra sil. (`npm run i18n:to
 
 | Anahtar(lar) | Nerede (dosya / ekran) | Not |
 |---|---|---|
-| `wintoast.*` (17), `errors.call_not_ringing`, `errors.call_action_failed` | Ayarlar › Güç & Cihaz › Windows ve Windows bildirimlerinin üstündeki yazılar | Düğme yazıları kısa kalmalı (Aç / Reddet / Kopyala); `{{code}}` ve `{{reason}}` korunur. 2026-12-16 |
 
 ## Metni değişenler (çeviri eskidi, otomatik bulunamaz)
 
@@ -72,6 +71,7 @@ Var olan anahtarın **Türkçe metni değiştiğinde** ekle; çeviri turunda o a
 | 2026-11-11 | 9 anahtar × 18 dil (162 metin): ön-iniş Otomatik / Açık / Kapalı (common.on_inis, window.telefona_aktarim, settings.*on_inis*, settings.her_aktarimda, settings.tek_adim, taskbar.on_inis_bu_pencere); `i18n:todo` boş | Sonnet 5.5 (elle, dil dil; yer tutucu yok, `i18n:apply` ile işlendi) |
 | 2026-11-15 | 41 anahtar × 18 dil (738 metin): açılışta "adb gerekli" kurulum akışı (startup.adb_*, 36), Hub ölçek/başlık düğmeleri (window.olcek/uzat/kirp/baslik), eşleme kodu hane etiketi (wireless.kod_hanesi); `i18n:todo` boş | Sonnet 5.5 (elle, dil dil; yer tutucular betikle doğrulandı, `i18n:apply` ile işlendi) |
 | 2026-12-11 | 377 anahtar × 18 dil (6786 metin): tepsi paneli, Windows bağlantıları, güncellemeler, 5555 güvenliği, kodlu hatalar, kurulum/tanı, pano, ekran görüntüsü, video kaydı; metni değişen 1 anahtar yeniden çevrildi; `i18n:todo` boş | Sonnet 5.5 (elle, dil dil; yer tutucular `i18n:apply` ile doğrulandı) |
+| 2026-12-18 | 34 anahtar × 18 dil (612 metin): Windows bildirimleri (wintoast.*, 17), Windows aramasında telefon uygulamaları (links.search_*), 2,4 GHz hotspot uyarısı (wireless.hotspot_band_*, errors.hotspot_settings_failed), arama hataları (errors.call_*), 120 Hz ekran notu; `i18n:todo` boş | Sonnet 5.5 (elle, dil dil; yer tutucular betikle ve `i18n:apply` ile doğrulandı) |
 
 ## Notlar
 
