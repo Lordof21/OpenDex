@@ -1,5 +1,17 @@
-import React, { useState, useRef, useCallback } from 'react';
+import { useState, useRef, useCallback, useLayoutEffect } from 'react';
 
+const EDGE = 8;
+
+/**
+ * `pos` moved so that a box of `w`×`h` stays inside a `rootW`×`rootH` area (EDGE px from each side). Measured, never guessed: the
+ * menus grew over time and a fixed height let their last rows slide under the taskbar.
+ */
+export function keepInside(pos, w, h, rootW, rootH) {
+  return {
+    left: Math.max(EDGE, Math.min(pos.left, rootW - w - EDGE)),
+    top: Math.max(EDGE, Math.min(pos.top, rootH - h - EDGE)),
+  };
+}
 
 /** Where the desktop's context menu and its flyout submenu are open, kept inside the desktop's bounds. */
 export function useDesktopMenu(rootRef) {
@@ -20,21 +32,32 @@ export function useDesktopMenu(rootRef) {
     event.stopPropagation();
     setSubmenu(null);
 
+    // Opened at the pointer; the layout effect below moves it inside the desktop once its real size is known (before it is painted).
     const rect = rootRef.current?.getBoundingClientRect();
-    const width = 256;
-    const height = itemId && itemId.startsWith('custom-') ? 140 : itemId ? 220 : 340;
-    const rawX = event.clientX - (rect?.left ?? 0);
-    const rawY = event.clientY - (rect?.top ?? 0);
-    const maxX = Math.max(8, (rect?.width ?? 0) - width - 8);
-    const maxY = Math.max(8, (rect?.height ?? 0) - height - 8);
-
     setMenu({
-      x: Math.min(rawX, maxX),
-      y: Math.min(rawY, maxY),
+      x: event.clientX - (rect?.left ?? 0),
+      y: event.clientY - (rect?.top ?? 0),
       cell,
       itemId,
     });
   };
+
+  // Menu and submenu are measured after they render and moved inside the desktop (above the taskbar) before the first paint.
+  useLayoutEffect(() => {
+    const el = menuRef.current;
+    const root = rootRef.current?.getBoundingClientRect();
+    if (!menu || !el || !root) return;
+    const next = keepInside({ left: menu.x, top: menu.y }, el.offsetWidth, el.offsetHeight, root.width, root.height);
+    if (next.left !== menu.x || next.top !== menu.y) setMenu((m) => (m ? { ...m, x: next.left, y: next.top } : m));
+  }, [menu, rootRef]);
+
+  useLayoutEffect(() => {
+    const el = submenuRef.current;
+    const root = rootRef.current?.getBoundingClientRect();
+    if (!submenu || !el || !root) return;
+    const next = keepInside({ left: submenu.left, top: submenu.top }, el.offsetWidth, el.offsetHeight, root.width, root.height);
+    if (next.left !== submenu.left || next.top !== submenu.top) setSubmenu((m) => (m ? { ...m, ...next } : m));
+  }, [submenu, rootRef]);
 
   // Submenu positioning with automatic edge flip
   const toggleSubmenu = (type) => (event) => {
