@@ -118,16 +118,6 @@ class AudioMixin:
         res = await self._send_rpc_full(line, "audio_probe", timeout=5.0)
         return res or {"ok": False, "error": "timeout"}
 
-    async def clock_us(self) -> int | None:
-        """The device's monotonic clock in µs — the clock of the audio PTS — read with a ping. The page pairs it with its
-        own clock (a few probes, the quickest round trip wins) to present the same captured moment as the phone. None when
-        the daemon cannot say (not connected, or a jar from before `clock_us`)."""
-        if not self.supports("ping"):
-            return None
-        resp = await self._send_rpc_full("ping", "clock", timeout=_PING_TIMEOUT_S, quiet=True)
-        value = resp.get("clock_us") if resp and resp.get("type") == "pong" else None
-        return int(value) if isinstance(value, (int, float)) else None
-
     async def _clock_sample(self) -> bool:
         """One timed ping into the clock model (perf_counter_ns: the clock the page shares, fine-grained on Windows)."""
         sent = time.perf_counter_ns()

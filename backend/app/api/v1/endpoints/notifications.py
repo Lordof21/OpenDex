@@ -84,6 +84,15 @@ async def clear_all_notifications(ctx: AppContextDep):
     return {"ok": True}
 
 
+# (words in the title or text, android.settings.<page>, reply action) — first match wins.
+_SYSTEM_SETTINGS = (
+    (("debug", "hata ayıklama"), "APPLICATION_DEVELOPMENT_SETTINGS", "dev_settings"),
+    (("usb", "mtp", "ptp", "file", "dosya"), "USB_SETTINGS", "usb_settings"),
+    (("hotspot", "tethering", "bağlantı noktası", "erişim noktası"), "TETHER_SETTINGS", "tether_settings"),
+    (("wifi", "kablosuz"), "WIFI_SETTINGS", "wifi_settings"),
+)
+
+
 @router.post("/notifications/open")
 async def open_notification_target(body: OpenNotificationRequest, ctx: AppContextDep):
     """
@@ -94,66 +103,25 @@ async def open_notification_target(body: OpenNotificationRequest, ctx: AppContex
     - Otherwise launches new app window on desktop and navigates into it.
     """
     pkg = body.package
-    title = (body.title or "").lower()
-    text = (body.text or "").lower()
-
     if not pkg:
         raise HTTPException(status_code=400, detail="Missing package")
 
-    target_key = body.android_key
-    if not target_key and body.id:
-        item = ctx.notifications.get_notification(body.id)
-        if item:
-            target_key = item.android_key
-    if not target_key:
-        match = ctx.notifications.find_by_package(pkg)
-        if match:
-            target_key = match.android_key
-
-    if ctx.notifications:
-        ctx.notifications.set_nav_target_package(pkg)
+    notifications = ctx.notifications
+    item = (notifications.get_notification(body.id) if body.id else None) or notifications.find_by_package(pkg)
+    target_key = body.android_key or (item.android_key if item else None)
+    notifications.set_nav_target_package(pkg)
 
     # Title/text are message content (one-time codes…) — never written to the persistent log.
     log.info("🔔 [BİLDİRİM TIKLANDI (OPENDEX UI) 🎯] pkg=%s id=%s", pkg, body.id)
 
-    # 1. System settings deep-intent mapping
-    if ctx.serial:
-        if pkg in ("android", "com.android.systemui"):
-            if any(k in title or k in text for k in ("debug", "hata ayıklama")):
-                with contextlib.suppress(Exception):
-                    await ctx.adb.shell(
-                        "am start -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS",
-                        serial=ctx.serial,
-                    )
-                    return {"ok": True, "action": "dev_settings"}
-            elif any(k in title or k in text for k in ("usb", "mtp", "ptp", "file", "dosya")):
-                with contextlib.suppress(Exception):
-                    await ctx.adb.shell(
-                        "am start -a android.settings.USB_SETTINGS",
-                        serial=ctx.serial,
-                    )
-                    return {"ok": True, "action": "usb_settings"}
-            elif any(k in title or k in text for k in ("hotspot", "tethering", "bağlantı noktası", "erişim noktası")):
-                with contextlib.suppress(Exception):
-                    await ctx.adb.shell(
-                        "am start -a android.settings.TETHER_SETTINGS",
-                        serial=ctx.serial,
-                    )
-                    return {"ok": True, "action": "tether_settings"}
-            elif any(k in title or k in text for k in ("wifi", "kablosuz")):
-                with contextlib.suppress(Exception):
-                    await ctx.adb.shell(
-                        "am start -a android.settings.WIFI_SETTINGS",
-                        serial=ctx.serial,
-                    )
-                    return {"ok": True, "action": "wifi_settings"}
-
-    # Resolve notification item and deep navigation intent
-    item = ctx.notifications.get_notification(body.id) if body.id else None
-    if not item and target_key:
-        item = ctx.notifications.find_by_android_key(target_key)
-    if not item:
-        item = ctx.notifications.find_by_package(pkg)
+    # 1. A system notification about one of these opens that settings page on the phone.
+    if ctx.serial and pkg in ("android", "com.android.systemui"):
+        title, text = (body.title or "").lower(), (body.text or "").lower()
+        page = next((p for p in _SYSTEM_SETTINGS if any(k in title or k in text for k in p[0])), None)
+        if page is not None:
+            with contextlib.suppress(Exception):
+                await ctx.adb.shell(f"am start -a android.settings.{page[1]}", serial=ctx.serial)
+                return {"ok": True, "action": page[2]}
 
     # The target is opened by the notification's own PendingIntent: no focus may start the app's launcher page on top of it.
     if ctx.window_manager:

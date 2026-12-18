@@ -30,7 +30,3 @@ def locus_of(workspace_id: str | None, handoff_to_phone: bool) -> TaskLocus:
         return "workspace"
     return "desktop"
 
-
-def home_locus_of(workspace_id: str | None) -> Literal["desktop", "workspace"]:
-    """`reclaim` (telefondan geri alma) task'ı NEREYE döndürür: doğduğu yere."""
-    return "workspace" if workspace_id == "eco" else "desktop"

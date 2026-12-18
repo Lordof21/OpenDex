@@ -11,11 +11,8 @@ Bu dosyadaki her test, düzeltme öncesi kodda BAŞARISIZ olur.
 """
 import pytest
 
-from app.windows.eco_workspace import (
-    EcoWorkspaceManager,
-    android_to_visible_bounds,
-    visible_to_android_bounds,
-)
+from app.windows.eco_workspace import EcoWorkspaceManager
+from app.windows.eco_workspace.geometry import android_to_visible_bounds, visible_to_android_bounds
 
 
 class _FakeVideoMeta:
@@ -468,7 +465,7 @@ async def test_xiaomi_hyperos_freeform_scale_resizes_task_and_emits_visible_boun
 
 def test_android_density_cancels_the_freeform_shrink():
     """HyperOS draws a freeform task at 0.7: 260 DPI would look like 182 DPI. Android is given density/scale."""
-    from app.windows.eco_workspace import android_density
+    from app.windows.eco_workspace.geometry import android_density
 
     assert android_density(260, 0.7) == 371       # 371 × 0.7 ≈ 260 on screen
     assert android_density(260, 1.0) == 260       # AOSP / maximised: untouched
@@ -584,7 +581,7 @@ async def test_daemon_geometry_fallback_to_dumpsys_on_error(monkeypatch):
 
 
 def test_freeform_start_command_with_and_without_launch_bounds():
-    from app.windows.eco_workspace import freeform_start_command
+    from app.windows.eco_workspace.geometry import freeform_start_command
 
     assert freeform_start_command("7", "com.x/.Main", (10, 20, 500, 400)) == (
         "am start --display 7 --windowingMode 5 --activity-launch-bounds 10,20,500,400 "
@@ -600,7 +597,7 @@ def test_freeform_start_command_with_and_without_launch_bounds():
     [((0, 0, 1440, 960), 160, "Masaüstü (≥720dp)"), ((0, 0, 1200, 640), 160, "Tablet (≥600dp)"), ((0, 0, 900, 900), 320, "Telefon (<600dp)")],
 )
 def test_layout_class(bounds, density, label):
-    from app.windows.eco_workspace import layout_class
+    from app.windows.eco_workspace.geometry import layout_class
 
     w_dp, h_dp, sw_dp, got = layout_class(bounds, density)
     assert sw_dp == min(w_dp, h_dp) and got == label

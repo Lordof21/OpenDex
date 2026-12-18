@@ -287,21 +287,3 @@ def test_open_window_request_auto_start_app():
     assert OpenWindowRequest(package="com.whatsapp").auto_start_app is True
     assert OpenWindowRequest(package="com.whatsapp", auto_start_app=False).auto_start_app is False
 
-
-@pytest.mark.asyncio
-async def test_is_display_has_activity():
-    """_is_display_has_activity detects whether a display has tasks."""
-    from app.device.deep_navigator import _is_display_has_activity
-
-    ctx = MockContext()
-    ctx.adb.responses["dumpsys activity activities"] = """
-    Display #0:
-      Task{11 #1 type=home}
-    Display #560:
-      Task{22 #3847 type=standard A=10310:com.linkedin.android}
-    Display #561:
-    """
-
-    assert await _is_display_has_activity(ctx, "560") is True
-    assert await _is_display_has_activity(ctx, "561") is False
-    assert await _is_display_has_activity(ctx, "0") is True

@@ -15,7 +15,8 @@ from app.windows.density_reconciler import (
     UNCONFIRMED,
     RefreshOutcome,
 )
-from app.windows.window_manager import WindowManager, WindowSession, WindowState
+from app.schemas import WindowState
+from app.windows.window_manager import WindowManager, WindowSession
 
 PKG = "com.example.video"
 

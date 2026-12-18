@@ -10,8 +10,11 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from app.storage import settings_db
 from app.windows import eco_workspace
-from app.windows.eco_workspace import EcoWorkspaceManager, next_freeform_scale
+from app.windows.eco_workspace import EcoWorkspaceManager
+from app.windows.eco_workspace.geometry import next_freeform_scale
+from app.windows import surfaceflinger_probe
 from app.windows.surfaceflinger_probe import TaskGeometry, parse_task_geometry
 from app.windows.task_windowing import settle_task_windowing
 
@@ -76,7 +79,7 @@ async def test_an_unmeasured_device_is_not_probed_and_starts_at_1(monkeypatch):
 
 async def test_a_measurement_is_stored_and_a_lone_outlier_is_not(monkeypatch):
     saved = AsyncMock()
-    monkeypatch.setattr(eco_workspace.settings_db, "save_device_profile", saved)
+    monkeypatch.setattr(settings_db, "save_device_profile", saved)
     profile = _Profile()
     mgr, _ = manager(profile)
 
@@ -93,12 +96,12 @@ async def test_a_measurement_is_stored_and_a_lone_outlier_is_not(monkeypatch):
 
 
 async def test_a_scale_that_was_not_read_from_a_transform_is_not_remembered(monkeypatch):
-    monkeypatch.setattr(eco_workspace.settings_db, "save_device_profile", AsyncMock())
+    monkeypatch.setattr(settings_db, "save_device_profile", AsyncMock())
     profile = _Profile()
     profile.freeform_scale = 0.70
     mgr, _ = manager(profile)
     guessed = TaskGeometry(render_bounds=(0, 0, 800, 600), logical_bounds=(0, 0, 800, 600), scale_x=1.0, scale_y=1.0, scale_measured=False)
-    monkeypatch.setattr(eco_workspace.surfaceflinger_probe, "probe_omni_geometry", AsyncMock(return_value=guessed))
+    monkeypatch.setattr(surfaceflinger_probe, "probe_omni_geometry", AsyncMock(return_value=guessed))
     monkeypatch.setattr(mgr, "_get_task_actual_bounds", AsyncMock(return_value=None))
 
     bounds, scale = await mgr._get_task_effective_bounds("SER", "5", (0, 0, 800, 600))
@@ -111,14 +114,14 @@ async def test_a_scale_that_was_not_read_from_a_transform_is_not_remembered(monk
 async def test_a_surface_that_has_not_caught_up_with_a_resize_does_not_win_over_window_manager(monkeypatch):
     """Field log 2026-10-25 12:29:20: right after `task resize`, WM already had the new box while SurfaceFlinger still drew
     the previous one; trusting SF published the OLD box and the frame in the UI jumped back to it."""
-    monkeypatch.setattr(eco_workspace.settings_db, "save_device_profile", AsyncMock())
+    monkeypatch.setattr(settings_db, "save_device_profile", AsyncMock())
     profile = _Profile()
     profile.freeform_scale = 0.70
     mgr, _ = manager(profile)
     mgr.SF_CATCHUP_STEP_S = 0
     stale = TaskGeometry(render_bounds=(264, 96, 1704, 996), logical_bounds=(264, 96, 1704, 996), scale_x=0.7, scale_y=0.7, scale_measured=True)
     probe = AsyncMock(return_value=stale)
-    monkeypatch.setattr(eco_workspace.surfaceflinger_probe, "probe_omni_geometry", probe)
+    monkeypatch.setattr(surfaceflinger_probe, "probe_omni_geometry", probe)
     monkeypatch.setattr(mgr, "_get_task_actual_bounds", AsyncMock(return_value=(209, 75, 1649, 975)))
 
     bounds, scale = await mgr._get_task_effective_bounds("SER", "5", (209, 75, 1649, 975))
@@ -132,14 +135,14 @@ async def test_a_mini_window_preserves_ledger_bounds_and_device_profile(monkeypa
     """HyperOS mini window (the phone's home button on a freeform window): the window is drawn at 0.2269.
     The ledger keeps its healthy requested bounds and device freeform scale so the UI doesn't collapse;
     on user click it will be restored by verify_member."""
-    monkeypatch.setattr(eco_workspace.settings_db, "save_device_profile", AsyncMock())
+    monkeypatch.setattr(settings_db, "save_device_profile", AsyncMock())
     profile = _Profile()
     profile.freeform_scale = 0.70
     mgr, _ = manager(profile)
     mgr.SF_CATCHUP_STEP_S = 0
     mini = TaskGeometry(render_bounds=(374, 77, 679, 302), logical_bounds=(374, 77, 679, 302), scale_x=0.2269, scale_y=0.2269, scale_measured=True)
     probe = AsyncMock(return_value=mini)
-    monkeypatch.setattr(eco_workspace.surfaceflinger_probe, "probe_omni_geometry", probe)
+    monkeypatch.setattr(surfaceflinger_probe, "probe_omni_geometry", probe)
     monkeypatch.setattr(mgr, "_get_task_actual_bounds", AsyncMock(return_value=(374, 77, 1315, 772)))
 
     bounds, scale = await mgr._get_task_effective_bounds("SER", "5", (374, 77, 1315, 772))
@@ -150,14 +153,14 @@ async def test_a_mini_window_preserves_ledger_bounds_and_device_profile(monkeypa
 
 
 async def test_a_surface_that_catches_up_is_used(monkeypatch):
-    monkeypatch.setattr(eco_workspace.settings_db, "save_device_profile", AsyncMock())
+    monkeypatch.setattr(settings_db, "save_device_profile", AsyncMock())
     profile = _Profile()
     profile.freeform_scale = 0.70
     mgr, _ = manager(profile)
     mgr.SF_CATCHUP_STEP_S = 0
     stale = TaskGeometry(render_bounds=(264, 96, 1704, 996), logical_bounds=(264, 96, 1704, 996), scale_x=0.7, scale_y=0.7, scale_measured=True)
     fresh = TaskGeometry(render_bounds=(210, 75, 1650, 975), logical_bounds=(210, 75, 1650, 975), scale_x=0.7, scale_y=0.7, scale_measured=True)
-    monkeypatch.setattr(eco_workspace.surfaceflinger_probe, "probe_omni_geometry", AsyncMock(side_effect=[stale, fresh]))
+    monkeypatch.setattr(surfaceflinger_probe, "probe_omni_geometry", AsyncMock(side_effect=[stale, fresh]))
     monkeypatch.setattr(mgr, "_get_task_actual_bounds", AsyncMock(return_value=(209, 75, 1649, 975)))
 
     bounds, _scale = await mgr._get_task_effective_bounds("SER", "5", (209, 75, 1649, 975))
@@ -283,7 +286,7 @@ async def test_the_first_window_on_an_unmeasured_phone_gets_its_box_again_with_t
     mgr = await finalize(_Profile(), 0.70, 0.70)
 
     mgr._resize_task_to.assert_awaited_once()
-    assert mgr._resize_task_to.await_args.args[2] == eco_workspace.visible_to_android_bounds((100, 100, 1100, 900), 0.70)
+    assert mgr._resize_task_to.await_args.args[2] == eco_workspace.geometry.visible_to_android_bounds((100, 100, 1100, 900), 0.70)
     assert mgr._tasks["w1"].render_scale == (0.70, 0.70)
 
 

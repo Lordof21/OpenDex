@@ -1,22 +1,19 @@
 """Device lifecycle, status, and connection control endpoints."""
 from __future__ import annotations
 
-import re
 import contextlib
 import logging
-import time
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Path
-from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from app.api.deps import ActiveSerialDep, ApiProblem, AppContextDep, RequireDevice, no_device
-from app.device import android_shell, bluetooth, hotspot_link, wifi
+from app.device import bluetooth, hotspot_link, quick_controls, wifi
 from app.schemas import DeviceInfo, DeviceProfile, EncoderStressTestResult, KnownDeviceInfo
 from app.storage import settings_db
 from app.windows import display_limits
-from app.windows.window_manager import StressTestBusyError
+from app.windows.encoder_stress_test import StressTestBusyError
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -131,16 +128,13 @@ async def switch_device_tcpip(ctx: AppContextDep, port: int = 5555):
     """USB -> Wi-Fi (`adb tcpip`) with the open windows. `ok` only once the wireless link is VERIFIED and the session
     moved onto it; otherwise 502 and the session stays on USB (see AppContext.switch_to_tcpip)."""
     if ctx.serial is None:
-        return JSONResponse({"detail": "Bağlı cihaz yok.", "code": "no_device"}, status_code=409)
+        raise no_device()
     try:
         serial = await ctx.switch_to_tcpip(port)
     except Exception as exc:
         log.warning("[ADB Wireless] TCP/IP switch failed: %s", exc)
         # `code` is what the UI translates; `detail` stays a Turkish fallback for API clients.
-        return JSONResponse(
-            {"detail": str(exc) or "Kablosuz geçiş başarısız — USB kablosunu çıkarmayın.", "code": getattr(exc, "code", "failed")},
-            status_code=502,
-        )
+        raise ApiProblem(502, getattr(exc, "code", "failed"), str(exc) or "Kablosuz geçiş başarısız — USB kablosunu çıkarmayın.") from exc
     ip, _, port_str = serial.rpartition(":")
     return {
         "ok": True, "ip": ip, "port": int(port_str), "serial": serial,
@@ -274,85 +268,20 @@ async def get_battery_health(ctx: AppContextDep) -> dict:
 @router.get("/device/battery", dependencies=[RequireDevice])
 async def get_battery_info(ctx: AppContextDep):
     """Returns real-time battery level, charging status, voltage, and temperature."""
-    if ctx.daemon_client and ctx.daemon_client.is_connected:
-        return await ctx.daemon_client.get_battery_info()
-    try:
-        out = await ctx.adb.shell("dumpsys battery", serial=ctx.serial)
-        level = 100
-        is_charging = False
-        charging_type = "NONE"
-        temp_c = 0.0
-        voltage_mv = 0
-        for line in out.splitlines():
-            line = line.strip()
-            if line.startswith("level:"):
-                level = int(line.split(":")[1].strip())
-            elif line.startswith("status:"):
-                st = int(line.split(":")[1].strip())
-                is_charging = st in (2, 5)
-            elif line.startswith("temperature:"):
-                temp_c = int(line.split(":")[1].strip()) / 10.0
-            elif line.startswith("voltage:"):
-                voltage_mv = int(line.split(":")[1].strip())
-            elif "USB powered: true" in line:
-                charging_type = "USB"
-            elif "AC powered: true" in line:
-                charging_type = "AC"
-            elif "Wireless powered: true" in line:
-                charging_type = "WIRELESS"
-        return {
-            "ok": True,
-            "level": level,
-            "is_charging": is_charging,
-            "charging_type": charging_type,
-            "temperature_c": temp_c,
-            "voltage_mv": voltage_mv,
-        }
-    except Exception as exc:
-        return {"ok": False, "error": str(exc), "level": 100, "is_charging": False}
+    return await quick_controls.read_battery(ctx.adb, ctx.serial, ctx.daemon_client)
 
 
 @router.get("/device/volumes", dependencies=[RequireDevice])
 async def get_device_volumes(ctx: AppContextDep):
     """Returns volume levels across all audio streams (Music, Ring, Notification, Alarm)."""
-    if ctx.daemon_client and ctx.daemon_client.is_connected:
-        res = await ctx.daemon_client.get_volumes()
-        if res and res.get("ok") and res.get("streams"):
-            return res
-    # Direct ADB fallback
-    try:
-        streams = []
-        stream_defs = [
-            (3, "MUSIC", "Medya", 30),
-            (2, "RING", "Zil Sesi", 15),
-            (5, "NOTIFICATION", "Bildirim", 15),
-            (4, "ALARM", "Alarm", 15),
-        ]
-        for sid, name, label, default_max in stream_defs:
-            out = await ctx.adb.shell(f"cmd audio get-stream-volume {sid}", serial=ctx.serial)
-            cur = 10
-            if "->" in out:
-                with contextlib.suppress(Exception):
-                    cur = int(out.split("->")[1].strip())
-            streams.append({
-                "id": sid,
-                "name": name,
-                "label": label,
-                "current": cur,
-                "max": default_max,
-                "min": 0,
-                "muted": cur == 0,
-            })
-        return {"ok": True, "type": "volumes_update", "streams": streams}
-    except Exception as exc:
-        return {"ok": False, "streams": [], "error": str(exc)}
+    return await quick_controls.read_volumes(ctx.adb, ctx.serial, ctx.daemon_client)
 
 
 @router.post("/device/volumes", dependencies=[RequireDevice])
 async def set_device_volume(body: SetVolumeRequest, ctx: AppContextDep):
     """Sets volume for a specific audio stream."""
     val = body.value if body.value is not None else (body.volume if body.volume is not None else 0)
-    if await android_shell.set_stream_volume(ctx.adb, ctx.serial, ctx.daemon_client, body.stream_id, val):
+    if await quick_controls.set_stream_volume(ctx.adb, ctx.serial, ctx.daemon_client, body.stream_id, val):
         return {"ok": True, "stream_id": body.stream_id, "value": val}
     return {"ok": False}
 
@@ -363,45 +292,6 @@ async def _with_real_screen_state(ctx: AppContextDep, payload: dict) -> dict:
     screen = await ctx.display_power.state()
     states = {**(payload.get("states") or {}), "screen_on": screen["on"]}
     return {**payload, "states": states, "screen_on": screen["on"]}
-
-
-# The daemon's `states_get` reads the toggles in-process. When it cannot (it answers {ok: false, error}), adb answers — and
-# `settings get` is a whole `app_process` start on the phone per key, so the fallback reads every key it needs from ONE
-# `settings list global` and remembers the answer for a few seconds (the panel, the event stream's reconnect and a tile click
-# can all ask within the same moment).
-_STATES_SCRIPT = "settings list global | grep -E '^(wifi_on|bluetooth_on|mobile_data|mode_ringer|airplane_mode_on)='; true"
-_STATES_FALLBACK_TTL_S = 3.0
-_states_fallback: dict[str, tuple[float, dict[str, bool]]] = {}      # serial → (read at, states)
-_states_errors_logged: set[str] = set()
-
-
-def _remember_daemon_states_failure(res: object) -> None:
-    """The daemon's own words for why `states_get` failed, once per distinct message (it used to be thrown away, which made
-    a daemon that never answers look like a daemon that is fine)."""
-    error = str(res.get("error") or "unknown") if isinstance(res, dict) else "no_reply"
-    error = re.sub(r"@[0-9a-f]{4,}", "@…", error)   # object hashes differ on every attempt: one reason is one line, not eight
-    if error in _states_errors_logged or len(_states_errors_logged) >= 8:
-        return
-    _states_errors_logged.add(error)
-    log.warning("[Devices] daemon durum okuyamadı (states_get: %s) — yedek yol: telefonda tek kabuk komutu (daemon üzerinden gider, %.0f sn önbellekli)",
-                error[:200], _STATES_FALLBACK_TTL_S)
-
-
-def _parse_states(out: str) -> dict[str, bool]:
-    values: dict[str, str] = {}
-    for line in out.splitlines():
-        key, sep, value = line.partition("=")
-        if sep:
-            values[key.strip()] = value.strip()
-    return {
-        "wifi": values.get("wifi_on") == "1",
-        "bluetooth": values.get("bluetooth_on") == "1",
-        "mobile_data": values.get("mobile_data") == "1",
-        "mute": values.get("mode_ringer") == "0",
-        "airplane_mode": values.get("airplane_mode_on") == "1",
-        "rotation_lock": False,
-        "torch": False,
-    }
 
 
 @router.get("/device/footprint")
@@ -435,32 +325,14 @@ async def set_phone_footprint(body: FootprintToggle, ctx: AppContextDep, item_id
 @router.get("/device/states", dependencies=[RequireDevice])
 async def get_hardware_states(ctx: AppContextDep):
     """Returns quick hardware toggle states (wifi, bluetooth, mobile_data, torch, mute, etc.)."""
-    if ctx.daemon_client and ctx.daemon_client.is_connected:
-        res = await ctx.daemon_client.get_hardware_states()
-        if res and res.get("ok"):
-            return await _with_real_screen_state(ctx, res)
-        _remember_daemon_states_failure(res)
-    # Direct ADB fallback
-    try:
-        serial = ctx.serial or ""
-        cached = _states_fallback.get(serial)
-        now = time.monotonic()
-        if cached is not None and now - cached[0] < _STATES_FALLBACK_TTL_S:
-            states = cached[1]
-        else:
-            states = _parse_states(await ctx.adb.shell(_STATES_SCRIPT, serial=ctx.serial))
-            _states_fallback[serial] = (now, states)
-        return await _with_real_screen_state(ctx, {"ok": True, "type": "states_update", "states": dict(states), **states})
-    except Exception as exc:
-        return {"ok": False, "states": {}, "error": str(exc)}
+    res = await quick_controls.read_hardware_states(ctx.adb, ctx.serial, ctx.daemon_client)
+    return await _with_real_screen_state(ctx, res) if res.get("ok") else res
 
 
 @router.post("/device/states", dependencies=[RequireDevice])
 async def set_hardware_state(body: SetStateRequest, ctx: AppContextDep):
     """Toggles a hardware state."""
-    _states_fallback.pop(ctx.serial or "", None)         # what the next read shows must be the phone's, not a 3-second-old copy
-    done = await android_shell.set_hardware_state(ctx.adb, ctx.serial, ctx.daemon_client, body.key, body.value)
-    _states_fallback.pop(ctx.serial or "", None)         # … also a read that started while the toggle was being applied
+    done = await quick_controls.set_hardware_state(ctx.adb, ctx.serial, ctx.daemon_client, body.key, body.value)
     return {"ok": True, "key": body.key, "value": body.value} if done else {"ok": False}
 
 

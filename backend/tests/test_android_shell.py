@@ -98,7 +98,7 @@ def test_an_inner_class_activity_reaches_the_shell_whole():
 
 
 def test_the_other_am_start_lines_quote_their_component_too():
-    from app.windows.eco_workspace import freeform_start_command
+    from app.windows.eco_workspace.geometry import freeform_start_command
 
     cmd = freeform_start_command("7", "com.android.settings/.Settings$WifiSettingsActivity")
     assert shlex.split(cmd)[-1] == "com.android.settings/.Settings$WifiSettingsActivity"

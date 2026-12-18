@@ -8,7 +8,8 @@ from app.events import EventBus
 from app.schemas import WindowState
 from app.streams.app_audio import AudioWindow
 from app.streams.broadcaster import BroadcasterRegistry
-from app.windows.eco_workspace import ANCHOR_MARKER, ANCHOR_PACKAGE
+from app.windows.eco_workspace import ANCHOR_MARKER
+from app.windows.eco_workspace.geometry import ANCHOR_PACKAGE
 from app.windows.window_manager import WindowManager
 
 

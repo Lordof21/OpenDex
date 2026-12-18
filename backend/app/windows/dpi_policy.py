@@ -15,18 +15,6 @@ MAX_DERIVED_DPI = 540
 DEFAULT_PHONE_TARGET_DP = 360  # Standart Android telefon dikey en küçük genişlik (sw360dp)
 
 
-def derive_phone_target_dp(phone_w: int | None, phone_density: int | None) -> int:
-    """Computes the phone's native portrait Smallest Width in DP.
-    e.g. 1080px @ 513 DPI -> 336 dp; 1080px @ 480 DPI -> 360 dp; 1080px @ 420 DPI -> 411 dp.
-    Clamped to standard phone range [320, 480].
-    """
-    if phone_w and phone_density and phone_w > 0 and phone_density > 0:
-        raw_dp = round(phone_w * 160 / phone_density)
-        if 320 <= raw_dp <= 480:
-            return raw_dp
-    return DEFAULT_PHONE_TARGET_DP
-
-
 def negotiate_dpi(
     width: int,
     height: int,

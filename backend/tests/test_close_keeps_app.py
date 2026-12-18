@@ -12,6 +12,7 @@ from app.events import EventBus
 from app.schemas import ProjectSettings
 from app.storage import settings_db
 from app.windows import session_reconfigure as reconfigure_module
+from app.device import android_shell
 from app.windows import window_manager as wm_module
 from app.windows.window_manager import WindowManager
 
@@ -239,8 +240,8 @@ async def test_an_error_while_parking_never_blocks_the_close(world, monkeypatch)
 
 async def test_a_parked_app_is_remembered_for_its_refresh_when_the_density_moved(world, monkeypatch):
     """The app goes from the window's density to the phone's: opening it on the phone must refresh it (parked_apps.py)."""
-    monkeypatch.setattr(wm_module.android_shell, "phone_density", AsyncMock(return_value=513))
-    monkeypatch.setattr(wm_module.android_shell, "set_display_density", AsyncMock(return_value=True))
+    monkeypatch.setattr(android_shell, "phone_density", AsyncMock(return_value=513))
+    monkeypatch.setattr(android_shell, "set_display_density", AsyncMock(return_value=True))
     manager, handle, session, _adb, _daemon = await _open()
     session.dpi = 171
 
@@ -250,8 +251,8 @@ async def test_a_parked_app_is_remembered_for_its_refresh_when_the_density_moved
 
 
 async def test_nothing_is_remembered_when_the_density_did_not_move(world, monkeypatch):
-    monkeypatch.setattr(wm_module.android_shell, "phone_density", AsyncMock(return_value=171))
-    monkeypatch.setattr(wm_module.android_shell, "set_display_density", AsyncMock(return_value=True))
+    monkeypatch.setattr(android_shell, "phone_density", AsyncMock(return_value=171))
+    monkeypatch.setattr(android_shell, "set_display_density", AsyncMock(return_value=True))
     manager, handle, session, _adb, _daemon = await _open()
     session.dpi = 171
 
@@ -261,8 +262,8 @@ async def test_nothing_is_remembered_when_the_density_did_not_move(world, monkey
 
 
 async def test_opening_the_app_in_a_window_again_forgets_the_park(world, monkeypatch):
-    monkeypatch.setattr(wm_module.android_shell, "phone_density", AsyncMock(return_value=513))
-    monkeypatch.setattr(wm_module.android_shell, "set_display_density", AsyncMock(return_value=True))
+    monkeypatch.setattr(android_shell, "phone_density", AsyncMock(return_value=513))
+    monkeypatch.setattr(android_shell, "set_display_density", AsyncMock(return_value=True))
     manager, handle, session, _adb, _daemon = await _open()
     session.dpi = 171
     await manager.close_window(handle.window_id)

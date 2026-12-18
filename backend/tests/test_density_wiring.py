@@ -317,7 +317,7 @@ async def test_the_cleanup_discards_the_process_once_the_display_is_gone(monkeyp
     phone = Phone("com.app.a")
     manager = await _manager(monkeypatch, tmp_db, phone, FakeDaemon(phone))
     real_sleep = asyncio.sleep
-    monkeypatch.setattr(wm_module.asyncio, "sleep", lambda s: real_sleep(0))
+    monkeypatch.setattr(asyncio, "sleep", lambda s: real_sleep(0))
 
     await manager._discard_cached_process_later("com.app.a")
 

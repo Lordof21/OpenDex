@@ -1,5 +1,5 @@
 import pytest
-from app.windows.cdp_refresh import _build_nudge_script
+from app.windows.cdp_refresh.scripts import _build_nudge_script
 
 UNIX_TABLE_WITH_CHROME = """
 0000000000000000: 00000002 00000000 00010000 0001 01 266953 @chrome_devtools_remote

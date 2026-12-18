@@ -446,25 +446,6 @@ async def test_audio_probe_asks_the_phone_for_test_tones_and_refuses_what_it_can
     assert await DeviceDaemonClient(adb=None, events=None).audio_probe(1, 2, 3, 4) == {"ok": False, "error": "daemon_not_connected"}
 
 
-@pytest.mark.asyncio
-async def test_clock_us_reads_the_devices_monotonic_clock_with_a_ping():
-    client = _connected_client()
-    client.daemon_capabilities = {"ping"}
-    task = asyncio.ensure_future(client.clock_us())
-    await asyncio.sleep(0)
-    assert client._writer.written.decode() == "#1 ping\n"
-    await client._dispatch_event({"req_id": "1", "type": "pong", "clock_us": 123_456_789})
-    assert await task == 123_456_789
-
-    client._writer.written.clear()
-    task = asyncio.ensure_future(client.clock_us())                                  # a jar from before `clock_us`
-    await asyncio.sleep(0)
-    await client._dispatch_event({"req_id": "2", "type": "pong"})
-    assert await task is None
-
-    assert await DeviceDaemonClient(adb=None, events=None).clock_us() is None
-
-
 async def _answer_pings(client, reply):
     """Answers every pending RPC with `reply()` as soon as it is sent (a phone that is always there)."""
     while True:

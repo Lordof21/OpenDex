@@ -17,6 +17,7 @@ from app.device.device_manager import DeviceManager
 from app.events import EventBus
 from app.main import AppContext, TransportSwitchError
 from app.schemas import DeviceInfo, DeviceState, WindowState
+from app.device import android_shell
 from app.windows import window_manager as wm_module
 from app.windows.window_manager import WindowManager, WindowSession
 
@@ -125,26 +126,26 @@ async def test_unverified_error_carries_a_code_the_ui_translates():
 
 @pytest.mark.asyncio
 async def test_endpoint_answers_errors_with_detail_and_code():
-    import json
-
+    from app.api.deps import ApiProblem
     from app.api.v1.endpoints.devices import switch_device_tcpip
 
-    def body(response):
-        return json.loads(response.body)
+    async def problem(ctx):
+        with pytest.raises(ApiProblem) as caught:
+            await switch_device_tcpip(ctx, 5555)
+        return caught.value
 
     ctx = _ctx(verified=False)
-    response = await switch_device_tcpip(ctx, 5555)
-    assert response.status_code == 502
-    assert body(response)["code"] == "unverified" and "ÇIKARMAYIN" in body(response)["detail"]
+    err = await problem(ctx)
+    assert err.status_code == 502 and err.code == "unverified" and "ÇIKARMAYIN" in err.detail
 
     ctx.serial = None
-    response = await switch_device_tcpip(ctx, 5555)
-    assert response.status_code == 409 and body(response)["code"] == "no_device"
+    err = await problem(ctx)
+    assert err.status_code == 409 and err.code == "no_device"
 
     ctx = _ctx(verified=True)
     ctx.switch_to_tcpip = AsyncMock(side_effect=RuntimeError("adb: boom"))
-    response = await switch_device_tcpip(ctx, 5555)
-    assert response.status_code == 502 and body(response)["code"] == "failed"
+    err = await problem(ctx)
+    assert err.status_code == 502 and err.code == "failed"
 
 
 @pytest.mark.asyncio
@@ -191,7 +192,7 @@ async def test_windows_are_parked_on_the_phone_and_rebuilt_on_the_new_transport(
 
     monkeypatch.setattr(wm_module.parking, "move_task_to_display", fake_move)
     monkeypatch.setattr(deep_navigator, "find_task_id_for_package", fake_find)
-    monkeypatch.setattr(wm_module.android_shell, "bring_to_front", AsyncMock())
+    monkeypatch.setattr(android_shell, "bring_to_front", AsyncMock())
     wm._reconfigure.freeze, wm._reconfigure.unfreeze = fake_freeze, fake_unfreeze
     wm._reconfigure.migrate_session_transport = AsyncMock()
 

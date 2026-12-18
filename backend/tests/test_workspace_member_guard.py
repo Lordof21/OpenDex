@@ -17,7 +17,9 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from app.windows import eco_workspace as eco_module
-from app.windows.eco_workspace import COLLAPSED_AREA_RATIO, MemberCheck, collapse_reason
+from app.windows import surfaceflinger_probe
+from app.windows.eco_workspace import MemberCheck
+from app.windows.eco_workspace.geometry import COLLAPSED_AREA_RATIO, collapse_reason
 from app.windows.task_windowing import FREEFORM, FULLSCREEN, TaskWindowingState
 
 import test_window_manager_eco_workspace as _eco
@@ -310,7 +312,7 @@ async def test_the_endpoint_reports_the_check_and_ok_means_ok_or_healed(manager)
 
 
 def test_is_mini_scale_detection():
-    from app.windows.eco_workspace import is_mini_scale
+    from app.windows.eco_workspace.geometry import is_mini_scale
     assert is_mini_scale(0.2269, 0.70) is True
     assert is_mini_scale(0.25, 0.70) is True
     assert is_mini_scale(0.57, 0.70) is False   # fit-to-display reduction
@@ -319,7 +321,7 @@ def test_is_mini_scale_detection():
 
 
 def test_parse_mini_task_info():
-    from app.windows.eco_workspace import parse_mini_task_info
+    from app.windows.eco_workspace.geometry import parse_mini_task_info
     sample = """
     MiuiFreeformModeController
     MiuiFreeformModeTaskInfo mTaskId=2052
@@ -366,7 +368,7 @@ async def test_hyperos_mini_task_is_restored_on_click(manager):
         scale_measured=True,
     )
     with patch("app.device.android_shell.is_miui_or_hyperos", AsyncMock(return_value=True)), \
-         patch.object(eco_module.surfaceflinger_probe, "probe_omni_geometry", AsyncMock(return_value=mini_geom)), \
+         patch.object(surfaceflinger_probe, "probe_omni_geometry", AsyncMock(return_value=mini_geom)), \
          patch.object(eco, "_restore_mini_task", AsyncMock(return_value=True)) as mock_restore:
 
         check = await manager.verify_workspace_task(window_id)
@@ -404,7 +406,7 @@ async def test_restore_mini_task_injects_tap_and_verifies(manager):
     )
 
     eco._adb.shell = AsyncMock(side_effect=[wmshell_dump, ""])
-    with patch.object(eco_module.surfaceflinger_probe, "probe_omni_geometry", AsyncMock(return_value=healed_geom)):
+    with patch.object(surfaceflinger_probe, "probe_omni_geometry", AsyncMock(return_value=healed_geom)):
         ok = await eco._restore_mini_task(serial, "2052")
 
     assert ok is True

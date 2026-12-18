@@ -8,8 +8,8 @@ from ...logging_config import BackoffLogLimiter
 from ...schemas.identifiers import PACKAGE_RE
 
 log = logging.getLogger("app.device.device_daemon_client")  # logging_config filters and traces by this exact name
-_conn_log_limiter = BackoffLogLimiter(intervals=(2.0, 4.0, 8.0, 16.0), max_interval=30.0, reset_timeout=60.0)
-_shell_log_limiter = BackoffLogLimiter(intervals=(5.0, 30.0, 120.0), max_interval=300.0, reset_timeout=600.0)
+_conn_log_limiter = BackoffLogLimiter(intervals=(2.0, 4.0, 8.0, 16.0), reset_timeout=60.0)
+_shell_log_limiter = BackoffLogLimiter(intervals=(5.0, 30.0, 120.0), reset_timeout=600.0)
 
 DEFAULT_DAEMON_PORT = 28100
 # Device-side listener name (Unix domain socket, abstract namespace) — see

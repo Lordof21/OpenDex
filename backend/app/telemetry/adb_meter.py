@@ -12,7 +12,6 @@ from __future__ import annotations
 import re
 import time
 from collections import deque
-from typing import Iterable
 
 # (category key, human label, whether the command itself is heavy on the phone)
 CATEGORIES: dict[str, tuple[str, bool]] = {
@@ -131,10 +130,6 @@ class AdbMeter:
             ),
             key=lambda r: -r["per_min"],
         )
-
-    def heavy_per_minute(self, rows: Iterable[dict] | None = None) -> float:
-        return round(sum(r["per_min"] for r in (rows if rows is not None else self.rows()) if r["heavy"]), 1)
-
 
 # The process-wide meter (like a global OTel MeterProvider): Adb and the daemon client report into it.
 meter = AdbMeter()

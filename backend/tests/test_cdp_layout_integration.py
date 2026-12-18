@@ -10,6 +10,7 @@ Tests end-to-end interactions between:
 """
 from __future__ import annotations
 
+import time
 import asyncio
 import contextlib
 import json
@@ -21,23 +22,14 @@ import pytest
 from app.config import Settings
 from app.schemas.settings import ProjectSettings
 from app.windows import cdp_refresh as cr
-from app.windows.cdp_refresh import (
-    _build_nudge_script,
-    _find_active_page_target,
-    _landed_on_stale_page,
-    _mobile_site_url,
-    _send_cdp,
-    capture_browser_scroll_state,
-    get_browser_auto_attach_watcher,
-    open_cdp_session,
-    refresh_browser_layout_inplace,
-    start_browser_auto_attach_watcher,
-    stop_browser_auto_attach_watcher,
-    BrowserTabAutoAttachWatcher,
-)
+from app.windows.cdp_refresh import capture_browser_scroll_state, get_browser_auto_attach_watcher, open_cdp_session, refresh_browser_layout_inplace, start_browser_auto_attach_watcher, stop_browser_auto_attach_watcher, BrowserTabAutoAttachWatcher
+from app.windows.cdp_refresh.scripts import _build_nudge_script
+from app.windows.cdp_refresh.client import _find_active_page_target, _send_cdp
+from app.windows.cdp_refresh.variants import _landed_on_stale_page
+from app.windows.cdp_refresh.identity import _mobile_site_url
 from app.windows.density_reconciler import DensityReconciler
 from app.windows.handoff_manager import HandoffManager
-from app.windows.window_manager import WindowState
+from app.schemas import WindowState
 
 
 # ---------------------------------------------------------------------------
@@ -855,7 +847,7 @@ async def test_frozen_tabs_cannot_hold_the_refresh_for_seconds():
 
 @pytest.mark.asyncio
 async def test_active_tab_is_found_even_when_earlier_tabs_do_not_answer():
-    from app.windows.cdp_refresh import _find_active_page_target
+    from app.windows.cdp_refresh.client import _find_active_page_target
 
     tabs = _many_tabs(6)
     visible_ws = FakeWebSocket("tab_4", is_visible=True)
@@ -897,12 +889,12 @@ async def test_a_page_watches_for_its_cross_origin_frames_and_a_frame_gets_the_p
 
 
 def test_the_phones_client_hints_carry_its_real_model_and_android_release():
-    meta = cr._mobile_ua_metadata("Chrome/155.0.8059.81", "2412DPC0AG", "16")
+    meta = cr.identity._mobile_ua_metadata("Chrome/155.0.8059.81", "2412DPC0AG", "16")
     assert meta["model"] == "2412DPC0AG" and meta["platformVersion"] == "16.0.0" and meta["mobile"] is True
     assert {b["brand"] for b in meta["brands"]} == {"Not(A:Brand", "Chromium", "Google Chrome"}
     assert meta["fullVersionList"][1]["version"] == "155.0.8059.81"
-    assert cr._mobile_ua_metadata("Chrome/155.0.8059.81")["platformVersion"] == ""       # unknown stays unknown, never invented
-    desk = cr._desktop_ua("Chrome/155.0.8059.81")
+    assert cr.identity._mobile_ua_metadata("Chrome/155.0.8059.81")["platformVersion"] == ""       # unknown stays unknown, never invented
+    desk = cr.identity._desktop_ua("Chrome/155.0.8059.81")
     assert desk["platform"] == "Linux x86_64" and desk["userAgentMetadata"]["mobile"] is False
 
 
@@ -949,7 +941,7 @@ async def _run_same_page_tab(state: dict, now: dict, then: dict | None = None):
     ]
     fake_ws = _AnsweringWebSocket(events, [
         ("odxFingerprint()", {"fp": _FP, "lay": {"iw": 380, "sw": 380}}),
-        (cr._STALE_WIDTH_PROBE_JS, now),
+        (cr.scripts._STALE_WIDTH_PROBE_JS, now),
     ], then)
     with (
         patch("urllib.request.urlopen", return_value=MagicMock(read=lambda: _VERSION.encode())),

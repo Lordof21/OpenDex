@@ -1,7 +1,6 @@
 """Multi-window management, virtual displays, layout, and resizing."""
 from __future__ import annotations
 
-import asyncio
 import logging
 from typing import Literal
 
@@ -12,6 +11,7 @@ from app.api.deps import ApiProblem, AppContextDep, no_device
 from app.apps import dropped_files
 from app.schemas import PackageName, VisibilityState, WindowHandle, WindowState
 from app.device.device_manager import DeviceNotBoundError
+from app.events import spawn_background
 from app.storage import settings_db
 from app.windows import display_limits
 from app.windows.window_manager import EncoderLimitError, UnsupportedDeviceError
@@ -131,9 +131,6 @@ async def get_windows(ctx: AppContextDep):
     return ctx.window_manager.list_windows()
 
 
-_background_tasks: set[asyncio.Task] = set()
-
-
 async def apply_screen_off_setting(ctx, *, first_window: bool) -> bool:
     """`screen_off_while_mirroring`: ayar açıksa yansıtma BAŞLADIĞINDA (ilk pencere) telefon ekranı kapatılır.
     Ayar eskiden yalnızca saklanıyordu (anlık düğme dışında hiçbir şey yapmıyordu). Kapatma tek sahibi olan
@@ -151,10 +148,8 @@ async def apply_screen_off_setting(ctx, *, first_window: bool) -> bool:
 
 
 def _schedule_screen_off(ctx, first_window: bool) -> None:
-    """Yanıtı geciktirmeden (doğrulama ~1 sn sürer) arka planda uygular; görev tutamağı GC'ye karşı saklanır."""
-    task = asyncio.create_task(apply_screen_off_setting(ctx, first_window=first_window), name="screen-off-setting")
-    _background_tasks.add(task)
-    task.add_done_callback(_background_tasks.discard)
+    """Yanıtı geciktirmeden (doğrulama ~1 sn sürer) arka planda uygular."""
+    spawn_background(apply_screen_off_setting(ctx, first_window=first_window), name="screen-off-setting")
 
 
 @router.post("/windows/open", response_model=WindowHandle)

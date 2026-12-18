@@ -22,16 +22,6 @@ class TasksMixin:
         resp = await self._send_rpc_full(f"task_density_info {int(task_id)}", "task_density_info", timeout=2.0)
         return resp if resp and resp.get("ok") else None
 
-    @property
-    def supports_move_task(self) -> bool:
-        """The connected daemon jar knows `move_task` / `move_task_to_display`."""
-        return self.is_connected and bool({"move_task", "move_task_to_display", "move_task_wct"} & self.daemon_capabilities)
-
-    @property
-    def supports_wct_move(self) -> bool:
-        """The connected daemon jar supports atomic WCT task movement (`move_task_wct`)."""
-        return self.is_connected and "move_task_wct" in self.daemon_capabilities
-
     async def move_task_wct(
         self,
         task_id: int | str,

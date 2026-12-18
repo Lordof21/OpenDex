@@ -4,7 +4,8 @@ from __future__ import annotations
 import pytest
 
 from app.config import Settings
-from app.windows.eco_workspace import EcoWorkspaceManager, WorkspaceTask
+from app.windows.eco_workspace import EcoWorkspaceManager
+from app.windows.eco_workspace.geometry import WorkspaceTask
 from app.windows.workspace_slots import MIN_H, MIN_W, WorkspaceSlot, WorkspaceSlots, fit_to_canvas
 
 

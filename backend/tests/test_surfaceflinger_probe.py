@@ -212,7 +212,7 @@ async def test_a_workspace_task_reports_its_window_chrome_once_the_system_had_ti
     async def surface(adb, serial, task_id):
         return None, surfaceflinger_probe.parse_task_chrome(CHROME_DUMP, task_id)
 
-    monkeypatch.setattr("app.windows.eco_workspace.asyncio.sleep", fake_sleep)
+    monkeypatch.setattr("asyncio.sleep", fake_sleep)
     monkeypatch.setattr(surfaceflinger_probe, "probe_task_surface", surface)
     wlog = logging.getLogger("test.chrome")
     stub = SimpleNamespace(CHROME_REPORT_DELAYS_S=(1.5, 5.0), _adb=None)

@@ -5,7 +5,7 @@ import pytest
 
 from app.events import Event
 from app.schemas import WindowState
-from app.windows.task_locus import home_locus_of, locus_of
+from app.windows.task_locus import locus_of
 
 
 @pytest.mark.parametrize(
@@ -19,11 +19,6 @@ from app.windows.task_locus import home_locus_of, locus_of
 )
 def test_locus_truth_table(workspace_id, handoff, expected):
     assert locus_of(workspace_id, handoff) == expected
-
-
-def test_reclaim_destination_is_where_the_task_was_born():
-    assert home_locus_of("eco") == "workspace"
-    assert home_locus_of(None) == "desktop"
 
 
 def test_window_state_exposes_locus_and_survives_a_roundtrip():

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import posixpath
 import re
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass
 from typing import Literal
 
 from .errors import FsError
@@ -97,13 +97,6 @@ class WalkItem:
 class FreeSpace:
     total: int
     free: int
-
-
-@dataclass(slots=True)
-class ListMeta:
-    path: str                           # canonical path that was listed (symlinks resolved on the phone)
-    total_hint: int | None = None
-    extra: dict = field(default_factory=dict)
 
 
 def normalize_phone_path(raw: str, roots: tuple[str, ...] | None = None) -> str:

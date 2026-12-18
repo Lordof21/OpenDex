@@ -431,7 +431,7 @@ async def test_a_docked_task_is_moved_in_as_freeform_at_its_box_and_then_rescale
 
 
 def _member_with_box(mgr, box=(200, 100, 1500, 900)):
-    from app.windows.eco_workspace import WorkspaceTask
+    from app.windows.eco_workspace.geometry import WorkspaceTask
 
     mgr._tasks["win-p"] = WorkspaceTask(window_id="win-p", package="com.android.vending", task_id="42", bounds=box,
                                         render_scale=(0.7, 0.7))

@@ -19,7 +19,7 @@ from app.schemas.settings import ProjectSettings
 from app.windows.density_reconciler import DensityReconciler
 from app.windows.handoff_manager import HandoffManager
 from app.windows.window_lifecycle_coordinator import coordinate_window_lifecycle
-from app.windows.window_manager import WindowState
+from app.schemas import WindowState
 
 from test_density_reconciler import FakeDaemon, FakePhone
 

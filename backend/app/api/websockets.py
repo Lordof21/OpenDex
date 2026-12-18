@@ -9,7 +9,7 @@ import logging
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
-from ..device import android_shell
+from ..device import quick_controls
 from ..events import cancel_and_wait
 from ..device.media_control import send_media_action, send_media_seek
 from ..schemas.identifiers import MEDIA_ACTIONS, is_package_name
@@ -25,7 +25,7 @@ _TOUCH_ACTION_TYPES = {"down", "move", "up"}
 # Every message type /ws/input understands. Pinned in frontend/tests/fixtures/backend-input-contract.json so the UI
 # cannot send a type this list does not have (the way the D-pad's `kind: "dpad"` was silently refused for months).
 INPUT_MESSAGE_TYPES = frozenset({*_TOUCH_ACTION_TYPES, "scroll", "hover", "clipboard", "release_all"})
-ws_log_limiter = BackoffLogLimiter(intervals=(1.0, 2.0, 4.0, 8.0), max_interval=8.0)
+ws_log_limiter = BackoffLogLimiter(intervals=(1.0, 2.0, 4.0, 8.0))
 
 
 async def _pump_broadcaster(ws: WebSocket, broadcaster: FrameBroadcaster, *, announce_replay: bool = False) -> None:
@@ -295,12 +295,12 @@ async def ws_events(ws: WebSocket):
                         with contextlib.suppress(Exception):
                             await ws.send_text(json.dumps(ack))
                     elif msg_type == "set_volume" and ctx.serial:
-                        await android_shell.set_stream_volume(
+                        await quick_controls.set_stream_volume(
                             ctx.adb, ctx.serial, ctx.daemon_client,
                             int(payload.get("stream_id", 3)), int(payload.get("value", payload.get("volume", 0))),
                         )
                     elif msg_type == "set_hardware_state" and ctx.serial:
-                        await android_shell.set_hardware_state(
+                        await quick_controls.set_hardware_state(
                             ctx.adb, ctx.serial, ctx.daemon_client,
                             str(payload.get("key", "")).lower(), bool(payload.get("value", payload.get("enabled", False))),
                         )

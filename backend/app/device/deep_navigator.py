@@ -98,24 +98,6 @@ async def find_task_id_for_package(
         log.warning("Failed to find task id for %s (display=%s): %s", pkg_name, display_id, exc)
     return None
 
-async def _is_display_has_activity(ctx: Any, display_id: str | None) -> bool:
-    """Checks whether the virtual display has at least one active task/activity."""
-    if not ctx.serial or not display_id or display_id == "0":
-        return True
-    daemon = daemon_registry.live("tasks_list")
-    if daemon is not None and str(display_id).isdigit():
-        tasks = await daemon.tasks()
-        if tasks is not None:
-            return any(t.get("display") == int(display_id) for t in tasks if isinstance(t, dict))
-    try:
-        raw = await ctx.adb.shell("dumpsys activity activities", serial=ctx.serial, timeout_s=2.0)
-        if not raw:
-            return True
-        section = android_shell.activities_by_display(raw).get(str(display_id))
-        return section is not None and android_shell.has_any_activity(section)
-    except Exception:
-        return True
-
 async def _is_package_on_display(ctx: Any, pkg_name: str, display_id: str | None) -> bool:
     """Checks whether a specific package has an active task/activity on the given display ID."""
     if not ctx.serial or not display_id or display_id == "0":

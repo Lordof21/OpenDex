@@ -31,7 +31,7 @@ from .daemon_auth import TOKEN_ENV
 from ..telemetry.adb_meter import meter as adb_meter
 
 log = logging.getLogger(__name__)
-_fallback_log_limiter = BackoffLogLimiter(intervals=(5.0, 30.0, 120.0), max_interval=300.0, reset_timeout=600.0)
+_fallback_log_limiter = BackoffLogLimiter(intervals=(5.0, 30.0, 120.0), reset_timeout=600.0)
 
 # The daemon enforces a command's deadline itself, up to this long (ShellWire.MAX_TIMEOUT_MS on the device). A caller
 # that asks for more is not silently cut short: that command goes to adb, which has no such cap.

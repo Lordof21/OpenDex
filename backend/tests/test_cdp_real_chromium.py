@@ -88,7 +88,7 @@ class Tab:
     async def lib(self, body: str, *, await_promise: bool = False):
         """Runs `body` (an expression using the odx* helpers) with the page-side library in front of it."""
         wrap = "async " if await_promise else ""
-        return await self.run(f"(({wrap}() => {{ {cr._SCROLL_LIB_JS} return {body}; }})())", await_promise=await_promise)
+        return await self.run(f"(({wrap}() => {{ {cr.scripts._SCROLL_LIB_JS} return {body}; }})())", await_promise=await_promise)
 
     async def locator(self) -> dict:
         return json.loads(await self.lib("JSON.stringify(odxLocator())"))
@@ -375,7 +375,7 @@ async def test_a_page_that_builds_itself_after_load_and_scrolls_itself_still_end
             break
         await asyncio.sleep(0.05)
     state = {"t": None, "playing": None, "y": 40000, "url": tab.site + "/late", "c": [], "l": locator}
-    await tab.run(cr._restore_script(state), await_promise=True)                # returns once it is done (or gave up)
+    await tab.run(cr.scripts._restore_script(state), await_promise=True)                # returns once it is done (or gave up)
     where = json.loads(await tab.run("(() => { const p = document.querySelector('[aria-label=\"Sayfa 31\"]'); const r = p.getBoundingClientRect();"
                                      " return JSON.stringify({ f: -r.top / r.height }); })()"))
     assert abs(where["f"] - 0.4) < 0.02, where
@@ -665,20 +665,20 @@ _RESPONSIVE = """<!doctype html><html><body style="margin:0"><style>.b{min-heigh
 async def test_a_page_sized_in_script_shows_the_symptom_at_another_width_and_a_responsive_one_does_not(tab):
     await tab.width(800)
     await tab.load(_SIZED_IN_SCRIPT)
-    at_load = json.loads(await tab.run(cr._STALE_LAYOUT_JS))
+    at_load = json.loads(await tab.run(cr.scripts._STALE_LAYOUT_JS))
     assert at_load["gaps"] == 0                               # at the width it was sized for there is nothing to see
 
     await tab.width(380)
-    now = json.loads(await tab.run(cr._STALE_LAYOUT_JS))
+    now = json.loads(await tab.run(cr.scripts._STALE_LAYOUT_JS))
     assert now["gaps"] == 3 and now["vw"] == 380, now
-    assert cr._width_reload_verdict(800, 380, now) is not None
+    assert cr.variants._width_reload_verdict(800, 380, now) is not None
 
     await tab.width(800)
     await tab.load(_RESPONSIVE)
     await tab.width(380)
-    responsive = json.loads(await tab.run(cr._STALE_LAYOUT_JS))
+    responsive = json.loads(await tab.run(cr.scripts._STALE_LAYOUT_JS))
     assert responsive["gaps"] == 0                            # the page follows the width itself: never reloaded for it
-    assert cr._width_reload_verdict(800, 380, responsive) is None
+    assert cr.variants._width_reload_verdict(800, 380, responsive) is None
 
 
 _SMOOTH = """<!doctype html><html style="scroll-behavior:smooth"><body style="margin:0">
@@ -708,7 +708,7 @@ async def test_the_nudge_goes_back_to_the_place_not_to_the_top_of_the_picture(ta
 
     await tab.width(380)
     await tab.run("performance.now = () => 60000")            # an old document: the nudge is allowed to scroll
-    await tab.run(cr._build_nudge_script(saved))
+    await tab.run(cr.scripts._build_nudge_script(saved))
     await asyncio.sleep(0.9)                                  # its phases run at 0 / 80 / 250 / 600 ms
     after = await _where(tab)
     assert after["i"] == 5 and abs(after["f"] - 0.5) < 0.05, after
@@ -787,7 +787,7 @@ async def test_the_nudge_keeps_the_place_of_a_page_that_scrolls_a_box_when_its_w
 
     await tab.width(330)                                      # every paragraph above is taller now
     await tab.run("performance.now = () => 60000")
-    await tab.run(cr._build_nudge_script(saved))
+    await tab.run(cr.scripts._build_nudge_script(saved))
     await asyncio.sleep(0.9)
     assert abs(await _paragraph_at(tab, 0.4) - seen) <= 1
 
@@ -827,12 +827,12 @@ async def test_small_gaps_left_by_a_narrower_window_are_seen_against_the_read_of
 
     await tab.width(325)
     at_once = await _stale(tab)                               # the page has not drawn itself again yet: nothing to see (why one look is not enough)
-    assert cr._narrowed_verdict(380, 325, at_once, before) is None
+    assert cr.variants._narrowed_verdict(380, 325, at_once, before) is None
     await asyncio.sleep(0.6)
     now = await _stale(tab)
     assert len(now["slack"]) == 12 and all(0.78 < f < 0.9 for f in now["slack"]), now      # about 325 / 380 of each box is filled (the scrollbar takes a little)
-    assert cr._width_reload_verdict(380, 325, now) is None    # under the coarse rule's 120 px and its 1.3 ratio: it never saw this
-    assert cr._narrowed_verdict(380, 325, now, before) is not None
+    assert cr.variants._width_reload_verdict(380, 325, now) is None    # under the coarse rule's 120 px and its 1.3 ratio: it never saw this
+    assert cr.variants._narrowed_verdict(380, 325, now, before) is not None
 
     await tab.width(325)
     await tab.load(_GROWING_READER)
@@ -840,7 +840,7 @@ async def test_small_gaps_left_by_a_narrower_window_are_seen_against_the_read_of
     await tab.width(380)
     await asyncio.sleep(0.6)
     wider = await _stale(tab)
-    assert wider["slack"] == [] and cr._narrowed_verdict(325, 380, wider, before) is None
+    assert wider["slack"] == [] and cr.variants._narrowed_verdict(325, 380, wider, before) is None
 
 
 async def test_the_nudge_holds_the_place_while_the_page_draws_itself_again_and_lets_go_at_the_users_touch(tab):
@@ -853,13 +853,13 @@ async def test_the_nudge_holds_the_place_while_the_page_draws_itself_again_and_l
 
     await tab.width(380)
     await tab.run("performance.now = () => 60000")
-    await tab.run(cr._build_nudge_script(saved))
+    await tab.run(cr.scripts._build_nudge_script(saved))
     await asyncio.sleep(2.2)                                  # phases, the page's own redraw, and the hold that follows it
     after = await _where(tab)
     assert after["i"] == 5 and abs(after["f"] - 0.5) < 0.05, after
 
     # the user's own scroll wins at once
-    await tab.run(cr._build_nudge_script(saved))
+    await tab.run(cr.scripts._build_nudge_script(saved))
     await tab.run("window.dispatchEvent(new WheelEvent('wheel', { deltaY: -400 })); window.scrollTo(0, 0)")
     await asyncio.sleep(1.5)
     assert await tab.run("window.scrollY") == 0
@@ -870,9 +870,9 @@ async def test_a_window_that_only_changed_size_keeps_the_focus_of_the_field_bein
     await tab.load("<!doctype html><body style='margin:0'><input id=q><div style='height:3000px'></div></body>")
     await tab.run("document.getElementById('q').focus()")
     await tab.run("performance.now = () => 60000")
-    await tab.run(cr._build_nudge_script(None, blur=False))
+    await tab.run(cr.scripts._build_nudge_script(None, blur=False))
     assert await tab.run("document.activeElement.id") == "q"
-    await tab.run(cr._build_nudge_script(None))               # a move to another screen: the keyboard's ghost goes with the focus
+    await tab.run(cr.scripts._build_nudge_script(None))               # a move to another screen: the keyboard's ghost goes with the focus
     assert await tab.run("document.activeElement.id") != "q"
 
 
@@ -925,12 +925,12 @@ async def test_a_reload_of_ours_is_put_back_at_its_document_and_the_browser_does
     await _scroll_into_picture(tab, 2, 0.5)
     saved = {"y": await tab.run("scrollY"), "url": tab.site + "/late", "c": [], "l": await tab.locator()}
     await _scroll_into_picture(tab, 8, 0.5)                 # where the browser's own restoration would take the reloaded page
-    saved["sr"] = await tab.run(cr._HOLD_SCROLL_RESTORATION_JS)
+    saved["sr"] = await tab.run(cr.scripts._HOLD_SCROLL_RESTORATION_JS)
     assert saved["sr"] == "auto"
     await tab.call("Page.reload", {})
     await _until(tab, "document.readyState !== 'loading'")
     assert await tab.run("document.readyState") == "interactive"     # the DOM is there, the late picture is not: the restore starts now
-    await tab.run(cr._restore_script(saved))
+    await tab.run(cr.scripts._restore_script(saved))
     await _until(tab, "document.readyState === 'complete'", 8)
     await asyncio.sleep(0.8)
     where = await _where(tab)
@@ -941,9 +941,9 @@ async def test_a_reload_of_ours_is_put_back_at_its_document_and_the_browser_does
 
 # ------------------------------------------------------------------------------------------------ the site measurement, started at the capture
 
-_DESKTOP = cr._desktop_ua("Chrome/155.0.8059.39")
+_DESKTOP = cr.identity._desktop_ua("Chrome/155.0.8059.39")
 _MOBILE = {"userAgent": "Mozilla/5.0 (Linux; Android 15; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Mobile Safari/537.36",
-           "userAgentMetadata": cr._mobile_ua_metadata("Chrome/155.0.8059.39", "K", "15")}
+           "userAgentMetadata": cr.identity._mobile_ua_metadata("Chrome/155.0.8059.39", "K", "15")}
 
 
 def _by_identity(headers) -> tuple[str, bytes]:
@@ -960,9 +960,9 @@ async def _measure(tab: Tab, path: str) -> tuple[bool | None, str]:
     await tab.goto(path)
     assert await tab.lib("odxStartBaseline(true)") is True                # started, not waited for
     await tab.call("Emulation.setUserAgentOverride", _MOBILE)
-    answer = json.loads(await tab.run(cr._probe_js(True), await_promise=True))
+    answer = json.loads(await tab.run(cr.scripts._probe_js(True), await_promise=True))
     assert answer["base"]["m"] is False and answer["fp"]["m"] is True, answer      # two identities, really
-    return cr._measured_variants(None, answer)
+    return cr.variants._measured_variants(None, answer)
 
 
 async def test_the_site_measurement_started_at_the_capture_tells_another_page_from_the_same_page(routes, tab):

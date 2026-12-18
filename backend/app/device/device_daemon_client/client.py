@@ -57,7 +57,6 @@ class DeviceDaemonClient(
         self._reader: asyncio.StreamReader | None = None
         self._writer: asyncio.StreamWriter | None = None
         self._listen_task: asyncio.Task | None = None
-        self._spawn_task: asyncio.Task | None = None
         self._running = False
 
         # In-memory fast cache
@@ -69,7 +68,6 @@ class DeviceDaemonClient(
         self.last_tasks_state: dict[str, Any] = {"ok": False, "tasks": []}
         # The phone panel (display 0) as its apps see it — density/size, PhoneDisplay.java. Refreshed by every
         # `display_get` reply and by the daemon's push when the user changes "Display size" / "Smallest width".
-        self.last_display_state: dict[str, Any] = {"ok": False}
         # package (lower case) → when it was last seen playing / buffering / paused (holds_media_session)
         self._media_live_at: dict[str, float] = {}
 

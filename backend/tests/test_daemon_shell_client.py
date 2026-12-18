@@ -31,8 +31,8 @@ def _fresh_log_limiters(monkeypatch):
     from app.logging_config import BackoffLogLimiter
 
     monkeypatch.setattr(DeviceDaemonClient, "_expected_build", staticmethod(lambda: None))
-    monkeypatch.setattr(ddc.shell, "_shell_log_limiter", BackoffLogLimiter(intervals=(5.0,), max_interval=5.0, reset_timeout=600.0))
-    monkeypatch.setattr(ddc.connection, "_conn_log_limiter", BackoffLogLimiter(intervals=(5.0,), max_interval=5.0, reset_timeout=600.0))
+    monkeypatch.setattr(ddc.shell, "_shell_log_limiter", BackoffLogLimiter(intervals=(5.0,), reset_timeout=600.0))
+    monkeypatch.setattr(ddc.connection, "_conn_log_limiter", BackoffLogLimiter(intervals=(5.0,), reset_timeout=600.0))
 
 
 class Link:

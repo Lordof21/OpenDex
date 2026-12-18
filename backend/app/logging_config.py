@@ -142,7 +142,7 @@ TRACE_CATEGORIES: dict[str, tuple[str, ...]] = {
     "video": ("app.streams.video_stream", "app.streams.broadcaster"),
     "adb": (
         "app.device.adb", "app.device.adb_setup", "app.device.device_manager", "app.device.device_tracker", "app.device.capability_probe",
-        "app.device.android_shell", "app.device.tools_jar", "app.device.network_utils", "app.device.network_assessment",
+        "app.device.android_shell", "app.device.quick_controls", "app.device.tools_jar", "app.device.network_utils", "app.device.network_assessment",
         "app.device.daemon_auth", "app.device.device_queries", "app.device.usb_stability", "app.device.phone_footprint",
     ),
     "scrcpy": ("app.windows.scrcpy_launcher",),
@@ -261,18 +261,16 @@ def get_trace() -> list[str]:
 
 class BackoffLogLimiter:
     """Rate-limits repetitive warning/error logs with exponential backoff intervals:
-    1s, 2s, 4s, 8s, 8s... (capped at max_interval). If silent for reset_timeout,
+    1s, 2s, 4s, 8s, 8s... (the last interval repeats). If silent for reset_timeout,
     intervals reset back to 1s.
     """
 
     def __init__(
         self,
         intervals: tuple[float, ...] = (1.0, 2.0, 4.0, 8.0),
-        max_interval: float = 8.0,
         reset_timeout: float = 30.0,
     ) -> None:
         self._intervals = intervals
-        self._max_interval = max_interval
         self._reset_timeout = reset_timeout
         self._history: dict[str, tuple[float, int]] = {}
 

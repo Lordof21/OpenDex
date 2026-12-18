@@ -21,17 +21,10 @@ from ...telemetry import markers as load_markers
 from .. import resource_budget
 from ..density_reconciler import Snapshot
 from ..dpi_policy import negotiate_dpi
-from ..encoder_stress_test import StressTestBusyError, run_encoder_stress_test  # noqa: F401 (StressTestBusyError re-exported: app/api/v1/endpoints/devices.py imports it from here)
-from ..cdp_refresh import (
-    stop_browser_auto_attach_watcher,
-)
+from ..cdp_refresh import stop_browser_auto_attach_watcher
 from ..mirror_packages import is_mirror_package
 from ..spawn_profile import bring_up_server, spawn_window_server
-from ..session_reconfigure import (  # noqa: F401 (FlexResizeUnsupportedError re-exported: tests import it from here)
-    FlexResizeUnsupportedError,
-    SessionReconfigurer,
-    resolution_aware_bitrate,
-)
+from ..session_reconfigure import resolution_aware_bitrate
 from ..window_lifecycle_coordinator import (
     applock_alive_probe,
     applock_display_probe,

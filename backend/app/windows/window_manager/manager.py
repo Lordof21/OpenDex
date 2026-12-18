@@ -26,22 +26,15 @@ from ..budget_reallocator import BudgetReallocator
 from ..density_reconciler import DensityReconciler
 from ..eco_workspace import ANCHOR_MARKER, EcoWorkspaceManager
 from ..transition_gate import TransitionGate
-from ..encoder_stress_test import StressTestBusyError, run_encoder_stress_test  # noqa: F401 (StressTestBusyError re-exported: app/api/v1/endpoints/devices.py imports it from here)
 from ..app_presence import AppPresenceMonitor
 from ..handoff_manager import HandoffManager
 from ..parked_apps import ParkedAppRefresher
 from ..mirror_packages import is_internal_package
 from ..resize_gate import ResizeGate
 from ..session_table import SessionTable
-from ..session_reconfigure import (  # noqa: F401 (FlexResizeUnsupportedError re-exported: tests import it from here)
-    FlexResizeUnsupportedError,
-    SessionReconfigurer,
-    resolution_aware_bitrate,
-)
+from ..session_reconfigure import SessionReconfigurer
 from ..task_teleporter import TaskTeleporter
-from .session import (
-    WindowSession,
-)
+from .session import WindowSession
 from .closing import CloseMixin
 from .healing import HealingMixin
 from .opening import OpenMixin
@@ -379,10 +372,6 @@ class WindowManager(
         """The sound is back on the phone: an app whose player paused itself because its audio capture ended is played again
         (playback_continuity.PlaybackContinuity.resume_after_route_change)."""
         return await self._handoff.playback.resume_after_route_change(package)
-
-    @property
-    def active_window_count(self) -> int:
-        return len(self._sessions)
 
     def _active_encoder_count(self) -> int:
         # Eco Workspace üyeleri (workspace_id == "eco") PAYLAŞIMLI TEK bir

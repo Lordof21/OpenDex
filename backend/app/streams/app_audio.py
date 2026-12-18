@@ -46,7 +46,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Literal
 
-from ..events import Coalescer, EventBus
+from ..events import Coalescer, EventBus, spawn_background
 from ..schemas import AUDIO_ROUTES, AppAudioPref, AudioRoute
 from ..storage import settings_db
 from ..windows.mirror_packages import is_internal_package
@@ -487,9 +487,7 @@ class AppAudioRouter:
                 if not await self._follow_phone_floor(package):
                     return
 
-        task = asyncio.create_task(_run(), name="app-audio-phone-floor")
-        self._timers.add(task)
-        task.add_done_callback(self._timers.discard)
+        spawn_background(_run(), name="app-audio-phone-floor", owner=self._timers)
 
     async def _follow_phone_floor(self, package: str) -> bool:
         """Asks the phone once. False: this capture is gone, stop asking."""
@@ -514,9 +512,7 @@ class AppAudioRouter:
             with contextlib.suppress(Exception):
                 await self._after_teardown(package)
 
-        task = asyncio.create_task(_run(), name="app-audio-after-teardown")
-        self._timers.add(task)
-        task.add_done_callback(self._timers.discard)
+        spawn_background(_run(), name="app-audio-after-teardown", owner=self._timers)
 
     # ------------------------------------------------------------------ "İkisi": phone and PC heard together
 
@@ -774,9 +770,7 @@ class AppAudioRouter:
             await asyncio.sleep(delay)
             self.request_sync()
 
-        task = asyncio.create_task(_later(), name="app-audio-resync")
-        self._timers.add(task)
-        task.add_done_callback(self._timers.discard)
+        spawn_background(_later(), name="app-audio-resync", owner=self._timers)
 
     def _cancel_background(self) -> None:
         self._cancel_fallback()

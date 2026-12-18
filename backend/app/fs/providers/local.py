@@ -16,7 +16,6 @@ import stat as stat_mod
 import sys
 import time
 from collections import deque
-from pathlib import Path
 from typing import AsyncIterator, Callable
 
 from ..errors import FsError, from_oserror
@@ -464,13 +463,3 @@ def _clear_readonly_and_retry(func, path, _exc_info) -> None:
         os.chmod(path, stat_mod.S_IWRITE)
     func(path)
 
-
-def open_with_default_app(path: Path) -> None:  # pragma: no cover - Windows/macOS/Linux shell integration
-    if _IS_WINDOWS:
-        os.startfile(str(path))  # type: ignore[attr-defined]  # noqa: S606
-    elif sys.platform == "darwin":
-        import subprocess
-        subprocess.Popen(["open", str(path)])  # noqa: S603,S607
-    else:
-        import subprocess
-        subprocess.Popen(["xdg-open", str(path)])  # noqa: S603,S607

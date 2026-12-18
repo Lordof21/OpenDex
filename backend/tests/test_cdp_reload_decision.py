@@ -7,6 +7,7 @@ page-side scripts the cdp_refresh builds.
 """
 from __future__ import annotations
 
+import time
 import asyncio
 import json
 import shutil
@@ -16,20 +17,11 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from app.windows import cdp_refresh as cr
-from app.windows.cdp_refresh import (
-    _build_nudge_script,
-    _find_active_page_target,
-    _probe_js,
-    _probe_verdict,
-    _restore_script,
-    _retime_url,
-    _tab_state_js,
-    _variants_differ,
-    capture_browser_scroll_state,
-    soft_reload_active_tab,
-    start_browser_auto_attach_watcher,
-    stop_browser_auto_attach_watcher,
-)
+from app.windows.cdp_refresh import capture_browser_scroll_state, soft_reload_active_tab, start_browser_auto_attach_watcher, stop_browser_auto_attach_watcher
+from app.windows.cdp_refresh.scripts import _build_nudge_script, _probe_js, _restore_script, _tab_state_js
+from app.windows.cdp_refresh.client import _find_active_page_target
+from app.windows.cdp_refresh.variants import _probe_verdict, _variants_differ
+from app.windows.cdp_refresh.identity import _retime_url
 
 from test_cdp_layout_integration import FakeCdpAdb, FakeWebSocket, document_ready
 
@@ -128,7 +120,7 @@ def test_every_generated_page_script_compiles():
         "nudge_empty": _build_nudge_script(None),
         "restore": _restore_script({"t": 12.5, "playing": True, "y": 3, "url": "https://a.example/watch?v=1", "c": [{"p": None, "r": 0.3}]}),
         "restore_held": _restore_script({"t": None, "y": 3, "url": "https://a.example/", "c": [], "sr": "auto"}),
-        "hold": cr._HOLD_SCROLL_RESTORATION_JS,
+        "hold": cr.scripts._HOLD_SCROLL_RESTORATION_JS,
         "probe_layout_only": _probe_js(True, fetch=False),
         "state_known_same": _tab_state_js(True, with_fp=True, fetch=False),
         "capture": _capture_expression(baseline_for=True),
@@ -300,13 +292,13 @@ class _ReactiveBrowser:
             elif "identity-not-applied" in expression:
                 if self.probe is not None:
                     self._answer(mid, self.probe)
-            elif expression == cr._HOLD_SCROLL_RESTORATION_JS:                  # the page's own setting, as it is held off
+            elif expression == cr.scripts._HOLD_SCROLL_RESTORATION_JS:                  # the page's own setting, as it is held off
                 self.queue.put_nowait({"id": mid, "result": {"result": {"value": "auto"}}})
             elif "const vis = " in expression:
-                state = tab.get("state2") if f"setTimeout(r, {cr._FRONT_WAIT_MS})" in expression else tab["state"]
+                state = tab.get("state2") if f"setTimeout(r, {cr.common._FRONT_WAIT_MS})" in expression else tab["state"]
                 if state is not None:
                     self._answer(mid, state)
-            elif expression == cr._STALE_WIDTH_PROBE_JS:                        # "are you still sized for the old width?": one answer per look
+            elif expression == cr.scripts._STALE_WIDTH_PROBE_JS:                        # "are you still sized for the old width?": one answer per look
                 looks = tab.get("stale")
                 if looks:
                     self._answer(mid, looks.pop(0) if len(looks) > 1 else looks[0])
@@ -485,7 +477,7 @@ async def test_a_tab_that_says_hidden_is_asked_again_and_treated_as_the_front_ta
     browser = _ReactiveBrowser({"TAB_A": tab}, probe={"lay": {"iw": 380, "sw": 380}, "fp": _fp(h="m.a.example")})
     try:
         await _watch(browser, settle_s=0.3)
-        assert len(browser.evaluates("S_A", f"setTimeout(r, {cr._FRONT_WAIT_MS})")) == 1
+        assert len(browser.evaluates("S_A", f"setTimeout(r, {cr.common._FRONT_WAIT_MS})")) == 1
         assert "Page.reload" in browser.methods("S_A")
         metrics = [m["params"] for m in browser.sent if m.get("method") == "Emulation.setDeviceMetricsOverride"]
         assert metrics[0]["mobile"] is False and metrics[-1]["mobile"] is True       # hidden: as it was; in front: as the phone's site
@@ -763,35 +755,35 @@ async def test_with_no_tab_in_front_the_settle_still_waits_for_every_open_tab():
 def test_resume_state_advances_a_playing_video_by_the_time_that_passed():
     saved = {"url": "https://m.youtube.com/watch?v=1", "t": 90.0, "playing": True, "scrollY": 120, "containers": [{"p": None, "r": 0.3}],
              "captured_at": 1000.0}
-    with patch.object(cr.time, "time", return_value=1004.5):
-        state = cr._resume_state(saved)
+    with patch.object(time, "time", return_value=1004.5):
+        state = cr.identity._resume_state(saved)
     assert state == {"t": 94.5, "playing": True, "y": 120, "url": "https://m.youtube.com/watch?v=1", "c": [{"p": None, "r": 0.3}],
                      "l": None, "vw": None, "dirty": False, "media": False, "stale": None}
 
 
 def test_resume_state_leaves_a_paused_video_where_it_was():
     saved = {"url": "https://a.example/v?v=1", "t": 12.0, "playing": False, "scrollY": 0, "captured_at": 1000.0}
-    with patch.object(cr.time, "time", return_value=1100.0):
-        assert cr._resume_state(saved)["t"] == 12.0
+    with patch.object(time, "time", return_value=1100.0):
+        assert cr.identity._resume_state(saved)["t"] == 12.0
 
 
 def test_resume_state_without_a_capture_is_none():
-    assert cr._resume_state(None) is None
-    assert cr._resume_state({}) is None
-    assert cr._resume_state({"scrollY": 5}) is None
+    assert cr.identity._resume_state(None) is None
+    assert cr.identity._resume_state({}) is None
+    assert cr.identity._resume_state({"scrollY": 5}) is None
 
 
 def test_same_page_ignores_the_host_variant_and_the_start_time():
-    assert cr._same_page("https://www.youtube.com/watch?v=abc&t=21s", "https://m.youtube.com/watch?v=abc")
-    assert not cr._same_page("https://www.youtube.com/watch?v=abc", "https://www.youtube.com/watch?v=xyz")
-    assert not cr._same_page("https://tr.wikipedia.org/wiki/A", "https://tr.wikipedia.org/wiki/B")
-    assert cr._same_page("https://tr.wikipedia.org/wiki/A", "https://tr.m.wikipedia.org/wiki/A")
+    assert cr.variants._same_page("https://www.youtube.com/watch?v=abc&t=21s", "https://m.youtube.com/watch?v=abc")
+    assert not cr.variants._same_page("https://www.youtube.com/watch?v=abc", "https://www.youtube.com/watch?v=xyz")
+    assert not cr.variants._same_page("https://tr.wikipedia.org/wiki/A", "https://tr.wikipedia.org/wiki/B")
+    assert cr.variants._same_page("https://tr.wikipedia.org/wiki/A", "https://tr.m.wikipedia.org/wiki/A")
 
 
 def test_a_restore_marks_its_document_so_it_is_never_restored_twice():
     script = _restore_script({"t": None, "playing": None, "y": 5, "url": "https://a.example/x", "c": []})
     assert "window.__odxRestored=true" in script
-    assert "__odxRestored" in cr._ADOPT_PROBE_JS and "owned" in cr._ADOPT_PROBE_JS
+    assert "__odxRestored" in cr.scripts._ADOPT_PROBE_JS and "owned" in cr.scripts._ADOPT_PROBE_JS
 
 
 def _watcher_with(resume):
@@ -804,7 +796,7 @@ def test_a_tab_the_app_re_created_gets_its_state_back_only_soon_after_the_watche
     got = w._resume_for("https://tr.m.wikipedia.org/wiki/T")
     assert got is not None and got["y"] == 4000
     assert w._resume_for("https://tr.wikipedia.org/wiki/OTHER") is None          # another page is not put back
-    with patch.object(cr.time, "monotonic", return_value=w._started + cr._RESUME_WINDOW_S + 1):
+    with patch.object(time, "monotonic", return_value=w._started + cr.common._RESUME_WINDOW_S + 1):
         assert w._resume_for("https://tr.wikipedia.org/wiki/T") is None            # a tab the user opens later is not the app's rebuild
     assert _watcher_with(None)._resume_for("https://tr.wikipedia.org/wiki/T") is None
 
@@ -828,7 +820,7 @@ def test_a_page_wider_than_its_screen_is_reloaded_in_a_window_too():
 def test_the_tab_state_says_what_the_document_was_loaded_as_when_it_was_stamped():
     script = _tab_state_js(True)
     assert "window.__odxLoadedAs" in script and "loadedAs ? loadedAs === 'mobile'" in script
-    assert "__odxLoadedAs" in cr._LOADED_AS_JS and "navigator.userAgentData" in cr._LOADED_AS_JS
+    assert "__odxLoadedAs" in cr.common._LOADED_AS_JS and "navigator.userAgentData" in cr.common._LOADED_AS_JS
 
 
 @pytest.mark.asyncio
@@ -837,7 +829,7 @@ async def test_every_tab_records_what_its_next_documents_are_loaded_as():
     try:
         await _watch(browser, settle_s=0.5)
         stamps = [m for m in browser.sent if m.get("sessionId") == "S_A" and m.get("method") == "Page.addScriptToEvaluateOnNewDocument"]
-        assert len(stamps) == 1 and stamps[0]["params"]["source"] == cr._LOADED_AS_JS
+        assert len(stamps) == 1 and stamps[0]["params"]["source"] == cr.common._LOADED_AS_JS
     finally:
         await _stop()
 
@@ -1096,11 +1088,11 @@ _LOCATOR_30 = {"v": 1, "prog": 0.27, "probes": [{"y": 0.0, "f": 0.5, "k": 'div[a
 def _capture(**kw):
     """What the tab in front showed just before the change (capture_browser_scroll_state): a reader half way down its page 30, 380 css px wide."""
     return {"url": "https://a.example/watch", "vw": 380, "scrollY": 20648, "isTop": False, "containers": [], "locator": _LOCATOR_30,
-            "stale": _FULL, "dirty": False, "hasMedia": False, "captured_at": cr.time.time(), **kw}
+            "stale": _FULL, "dirty": False, "hasMedia": False, "captured_at": time.time(), **kw}
 
 
 def _looks(browser, session="S_A"):
-    return len([m for m in browser.sent if m.get("sessionId") == session and m.get("params", {}).get("expression") == cr._STALE_WIDTH_PROBE_JS])
+    return len([m for m in browser.sent if m.get("sessionId") == session and m.get("params", {}).get("expression") == cr.scripts._STALE_WIDTH_PROBE_JS])
 
 
 def _restores(browser, session="S_A"):
@@ -1242,7 +1234,7 @@ async def test_a_page_the_app_reloaded_by_itself_during_the_change_gets_the_plac
     browser = _ReactiveBrowser({"TAB_A": _tab(fresh, fit={"iw": 325, "sw": 325, "ok": True}, stale=[_GAPPED])}, probe=_SAME)
     try:
         await _watch(browser, settle_s=0.3, mode="mobile", window_dpr=1.375, place="window",
-                     resume=_capture(captured_at=cr.time.time() - 5.0))
+                     resume=_capture(captured_at=time.time() - 5.0))
         await asyncio.sleep(0.2)
         restores = _restores(browser)
         assert len(restores) == 1 and "Sayfa 30" in restores[0]
@@ -1262,7 +1254,7 @@ async def test_a_page_loaded_shortly_before_the_capture_is_the_document_the_user
     browser = _ReactiveBrowser({"TAB_A": _tab(young, fit={"iw": 325, "sw": 325, "ok": True}, stale=[_GAPPED])}, probe=_SAME)
     try:
         await _watch(browser, settle_s=0.3, mode="mobile", window_dpr=1.375, place="window",
-                     resume=_capture(captured_at=cr.time.time() - 2.0))
+                     resume=_capture(captured_at=time.time() - 2.0))
         await asyncio.sleep(1.5)
         assert browser.methods("S_A").count("Page.reload") == 1
     finally:
@@ -1292,14 +1284,14 @@ def test_with_the_sites_answer_known_only_the_layout_is_judged():
 
 
 def test_a_sites_answer_is_kept_per_site_and_direction_and_forgotten_after_its_time(monkeypatch):
-    cr._learn_variants("https://www.a.example/x", True, True, "viewport etiketi farklı")
-    assert cr._known_variants("https://m.a.example/other/page", True) == (True, "viewport etiketi farklı")   # the site, not the page
-    assert cr._known_variants("https://a.example/", False) is None                   # the other direction is its own measurement
-    cr._learn_variants("https://b.example/", True, None, "ölçüm yok")                 # "cannot tell" is never kept
-    assert cr._known_variants("https://b.example/", True) is None
-    now = cr.time.monotonic()
-    monkeypatch.setattr(cr.time, "monotonic", lambda: now + cr._VARIANTS_TTL_S + 1)
-    assert cr._known_variants("https://a.example/x", True) is None
+    cr.variants._learn_variants("https://www.a.example/x", True, True, "viewport etiketi farklı")
+    assert cr.variants._known_variants("https://m.a.example/other/page", True) == (True, "viewport etiketi farklı")   # the site, not the page
+    assert cr.variants._known_variants("https://a.example/", False) is None                   # the other direction is its own measurement
+    cr.variants._learn_variants("https://b.example/", True, None, "ölçüm yok")                 # "cannot tell" is never kept
+    assert cr.variants._known_variants("https://b.example/", True) is None
+    now = time.monotonic()
+    monkeypatch.setattr(time, "monotonic", lambda: now + cr.variants._VARIANTS_TTL_S + 1)
+    assert cr.variants._known_variants("https://a.example/x", True) is None
 
 
 @pytest.mark.asyncio
@@ -1310,7 +1302,7 @@ async def test_a_site_measured_as_another_page_is_reloaded_at_once_on_the_next_h
         assert "Page.reload" in browser.methods("S_A")
     finally:
         await _stop()
-    assert cr._known_variants("https://a.example/watch", True) == (True, "viewport etiketi farklı")
+    assert cr.variants._known_variants("https://a.example/watch", True) == (True, "viewport etiketi farklı")
 
     again = _ReactiveBrowser({"TAB_A": _tab({"fp": None})}, probe=_DIFFERENT)
     try:
@@ -1325,7 +1317,7 @@ async def test_a_site_measured_as_another_page_is_reloaded_at_once_on_the_next_h
 
 @pytest.mark.asyncio
 async def test_a_site_measured_as_the_same_page_has_its_layout_judged_and_is_measured_again_behind_the_decision():
-    cr._learn_variants("https://a.example/", True, False, "metin farkı %0.4")
+    cr.variants._learn_variants("https://a.example/", True, False, "metin farkı %0.4")
     browser = _ReactiveBrowser({"TAB_A": _tab()}, probe=_SAME)
     try:
         watcher, settled = await _watch(browser, settle_s=0.3)
@@ -1341,7 +1333,7 @@ async def test_a_site_measured_as_the_same_page_has_its_layout_judged_and_is_mea
 
 @pytest.mark.asyncio
 async def test_a_stored_same_page_answer_that_went_stale_is_corrected_in_the_same_handoff():
-    cr._learn_variants("https://a.example/", True, False, "metin farkı %0.4")
+    cr.variants._learn_variants("https://a.example/", True, False, "metin farkı %0.4")
     browser = _ReactiveBrowser({"TAB_A": _tab()}, probe=_DIFFERENT)                  # the site serves another page now
     try:
         watcher, _ = await _watch(browser, settle_s=0.3)
@@ -1350,7 +1342,7 @@ async def test_a_stored_same_page_answer_that_went_stale_is_corrected_in_the_sam
         assert watcher.reloaded_front is True
     finally:
         await _stop()
-    assert cr._known_variants("https://a.example/", True) == (True, "viewport etiketi farklı")
+    assert cr.variants._known_variants("https://a.example/", True) == (True, "viewport etiketi farklı")
 
 
 @pytest.mark.asyncio
@@ -1366,7 +1358,7 @@ async def test_the_baseline_the_capture_started_is_what_the_page_is_compared_wit
         assert "Page.reload" in browser.methods("S_A")
     finally:
         await _stop()
-    assert cr._known_variants("https://a.example/watch", True) == (True, "viewport etiketi farklı")
+    assert cr.variants._known_variants("https://a.example/watch", True) == (True, "viewport etiketi farklı")
 
 
 @pytest.mark.asyncio
@@ -1375,7 +1367,7 @@ async def test_a_reload_of_ours_is_restored_at_its_new_documents_dom_with_the_br
     try:
         watcher, settled = await _watch(browser, settle_s=0.2)
         hold = [i for i, m in enumerate(browser.sent) if m.get("sessionId") == "S_A"
-                and m.get("params", {}).get("expression") == cr._HOLD_SCROLL_RESTORATION_JS]
+                and m.get("params", {}).get("expression") == cr.scripts._HOLD_SCROLL_RESTORATION_JS]
         reload_at = next(i for i, m in enumerate(browser.sent) if m.get("method") == "Page.reload")
         assert len(hold) == 1 and hold[0] < reload_at                               # held off in the document being left
         assert settled is False and watcher.reloaded_front is True
@@ -1424,7 +1416,7 @@ async def test_a_tab_the_app_re_created_is_restored_at_its_load_event_after_the_
 ])
 async def test_the_capture_starts_the_baseline_of_the_site_measurement_when_the_identity_is_going_to_change(baseline_for, known, started):
     if known is not None:
-        cr._learn_variants("https://claude.ai/chat/1", True, *known)
+        cr.variants._learn_variants("https://claude.ai/chat/1", True, *known)
     tabs_json = json.dumps([{"id": "t", "title": "Chat", "type": "page", "url": "https://claude.ai/chat/1",
                              "webSocketDebuggerUrl": "ws://127.0.0.1:9222/devtools/page/t"}])
     ws = FakeWebSocket("t", is_visible=True, custom_eval_response=json.dumps({"scrollY": 0, "isTop": True, "containers": []}))

@@ -15,7 +15,8 @@ from app.windows.density_reconciler import (
     UNSUPPORTED,
     RefreshOutcome,
 )
-from app.windows.window_manager import WindowManager, WindowSession, WindowState
+from app.schemas import WindowState
+from app.windows.window_manager import WindowManager, WindowSession
 
 
 def _wm(sessions=None, daemon=None):

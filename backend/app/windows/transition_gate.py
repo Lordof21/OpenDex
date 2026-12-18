@@ -24,7 +24,6 @@ Güvenlik: asıl değer cihazdaki bir işaret dosyasında durur (`MARKER`). Back
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import logging
 
 log = logging.getLogger(__name__)
@@ -155,8 +154,3 @@ class _Hold:
         if gate._holds == 0 and gate._engaged:
             gate._schedule_restore()
 
-
-@contextlib.asynccontextmanager
-async def no_gate():
-    """Kapı verilmeyen yerler (testler) için boş bağlam."""
-    yield

@@ -47,10 +47,8 @@ def test_server_command_uses_the_floored_log_level():
 # ---------------------------------------------------------------- dpi policy (B5)
 
 from app.windows.dpi_policy import (
-    DEFAULT_PHONE_TARGET_DP,
     MAX_DERIVED_DPI,
     MIN_DERIVED_DPI,
-    derive_phone_target_dp,
     negotiate_dpi,
 )
 
@@ -89,10 +87,4 @@ def test_auto_target_dp_with_custom_phone_dp():
 
 def test_fallback_when_auto_disabled():
     assert negotiate_dpi(1280, 720, None, _project(custom_dpi=0, target_dp=0), 213, auto_target_dp=False) == 213
-
-
-def test_derive_phone_target_dp():
-    assert derive_phone_target_dp(1080, 513) == 337
-    assert derive_phone_target_dp(1080, 480) == 360
-    assert derive_phone_target_dp(0, 0) == DEFAULT_PHONE_TARGET_DP
 

@@ -9,6 +9,8 @@ from typing import TYPE_CHECKING, Any
 
 import websockets
 
+from ...events import spawn_background
+
 
 if TYPE_CHECKING:
     from ...device.adb import Adb
@@ -144,7 +146,7 @@ class BrowserTabAutoAttachWatcher:
         self._phone_dpr = dpr
         apply = self._apply_scale
         if apply is not None:
-            asyncio.get_running_loop().create_task(apply())
+            spawn_background(apply(), name=f"cdp-scale-{self._window_id}")
 
     def _this_move(self) -> bool:
         """Is the change the capture (``_resume``) was taken for still going on?"""
@@ -161,7 +163,7 @@ class BrowserTabAutoAttachWatcher:
         self._reloaded_front = False
         hook = self._on_moved
         if hook is not None:
-            asyncio.get_running_loop().create_task(hook())
+            spawn_background(hook(), name=f"cdp-moved-{self._window_id}")
 
     def start(self) -> None:
         if self._task and not self._task.done():

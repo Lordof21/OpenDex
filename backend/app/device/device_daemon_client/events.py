@@ -62,13 +62,11 @@ class EventsMixin:
             if "req_id" not in data:  # an RPC's reply goes to its caller only (it applies the result itself)
                 await self._notify_subscribers(evt_type, data)
 
-        # 3d. The phone panel (display 0). A `display_get` reply and the daemon's change push refresh the same snapshot;
-        #     only the push (no req_id) is news for subscribers — the device profile follows the user's display size.
+        # 3d. The phone panel (display 0): only the daemon's change push (no req_id) is news for subscribers — the device
+        #     profile follows the user's display size. A `display_get` reply goes to its caller only.
         elif evt_type == "display_update":
-            if data.get("ok") and str(data.get("id", 0)) == "0":
-                self.last_display_state = data
-                if "req_id" not in data:
-                    await self._notify_subscribers(evt_type, data)
+            if data.get("ok") and str(data.get("id", 0)) == "0" and "req_id" not in data:
+                await self._notify_subscribers(evt_type, data)
 
         # 3e. Handshake (only a daemon started with our token sends these; see daemon_auth)
         elif evt_type == "auth_required":
@@ -98,9 +96,6 @@ class EventsMixin:
             self.daemon_version = data.get("version")
             self.daemon_capabilities = set(data.get("capabilities", []))
             self._clock_model.reset()              # maybe another phone (or a rebooted one): another clock
-            # A new daemon process: what the previous one pushed about the panel says nothing about a change made while
-            # we were away (it pushes only on change) — the next read asks again.
-            self.last_display_state = {"ok": False}
             if not proven:
                 # No mutual handshake took place (a daemon without a key — an older jar — or one that merely CLAIMS the
                 # capabilities): it is never trusted with a command that may carry a secret.

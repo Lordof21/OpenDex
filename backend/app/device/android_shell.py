@@ -141,15 +141,6 @@ async def phone_size(adb: Any, serial: str) -> tuple[int, int] | None:
     return await read_display_size(adb, serial, 0)
 
 
-async def read_phone_metrics(adb: Any, serial: str) -> tuple[int, int, int] | None:
-    """(short side, long side, density) of the phone's own panel as apps see it. None when it cannot be read."""
-    display = await read_phone_display(adb, serial)
-    if display is None:
-        return None
-    short, long_ = sorted((display.width, display.height))
-    return short, long_, display.density
-
-
 _SIZE_RE = re.compile(r"(\d+)\s*x\s*(\d+)")
 
 
@@ -533,40 +524,6 @@ async def wake_and_unlock(adb: Any, serial: str) -> None:
 # OEM app-lock / credential screens as they appear in focus lines, activity dumps and `am start` output
 # (Xiaomi HyperOS `…applicationlock.AppLockActivity` / `APPLOCK_ACCESS_CONTROL`, AOSP/Samsung `ConfirmDeviceCredential…`).
 APPLOCK_MARKERS = ("AppLock", "APPLOCK", "applicationlock", "ConfirmDeviceCredential")
-
-
-# ---------------------------------------------------------------- quick toggles & volume (REST + /ws/events)
-
-# Shell fallback for the toggles that have a command; the daemon flips every one it knows.
-_TOGGLE_COMMANDS = {
-    "wifi": ("svc wifi enable", "svc wifi disable"),
-    "bluetooth": ("svc bluetooth enable", "svc bluetooth disable"),
-    "mobile_data": ("svc data enable", "svc data disable"),
-    "mute": ("cmd audio set-ringer-mode SILENT", "cmd audio set-ringer-mode NORMAL"),
-}
-
-
-async def set_hardware_state(adb: Any, serial: str, daemon: Any, key: str, on: bool) -> bool:
-    """Daemon first, then the shell command; False when neither could apply `key`."""
-    if daemon is not None and daemon.is_connected and await daemon.set_hardware_state(key, on):
-        return True
-    command = _TOGGLE_COMMANDS.get(key)
-    if command is None:
-        return False
-    with contextlib.suppress(Exception):
-        await adb.shell(command[0 if on else 1], serial=serial)
-        return True
-    return False
-
-
-async def set_stream_volume(adb: Any, serial: str, daemon: Any, stream_id: int, value: int) -> bool:
-    """Daemon first, then `cmd audio set-volume`."""
-    if daemon is not None and daemon.is_connected and await daemon.set_volume(stream_id, value):
-        return True
-    with contextlib.suppress(Exception):
-        await adb.shell(f"cmd audio set-volume {int(stream_id)} {int(value)}", serial=serial)
-        return True
-    return False
 
 
 def is_app_lock(text: str | None) -> bool:

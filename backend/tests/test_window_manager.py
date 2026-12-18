@@ -15,12 +15,8 @@ from app.windows import session_reconfigure as reconfigure_module
 from app.windows import window_manager as wm_module
 from app.windows.dpi_policy import negotiate_dpi
 from app.windows.scrcpy_launcher import ScrcpySockets, VideoMeta
-from app.windows.window_manager import (
-    EncoderLimitError,
-    FlexResizeUnsupportedError,
-    StressTestBusyError,
-    WindowManager,
-)
+from app.windows.encoder_stress_test import StressTestBusyError
+from app.windows.window_manager import EncoderLimitError, WindowManager
 
 
 class _FakeControl:

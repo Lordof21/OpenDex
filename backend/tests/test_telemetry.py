@@ -205,7 +205,6 @@ def test_meter_reports_per_minute_rates_over_the_last_minute():
     rows = {r["key"]: r for r in m.rows()}
     assert rows["notif_poll"]["per_min"] == 30.0 and rows["notif_poll"]["heavy"] is True
     assert rows["daemon_rpc"]["heavy"] is False
-    assert m.heavy_per_minute() == 30.0
     now[0] = 1000.0 + 500
     assert m.rows() == []  # nothing in the last minute
 

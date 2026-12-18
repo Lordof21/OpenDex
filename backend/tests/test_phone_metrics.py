@@ -27,16 +27,6 @@ def test_density_parsing_prefers_a_plausible_user_override():
     assert android_shell.parse_phone_density("garbage") is None
 
 
-async def test_metrics_are_sorted_short_long_and_include_overrides():
-    phone = Phone(size="Physical size: 1080x2400\nOverride size: 1440x3200", density="Physical density: 560")
-    assert await android_shell.read_phone_metrics(phone, "S") == (1440, 3200, 560)
-
-
-async def test_unreadable_metrics_are_none_never_a_fabricated_value():
-    assert await android_shell.read_phone_metrics(Phone(density="error: no display"), "S") is None
-    assert await android_shell.read_phone_metrics(Phone(size=""), "S") is None
-
-
 async def test_refresh_updates_in_place_and_persists_only_a_change(monkeypatch):
     save = AsyncMock()
     monkeypatch.setattr(settings_db, "save_device_profile", save)
