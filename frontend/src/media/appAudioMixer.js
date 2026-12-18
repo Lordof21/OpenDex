@@ -282,7 +282,7 @@ class Channel {
     return Math.min(1, Math.sqrt(sum / this._levelBuf.length) * 2.5);
   }
 
-  /** Device-clock PTS (µs) audible now — same contract as sessionAudioPlayer (syncClock.compareToAudioClock). */
+  /** Device-clock PTS (µs) audible now (read by the timing tests). */
   getCurrentAudioPosition() {
     if (this.basePtsUs === null || this.engine.ctx.state !== 'running') return null;
     return this.basePtsUs + (this.engine.ctx.currentTime - this.baseCtxTime) * 1e6;

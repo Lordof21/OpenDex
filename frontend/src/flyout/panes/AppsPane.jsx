@@ -1,5 +1,6 @@
 // The Apps tab: search, suggestions, pinned, everything (grid or list with a letter rail). Open windows live on the Phone tab. Search ranking,
 // usage, pins and hidden apps are the launcher's own (taskbar/launcher), so both surfaces agree.
+import { useShallow } from 'zustand/react/shallow';
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
@@ -27,7 +28,7 @@ export default function AppsPane() {
   const search = useFlyoutStore((s) => s.search);
   const query = useDeferredValue(search.trim());
   const windows = useWindowStore((s) => s.windows);
-  const { favorites, hidden, usage, view, setView } = useLauncherStore();
+  const { favorites, hidden, usage, view, setView } = useLauncherStore(useShallow((s) => ({ favorites: s.favorites, hidden: s.hidden, usage: s.usage, view: s.view, setView: s.setView })));
   const [menu, setMenu] = useState(null);
   const input = useRef(null);
   const tab = useFlyoutStore((s) => s.tab);

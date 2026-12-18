@@ -5,6 +5,7 @@
 // handoff/pin) has to branch on whichever of those three PiP hosts (if any)
 // currently owns the panel before falling back to the normal in-app window.
 
+import { useShallow } from 'zustand/react/shallow';
 import { toggleMaximizeOf } from '../pip/usePipOsWindow.js';
 import { useWindowStore, isHeaderHidden, pipInnerSizeFor } from '../windowStore.js';
 import { devicePixelRatioSafe, mirrorCanvasSize } from '../windowMath/index.js';
@@ -51,7 +52,7 @@ export async function pipInitialSize(win) {
 }
 
 export function useOsWindowController({ win, pipWindow, setPipWindow }) {
-  const { minimizeWindow, toggleMaximize, toggleFullscreen, closeWindow, togglePinWindow } = useWindowStore();
+  const { minimizeWindow, toggleMaximize, toggleFullscreen, closeWindow, togglePinWindow } = useWindowStore(useShallow((s) => ({ minimizeWindow: s.minimizeWindow, toggleMaximize: s.toggleMaximize, toggleFullscreen: s.toggleFullscreen, closeWindow: s.closeWindow, togglePinWindow: s.togglePinWindow })));
 
   /** `placement` ({ x, y, focus }): where a Tauri PiP opens (screen, CSS px) — default: centred and focused. */
   const setupOsWindow = async (isPinned, placement) => {

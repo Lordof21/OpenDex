@@ -9,6 +9,7 @@
 // Arama (Ctrl/⌘+K): tüm ayarlarda başlık, açıklama, anahtar sözcük ve kartların İÇİNDEKİ seçeneklerde ("16 Mbps", "200 DPI")
 // aksan duyarsız arar; sonuca basınca ilgili bölüme gider, satıra (seçenek bulunduysa o karta) kayar ve kısa süre vurgular.
 
+import { useShallow } from 'zustand/react/shallow';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
@@ -420,7 +421,7 @@ export default function SettingsPanel() {
     focusSettings,
     blurSettings,
     closeSettings,
-  } = useSystemStore();
+  } = useSystemStore(useShallow((s) => ({ settingsOpen: s.settingsOpen, openSettings: s.openSettings, settingsMinimized: s.settingsMinimized, settingsMaximized: s.settingsMaximized, settingsFocused: s.settingsFocused, restoreSettings: s.restoreSettings, minimizeSettings: s.minimizeSettings, toggleSettingsMaximized: s.toggleSettingsMaximized, focusSettings: s.focusSettings, blurSettings: s.blurSettings, closeSettings: s.closeSettings })));
   const connectionState = useSystemStore((s) => s.connectionState);
   const taskbarHidden = useWindowStore((s) => s.windows.some((w) => w.fullscreen && !w.minimized));
 

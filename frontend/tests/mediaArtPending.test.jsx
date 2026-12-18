@@ -13,7 +13,7 @@ vi.mock('../src/events/eventStream.js', () => ({ sendEventMessage: vi.fn(() => t
 vi.mock('../src/notifications/NotificationSound.js', () => ({ playNotificationEarcon: vi.fn() }));
 
 import { MediaWidget } from '../src/taskbar/MediaWidget.jsx';
-import { useMediaPlaybackController } from '../src/state/useMediaPlaybackController.js';
+import { useMediaDeck } from '../src/state/useMediaDeck.js';
 import { useNotificationStore } from '../src/state/notificationStore.js';
 
 const status = (extra = {}) => ({
@@ -44,7 +44,7 @@ describe('MediaWidget', () => {
   });
 });
 
-describe('useMediaPlaybackController (medya merkezi ve görev çubuğu kapağı)', () => {
+describe('useMediaDeck (medya merkezi ve görev çubuğu kapağı)', () => {
   beforeEach(() => {
     useNotificationStore.getState().resetMediaSync();
     useNotificationStore.setState({ mediaStatus: null, mediaStatusByPkg: {} });
@@ -56,14 +56,14 @@ describe('useMediaPlaybackController (medya merkezi ve görev çubuğu kapağı)
       useNotificationStore.getState().setMediaStatus(status({ album_art: 'data:image/jpeg;base64,AAAA' }));
       useNotificationStore.getState().setMediaStatus(status({ track_id: 'com.music::2::B::X::1', title: 'Şarkı B', album_art: '' }));
     });
-    const { result } = renderHook(() => useMediaPlaybackController());
+    const { result } = renderHook(() => useMediaDeck().active);
     expect(result.current.artPending).toBe(true);
-    expect(result.current.albumArtSrc).toBeFalsy(); // eski kapak yok
+    expect(result.current.art).toBeFalsy(); // eski kapak yok
 
     act(() => {
       useNotificationStore.getState().setMediaStatus(status({ track_id: 'com.music::2::B::X::1', title: 'Şarkı B', album_art: 'data:image/jpeg;base64,BBBB' }));
     });
     expect(result.current.artPending).toBe(false);
-    expect(result.current.albumArtSrc).toBeTruthy();
+    expect(result.current.art).toBeTruthy();
   });
 });

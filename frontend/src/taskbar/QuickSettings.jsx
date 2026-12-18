@@ -34,11 +34,12 @@ import MultiFocusChip from '../audioFocus/MultiFocusChip.jsx';
 import { cn } from '../lib/utils.js';
 import { t as tt } from '../i18n/index.js';
 
+// The phone's four sound streams (Android stream ids) and what they show until the phone has answered.
 const PHONE_SOUNDS = [
-  { id: 'media', icon: Music4, label: 'taskbar.medya_sesi' },
-  { id: 'ring', icon: Phone, label: 'taskbar.zil_sesi' },
-  { id: 'notification', icon: Bell, label: 'taskbar.bildirim_sesi' },
-  { id: 'alarm', icon: AlarmClock, label: 'taskbar.alarm_sesi' },
+  { id: 'media', stream: 3, icon: Music4, label: 'taskbar.medya_sesi', value: 18, max: 30 },
+  { id: 'ring', stream: 2, icon: Phone, label: 'taskbar.zil_sesi', value: 10, max: 15 },
+  { id: 'notification', stream: 5, icon: Bell, label: 'taskbar.bildirim_sesi', value: 8, max: 15 },
+  { id: 'alarm', stream: 4, icon: AlarmClock, label: 'taskbar.alarm_sesi', value: 12, max: 15 },
 ];
 
 export const QuickSettings = forwardRef(function QuickSettings({
@@ -56,9 +57,10 @@ export const QuickSettings = forwardRef(function QuickSettings({
   // The tray panel is a fixed 376×560: its mixer uses tighter rows so it fits without scrolling.
   const embedded = useContext(EmbeddedPanel);
   const rowClass = embedded ? 'py-0.5' : undefined;
-  const systemStore = useSystemStore();
-  const hardwareStates = systemStore?.hardwareStates || {};
-  const volumeStreams = systemStore?.volumeStreams || [];
+  // Only the values drawn here are subscribed to; the commands are read when used.
+  const hardwareStates = useSystemStore((s) => s.hardwareStates) || {};
+  const volumeStreams = useSystemStore((s) => s.volumeStreams) || [];
+  const systemStore = useSystemStore.getState();
 
   // The detail pages' own switches.
   const wifiOn = hardwareStates.wifi !== false && wifi;
@@ -106,30 +108,10 @@ export const QuickSettings = forwardRef(function QuickSettings({
     updateSettings({ audio_output_mode: newVal, enable_audio: newVal !== 'phone' }).catch(() => {});
   };
 
-  // Streams: 3: Media, 2: Ring, 5: Notification, 4: Alarm
-  const mediaStream = volumeStreams.find((s) => s.id === 3);
-  const ringStream = volumeStreams.find((s) => s.id === 2);
-  const notifStream = volumeStreams.find((s) => s.id === 5);
-  const alarmStream = volumeStreams.find((s) => s.id === 4);
-
-  const channelVolumes = {
-    media: mediaStream?.current ?? 18,
-    mediaMax: mediaStream?.max ?? 30,
-    ring: ringStream?.current ?? 10,
-    ringMax: ringStream?.max ?? 15,
-    notification: notifStream?.current ?? 8,
-    notificationMax: notifStream?.max ?? 15,
-    alarm: alarmStream?.current ?? 12,
-    alarmMax: alarmStream?.max ?? 15,
-  };
-
-  // The same four streams as the mixer's, keyed for the controls page.
-  const sounds = {
-    media: { stream: 3, value: channelVolumes.media, max: channelVolumes.mediaMax },
-    ring: { stream: 2, value: channelVolumes.ring, max: channelVolumes.ringMax },
-    notification: { stream: 5, value: channelVolumes.notification, max: channelVolumes.notificationMax },
-    alarm: { stream: 4, value: channelVolumes.alarm, max: channelVolumes.alarmMax },
-  };
+  const sounds = Object.fromEntries(PHONE_SOUNDS.map((sound) => {
+    const live = volumeStreams.find((v) => v.id === sound.stream);
+    return [sound.id, { stream: sound.stream, value: live?.current ?? sound.value, max: live?.max ?? sound.max }];
+  }));
 
   const handleStreamChange = (streamId, val) => {
     systemStore?.setStreamVolumeLevel?.(streamId, val);
@@ -213,38 +195,17 @@ export const QuickSettings = forwardRef(function QuickSettings({
               <MultiFocusChip className="mb-1.5" />
               <AppAudioSection mode={audioMode} />
               <MixerSection title={tt('taskbar.telefon_android_akislari')}>
-                <MixerRow
-                  icon={Music4}
-                  label={tt('taskbar.medya_sesi')}
-                  value={channelVolumes.media}
-                  max={channelVolumes.mediaMax}
-                  onChange={(val) => handleStreamChange(3, val)}
-                  className={rowClass}
-                />
-                <MixerRow
-                  icon={Phone}
-                  label={tt('taskbar.zil_sesi')}
-                  value={channelVolumes.ring}
-                  max={channelVolumes.ringMax}
-                  onChange={(val) => handleStreamChange(2, val)}
-                  className={rowClass}
-                />
-                <MixerRow
-                  icon={Bell}
-                  label={tt('taskbar.bildirim_sesi')}
-                  value={channelVolumes.notification}
-                  max={channelVolumes.notificationMax}
-                  onChange={(val) => handleStreamChange(5, val)}
-                  className={rowClass}
-                />
-                <MixerRow
-                  icon={AlarmClock}
-                  label={tt('taskbar.alarm_sesi')}
-                  value={channelVolumes.alarm}
-                  max={channelVolumes.alarmMax}
-                  onChange={(val) => handleStreamChange(4, val)}
-                  className={rowClass}
-                />
+                {PHONE_SOUNDS.map(({ id, icon, label }) => (
+                  <MixerRow
+                    key={id}
+                    icon={icon}
+                    label={tt(label)}
+                    value={sounds[id].value}
+                    max={sounds[id].max}
+                    onChange={(val) => handleStreamChange(sounds[id].stream, val)}
+                    className={rowClass}
+                  />
+                ))}
               </MixerSection>
               <div className="mt-2">
                 <OutputSelector value={output} onChange={handleOutputChange} isDefault={perAppSupported} />

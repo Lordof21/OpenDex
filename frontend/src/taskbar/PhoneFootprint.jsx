@@ -5,6 +5,7 @@
 // Three parts: <PhoneFootprintSummary> (one card in the DeX settings "Sistem" tab) opens <PhoneFootprintView> there; the
 // OpenDeX settings window shows the same view as its own section (`comfortable`).
 // Truth and the item list come from the backend (device/phone_footprint.py) through state/phoneFootprintStore.js.
+import { useShallow } from 'zustand/react/shallow';
 import React, { useContext, useEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
@@ -182,7 +183,7 @@ function StateDots({ items }) {
 export function PhoneFootprintView({ onBack, comfortable = false, visible = true, glass = false }) {
   const embedded = useContext(EmbeddedPanel);
   useFootprintRead(visible);
-  const { snap, loading, loaded, saving, toggling, error, load, setPolicy, setLive, setAll } = usePhoneFootprintStore();
+  const { snap, loading, loaded, saving, toggling, error, load, setPolicy, setLive, setAll } = usePhoneFootprintStore(useShallow((s) => ({ snap: s.snap, loading: s.loading, loaded: s.loaded, saving: s.saving, toggling: s.toggling, error: s.error, load: s.load, setPolicy: s.setPolicy, setLive: s.setLive, setAll: s.setAll })));
   const reduce = useReducedMotion();
   const [confirming, setConfirming] = useState(false);
   const sz = comfortable ? SIZES.comfortable : SIZES.dense;

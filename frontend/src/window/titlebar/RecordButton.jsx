@@ -1,13 +1,9 @@
 // The title bar's record button; while recording it is a red stop with the time, shown however narrow the window is.
 import React, { useEffect, useState } from 'react';
 import { Square, Video } from 'lucide-react';
-import { toggleRecording, useRecordingStore } from '../recording.js';
+import { recordingClock as clock, toggleRecording, useRecordingStore } from '../recording.js';
 import { t } from '../../i18n/index.js';
 
-const clock = (ms) => {
-  const seconds = Math.max(0, Math.floor(ms / 1000));
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-};
 
 export default function RecordButton({ winId, title, idle = true, as: Control }) {
   const since = useRecordingStore((s) => s.since[winId]);

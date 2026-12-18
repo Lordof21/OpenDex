@@ -1,13 +1,13 @@
 // Medya oturumlarının tek birleştirme noktası (eskiden Taskbar.jsx'in içinde ~150 satırdı): görev çubuğu kartı ile
 // medya merkezi AYNI listeyi okur. Saf fonksiyonlar: React/depo bilmez, birim testlidir.
 //
-// Kaynaklar (öncelik sırasıyla): 1) birincil canlı oturum (denetleyici saatini taşır → `driven`), 2) daemon'un çoklu
+// Kaynaklar (öncelik sırasıyla): 1) birincil canlı oturum, 2) daemon'un çoklu
 // oturum listesi, 3) kapalı bırakılmamış medya bildirimleri. Kural: telefonun son tam oturum listesi (`liveSessionPkgs`)
 // biliniyorsa YALNIZ ondaki uygulamaların kartı olur; boş (başlık/sanatçı/süre yok, çalmıyor) "hayalet" oturumlar atılır.
 
 import { getAlbumArtUrl } from '../lib/utils.js';
-import { formatTime } from './useMediaPlaybackController.js';
 import { isPackageLive } from './notificationStore.js';
+import { ownArtOf } from './mediaModel.js';
 import { resolveAppDisplayName } from '../desktop/appRegistry.js';
 import { t } from '../i18n/index.js';
 
@@ -44,6 +44,9 @@ const hasContent = (title, artist, duration, playing) => Boolean(title || artist
 /** Daemon oturum durumunu `state` ile gönderir (PLAYING/PAUSED/STOPPED/BUFFERING); arabellek arayüzde ayrıca gösterilir. */
 const isBuffering = (state) => String(state || '').toUpperCase() === 'BUFFERING';
 
+/** Where the track was when the snapshot was taken; ui/media/useSessionClock moves it on (mediaModel.livePositionOf). */
+const timing = (pos, dur, at) => ({ positionMs: pos || 0, positionAt: at, durationMs: dur || 0 });
+
 function fromDaemon(s, idx, mediaStatusByPkg) {
   const pkgStatus = (s.package && mediaStatusByPkg?.[s.package]) || s;
   const playing = typeof pkgStatus.is_playing === 'boolean' ? pkgStatus.is_playing : Boolean(s.is_playing);
@@ -58,12 +61,7 @@ function fromDaemon(s, idx, mediaStatusByPkg) {
     album: s.album || pkgStatus.album || '',
     art: artOf(s.album_art, s.art, s.picture, s.artwork, pkgStatus.album_art),
     artPending: Boolean(pkgStatus.art_pending ?? s.art_pending),
-    progress: dur > 0 ? Math.min(100, Math.round((pos / dur) * 100)) : 0,
-    positionMs: pos,
-    positionAt: pkgStatus.position_at,
-    durationMs: dur,
-    elapsed: formatTime(pos),
-    duration: formatTime(dur),
+    ...timing(pos, dur, pkgStatus.position_at),
     is_playing: playing,
     buffering: isBuffering(pkgStatus.state ?? s.state),
   };
@@ -83,12 +81,7 @@ function fromNotification(n, mediaStatusByPkg) {
     album: '',
     art: artOf(n.picture, n.large_icon, n.album_art, n.extra_picture, n.art, pkgStatus?.album_art),
     artPending: false,
-    progress: dur > 0 ? Math.min(100, Math.round((pos / dur) * 100)) : 0,
-    positionMs: pos,
-    positionAt: pkgStatus?.position_at,
-    durationMs: dur,
-    elapsed: formatTime(pos),
-    duration: formatTime(dur),
+    ...timing(pos, dur, pkgStatus?.position_at),
     is_playing: playing,
     buffering: isBuffering(pkgStatus?.state),
   };
@@ -99,10 +92,9 @@ function fromNotification(n, mediaStatusByPkg) {
  * @param mediaStatusByPkg  uygulama başına yalıtılmış durum
  * @param notifications     telefon bildirimleri (medya kategorisi ikincil kart kaynağıdır)
  * @param liveSessionPkgs   telefonun son tam oturum listesi (null = bilinmiyor)
- * @param controller        `useMediaPlaybackController()` çıktısı (birincil oturumun saati/kapağı)
  * @returns { sessions, hasLiveMedia }
  */
-export function assembleMediaSessions({ mediaStatus, mediaStatusByPkg, notifications, liveSessionPkgs, controller }) {
+export function assembleMediaSessions({ mediaStatus, mediaStatusByPkg, notifications, liveSessionPkgs }) {
   const live = (pkg) => isPackageLive(liveSessionPkgs, pkg);
 
   const hasLiveMedia = Boolean(
@@ -121,14 +113,9 @@ export function assembleMediaSessions({ mediaStatus, mediaStatusByPkg, notificat
         album: mediaStatus.album || '',
         buffering: isBuffering(mediaStatus.state),
         art: artOf(mediaStatus.album_art, mediaStatus.art, mediaStatus.picture, mediaStatus.album_art_uri, mediaStatus.artwork, mediaStatus.large_icon),
-        artPending: Boolean(controller?.artPending),
-        progress: controller?.progressPct ?? 0,
-        positionMs: controller?.currentDisplayMs ?? 0,
-        durationMs: controller?.durationMs ?? 0,
-        elapsed: formatTime(controller?.currentDisplayMs),
-        duration: formatTime(controller?.durationMs),
+        artPending: Boolean(mediaStatus.art_pending) && !ownArtOf(mediaStatus),
+        ...timing(mediaStatus.position, mediaStatus.duration, mediaStatus.position_at),
         is_playing: Boolean(mediaStatus.is_playing),
-        driven: true, // konumu denetleyicinin 250 ms saati ilerletir; ikinci bir saat eklenmez
       }
     : null;
 

@@ -44,9 +44,20 @@ export function resolveArt(incoming, previous) {
   return { art: '', pending: Boolean(incoming?.title) };
 }
 
+/** "03:07", "1:02:09"; unknown / negative → "00:00". */
+export function formatTime(ms) {
+  if (!ms || Number.isNaN(ms) || ms < 0) return '00:00';
+  const totalSec = Math.floor(ms / 1000);
+  const pad = (n) => String(n).padStart(2, '0');
+  const min = Math.floor(totalSec / 60);
+  const sec = totalSec % 60;
+  return min >= 60 ? `${Math.floor(min / 60)}:${pad(min % 60)}:${pad(sec)}` : `${pad(min)}:${pad(sec)}`;
+}
+
 /**
- * Konum, geldiği anla (`position_at`) birlikte tutulur: telefon onu yalnız bir şey değişince gönderir. Bu, durumun ŞİMDİKİ
- * konumudur: çalıyorsa o andan beri geçen süre eklenir.
+ * THE media clock — the only place that says where a track is now. Konum, geldiği anla (`position_at`) birlikte tutulur:
+ * telefon onu yalnız bir şey değişince gönderir. Bu, durumun ŞİMDİKİ konumudur: çalıyorsa o andan beri geçen süre eklenir.
+ * Every card reads it through ui/media/useSessionClock.
  */
 export function livePositionOf(status, now = Date.now()) {
   const position = status?.position;

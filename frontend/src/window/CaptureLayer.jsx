@@ -22,7 +22,7 @@ import { closeArea, hideShelf, setAreaMode, useCaptureStore } from './captureSto
 import { baseName, revealCapture } from './captureFolders.js';
 import { contentRect, dragRect, intersect, isSelection, moveRect, resizeRect, sizeLabel, toSource } from './captureRegion.js';
 import { pictureOf, takeScreenshot } from './screenshot.js';
-import { startRecording, stopRecording, useRecordingStore } from './recording.js';
+import { recordingClock as clock, startRecording, stopRecording, useRecordingStore } from './recording.js';
 
 const SCRIM = 'rgba(0, 0, 0, 0.45)';
 const SHELF_MS = 6000;
@@ -32,10 +32,6 @@ const HANDLE_CURSOR = { nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize',
 
 const px = (rect) => ({ left: rect.x, top: rect.y, width: rect.w, height: rect.h });
 const wait = (ms) => new Promise((resolve) => { window.setTimeout(resolve, ms); });
-const clock = (ms) => {
-  const seconds = Math.max(0, Math.floor(ms / 1000));
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-};
 const near = (a, b) => Math.abs(a - b) < 0.5;
 const sameRect = (a, b) => near(a.x, b.x) && near(a.y, b.y) && near(a.w, b.w) && near(a.h, b.h);
 

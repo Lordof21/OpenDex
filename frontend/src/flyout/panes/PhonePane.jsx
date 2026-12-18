@@ -1,6 +1,7 @@
 // The Phone tab: Wi-Fi and Bluetooth as a phone's control centre draws them (a round switch, the name of what is connected),
 // six round controls, the phone's media volume, what is playing, where you were, two
 // shortcuts. It never scrolls: "jump back in" takes two rows when nothing plays, so no hole is left either way.
+import { useShallow } from 'zustand/react/shallow';
 import React, { useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { BatteryCharging, ChevronRight, FolderClosed, Smartphone, Volume2, VolumeX } from 'lucide-react';
@@ -87,7 +88,7 @@ export function MediaVolume() {
 function Continue({ rows }) {
   const apps = useApps();
   const windows = useWindowStore((s) => s.windows);
-  const { usage, favorites, hidden } = useLauncherStore();
+  const { usage, favorites, hidden } = useLauncherStore(useShallow((s) => ({ usage: s.usage, favorites: s.favorites, hidden: s.hidden })));
   // Apps waiting for the phone are announced above the tabs and need that room.
   const crowded = useLaunchStore((s) => s.waiting.length > 0 || Boolean(s.send));
   const items = continueItems({ windows, apps, usage, favorites, hidden, limit: rows * ROW });

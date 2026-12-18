@@ -10,7 +10,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useReleaseWhenHidden } from '../useReleaseWhenHidden.js';
 import { WindowVideoDecoder } from '../../media/videoDecoder.js';
 import { WindowTouchSocket, mapClickToDeviceCoords } from '../../input/touchInject.js';
-import { injectDomKeyEvent, isWindowManagerShortcut } from '../../input/keyboardInject.js';
+import { usePhoneGesture, usePhoneKeyboard } from '../phoneInput.js';
 import { useWheelKineticScroll } from '../useWheelKineticScroll.js';
 import { api } from '../../lib/api.js';
 import { logger } from '../../lib/logger.js';
@@ -131,76 +131,13 @@ export default function WorkspaceTaskPipView({ taskWindowId, onRequestClose, emb
     api.post('/api/windows/focus', { window_id: taskWindowId }).catch(() => {});
   }, [taskWindowId]);
 
-  const gestureRef = useRef(null);
-  const moveRaf = useRef(null);
-  const DRAG_MIN_PX = 6;
-
-  const endGesture = (e) => {
-    const g = gestureRef.current;
-    if (!g) return;
-    gestureRef.current = null;
-    if (moveRaf.current) {
-      cancelAnimationFrame(moveRaf.current);
-      moveRaf.current = null;
-    }
-    const clientX = e?.clientX ?? g.last?.clientX ?? g.startClient.x;
-    const clientY = e?.clientY ?? g.last?.clientY ?? g.startClient.y;
-    const p = toStreamCoords(clientX, clientY);
-    try {
-      if (e?.pointerId) canvasRef.current?.releasePointerCapture(e.pointerId);
-    } catch {}
-    touchRef.current?.up(p.x, p.y);
-  };
-
+  const gesture = usePhoneGesture({ canvasRef, touchRef, toPhone: toStreamCoords });
   const onPointerDown = (e) => {
-    if (e.button !== 0) return;
-    try { canvasRef.current?.setPointerCapture(e.pointerId); } catch {}
-    const p = toStreamCoords(e.clientX, e.clientY);
-    gestureRef.current = { startClient: { x: e.clientX, y: e.clientY }, last: e, moved: false };
-    touchRef.current?.down(p.x, p.y);
-
-    const ownerWin = canvasRef.current?.ownerDocument?.defaultView || window;
-    const onGlobalUp = (ev) => {
-      ownerWin.removeEventListener('pointerup', onGlobalUp);
-      ownerWin.removeEventListener('pointercancel', onGlobalUp);
-      ownerWin.removeEventListener('blur', onGlobalBlur);
-      endGesture(ev);
-    };
-
-    const onGlobalBlur = () => {
-      ownerWin.removeEventListener('pointerup', onGlobalUp);
-      ownerWin.removeEventListener('pointercancel', onGlobalUp);
-      ownerWin.removeEventListener('blur', onGlobalBlur);
-      endGesture(null);
-    };
-
-    ownerWin.addEventListener('pointerup', onGlobalUp);
-    ownerWin.addEventListener('pointercancel', onGlobalUp);
-    ownerWin.addEventListener('blur', onGlobalBlur);
-  };
-
-  const onPointerMove = (e) => {
-    const g = gestureRef.current;
-    if (!g) return;
-    const dx = e.clientX - g.startClient.x;
-    const dy = e.clientY - g.startClient.y;
-    if (!g.moved && Math.hypot(dx, dy) < DRAG_MIN_PX) return;
-    g.moved = true;
-    g.last = e;
-    const p = toStreamCoords(e.clientX, e.clientY);
-    touchRef.current?.move(p.x, p.y);
-  };
-
-  const onPointerUp = (e) => {
-    endGesture(e);
-  };
-
-  const onPointerCancel = (e) => {
-    endGesture(e);
+    if (e.button === 0) gesture.begin(e);
   };
 
   useReleaseWhenHidden(canvasRef, () => {
-    if (gestureRef.current) endGesture(null);
+    gesture.end(null);
     touchRef.current?.releaseAll();
   });
 
@@ -213,35 +150,8 @@ export default function WorkspaceTaskPipView({ taskWindowId, onRequestClose, emb
     deps: [isLive, anchorId],
   });
 
-  useEffect(() => {
-    if (!isLive || !anchorId) return undefined;
-    const hostWin = canvasRef.current?.ownerDocument?.defaultView || window;
-    const onKeyDown = (e) => {
-      if (!activeRef.current) return;
-      // Gerçek metin alanlarından (arayüzün kendi girdileri) odak çalınmaz.
-      if (e.target?.closest?.('input, textarea, select, [contenteditable]')) return;
-      if (isWindowManagerShortcut(e)) return;
-      e.preventDefault();
-      injectDomKeyEvent(anchorId, e).catch((err) => {
-        console.error('[WorkspacePip:KEY ❌] enjekte edilemedi:', err);
-      });
-    };
-    const onPaste = (e) => {
-      if (!activeRef.current) return;
-      if (e.target?.closest?.('input, textarea, select, [contenteditable]')) return;
-      const text = e.clipboardData?.getData('text/plain');
-      if (text && touchRef.current) {
-        e.preventDefault();
-        touchRef.current.sendClipboard(text, true);
-      }
-    };
-    hostWin.addEventListener('keydown', onKeyDown);
-    hostWin.addEventListener('paste', onPaste);
-    return () => {
-      hostWin.removeEventListener('keydown', onKeyDown);
-      hostWin.removeEventListener('paste', onPaste);
-    };
-  }, [isLive, anchorId]);
+  // Klavye yalnız bu görünüm etkinken (gömülüyken ana pencerenin tuşları her kırpma penceresine sızmasın).
+  usePhoneKeyboard({ canvasRef, touchRef, targetId: anchorId, enabled: isLive, owns: () => activeRef.current });
 
   useEffect(() => {
     if (status !== 'gone') return undefined;
@@ -297,9 +207,7 @@ export default function WorkspaceTaskPipView({ taskWindowId, onRequestClose, emb
             ? { left: exactBox.left, top: exactBox.top, width: exactBox.width, height: exactBox.height, objectFit: 'contain' }
             : { inset: 0, width: '100%', height: '100%', objectFit: 'contain' }}
           onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-          onPointerCancel={onPointerCancel}
+          {...gesture.handlers}
         />
 
         {status === 'loading' || (isLive && !hasFrame) ? (

@@ -1,6 +1,7 @@
 // The Window tab, on one screen: which window and where it is, its sound, then the detailed controls its own Hub does not
 // offer as sections that open in turn (flyout/WindowTuning.jsx). Fit, header, keep-on-top, pre-landing and locks are the
 // Hub's. Settings for all windows are a sub-screen (the gear in the panel's header). Actions run in the main window.
+import { useShallow } from 'zustand/react/shallow';
 import React from 'react';
 import { ArrowUpRight, ChevronRight, Monitor, Smartphone, Volume2, VolumeX, X } from 'lucide-react';
 import { useWindowStore } from '../../window/windowStore.js';
@@ -160,7 +161,7 @@ function Sound({ target }) {
 /** Nothing open: offer what to open instead of an empty middle. */
 function NoWindow() {
   const apps = useApps();
-  const { usage, favorites, hidden } = useLauncherStore();
+  const { usage, favorites, hidden } = useLauncherStore(useShallow((s) => ({ usage: s.usage, favorites: s.favorites, hidden: s.hidden })));
   const items = continueItems({ windows: [], apps, usage, favorites, hidden, limit: 15 });
   return (
     <div className="flex h-full flex-col gap-3 p-3">

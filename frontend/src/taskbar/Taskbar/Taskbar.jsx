@@ -1,3 +1,4 @@
+import { useShallow } from 'zustand/react/shallow';
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from 'react';
 
 import { useWindowStore } from '../../window/windowStore.js';
@@ -54,7 +55,8 @@ export default function Taskbar({ windowSize = { width: 1920, height: 1080 } }) 
 
   // Store bindings
   const windows = useWindowStore((s) => s.windows);
-  const system = useSystemStore();
+  // Only what the taskbar (and useTaskbarActions) reads: a whole-store subscription re-drew the taskbar on every store change.
+  const system = useSystemStore(useShallow((s) => ({ settingsOpen: s.settingsOpen, settingsMinimized: s.settingsMinimized, settingsFocused: s.settingsFocused, batteryInfo: s.batteryInfo, hardwareStates: s.hardwareStates, toggleHardwareState: s.toggleHardwareState, dexQuickOpen: s.dexQuickOpen, openDexQuickPanel: s.openDexQuickPanel, closeDexQuickPanel: s.closeDexQuickPanel, toggleDexQuickPanel: s.toggleDexQuickPanel, launchpadOpen: s.launchpadOpen, setLaunchpadOpen: s.setLaunchpadOpen, openSettings: s.openSettings, restoreSettings: s.restoreSettings, minimizeSettings: s.minimizeSettings, focusSettings: s.focusSettings, closeSettings: s.closeSettings })));
   const {
     settingsOpen,
     settingsMinimized,

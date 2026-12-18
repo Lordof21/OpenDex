@@ -4,14 +4,12 @@
 // eylemler (telefona aktar, Workspace'e gönder, kapat) ana pencereye komut olarak gider (pip/pipBridge.js).
 
 import React, { useEffect, useRef, useState } from 'react';
-import { AnimatePresence } from 'framer-motion';
 import {
   useWindowStore, getSavedAppGeometry, settingsForWindow, targetDisplaySizeForMode, dpiPolicyOf, policyArgs, pipCanvasBox,
 } from './windowStore.js';
-import { PIP_HEADER_H_PX, devicePixelRatioSafe, pixelExactBox } from './windowMath/index.js';
+import { devicePixelRatioSafe, pixelExactBox } from './windowMath/index.js';
 import { connectEventStream } from '../events/eventStream.js';
 import BootSplash from '../startup/BootSplash.jsx';
-import TitleBar from './TitleBar.jsx';
 import { listenShell } from '../lib/tauriShell.js';
 import { SCREENSHOT_EVENT } from '../links/launches.js';
 import { takeScreenshot } from './screenshot.js';
@@ -19,31 +17,24 @@ import { useAppDrop } from '../drops/appDrop.js';
 import DropHint from '../drops/DropHint.jsx';
 import VideoCanvas from './VideoCanvas.jsx';
 import SharpenFilters from './SharpenFilters.jsx';
-import HubPanel from './titlebar/HubPanel.jsx';
 import CaptureLayer from './CaptureLayer.jsx';
-import { useWindowHub } from './titlebar/useWindowHub.js';
 import { closeThisTauriWindow } from './titlebar/useOsWindowController.js';
 import Toasts from '../ui/Toasts.jsx';
 import { usePipShortcuts } from './pip/usePipShortcuts.js';
-import PipResizeGrips from './pip/PipResizeGrips.jsx';
-import { useFastEdgeReveal } from './pip/useFastEdgeReveal.js';
+import PipFrame, { PipWaiting } from './pip/PipFrame.jsx';
+import { usePipChrome } from './pip/usePipChrome.jsx';
 import { usePipOsWindow } from './pip/usePipOsWindow.js';
-import { pipBorderClass } from './pip/pipBorder.js';
 import { servePipThumbnails } from './pip/pipThumbnail.js';
-import { usePipHeaderGrow } from './pip/usePipHeaderGrow.js';
 import { usePipResizeGhost } from './pip/usePipResizeGhost.js';
 import { isPrimaryButtonDown, pickPipState, sendPipCommand } from './pip/pipBridge.js';
 import { usePipStateSync } from './pip/usePipStateSync.js';
 import { takeOverlayState } from './pip/pipOverlayState.js';
 import { appTitleFor } from '../desktop/appRegistry.js';
-import { isHeaderHidden } from './windowModel.js';
 import { getSettings } from '../settings/settingsApi.js';
 import { useLiveSettings } from '../settings/liveSettings.js';
 import { api } from '../lib/api.js';
 import { invokeShell } from '../lib/tauriShell.js';
 import { logger } from '../lib/logger.js';
-import { cn } from '../lib/utils.js';
-import { t } from '../i18n/index.js';
 
 const RESIZE_SETTLE_MS = 300;       // son resize olayından bu kadar sonra "durdu mu?" bakılır
 const RELEASE_POLL_MS = 100;        // düğme hâlâ basılıysa bu aralıkla yeniden sorulur
@@ -57,7 +48,6 @@ export default function PipApp({ winId }) {
   const liveSettings = useLiveSettings(backendHealthy);
   const effectiveSettings = liveSettings || settings;
   const os = usePipOsWindow();
-  const [snapMenuOpen, setSnapMenuOpen] = useState(false);   // the layout menu hangs below the header: it keeps a floating header down
   // Edge-resizing, like a DeX window: the window keeps its box and picture while a dashed ghost window shows the new box; on release the new
   // size is asked for, and when its first frame arrives the window eases into the new box (pip/usePipResizeGhost.js).
   const contentRef = useRef(null);
@@ -309,11 +299,6 @@ export default function PipApp({ winId }) {
     await sendPipCommand({ winId, name: 'send-to-workspace' });
     await closeThisTauriWindow();
   };
-  const toggleAlwaysOnTop = () => {
-    const next = !win?.pinned;
-    useWindowStore.getState().togglePinWindow(winId);
-    os.setAlwaysOnTop(next);
-  };
   // Başlıktaki ✕ ile AYNI kapanış (ana pencereye `close` komutu, sonra PiP kapanır) — Ctrl+W de bunu kullanır.
   const closeFromPip = async () => {
     const delivered = await sendPipCommand({ winId, name: 'close' });
@@ -323,99 +308,30 @@ export default function PipApp({ winId }) {
   // Kısayollar: ana penceredeki kısayol katmanı bu webview'da yok (pip/usePipShortcuts.js).
   usePipShortcuts({ win, os, onClose: closeFromPip, onSendToWorkspace: sendToWorkspace });
 
-  const hub = useWindowHub({
-    win: { ...(win || { id: winId }), fullscreen: os.fullscreen },   // full screen is the OS window's state here
-    effectiveSettings,
-    pipOpen: true,
-    onPip: backToDesktop,
-    onFullscreen: os.toggleFullscreen,
-    onAlwaysOnTop: toggleAlwaysOnTop,
-    onSend: sendToWorkspace,
-  });
-  // Başlık görüntünün ÜSTÜNE biner mi? Tam ekranda ve ekran kaplıyken her zaman (DeX penceresi gibi); aksi hâlde pencerenin başlık kipi →
-  // genel ayar. Kaplı mı: işletim sistemi penceresinden (`os.maximized`); PiP'in kendi store'undaki `maximized` hep true'dur. Başlık için
-  // pencereyi büyütüp küçültmek (usePipHeaderGrow) yalnız KİP değişince: kaplamak ve geri dönmek pencerenin boyunu ayrıca oynatmaz.
-  // Gizliyken başlık akışta yer tutmaz: görüntü kutunun tamamını kullanır (başlığın 32 px'i yüzünden akış küçük istenmez / ölçeklenmez).
-  const headerHiddenByMode = win && effectiveSettings ? isHeaderHidden({ ...win, maximized: false, fullscreen: false }, effectiveSettings) : null;
-  usePipHeaderGrow(os, headerHiddenByMode);
-  const headerOverlay = os.fullscreen || os.maximized || Boolean(headerHiddenByMode);
-  frameRef.current = { headerOverlay, chromeless: os.maximized || os.fullscreen };
-  const headerRevealed = useFastEdgeReveal({ enabled: headerOverlay, holdOpen: hub.hubOpen || snapMenuOpen });
+  const chrome = usePipChrome({ winId, win, os, effectiveSettings, hub: { onPip: backToDesktop, onSend: sendToWorkspace } });
+  frameRef.current = { headerOverlay: chrome.headerOverlay, chromeless: chrome.chromeless };
 
   if (!backendHealthy) {
     return <BootSplash onReady={() => setBackendHealthy(true)} />;
   }
 
   if (!win) {
-    return (
-      <div className="flex h-full w-full items-center justify-center bg-video-backdrop text-scrim-foreground/60 text-sm">
-        {t('window.baglanti_bekleniyor')}
-      </div>
-    );
+    return <PipWaiting />;
   }
 
-  // Başlıktaki büyüt düğmesinin simgesi işletim sistemi penceresinin gerçek durumunu izler (store'daki `maximized` PiP'te anlamsızdır).
-  const titleWin = { ...win, maximized: os.maximized && !os.fullscreen, fullscreen: false };
-  // Başlığa basış: tek tık → sürükleme (Windows kenara yapıştırma, büyütülmüşse eski boyuta dönüş dahil), çift tık → büyüt/eski boyut.
-  const onDragStart = (event) => {
-    if (event.button !== 0) return;
-    if (event.detail >= 2) os.toggleMaximize();
-    else if (!os.fullscreen) os.startDragging();
-  };
-
-  const titleBar = (
-    <TitleBar
-      win={titleWin}
-      onDragStart={onDragStart}
-      frameRef={{ current: null }}
-      pipWindow={window}
-      setPipWindow={() => {}}
-      isPip={true}
-      hubOpen={hub.hubOpen}
-      onToggleHub={hub.toggleHub}
-      hubButtonRef={hub.hubButtonRef}
-      onSnap={os.snap}
-      onSnapMenuOpenChange={setSnapMenuOpen}
-    />
-  );
-
   return (
-    <div
-      className={cn(
-        'relative flex h-full w-full flex-col overflow-hidden bg-video-backdrop',
-        pipBorderClass(os),
-      )}
-    >
-      {/* Tam ekranda (ve başlık kipi "hover" / genel ayar "gizli" iken) başlık görüntünün ÜSTÜNE biner: görüntü kutunun tamamını kaplar ve
-          tam ekrandan çıkış düğmesi erişilebilir kalır. Yalnız imleç üst kenara HIZLICA çarpınca iner (useFastEdgeReveal); yavaşça
-          gidince açılmaz, orada uygulamanın kendi öğesi olabilir. */}
-      {headerOverlay ? (
-        <div className="absolute inset-x-0 top-0 z-[150]" data-pip-fullscreen-header>
-          <div
-            className={cn(
-              'absolute inset-x-0 top-0 transition-transform duration-150 ease-out focus-within:pointer-events-auto focus-within:translate-y-0',
-              headerRevealed ? 'translate-y-0' : 'pointer-events-none -translate-y-full',
-            )}
-          >
-            {titleBar}
-          </div>
-        </div>
-      ) : titleBar}
+    <PipFrame {...chrome.frameProps} onResizeStart={ghost.begin} onResizePrepare={ghost.prepare}>
       {/* Keskinleştirme çekirdekleri BU belgede de olmalı (PiP ayrı bir webview): yoksa `url(#dex-sharpen-…)` sessizce yok sayılır. */}
       <SharpenFilters />
       <div ref={contentRef} className="relative min-h-0 flex-1 overflow-hidden">
         <div className="absolute inset-0">
-          <VideoCanvas win={win} settings={effectiveSettings} />
+          <VideoCanvas win={win} />
         </div>
       </div>
       {/* Bu webview'un kendi bildirimleri (tuş düzeni açıldı, sayfa yenilendi, bağlantı koptu...) kimseye görünmezdi. */}
       <Toasts />
       <DropHint over={dropOver} />
-
-      <AnimatePresence>{hub.hubOpen && <HubPanel {...hub.panelProps} headerHeight={PIP_HEADER_H_PX} />}</AnimatePresence>
       <CaptureLayer winId={winId} />
-
-      <PipResizeGrips onResize={ghost.begin} onPrepare={ghost.prepare} disabled={os.maximized || os.fullscreen} />
-    </div>
+    </PipFrame>
   );
 }

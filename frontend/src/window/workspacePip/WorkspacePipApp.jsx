@@ -7,23 +7,18 @@
 
 import { useEffect, useRef, useState } from 'react';
 import BootSplash from '../../startup/BootSplash.jsx';
-import TitleBar from '../TitleBar.jsx';
 import Toasts from '../../ui/Toasts.jsx';
-import PipFrame from '../pip/PipFrame.jsx';
-import { useWindowHub } from '../titlebar/useWindowHub.js';
+import PipFrame, { PipWaiting } from '../pip/PipFrame.jsx';
 import { closeThisTauriWindow } from '../titlebar/useOsWindowController.js';
-import { useFastEdgeReveal } from '../pip/useFastEdgeReveal.js';
+import { usePipChrome } from '../pip/usePipChrome.jsx';
 import { usePipOsWindow } from '../pip/usePipOsWindow.js';
-import { usePipHeaderGrow } from '../pip/usePipHeaderGrow.js';
 import { usePipResizeGhost } from '../pip/usePipResizeGhost.js';
 import { usePipShortcuts } from '../pip/usePipShortcuts.js';
 import { useWindowStore } from '../windowStore.js';
-import { isHeaderHidden } from '../windowModel.js';
 import { buildCropWindow, cropWindowId } from '../cropWindow.js';
 import { useLiveSettings } from '../../settings/liveSettings.js';
 import WorkspaceTaskPipView from './WorkspaceTaskPipView.jsx';
 import { useWorkspaceTaskFeed } from './useWorkspaceTaskFeed.js';
-import { t } from '../../i18n/index.js';
 
 const noop = () => {};
 
@@ -34,7 +29,6 @@ function WorkspacePipShell({ taskWindowId }) {
   const win = useWindowStore((s) => s.windows.find((w) => w.id === winId));
   const effectiveSettings = useLiveSettings(true);
   const os = usePipOsWindow();
-  const [snapMenuOpen, setSnapMenuOpen] = useState(false);   // the layout menu hangs below the header: it keeps a floating header down
   const contentRef = useRef(null);
   const ghost = usePipResizeGhost({ os, contentRef });   // no onRelease: the window settles at once, the crop-resize hook measures the new box
 
@@ -51,67 +45,17 @@ function WorkspacePipShell({ taskWindowId }) {
     }));
   }, [task, win, winId, effectiveSettings]);
 
-  const toggleAlwaysOnTop = () => {
-    const next = !win?.pinned;
-    useWindowStore.getState().togglePinWindow(winId);
-    os.setAlwaysOnTop(next);
-  };
   const closeSelf = () => { closeThisTauriWindow(); };
   usePipShortcuts({ win, os, onClose: closeSelf, onSendToWorkspace: noop });
+  const chrome = usePipChrome({ winId, win, os, effectiveSettings, title: task?.title });
 
-  const hub = useWindowHub({
-    win: { ...(win || { id: winId }), fullscreen: os.fullscreen },   // full screen is the OS window's state here
-    effectiveSettings,
-    pipOpen: true,
-    onFullscreen: os.toggleFullscreen,
-    onAlwaysOnTop: toggleAlwaysOnTop,
-  });
-
-  // Same header decision as every window (windowModel.isHeaderHidden); full screen and a maximized window always float it.
-  const headerHiddenByMode = win && effectiveSettings ? isHeaderHidden({ ...win, maximized: false, fullscreen: false }, effectiveSettings) : null;
-  usePipHeaderGrow(os, headerHiddenByMode);
-  const headerOverlay = os.fullscreen || os.maximized || Boolean(headerHiddenByMode);
-  const headerRevealed = useFastEdgeReveal({ enabled: headerOverlay, holdOpen: hub.hubOpen || snapMenuOpen });
-
-  if (!win) {
-    return (
-      <div className="flex h-full w-full items-center justify-center bg-video-backdrop text-scrim-foreground/60 text-sm">
-        {t('window.baglanti_bekleniyor')}
-      </div>
-    );
+  if (!chrome.frameProps) {
+    return <PipWaiting />;
   }
-
-  const titleWin = { ...win, title: task?.title || win.title, maximized: os.maximized && !os.fullscreen, fullscreen: false };
-  // Press on the header: one click drags (Windows edge snapping included), a double click maximizes / restores.
-  const onDragStart = (event) => {
-    if (event.button !== 0) return;
-    if (event.detail >= 2) os.toggleMaximize();
-    else if (!os.fullscreen) os.startDragging();
-  };
-
-  const titleBar = (
-    <TitleBar
-      win={titleWin}
-      onDragStart={onDragStart}
-      frameRef={{ current: null }}
-      pipWindow={window}
-      setPipWindow={noop}
-      isPip
-      hubOpen={hub.hubOpen}
-      onToggleHub={hub.toggleHub}
-      hubButtonRef={hub.hubButtonRef}
-      onSnap={os.snap}
-      onSnapMenuOpenChange={setSnapMenuOpen}
-    />
-  );
 
   return (
     <PipFrame
-      os={os}
-      headerOverlay={headerOverlay}
-      headerRevealed={headerRevealed}
-      titleBar={titleBar}
-      hub={hub}
+      {...chrome.frameProps}
       onResizeStart={ghost.begin}
       onResizePrepare={ghost.prepare}
     >

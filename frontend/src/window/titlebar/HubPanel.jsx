@@ -34,7 +34,7 @@ import { cn } from '../../lib/utils.js';
 import { t } from '../../i18n/index.js';
 import { FIT_MODES } from '../fitModes.js';
 import { HEADER_MODE_LABELS, PRELANDING_LABELS } from '../windowModel.js';
-import { useRecordingStore } from '../recording.js';
+import { useRecordingStore, recordingClock as clock } from '../recording.js';
 import { hubLayout, narrowColumns } from './hubLayout.js';
 
 /** True inside a Hub too narrow for a name and its choices on one line. */
@@ -367,10 +367,6 @@ function HubBand({ iconPkg, title, metrics, inline = false }) {
   );
 }
 
-const clock = (ms) => {
-  const seconds = Math.max(0, Math.floor(ms / 1000));
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-};
 
 /** "Yakala": a screenshot, a part of the window, a recording. While one runs the recording tile is a red stop with its time. */
 function HubCapture({ capture }) {

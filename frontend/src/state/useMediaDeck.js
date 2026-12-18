@@ -1,12 +1,14 @@
 // The phone's media sessions and what can be done with them — one place for the taskbar card, the media centre and the
-// tray panel.
+// tray panel. Commands go straight to the store (notificationStore: sendMediaAction / seekMedia), which shows them at once and
+// keeps an older echo from the phone from undoing them; the position is read through ui/media/useSessionClock.
 import { useEffect, useState } from 'react';
 import { useNotificationStore } from './notificationStore.js';
-import { useMediaPlaybackController } from './useMediaPlaybackController.js';
 import { assembleMediaSessions, pickActiveSessionId } from './mediaSessions.js';
 
+const store = () => useNotificationStore.getState();
+const quiet = (promise) => promise?.catch?.(() => {});
+
 export function useMediaDeck() {
-  const controller = useMediaPlaybackController();
   const mediaStatus = useNotificationStore((s) => s.mediaStatus);
   const mediaStatusByPkg = useNotificationStore((s) => s.mediaStatusByPkg);
   // Telefonun son tam oturum listesi: biliniyorsa kartlar YALNIZ ondaki uygulamalar içindir. Kapanmış bir uygulamanın
@@ -14,9 +16,11 @@ export function useMediaDeck() {
   const liveSessionPkgs = useNotificationStore((s) => s.liveSessionPkgs);
   const notifications = useNotificationStore((s) => s.notifications);
 
-  const { sessions, hasLiveMedia } = assembleMediaSessions({
-    mediaStatus, mediaStatusByPkg, notifications, liveSessionPkgs, controller,
-  });
+  // A fresh read when the primary package changes (and on mount).
+  const primaryPkg = mediaStatus?.package;
+  useEffect(() => { quiet(store().fetchMediaStatus(primaryPkg)); }, [primaryPkg]);
+
+  const { sessions, hasLiveMedia } = assembleMediaSessions({ mediaStatus, mediaStatusByPkg, notifications, liveSessionPkgs });
 
   // Stable selection: pick once, keep it, and only ever re-pick when the CURRENTLY selected session genuinely
   // disappears from the list — never just because a poll reordered the sessions or the store's own "who's primary"
@@ -31,9 +35,10 @@ export function useMediaDeck() {
   const active = sessions.find((s) => s.id === nextId) || null;
   const playing = active ? Boolean(active.is_playing) : (hasLiveMedia ? Boolean(mediaStatus.is_playing) : false);
 
-  const packageOf = (sessionOrPkg) => (typeof sessionOrPkg === 'string'
-    ? sessionOrPkg
-    : (sessionOrPkg?.package || active?.package || mediaStatus?.package));
+  const sessionOf = (sessionOrPkg) => {
+    const pkg = typeof sessionOrPkg === 'string' ? sessionOrPkg : (sessionOrPkg?.package || active?.package || mediaStatus?.package);
+    return { pkg, session: sessions.find((s) => s.package === pkg) || null };
+  };
 
   return {
     sessions,
@@ -41,27 +46,26 @@ export function useMediaDeck() {
     playing,
     // Promotes the shared primary too, so every surface that reads it switches with the picked session.
     select: (id) => {
-      useNotificationStore.getState().promoteMediaPrimary(id);
+      store().promoteMediaPrimary(id);
       setSelectedId(id);
     },
     toggle: (sessionOrPkg = null) => {
-      const pkg = packageOf(sessionOrPkg);
-      if (hasLiveMedia || pkg) controller.togglePlay(null, pkg);
+      const { pkg, session } = sessionOf(sessionOrPkg);
+      if (!(hasLiveMedia || pkg)) return;
+      const isPlaying = session ? session.is_playing : Boolean(mediaStatus?.is_playing);
+      quiet(store().sendMediaAction(isPlaying ? 'pause' : 'play', pkg));
     },
     step: (delta, sessionOrPkg = null) => {
-      const pkg = packageOf(sessionOrPkg);
-      if (!(hasLiveMedia || pkg)) return;
-      if (delta > 0) controller.nextTrack(null, pkg);
-      else controller.prevTrack(null, pkg);
+      const { pkg } = sessionOf(sessionOrPkg);
+      if (hasLiveMedia || pkg) quiet(store().sendMediaAction(delta > 0 ? 'next' : 'prev', pkg));
     },
     // Konum yüzde olarak gelir; süresi bilinmeyen oturumda (canlı yayın) seek yoktur — uydurma bir süreye göre istek gitmez.
     seek: (id, percent) => {
       const session = sessions.find((s) => s.id === id) || active;
-      const durationMs = session?.durationMs > 0 ? session.durationMs : controller.durationMs;
-      if (durationMs > 0) controller.handleScrubCommit(Math.round((percent / 100) * durationMs), session?.package || mediaStatus?.package);
+      if (session?.durationMs > 0) quiet(store().seekMedia(Math.round((percent / 100) * session.durationMs), session.package));
     },
     pauseAll: () => sessions
       .filter((s) => s.is_playing && s.package)
-      .forEach((s) => useNotificationStore.getState().sendMediaAction('pause', s.package).catch(() => {})),
+      .forEach((s) => quiet(store().sendMediaAction('pause', s.package))),
   };
 }

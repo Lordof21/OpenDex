@@ -1,4 +1,4 @@
-// Tabs side by side with a sliding, stretching pill (replaces UnderlineTabs). Same contract: `tabs` [{ id, label, icon, badge }],
+// Tabs side by side with a sliding, stretching pill. `tabs` [{ id, label, icon, badge }],
 // arrow / Home / End keys, roving focus, ids `<idPrefix>-tab-<id>` / `<idPrefix>-pane-<id>`.
 // `stacked`: icon above the label, for five tabs in a narrow panel.
 import React, { useRef } from 'react';

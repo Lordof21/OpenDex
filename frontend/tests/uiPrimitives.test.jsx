@@ -7,7 +7,6 @@ import Button, { buttonClasses } from '../src/ui/Button.jsx';
 import { IconButton, WindowControl } from '../src/ui/IconButton.jsx';
 import { Switch, SwitchRow } from '../src/ui/Switch.jsx';
 import { SegmentedControl } from '../src/ui/SegmentedControl.jsx';
-import { ChoiceGrid, IconTile } from '../src/ui/Choice.jsx';
 import { SettingsGroup } from '../src/ui/Card.jsx';
 import { Dialog } from '../src/ui/Dialog.jsx';
 import { escapeStackDepth } from '../src/lib/escapeStack.js';
@@ -95,31 +94,7 @@ describe('SegmentedControl', () => {
   });
 });
 
-describe('ChoiceGrid / IconTile / SettingsGroup', () => {
-  it('sütun sayısı statik sınıf üretir; seçili çip aria-pressed=true; kapsayıcıya data-* geçer', () => {
-    const onChange = vi.fn();
-    const { container } = render(
-      <ChoiceGrid
-        columns={3}
-        data-window-setting="video_fit_mode"
-        options={[{ value: true, label: 'Kilitli' }, { value: false, label: 'Serbest' }, { value: 'follow', label: 'Genele uy', hint: 'Genel: Serbest' }]}
-        value={false}
-        onChange={onChange}
-      />,
-    );
-    const grid = container.firstChild;
-    expect(grid.className).toContain('grid-cols-3');
-    expect(grid).toHaveAttribute('data-window-setting', 'video_fit_mode');
-    expect(screen.getByRole('button', { name: /^Serbest/ })).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.click(screen.getByRole('button', { name: /Genele uy/ }));
-    expect(onChange).toHaveBeenCalledWith('follow');
-  });
-
-  it('IconTile aria-pressed taşır', () => {
-    render(<IconTile icon={Monitor} title="Fener" status="Açık" active onClick={() => {}} />);
-    expect(screen.getByRole('button', { name: /Fener/ })).toHaveAttribute('aria-pressed', 'true');
-  });
-
+describe('SettingsGroup', () => {
   it('SettingsGroup bir <section> çizer ve değeri rozet olarak gösterir', () => {
     render(<SettingsGroup icon={Monitor} title="Başlık Çubuğu" value="Sabit"><span>içerik</span></SettingsGroup>);
     expect(screen.getByText('Başlık Çubuğu').closest('section')).not.toBeNull();

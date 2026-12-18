@@ -90,7 +90,7 @@ describe('mediaSessions — albüm ve arabellek', () => {
   it('daemon oturumunun albümü ve BUFFERING durumu karta taşınır', () => {
     const s = { package: 'com.x', title: 'T', artist: 'A', album: 'Albüm', state: 'BUFFERING', is_playing: false, duration: 1000, position: 0 };
     const { sessions } = assembleMediaSessions({
-      mediaStatus: { active: false, sessions: [s] }, mediaStatusByPkg: {}, notifications: [], liveSessionPkgs: null, controller: null,
+      mediaStatus: { active: false, sessions: [s] }, mediaStatusByPkg: {}, notifications: [], liveSessionPkgs: null,
     });
     expect(sessions[0]).toEqual(expect.objectContaining({ album: 'Albüm', buffering: true }));
   });

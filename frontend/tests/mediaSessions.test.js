@@ -8,7 +8,6 @@ const SPOTIFY = 'com.spotify.music';
 const YT = 'com.google.android.youtube';
 
 const song = (pkg, extra = {}) => ({ package: pkg, track_id: `${pkg}::1`, title: `Şarkı ${pkg}`, artist: 'Sanatçı', duration: 200_000, position: 50_000, is_playing: true, ...extra });
-const controller = { artPending: false, progressPct: 25, currentDisplayMs: 50_000, durationMs: 200_000 };
 
 const assemble = (over = {}) => {
   const primary = song(YTM);
@@ -17,18 +16,19 @@ const assemble = (over = {}) => {
     mediaStatusByPkg: { [YTM]: primary },
     notifications: [],
     liveSessionPkgs: null,
-    controller,
     ...over,
   });
 };
 
 describe('assembleMediaSessions', () => {
-  it('birincil oturum denetleyici saatini taşır (driven) ve konumu denetleyiciden alır', () => {
-    const [first] = assemble().sessions;
-    expect(first).toMatchObject({ id: YTM, driven: true, positionMs: 50_000, durationMs: 200_000, progress: 25 });
+  it('birincil oturum da diğerleri gibi konumu ve geldiği anı taşır (tek saat)', () => {
+    const at = Date.now() - 1_000;
+    const primary = song(YTM, { position_at: at });
+    const [first] = assemble({ mediaStatus: { active: true, ...primary, sessions: [primary] }, mediaStatusByPkg: { [YTM]: primary } }).sessions;
+    expect(first).toMatchObject({ id: YTM, positionMs: 50_000, positionAt: at, durationMs: 200_000 });
   });
 
-  it('diğer daemon oturumları ayrı kart olur ve driven DEĞİLDİR (kendi saatini kart taşır)', () => {
+  it('diğer daemon oturumları ayrı kart olur', () => {
     const other = song(SPOTIFY, { is_playing: false, position: 1_000 });
     const primary = song(YTM);
     const { sessions } = assemble({
@@ -37,7 +37,6 @@ describe('assembleMediaSessions', () => {
     });
     expect(sessions.map((s) => s.id)).toEqual([YTM, SPOTIFY]);
     expect(sessions[1]).toMatchObject({ positionMs: 1_000, is_playing: false });
-    expect(sessions[1].driven).toBeUndefined();
   });
 
   it('boş "hayalet" oturum (başlık/sanatçı/süre yok, çalmıyor) kart olmaz', () => {

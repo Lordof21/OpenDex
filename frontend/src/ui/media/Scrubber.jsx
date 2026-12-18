@@ -10,7 +10,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { cn } from '../../lib/utils.js';
-import { formatTime } from '../../state/useMediaPlaybackController.js';
+import { formatTime } from '../../state/mediaModel.js';
 import { t } from '../../i18n/index.js';
 
 const KEY_STEP_MS = 5000;

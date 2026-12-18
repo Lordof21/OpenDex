@@ -9,6 +9,16 @@ import PipResizeGrips from './PipResizeGrips.jsx';
 import { pipBorderClass } from './pipBorder.js';
 import { PIP_HEADER_H_PX } from '../windowMath/index.js';
 import { cn } from '../../lib/utils.js';
+import { t } from '../../i18n/index.js';
+
+/** Until the window is known in this webview. */
+export function PipWaiting() {
+  return (
+    <div className="flex h-full w-full items-center justify-center bg-video-backdrop text-scrim-foreground/60 text-sm">
+      {t('window.baglanti_bekleniyor')}
+    </div>
+  );
+}
 
 /**
  * @param os              usePipOsWindow()

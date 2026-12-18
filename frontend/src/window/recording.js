@@ -178,3 +178,9 @@ export async function stopRecording(winId) {
 }
 
 export const toggleRecording = (winId, title) => (running.has(winId) ? stopRecording(winId) : startRecording(winId, title));
+
+/** How long a recording has run, as the header and the capture bar show it: "0:05", "12:40". */
+export function recordingClock(ms) {
+  const seconds = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}

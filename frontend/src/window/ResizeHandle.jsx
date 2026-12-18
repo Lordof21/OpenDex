@@ -17,6 +17,7 @@
 // resize (zero backend calls); only crossing a bucket boundary commits a
 // real reconfigure (still a short freeze, now rare instead of per-pixel).
 
+import { useShallow } from 'zustand/react/shallow';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   appViewportBox,
@@ -213,7 +214,7 @@ function scheduleRaf(cb) {
 }
 
 function Grip({ id, className, win, isHeaderOpen = false, onHoverChange, onResizeStart, onResizeMove, onResizeEnd }) {
-  const { setLocalGeometry, commitResize, focusWindow } = useWindowStore();
+  const { setLocalGeometry, commitResize, focusWindow } = useWindowStore(useShallow((s) => ({ setLocalGeometry: s.setLocalGeometry, commitResize: s.commitResize, focusWindow: s.focusWindow })));
   const dragRef = useRef(null);
   const liveRef = useRef({ pending: false, latest: null, lastSentBucket: null, lastCommitted: null, lastSentAt: 0, timer: null });
   const rafMoveRef = useRef(null);

@@ -96,12 +96,6 @@ describe('useSessionClock', () => {
     expect(result.current.positionMs).toBe(10_000);
   });
 
-  it('denetleyicinin taşıdığı birincil oturumda (driven) ikinci saat YOK: değer olduğu gibi gelir', () => {
-    const { result } = renderHook(() => useSessionClock(session({ driven: true, progress: 10 })));
-    act(() => vi.advanceTimersByTime(5_000));
-    expect(result.current).toMatchObject({ positionMs: 10_000, percent: 10 });
-  });
-
   it('yeni anlık görüntü gelince ona yeniden oturur', () => {
     const { result, rerender } = renderHook(({ s }) => useSessionClock(s), { initialProps: { s: session() } });
     act(() => vi.advanceTimersByTime(4_000));

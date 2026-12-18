@@ -1,3 +1,4 @@
+import { useShallow } from 'zustand/react/shallow';
 import React, { useState, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { useWindowStore } from './windowStore.js';
@@ -10,7 +11,7 @@ export default function AltTabSwitcher() {
   const windows = useWindowStore((s) => s.windows);
   const focusWindow = useWindowStore((s) => s.focusWindow);
   const restoreWindow = useWindowStore((s) => s.restoreWindow);
-  const { settingsOpen, restoreSettings, focusSettings } = useSystemStore();
+  const { settingsOpen, restoreSettings, focusSettings } = useSystemStore(useShallow((s) => ({ settingsOpen: s.settingsOpen, restoreSettings: s.restoreSettings, focusSettings: s.focusSettings })));
 
   const [index, setIndex] = useState(null);
   const indexRef = useRef(0);

@@ -422,6 +422,38 @@ export function initialRestorePatch(box) {
   return { _prevX: box.x, _prevY: box.y, _prevW: box.w, _prevH: box.h };
 }
 
+/**
+ * A window that lives only on this side (Files, Updates, a Workspace crop): no session, no stream. Every such window starts from
+ * this one shape — `resolutionLocked` keeps every dynamic-resolution / resize-commit path away from it.
+ */
+export function ownWindow({ id, kind, pkg, title, box, zIndex, maximized = false, headerMode = 'follow', ...extra }) {
+  return {
+    id,
+    kind,
+    package: pkg,
+    title,
+    ...box,
+    zIndex,
+    minimized: false,
+    maximized,
+    focused: true,
+    fullscreen: false,
+    fps: 0,
+    frozen: false,
+    pinned: false,
+    resolutionLocked: true,
+    wsUrl: null,
+    deviceW: 0,
+    deviceH: 0,
+    dpi: null,
+    videoFitMode: 'fit',
+    headerMode,
+    modeStack: [],
+    ...extra,
+    ...initialRestorePatch(box),
+  };
+}
+
 // ───────────────────────────────────────────────────────────────── sabit çözünürlükte yön
 const ORIENTATION_BAND = 0.08; // kare bölgede (en/boy ≈ 1) yön DEĞİŞTİRİLMEZ — histerezis
 

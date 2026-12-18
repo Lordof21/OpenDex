@@ -8,6 +8,7 @@
 // except the top edge, which is clamped (Windows-like: the title bar can
 // reach y=0 but never go above it, so it never becomes unreachable).
 
+import { useShallow } from 'zustand/react/shallow';
 import { useRef, useEffect, useState, useCallback, forwardRef, useImperativeHandle } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -39,7 +40,7 @@ export const WindowFrame = forwardRef(function WindowFrame({ win, settings }, fo
     toggleFullscreen,
     togglePinWindow,
     dragRestoreWindow,
-  } = useWindowStore();
+  } = useWindowStore(useShallow((s) => ({ focusWindow: s.focusWindow, dragWindow: s.dragWindow, toggleFullscreen: s.toggleFullscreen, togglePinWindow: s.togglePinWindow, dragRestoreWindow: s.dragRestoreWindow })));
 
   const frameRef = useRef(null);
   useImperativeHandle(forwardedRef, () => frameRef.current);

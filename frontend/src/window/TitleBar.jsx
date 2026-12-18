@@ -1,3 +1,4 @@
+import { useShallow } from 'zustand/react/shallow';
 import React, { useEffect, useState, useRef } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import {
@@ -61,7 +62,7 @@ export default function TitleBar({
   const {
     toggleMaximize,
     applySnapZone,
-  } = useWindowStore();
+  } = useWindowStore(useShallow((s) => ({ toggleMaximize: s.toggleMaximize, applySnapZone: s.applySnapZone })));
 
   const {
     handleMinimize,

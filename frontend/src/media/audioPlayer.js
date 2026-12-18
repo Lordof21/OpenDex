@@ -10,6 +10,7 @@ import { wsUrl } from '../lib/api.js';
 import { logger } from '../lib/logger.js';
 import { JitterBuffer } from './jitterBuffer.js';
 import { createResumeGate } from './resumeGate.js';
+import { closeSocket } from '../lib/socketLife.js';
 
 const HEADER_SIZE = 12;
 // scrcpy raw audio: 48kHz stereo s16le.
@@ -132,16 +133,7 @@ class SessionAudioPlayer {
 
   _connectWs() {
     if (!this.active) return;
-    if (this.ws) {
-      try {
-        this.ws.onopen = null;
-        this.ws.onmessage = null;
-        this.ws.onclose = null;
-        this.ws.onerror = null;
-        this.ws.close();
-      } catch {}
-      this.ws = null;
-    }
+    closeSocket(this);
     logger.trace('%c[GlobalAudio:CONNECT 🌐]%c Connecting to master session audio /ws/audio', 'color: #f59e0b; font-weight: bold;', 'color: inherit;');
     const ws = new WebSocket(wsUrl('/ws/audio'));
     ws.binaryType = 'arraybuffer';
@@ -174,19 +166,8 @@ class SessionAudioPlayer {
   stop() {
     this.active = false;
     this._gestureCleanup?.();
-    clearTimeout(this.reconnectTimer);
-    this.reconnectTimer = null;
     this._flushScheduled();
-    if (this.ws) {
-      try {
-        this.ws.onopen = null;
-        this.ws.onmessage = null;
-        this.ws.onclose = null;
-        this.ws.onerror = null;
-        this.ws.close();
-      } catch {}
-      this.ws = null;
-    }
+    closeSocket(this);
     // Retain this.ctx (re-creating an AudioContext triggers browser autoplay restrictions) but SUSPEND it: a running context
     // holds the OS output stream open even while it plays nothing — with a dual-device headset that keeps the laptop "active"
     // and the headset away from the phone. start() resumes it. Only the timing pointers and scheduled sources are reset.
@@ -287,14 +268,6 @@ class SessionAudioPlayer {
     // Anchor the PTS↔context-time mapping to what is ACTUALLY being played.
     this.basePtsUs = ptsUs;
     this.baseCtxTime = startAt;
-  }
-
-  /** Device-clock PTS (µs) of the audio playing right now — the master clock
-   *  reference used by syncClock.compareToAudioClock(). */
-  getCurrentAudioPosition() {
-    if (this.basePtsUs === null || !this.ctx || this.ctx.state !== 'running' || this.baseCtxTime === null) return null;
-    const elapsed = this.ctx.currentTime - this.baseCtxTime;
-    return this.basePtsUs + elapsed * 1e6;
   }
 }
 

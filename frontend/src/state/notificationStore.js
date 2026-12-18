@@ -3,7 +3,7 @@ import { api } from '../lib/api.js';
 import { playNotificationEarcon } from '../notifications/NotificationSound.js';
 import { sendEventMessage } from '../events/eventStream.js';
 import { logger } from '../lib/logger.js';
-import { ART_RETRY_DELAYS_MS, VERIFY_DELAYS_MS, isStaleMediaEvent, reanchor, resolveArt, trackIdOf } from './mediaModel.js';
+import { ART_RETRY_DELAYS_MS, VERIFY_DELAYS_MS, formatTime, isStaleMediaEvent, reanchor, resolveArt, trackIdOf } from './mediaModel.js';
 import { useSystemStore } from './systemStore.js';
 import { t as tt } from '../i18n/index.js';
 import { noteMediaCommand } from '../audioFocus/focusNudge.js';
@@ -97,6 +97,24 @@ function ownMediaStatus(state, pkg) {
   return state.mediaStatusByPkg[pkg]
     || (Array.isArray(state.mediaStatus?.sessions) ? state.mediaStatus.sessions.find((s) => s.package === pkg) : null)
     || (state.mediaStatus?.package === pkg ? state.mediaStatus : null);
+}
+
+/**
+ * The ONE way a command changes a package's media state on this side before the phone confirms it: `change(status)` is applied to
+ * the package's own copy, to its row in the session list and — when it is the primary — to mediaStatus. Returns the store patch.
+ */
+function patchMediaPkg(state, pkg, change) {
+  const own = ownMediaStatus(state, pkg);
+  const isPrimary = !state.mediaStatus?.package || state.mediaStatus.package === pkg;
+  const sessions = Array.isArray(state.mediaStatus?.sessions) && pkg
+    ? state.mediaStatus.sessions.map((s) => (s.package === pkg ? change(s) : s))
+    : state.mediaStatus?.sessions;
+  return {
+    mediaStatusByPkg: pkg && own ? { ...state.mediaStatusByPkg, [pkg]: change(own) } : state.mediaStatusByPkg,
+    mediaStatus: state.mediaStatus
+      ? { ...(isPrimary ? change(state.mediaStatus) : state.mediaStatus), ...(sessions ? { sessions } : {}) }
+      : null,
+  };
 }
 
 const MAX_NOTIFICATIONS = 150;
@@ -602,47 +620,25 @@ export const useNotificationStore = create((set, get) => ({
       get().dropStaleMediaSession(targetPkg);
       return { ok: false, error: 'session_gone' };
     }
-    const currentStatus = ownMediaStatus(get(), targetPkg);
-    const currentPlaying = Boolean(currentStatus?.is_playing);
-    const nextIsPlaying = action === 'play' ? true : action === 'pause' ? false : !currentPlaying;
-    const actionEmoji = { play: '▶', pause: '⏸', next: '⏭', prev: '⏮', toggle: '⏯' }[action] || '🎵';
+    const currentPlaying = Boolean(ownMediaStatus(get(), targetPkg)?.is_playing);
+    const pkgKey = targetPkg || '__global__';
+    logger.trace(`[🎵 MediaAction:SEND] action='${action}' pkg=${targetPkg || '—'}`);
 
-    logger.trace(
-      `%c[🎵 MediaAction:SEND]%c ${actionEmoji} action='${action}' → next_playing=${nextIsPlaying}  pkg=${targetPkg || '—'}`,
-      'color:#f59e0b;font-weight:bold;', 'color:#94a3b8;'
-    );
-
-    // Optimistic local update — only affects THIS pkg slot + global if it's the current pkg
+    // Shown at once, before the phone confirms (the pending entries keep an older echo from undoing it for 850 ms):
+    // play / pause / toggle flip the state where the clock stands now; next / prev start the new track at 0.
     set((state) => {
       const now = Date.now();
-      const pkgKey = targetPkg || '__global__';
-      const newPendingActions = {
-        ...state.pendingActionsByPkg,
-        [pkgKey]: { targetIsPlaying: nextIsPlaying, time: now },
-      };
-
-      const pkgStatus = ownMediaStatus(state, targetPkg);
-      const updatedPkgStatus = pkgStatus ? { ...reanchor(pkgStatus, now), is_playing: nextIsPlaying } : null;
-      const isCurrentPkg = !state.mediaStatus?.package || state.mediaStatus.package === targetPkg;
-
-      let updatedSessions = state.mediaStatus?.sessions;
-      if (Array.isArray(updatedSessions) && targetPkg) {
-        updatedSessions = updatedSessions.map((s) =>
-          s.package === targetPkg ? { ...reanchor(s, now), is_playing: nextIsPlaying } : s
-        );
+      if (action === 'next' || action === 'prev') {
+        return {
+          pendingSeeksByPkg: { ...state.pendingSeeksByPkg, [pkgKey]: { targetPosition: 0, time: now } },
+          ...patchMediaPkg(state, targetPkg, (s) => ({ ...s, position: 0, position_at: now })),
+        };
       }
-
+      const playing = action === 'play' ? true : action === 'pause' ? false : !currentPlaying;
       return {
-        pendingActionsByPkg: newPendingActions,
+        pendingActionsByPkg: { ...state.pendingActionsByPkg, [pkgKey]: { targetIsPlaying: playing, time: now } },
         targetActionPkg: targetPkg,
-        mediaStatusByPkg: targetPkg && updatedPkgStatus ? {
-          ...state.mediaStatusByPkg,
-          [targetPkg]: updatedPkgStatus,
-        } : state.mediaStatusByPkg,
-        mediaStatus: state.mediaStatus ? {
-          ...(isCurrentPkg ? { ...reanchor(state.mediaStatus, now), is_playing: nextIsPlaying } : state.mediaStatus),
-          ...(updatedSessions ? { sessions: updatedSessions } : {}),
-        } : null,
+        ...patchMediaPkg(state, targetPkg, (s) => ({ ...reanchor(s, now), is_playing: playing })),
       };
     });
 
@@ -668,49 +664,21 @@ export const useNotificationStore = create((set, get) => ({
   },
 
   seekMedia: async (positionMs, pkg) => {
-    const targetMs = Math.max(0, Math.round(positionMs));
     const targetPkg = pkg || get().mediaStatus?.package;
     if (!get().isLiveMediaPackage(targetPkg)) {
       get().dropStaleMediaSession(targetPkg);
       return { ok: false, error: 'session_gone' };
     }
-    const posStr = `${Math.floor(targetMs / 60000)}:${String(Math.floor((targetMs % 60000) / 1000)).padStart(2, '0')}`;
-    logger.trace(
-      `%c[⏩ MediaSeek:SEND]%c target=${posStr} (${targetMs}ms)  pkg=${targetPkg || '—'}`,
-      'color:#a855f7;font-weight:bold;', 'color:#94a3b8;'
-    );
+    // Never past the end of THIS package's own track (not the primary's: a long video next to a short song).
+    const duration = ownMediaStatus(get(), targetPkg)?.duration;
+    const targetMs = Math.max(0, Math.round(duration > 0 ? Math.min(positionMs, duration) : positionMs));
+    logger.trace(`[⏩ MediaSeek:SEND] ${formatTime(targetMs)} (${targetMs}ms) pkg=${targetPkg || '—'}`);
 
-    // Optimistic update only for the target pkg slot
     set((state) => {
       const now = Date.now();
-      const pkgKey = targetPkg || '__global__';
-      const newPendingSeeks = {
-        ...state.pendingSeeksByPkg,
-        [pkgKey]: { targetPosition: targetMs, time: now },
-      };
-
-      const pkgStatus = ownMediaStatus(state, targetPkg);
-      const updatedPkgStatus = pkgStatus ? { ...pkgStatus, position: targetMs, position_at: now } : null;
-      const isCurrentPkg = !state.mediaStatus?.package || state.mediaStatus.package === targetPkg;
-
-      let updatedSessions = state.mediaStatus?.sessions;
-      if (Array.isArray(updatedSessions) && targetPkg) {
-        updatedSessions = updatedSessions.map((s) =>
-          s.package === targetPkg ? { ...s, position: targetMs, position_at: now } : s
-        );
-      }
-
       return {
-        pendingSeeksByPkg: newPendingSeeks,
-        mediaStatusByPkg: targetPkg && updatedPkgStatus ? {
-          ...state.mediaStatusByPkg,
-          [targetPkg]: updatedPkgStatus,
-        } : state.mediaStatusByPkg,
-        mediaStatus: state.mediaStatus ? {
-          ...state.mediaStatus,
-          ...(isCurrentPkg ? { position: targetMs, position_at: now } : {}),
-          ...(updatedSessions ? { sessions: updatedSessions } : {}),
-        } : null,
+        pendingSeeksByPkg: { ...state.pendingSeeksByPkg, [targetPkg || '__global__']: { targetPosition: targetMs, time: now } },
+        ...patchMediaPkg(state, targetPkg, (s) => ({ ...s, position: targetMs, position_at: now })),
       };
     });
 

@@ -6,7 +6,7 @@
 // çizer (WorkspaceTaskPipView); pencere boyutlanınca görev Workspace'te gerçekten o boyuta gelir.
 
 import { appViewportBox, devicePixelRatioSafe } from './windowMath/index.js';
-import { chromeForMode, initialRestorePatch, isHeaderHidden } from './windowModel.js';
+import { chromeForMode, isHeaderHidden, ownWindow } from './windowModel.js';
 import { frameForBounds, pixelScale } from './workspacePip/cropMath.js';
 import { cropPackageKey } from './cropPackage.js';
 
@@ -37,30 +37,14 @@ export function buildCropWindow({ task, zIndex, position, settings = null }) {
   const headerMode = 'follow';
   const chrome = chromeForMode('normal', isHeaderHidden({ headerMode }, settings));
   const box = initialCropBox(task.bounds, position, { chrome });
-  return {
+  return ownWindow({
     id: cropWindowId(task.windowId),
     kind: CROP_KIND,
     sourceTaskId: task.windowId,
-    package: cropPackageKey(task.package),
+    pkg: cropPackageKey(task.package),
     title: task.title || task.package,
-    ...box,
+    box,
     zIndex,
-    minimized: false,
-    maximized: false,
-    focused: true,
-    fullscreen: false,
-    fps: 0,
-    frozen: false,
-    pinned: false,
-    // Akış çözünürlüğü yok: dinamik çözünürlük / resize commit yolları (hepsi bu bayrağa bakar) kapalıdır.
-    resolutionLocked: true,
-    wsUrl: null,
-    deviceW: 0,
-    deviceH: 0,
-    dpi: null,
-    videoFitMode: 'fit',
     headerMode,
-    modeStack: [],
-    ...initialRestorePatch(box),
-  };
+  });
 }
