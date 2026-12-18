@@ -5,6 +5,7 @@
 //   - a live window appears, or the user touches the PC (pointer / key / wheel) → "normal" at once;
 //   - while a stream is shown the level is NEVER lowered (that is the case the engine needs its memory for).
 // The page keeps running at "low" (scripts, timers, sockets); the first interaction after it may take a moment while pages come back.
+// The tray panel's own webview uses the same governor through createHiddenWebviewTrim (hidden for a minute → low, shown → normal).
 // Native side: src-tauri/src/webview_memory.rs. Outside Tauri (browser, tests) every call is a no-op.
 
 import { isFilesWindow } from '../window/filesWindow.js';
@@ -16,6 +17,8 @@ import { logger } from './logger.js';
 import { inTauri } from './isTauri.js';
 
 export const IDLE_BEFORE_LOW_MS = 20_000;
+/** The tray panel: a quick reopening keeps its memory, a panel left closed gives it back. */
+export const PANEL_HIDDEN_BEFORE_LOW_MS = 60_000;
 const ACTIVITY_THROTTLE_MS = 1000;
 
 /** True when something on screen in THIS webview is a running video: a stream window, a Workspace with a member on the shared display, a DeX crop of one. */
@@ -93,6 +96,21 @@ async function nativeSetLevel(level) {
     // a build without the command (older shell) or WebView2 without the interface: the optimisation simply does not happen
     logger.debug('webview', 'memory level not applied', err);
   }
+}
+
+/**
+ * A webview that is hidden most of the time (the tray panel, created hidden at start so a click shows it at once): its memory target
+ * goes to "low" once it has stayed hidden for `idleMs`, back to "normal" the moment it is shown. Starts hidden.
+ * @returns {{ shown(): void, hidden(): void, dispose(): void }}
+ */
+export function createHiddenWebviewTrim({ setLevel = nativeSetLevel, idleMs = PANEL_HIDDEN_BEFORE_LOW_MS, ...timers } = {}) {
+  const governor = createMemoryGovernor({ setLevel, idleMs, ...timers });
+  governor.setLive(false);
+  return {
+    shown: () => governor.setLive(true),
+    hidden: () => governor.setLive(false),
+    dispose: governor.dispose,
+  };
 }
 
 /** Wires the governor to the window store and to the user's input. Returns the cleanup. No-op outside Tauri. */

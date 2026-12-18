@@ -11,6 +11,7 @@ let capturedDecoderOpts = null;
 
 vi.mock('../src/media/videoDecoder.js', () => ({
   WindowVideoDecoder: class {
+    setVisible() {}
     constructor(_canvas, opts) {
       capturedDecoderOpts = opts;
     }

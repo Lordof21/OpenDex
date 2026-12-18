@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render } from '@testing-library/react';
 
-vi.mock('../src/media/videoDecoder.js', () => ({ WindowVideoDecoder: class { connect() {} destroy() {} } }));
+vi.mock('../src/media/videoDecoder.js', () => ({ WindowVideoDecoder: class { setVisible() {} connect() {} destroy() {} } }));
 vi.mock('../src/window/LatencyHudOverlay.jsx', () => ({ default: () => null }));
 vi.mock('../src/input/touchInject.js', () => ({
   mapClickToDeviceCoords: () => ({ x: 0, y: 0 }),

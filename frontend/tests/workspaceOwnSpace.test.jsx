@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render } from '@testing-library/react';
 
 vi.mock('../src/media/videoDecoder.js', () => ({
-  WindowVideoDecoder: class { connect() {} destroy() {} },
+  WindowVideoDecoder: class {
+ setVisible() {} connect() {} destroy() {} },
 }));
 vi.mock('../src/input/touchInject.js', () => ({
   WindowTouchSocket: class { connect() { return this; } destroy() {} down() {} move() {} up() {} scroll() {} sendClipboard() {} },

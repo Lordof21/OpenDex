@@ -15,6 +15,7 @@ import { useWindowStore } from '../window/windowStore.js';
 import { iconPackageOf } from '../window/workspacePackage.js';
 import { getWindowThumbnail, setWindowThumbnail, subscribeThumbnail } from '../state/windowThumbnailCache.js';
 import { isInPip } from '../window/pip/pipRegistry.js';
+import { watchWindow } from '../window/windowSeen.js';
 import { decodeThumbnail, listenPipThumbnails, requestPipThumbnail } from '../window/pip/pipThumbnail.js';
 import { drawDownscaled } from '../lib/downscale.js';
 import { ACTION_LABEL, cardLeft, cardWidthFor, clampAspect, fitBox, toggleActionFor } from './taskbarModel.js';
@@ -66,6 +67,9 @@ export const WindowPreview = forwardRef(function WindowPreview({
   const isMinimized = Boolean(targetWin?.minimized);
   const action = toggleActionFor(targetWin);
   const inPip = Boolean(targetWinId) && isInPip(targetWinId);   // its picture is in a PiP webview, not in this document
+
+  // Its live canvas is drawn here: a window behind a screen-filling one draws every frame while this card is open (window/windowSeen.js).
+  useEffect(() => (targetWinId ? watchWindow(targetWinId) : undefined), [targetWinId]);
 
   const [aspect, setAspect] = useState(() => initialAspect(targetWin, targetWinId));
   const aspectRef = useRef(aspect);

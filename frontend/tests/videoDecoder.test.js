@@ -9,7 +9,6 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../src/lib/api.js', () => ({ wsUrl: (p) => `ws://test${p}` }));
 vi.mock('../src/media/audioPlayer.js', () => ({ sessionAudioPlayer: {} }));
-vi.mock('../src/media/syncClock.js', () => ({ compareToAudioClock: () => 'show' }));
 
 import { parseFrameHeader } from '../src/media/videoDecoder.js';
 

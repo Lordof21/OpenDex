@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../src/lib/api.js', () => ({ wsUrl: (p) => `ws://test${p}` }));
 vi.mock('../src/media/audioPlayer.js', () => ({ sessionAudioPlayer: {} }));
-vi.mock('../src/media/syncClock.js', () => ({ compareToAudioClock: () => 'show' }));
 
 import { KEYFRAME_REQUEST, KEYFRAME_REQUEST_MIN_INTERVAL_MS, WindowVideoDecoder } from '../src/media/videoDecoder.js';
 

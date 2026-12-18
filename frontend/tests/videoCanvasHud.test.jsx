@@ -7,6 +7,7 @@ import { act, cleanup, render } from '@testing-library/react';
 const created = [];
 vi.mock('../src/media/videoDecoder.js', () => ({
   WindowVideoDecoder: class {
+    setVisible() {}
     constructor(canvas, callbacks) {
       this.callbacks = callbacks;
       this.destroyed = false;

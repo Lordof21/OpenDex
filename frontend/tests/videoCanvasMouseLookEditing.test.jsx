@@ -26,6 +26,7 @@ vi.mock('../src/input/touchInject.js', () => ({
 }));
 vi.mock('../src/media/videoDecoder.js', () => ({
   WindowVideoDecoder: class {
+    setVisible() {}
     connect() {}
     destroy() {}
   },

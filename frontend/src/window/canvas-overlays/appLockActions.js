@@ -1,0 +1,51 @@
+// What the app-lock overlay's buttons do (AppLockOverlay stays presentational): take the window back from the lock, wake the
+// phone's screen, ask for the lock again, or just hide the overlay. Every failure is logged and told to the user.
+
+import { api } from '../../lib/api.js';
+import { logger } from '../../lib/logger.js';
+import { newOpId } from '../../lib/opId.js';
+import { useSystemStore } from '../../state/systemStore.js';
+import { useWindowStore } from '../windowStore.js';
+import { t } from '../../i18n/index.js';
+
+const toast = (message) => useSystemStore.getState().pushToast?.(message);
+const reason = (err) => err?.message || String(err);
+
+/** Starts a logged operation: `run(log, opId)`; a throw is logged as `<name>_failed` and handed to `onError`. */
+async function operation(name, fields, run, onError) {
+  const op = newOpId();
+  const log = logger.withOp(op);
+  log.info('applock', `${name}_clicked`, fields);
+  try {
+    await run(log, op);
+  } catch (err) {
+    log.error('applock', `${name}_failed`, { ...fields, error: reason(err) });
+    onError(err);
+  }
+}
+
+/** The four handlers for `win`'s <AppLockOverlay>. */
+export function appLockHandlers(win) {
+  const fields = { windowId: win.id, package: win.package };
+  return {
+    onReclaim: () => {
+      useWindowStore.getState().setAppLock(win.package, false);
+      return operation('reclaim', fields, (log, opId) => api.post('/api/windows/reclaim', { window_id: win.id }, { opId }),
+        (err) => toast(t('window.geri_alinamadi_value', { value: err?.message || 'bilinmeyen hata' })));
+    },
+    onWakeDevice: () => operation('wake', fields, (log, opId) => api.post('/api/device/unlock', undefined, { opId }),
+      () => toast(t('window.telefon_ekrani_uyandirilamadi'))),
+    // "Kilidi yeniden iste": backend uygulamayı zorla durdurup taze başlatır → kilit yeniden sorulur.
+    onRetryPrompt: () => operation('retry', fields, async (log, opId) => {
+      const started = Date.now();
+      const res = await api.post('/api/windows/applock/retry', { window_id: win.id }, { opId });
+      if (res?.ok) {
+        log.info('applock', 'retry_accepted', { ...fields, ms: Date.now() - started });
+      } else {
+        log.warn('applock', 'retry_rejected', { ...fields, res });
+        toast(t('window.kilit_yeniden_istenemedi_pencereyi'));
+      }
+    }, (err) => toast(`⚠️ Kilit yeniden istenemedi: ${err?.message || 'bilinmeyen hata'}`)),
+    onDismiss: () => useWindowStore.getState().setAppLock(win.package, false),
+  };
+}

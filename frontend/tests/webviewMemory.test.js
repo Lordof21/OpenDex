@@ -1,6 +1,6 @@
 // The WebView2 memory governor: lower the memory target only when nothing is playing and the user is away; restore it at once otherwise.
 import { describe, expect, it, vi } from 'vitest';
-import { IDLE_BEFORE_LOW_MS, createMemoryGovernor, hasLiveStream } from '../src/lib/webviewMemory.js';
+import { IDLE_BEFORE_LOW_MS, PANEL_HIDDEN_BEFORE_LOW_MS, createHiddenWebviewTrim, createMemoryGovernor, hasLiveStream } from '../src/lib/webviewMemory.js';
 import { markPipClosed, markPipOpen } from '../src/window/pip/pipRegistry.js';
 
 function governor() {
@@ -117,6 +117,36 @@ describe('createMemoryGovernor', () => {
     g.setLive(false);
     vi.advanceTimersByTime(IDLE_BEFORE_LOW_MS);
     expect(g.level()).toBe('low');
+    vi.useRealTimers();
+  });
+});
+
+describe('the tray panel webview (createHiddenWebviewTrim)', () => {
+  it('gives its memory back after a minute hidden, takes it again the moment it is shown', () => {
+    vi.useFakeTimers();
+    const calls = [];
+    const trim = createHiddenWebviewTrim({ setLevel: (level) => { calls.push(level); } });
+    vi.advanceTimersByTime(PANEL_HIDDEN_BEFORE_LOW_MS - 1);
+    expect(calls).toEqual([]);                                  // created hidden: nothing until the minute is up
+    vi.advanceTimersByTime(1);
+    expect(calls).toEqual(['low']);
+    trim.shown();
+    expect(calls).toEqual(['low', 'normal']);
+    trim.dispose();
+    vi.useRealTimers();
+  });
+
+  it('a quick close and reopen never lowers it', () => {
+    vi.useFakeTimers();
+    const calls = [];
+    const trim = createHiddenWebviewTrim({ setLevel: (level) => { calls.push(level); } });
+    trim.shown();
+    trim.hidden();
+    vi.advanceTimersByTime(10_000);
+    trim.shown();
+    vi.advanceTimersByTime(PANEL_HIDDEN_BEFORE_LOW_MS * 2);
+    expect(calls).toEqual([]);
+    trim.dispose();
     vi.useRealTimers();
   });
 });

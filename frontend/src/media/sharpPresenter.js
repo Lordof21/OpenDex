@@ -58,6 +58,11 @@ export function presentScale(boxW, boxH, frameW, frameH, dpr = 1, zoom = 1) {
   return Math.min(1, Math.max(boxW / frameW, boxH / frameH) * dpr * zoom);
 }
 
+/** True when the shader reads below the full-size level: its `lod = floor(log2(max ratio))` is above 0, i.e. a 2× shrink or more. */
+export function usesMipmaps(ratioX, ratioY) {
+  return Math.max(ratioX, ratioY) >= 2;
+}
+
 function compile(gl, type, source) {
   const shader = gl.createShader(type);
   gl.shaderSource(shader, source);
@@ -114,6 +119,7 @@ export function createSharpPresenter(canvas) {
   const vao = gl.createVertexArray();
   gl.bindVertexArray(vao);
   let hasFullTex = false;
+  let hasMips = true;   // the filter set above
 
   return {
     /** Draws `source` (a canvas / VideoFrame) into this canvas at `w`×`h`. False when the context is gone. */
@@ -130,9 +136,18 @@ export function createSharpPresenter(canvas) {
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, texture);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
-      gl.generateMipmap(gl.TEXTURE_2D);
+      const rx = Math.max(1, sw / w);
+      const ry = Math.max(1, sh / h);
+      // The shader reads the levels below the full one only from a 2× shrink on (its lod); under that the chain would be rebuilt
+      // every frame for nothing. Without mipmaps the texture must not ask for them, or it is incomplete (and samples black).
+      const mips = usesMipmaps(rx, ry);
+      if (mips !== hasMips) {
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mips ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+        hasMips = mips;
+      }
+      if (mips) gl.generateMipmap(gl.TEXTURE_2D);
       hasFullTex = true;
-      gl.uniform2f(ratioAt, Math.max(1, sw / w), Math.max(1, sh / h));
+      gl.uniform2f(ratioAt, rx, ry);
       if (sharpenAt) gl.uniform1f(sharpenAt, sharpenStrength);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       return true;

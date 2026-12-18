@@ -23,7 +23,7 @@ vi.mock('../src/input/touchInject.js', () => ({
     destroy() {}
   },
 }));
-vi.mock('../src/media/videoDecoder.js', () => ({ WindowVideoDecoder: class { connect() {} destroy() {} } }));
+vi.mock('../src/media/videoDecoder.js', () => ({ WindowVideoDecoder: class { setVisible() {} connect() {} destroy() {} } }));
 vi.mock('../src/window/LatencyHudOverlay.jsx', () => ({ default: () => null }));
 vi.mock('../src/lib/api.js', () => ({
   BASE: 'http://localhost:8710',

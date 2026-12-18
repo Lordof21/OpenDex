@@ -11,6 +11,7 @@
 // detector distinguishes tap/long-press/drag itself — no client-side
 // heldMs/long_press_first bookkeeping needed.
 
+import { closeSocket, openSocket } from '../lib/socketLife.js';
 import { wsUrl } from '../lib/api.js';
 
 /**
@@ -129,40 +130,7 @@ export class WindowTouchSocket {
   }
 
   connect() {
-    if (this.destroyed) return this;
-    if (this.reconnectTimer) {
-      clearTimeout(this.reconnectTimer);
-      this.reconnectTimer = null;
-    }
-    if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
-      return this;
-    }
-
-    try {
-      this.ws = new WebSocket(wsUrl(`/ws/input/${this.windowId}`));
-      this.ws.onopen = () => {
-        this._backoff = 0;
-      };
-      this.ws.onerror = (err) => {
-        // Logged and handled in onclose
-      };
-      this.ws.onclose = (ev) => {
-        this.ws = null;
-        if (!this.destroyed) {
-          if (ev?.code === 4404) {
-            this._backoff = this._backoff ? Math.min(8000, this._backoff * 2) : 1000;
-          } else {
-            this._backoff = 300;
-          }
-          this.reconnectTimer = setTimeout(() => this.connect(), this._backoff);
-        }
-      };
-    } catch (e) {
-      if (!this.destroyed) {
-        this._backoff = this._backoff ? Math.min(8000, this._backoff * 2) : 1000;
-        this.reconnectTimer = setTimeout(() => this.connect(), this._backoff);
-      }
-    }
+    openSocket(this, wsUrl(`/ws/input/${this.windowId}`), { quickRetryMs: 300 });
     return this;
   }
 
@@ -228,22 +196,6 @@ export class WindowTouchSocket {
 
   destroy() {
     this.destroyed = true;
-    if (this.reconnectTimer) {
-      clearTimeout(this.reconnectTimer);
-      this.reconnectTimer = null;
-    }
-    if (this.ws) {
-      this.ws.onopen = null;
-      this.ws.onmessage = null;
-      this.ws.onerror = null;
-      this.ws.onclose = null;
-      if (this.ws.readyState === WebSocket.OPEN) {
-        this.ws.close();
-      } else if (this.ws.readyState === WebSocket.CONNECTING) {
-        const wsToClose = this.ws;
-        wsToClose.onopen = () => { try { wsToClose.close(); } catch {} };
-      }
-      this.ws = null;
-    }
+    closeSocket(this);
   }
 }

@@ -27,6 +27,7 @@ import { Travels } from '../ui/travel.jsx';
 import { SPRING } from './Expandable.jsx';
 import { PhoneFootprintView } from '../taskbar/PhoneFootprint.jsx';
 import { emitToShell, invokeShell, listenShell } from '../lib/tauriShell.js';
+import { createHiddenWebviewTrim } from '../lib/webviewMemory.js';
 import { t } from '../i18n/index.js';
 import { TABS, useFlyoutStore } from './flyoutStore.js';
 import { useLauncherStore } from '../taskbar/launcher/launcherStore.js';
@@ -67,14 +68,18 @@ function useFlyoutSession() {
     // "Add a phone" belongs to the main window: it has the pairing wizard and the room for it.
     useDeviceHubStore.setState({ openConnectDialog: (mode) => sendCommand({ type: 'connect', mode }) });
     const stopMirror = connectDesktopMirror();
+    // Closed most of the time: after a minute hidden the engine gives its memory back (lib/webviewMemory.js).
+    const memory = createHiddenWebviewTrim();
     const stopVisibility = listenShell(PANEL_VISIBILITY_EVENT, (visible) => {
       const panel = useFlyoutStore.getState();
       if (!visible) {
         document.activeElement?.blur();   // no focus ring waiting on the next opening
         panel.hidden();
         emitToShell('main', PANEL_HIDDEN_EVENT, null);
+        memory.hidden();
         return;
       }
+      memory.shown();
       panel.shown();
       askForState();
       refresh();
@@ -94,6 +99,7 @@ function useFlyoutSession() {
       alive = false;
       stopMirror();
       stopVisibility();
+      memory.dispose();
       stopDesktop();
     };
   }, []);

@@ -25,26 +25,21 @@ import KeymapperOverlay from '../keymapper/KeymapperOverlay.jsx';
 import MouseLookBadge from '../keymapper/MouseLookBadge.jsx';
 import { useMouseLook } from '../keymapper/useMouseLook.js';
 import LatencyHudOverlay from './LatencyHudOverlay.jsx';
-import { injectDomKeyEvent, isWindowManagerShortcut } from '../input/keyboardInject.js';
 import { useHoverInject } from '../input/hoverInject.js';
-import { api } from '../lib/api.js';
 import StealthPhaseOverlay from './canvas-overlays/StealthPhaseOverlay.jsx';
 import FrozenOverlay from './canvas-overlays/FrozenOverlay.jsx';
 import AppLockOverlay from './canvas-overlays/AppLockOverlay.jsx';
+import { appLockHandlers } from './canvas-overlays/appLockActions.js';
 import WaitingOverlay from './canvas-overlays/WaitingOverlay.jsx';
 import HandoffOverlay from './canvas-overlays/HandoffOverlay.jsx';
 import AppClosedOverlay from './canvas-overlays/AppClosedOverlay.jsx';
-import { setWindowThumbnail } from '../state/windowThumbnailCache.js';
-import { useSystemStore } from '../state/systemStore.js';
+import { useFreeCanvasesOnUnmount, usePhoneGesture, usePhoneKeyboard, useWindowThumbnail } from './phoneInput.js';
 import { logger } from '../lib/logger.js';
-import { newOpId } from '../lib/opId.js';
 import { resolveFit } from './fitModes.js';
 import { fitRect, morphProgress, morphRect, pixelExactBox } from './windowMath/index.js';
-import { t } from '../i18n/index.js';
 import { PRESENT_BELOW, createSharpPresenter, presentScale } from '../media/sharpPresenter.js';
 import { isPipWebview } from '../lib/tauriShell.js';
-
-const DRAG_MIN_PX = 8;
+import { useWindowSeen } from './windowSeen.js';
 
 const ANCHOR_ORIGIN_MAP = {
   se: 'top left',
@@ -65,8 +60,6 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
   const [activeDecoder, setActiveDecoder] = useState(null);
   const touchRef = useRef(null);
   const releaseAllRef = useRef(() => {});
-  const gestureRef = useRef(null);
-  const moveRaf = useRef(null);
   const freezeCanvasRef = useRef(null);
   // Shown much smaller than it is (the phone mirror): a second canvas draws each frame area-averaged at the size it is shown, and the
   // full-size canvas (still under the pointer, still what screenshots and recording read) is made transparent (media/sharpPresenter).
@@ -77,7 +70,6 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
   const presentBoxRef = useRef({ w: 0, h: 0 });
   const zoomRef = useRef(1);
   const sharpenRef = useRef('adaptive');
-  const dirtyThumbRef = useRef(false);
   const freezeClearTimerRef = useRef(null);
   const surfaceRef = useRef(null);
   const [hasFrame, setHasFrame] = useState(false);
@@ -234,87 +226,22 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
   // Motorun kullanacağı düğümler: düzen kapatılmışsa boş, devre dışı düğümler çıkarılmış (kararlı referans: gereksiz yeniden kurulum yok).
   const keymapNodes = useKeymapStore((s) => s.getActiveKeymap(layoutKey(s, win.id, win.package)));
 
-  useEffect(() => {
-    if (win.frozen) return;
+  usePhoneKeyboard({
+    canvasRef,
+    touchRef,
+    targetId: win.id,
+    enabled: !win.frozen,
+    // Every open window listens on the main window: only the focused one takes the keys there (a popped-out window owns its own).
+    owns: (host) => host !== window || Boolean(win.focused),
+    blocked: () => editorBlocksInput,
+    // Oyun kipinde (aktif tuş düzeni var) Ctrl+W / Ctrl+M oyuna gider: fareyi serbest bırakmak için basılı Ctrl + W ile ilerlemek oyunu kapatmasın.
+    game: () => ({ game: keymapNodes.length > 0, layout: hasLayout(win.id, win.package) }),
+    keymap: (e, isDown) => keymapNodes.length > 0
+      && handleKeymapperInput(e, isDown, win.id, keymapNodes, touchRef.current, win.deviceW, win.deviceH),
+  });
 
-    const targetWindow = canvasRef.current?.ownerDocument?.defaultView || window;
-
-    const onKeyDown = (e) => {
-      // Never steal focus from real text inputs in frontend
-      if (e.target.closest?.('input, textarea, select, [contenteditable]')) return;
-      // The key editor is open: the keyboard belongs to it. Without this every key pressed while editing was also typed
-      // into the phone behind the overlay.
-      if (editorBlocksInput) return;
-      // Oyun kipinde (aktif tuş düzeni var) Ctrl+W / Ctrl+M oyuna gider: fareyi serbest bırakmak için basılı Ctrl + W ile ilerlemek oyunu kapatmasın.
-      if (isWindowManagerShortcut(e, { game: keymapNodes.length > 0, layout: hasLayout(win.id, win.package) })) return;
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') return;
-
-      if (!win.focused && targetWindow === window) {
-        return;
-      }
-
-      let handled = false;
-      if (keymapNodes && keymapNodes.length > 0 && win.focused) {
-        handled = handleKeymapperInput(e, true, win.id, keymapNodes, touchRef.current, win.deviceW, win.deviceH);
-      }
-
-      if (!handled) {
-        e.preventDefault();
-        injectDomKeyEvent(win.id, e).catch((err) => {
-          console.error('[Keyboard:ERR ❌] Failed to inject:', err);
-        });
-      }
-    };
-
-    const onKeyUp = (e) => {
-      if (e.target.closest?.('input, textarea, select, [contenteditable]')) return;
-      if (editorBlocksInput) return;
-      if (keymapNodes && keymapNodes.length > 0 && win.focused) {
-        handleKeymapperInput(e, false, win.id, keymapNodes, touchRef.current, win.deviceW, win.deviceH);
-      }
-    };
-
-    const onPaste = (e) => {
-      // Same gates as onKeyDown: not into (or out of) the app's own text fields, not while the key editor owns the keyboard, and
-      // only the focused window — every open window listens on `window`, so without this one Ctrl+V reached all of them.
-      if (e.target?.closest?.('input, textarea, select, [contenteditable]')) return;
-      if (editorBlocksInput) return;
-      if (!win.focused && targetWindow === window) return;
-      const text = e.clipboardData?.getData('text/plain');
-      if (text && touchRef.current) {
-        e.preventDefault();
-        touchRef.current.sendClipboard(text, true);
-      }
-    };
-
-    targetWindow.addEventListener('keydown', onKeyDown);
-    targetWindow.addEventListener('keyup', onKeyUp);
-    targetWindow.addEventListener('paste', onPaste);
-
-    return () => {
-      targetWindow.removeEventListener('keydown', onKeyDown);
-      targetWindow.removeEventListener('keyup', onKeyUp);
-      targetWindow.removeEventListener('paste', onPaste);
-    };
-  }, [win.id, win.focused, win.frozen, win.deviceW, win.deviceH, editorBlocksInput, keymapNodes]);
-
-  useEffect(() => {
-    // Refs are already null when this cleanup runs on unmount, so the elements are captured now.
-    const liveCanvas = canvasRef.current;
-    const freezeCanvas = freezeCanvasRef.current;
-    return () => {
-      if (moveRaf.current) cancelAnimationFrame(moveRaf.current);
-      clearTimeout(freezeClearTimerRef.current);
-      // A 2D canvas keeps its (GPU) pixels until the garbage collector reaches the element — minutes after the window closed.
-      // Zero size frees the backing store now. Only on unmount: while the window lives, a decoder restart keeps the last frame.
-      for (const canvas of [liveCanvas, freezeCanvas]) {
-        if (canvas) {
-          canvas.width = 0;
-          canvas.height = 0;
-        }
-      }
-    };
-  }, []);
+  useFreeCanvasesOnUnmount(canvasRef, freezeCanvasRef);
+  useEffect(() => () => clearTimeout(freezeClearTimerRef.current), []);
 
   // Once the freeze layer has faded out it has no use until the next resolution change; do not keep a second 1080p surface alive.
   const scheduleFreezeClear = () => {
@@ -344,26 +271,8 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
     return () => clearTimeout(timer);
   }, [win.stealthPhase, win.id, stealthDeadlineMs]);
 
-  // Keep the thumbnail cache fresh for the zero-latency taskbar preview (not needed in PiP webviews, and skipped when static/hidden).
-  useEffect(() => {
-    if (win.minimized || !hasFrame || isPipWebview()) return undefined;
-
-    const capture = (force = false) => {
-      if (!force && (!dirtyThumbRef.current || (typeof document !== 'undefined' && document.hidden))) return;
-      if (canvasRef.current && canvasRef.current.width > 0 && canvasRef.current.height > 0) {
-        dirtyThumbRef.current = false;
-        setWindowThumbnail(win.id, canvasRef.current);
-      }
-    };
-
-    capture(true);
-    const interval = setInterval(() => capture(false), 500);
-
-    return () => {
-      clearInterval(interval);
-      capture(true);
-    };
-  }, [win.id, win.minimized, hasFrame]);
+  // The taskbar preview (not needed in a PiP webview: the desktop asks the PiP for it, pip/pipThumbnail.js).
+  const markThumbDirty = useWindowThumbnail(canvasRef, win.id, !win.minimized && hasFrame && !isPipWebview());
 
   // 1:1 sunum (windowMath.pixelExactBox): akış kutuya birkaç piksel yakınsa ölçeklenmez, fiziksel piksel ızgarasına oturur.
   // Geçişlerde (boyutlandırma, yeni kare bekleme, yay animasyonu) kapalı: o sırada kenara sabitlenmiş object-fit doğru olandır.
@@ -426,11 +335,17 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
     };
   }, [win.id, isResizing]);
 
+  // A window nobody can see (minimized, behind a screen-filling window, page hidden) does not draw every frame (windowSeen.js).
+  const seen = useWindowSeen(win);
+  const seenRef = useRef(seen);
+  seenRef.current = seen;
+  useEffect(() => { activeDecoder?.setVisible(seen); }, [activeDecoder, seen]);
+
   useEffect(() => {
     const decoder = new WindowVideoDecoder(canvasRef.current, {
       onFirstFrame: () => {
         setHasFrame(true);
-        dirtyThumbRef.current = true;
+        markThumbDirty();
         const w = canvasRef.current?.width || win.deviceW || win.w;
         const h = canvasRef.current?.height || win.deviceH || win.h;
         useWindowStore.getState().onNewResolutionFrameArrived(win.id, { width: w, height: h });
@@ -472,7 +387,7 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
         );
       },
       onFrameRendered: ({ width, height, sizeChanged }) => {
-        dirtyThumbRef.current = true;
+        markThumbDirty();
         presentFrame();
         if (sizeChanged) setStreamSize((prev) => (prev?.w === width && prev?.h === height ? prev : { w: width, h: height }));
         const store = useWindowStore.getState();
@@ -485,6 +400,7 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
         }
       },
     });
+    decoder.setVisible(seenRef.current);
     decoder.connect(win.wsUrl);
     setActiveDecoder(decoder);
     return () => {
@@ -518,33 +434,20 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
     return mapClickToDeviceCoords(x, y, rect, cw, ch, morph ? 'object-fill' : effectiveFitMode);
   };
 
-  const toDevice = (e) => {
-    if (!canvasRef.current) return { x: 0, y: 0 };
-    const rect = canvasRef.current.getBoundingClientRect();
-    const cw = canvasRef.current.width || win.deviceW;
-    const ch = canvasRef.current.height || win.deviceH;
-    return mapPointerToDevice(e.clientX, e.clientY, rect, cw, ch);
+  const toPhone = (clientX, clientY) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return { x: 0, y: 0 };
+    return mapPointerToDevice(clientX, clientY, canvas.getBoundingClientRect(), canvas.width || win.deviceW, canvas.height || win.deviceH);
   };
 
-  const endGesture = (e) => {
-    const g = gestureRef.current;
-    if (!g) return;
-    gestureRef.current = null;
-    if (moveRaf.current) {
-      cancelAnimationFrame(moveRaf.current);
-      moveRaf.current = null;
-    }
-    const p = e ? toDevice(e) : (g.last ? toDevice(g.last) : { x: 0, y: 0 });
-    try {
-      if (e?.pointerId) canvasRef.current?.releasePointerCapture(e.pointerId);
-    } catch {}
-    touchRef.current?.up(p.x, p.y);
-  };
+  // Hover (Ctrl basılıyken fare üstte): oyun kipinde ve tuş düzenleyici açıkken kapalı; hızı pencerenin kare hızını izler.
+  const hover = useHoverInject({ touchRef, enabled: !editorBlocksInput && keymapNodes.length === 0 });
+  const gesture = usePhoneGesture({ canvasRef, touchRef, toPhone, blocked: () => editorBlocksInput, hover, fps: win.fps, dragMinPx: 8 });
 
   // Everything this window holds down on the phone — the mouse gesture, the keymap's held keys, any finger the socket
   // still tracks — is lifted. Used whenever input can no longer reach us (see the effects below).
   const releaseAllInput = () => {
-    if (gestureRef.current) endGesture(null);
+    gesture.end(null);
     releaseKeymapperInput(win.id, touchRef.current);
     touchRef.current?.releaseAll();
   };
@@ -576,9 +479,6 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
     },
   });
 
-  // Hover (Ctrl basılıyken fare üstte): oyun kipinde ve tuş düzenleyici açıkken kapalı; hızı pencerenin kare hızını izler.
-  const hover = useHoverInject({ touchRef, enabled: !editorBlocksInput && keymapNodes.length === 0 });
-
   const onPointerDown = (e) => {
     if (e.button !== 0 || editorBlocksInput) return;
     hover.cancel();
@@ -586,69 +486,7 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
     e.preventDefault();
     // Fareyle bakış açıkken tıklama dokunma DEĞİLDİR: ilk tıklama fareyi yakalar; yakalıyken sol tık düzendeki tuşa gider.
     if (mouseLook.claimPointer(e)) return;
-    try {
-      canvasRef.current?.setPointerCapture(e.pointerId);
-    } catch (captureErr) {
-      console.warn('[OpenDeX:TOUCH ⚠️] setPointerCapture warning:', captureErr);
-    }
-    const ownerWin = canvasRef.current?.ownerDocument?.defaultView || window;
-    const p = toDevice(e);
-
-    // Touch debug logging disabled to keep console clean
-
-    gestureRef.current = { startClient: { x: e.clientX, y: e.clientY }, last: e };
-    touchRef.current?.down(p.x, p.y);
-
-    const onGlobalUp = (ev) => {
-      ownerWin.removeEventListener('pointerup', onGlobalUp);
-      ownerWin.removeEventListener('pointercancel', onGlobalUp);
-      ownerWin.removeEventListener('blur', onGlobalBlur);
-      endGesture(ev);
-    };
-
-    const onGlobalBlur = () => {
-      ownerWin.removeEventListener('pointerup', onGlobalUp);
-      ownerWin.removeEventListener('pointercancel', onGlobalUp);
-      ownerWin.removeEventListener('blur', onGlobalBlur);
-      endGesture(null);
-    };
-
-    ownerWin.addEventListener('pointerup', onGlobalUp);
-    ownerWin.addEventListener('pointercancel', onGlobalUp);
-    ownerWin.addEventListener('blur', onGlobalBlur);
-  };
-
-  const onPointerMove = (e) => {
-    if (editorBlocksInput) return;
-    const g = gestureRef.current;
-    if (!g) {
-      hover.move(e, () => toDevice(e), win.fps);
-      return;
-    }
-    e.preventDefault();
-    const dx = e.clientX - g.startClient.x;
-    const dy = e.clientY - g.startClient.y;
-    if (!g.moved && Math.hypot(dx, dy) < DRAG_MIN_PX) return;
-    g.moved = true;
-    g.last = e;
-    if (moveRaf.current) return;
-    moveRaf.current = requestAnimationFrame(() => {
-      moveRaf.current = null;
-      const cur = gestureRef.current;
-      if (!cur) return;
-      const p = toDevice(cur.last);
-      touchRef.current?.move(p.x, p.y);
-    });
-  };
-
-  const onPointerUp = (e) => {
-    if (editorBlocksInput) return;
-    endGesture(e);
-  };
-
-  const onPointerCancel = (e) => {
-    if (editorBlocksInput) return;
-    endGesture(e);
+    gesture.begin(e);
   };
 
   // Mobile Kinetic Inertia Wheel Scroll & Non-Passive Prevent-Default
@@ -692,11 +530,7 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
           transition: 'none !important',
         }}
         onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={onPointerCancel}
-        onPointerLeave={hover.cancel}
-        onLostPointerCapture={onPointerCancel}
+        {...gesture.handlers}
       />
 
       {/* The presented copy (media/sharpPresenter): the same place, fit, zoom and sharpening as the canvas above, drawn area-averaged at
@@ -768,51 +602,7 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
             dynamic={Boolean(win.appLockDynamic)}
             pkg={win.package}
             title={win.title}
-            onReclaim={async () => {
-              const op = newOpId();
-              const L = logger.withOp(op);
-              L.info('applock', 'reclaim_clicked', { windowId: win.id, package: win.package });
-              useWindowStore.getState().setAppLock(win.package, false);
-              try {
-                await api.post('/api/windows/reclaim', { window_id: win.id }, { opId: op });
-              } catch (err) {
-                L.error('applock', 'reclaim_failed', { windowId: win.id, error: err?.message || String(err) });
-                useSystemStore.getState().pushToast?.(t('window.geri_alinamadi_value', { value: err?.message || 'bilinmeyen hata' }));
-              }
-            }}
-            onWakeDevice={async () => {
-              const op = newOpId();
-              const L = logger.withOp(op);
-              L.info('applock', 'wake_clicked', { windowId: win.id });
-              try {
-                await api.post('/api/device/unlock', undefined, { opId: op });
-              } catch (err) {
-                L.error('applock', 'wake_failed', { windowId: win.id, error: err?.message || String(err) });
-                useSystemStore.getState().pushToast?.(t('window.telefon_ekrani_uyandirilamadi'));
-              }
-            }}
-            onRetryPrompt={async () => {
-              // "Kilidi yeniden iste": backend uygulamayı zorla durdurup taze başlatır → kilit yeniden sorulur.
-              // Eskiden hata sessizce yutuluyordu; artık kullanıcıya bildirilir ve loglanır.
-              const op = newOpId();
-              const L = logger.withOp(op);
-              const started = Date.now();
-              const toast = (msg) => useSystemStore.getState().pushToast?.(msg);
-              L.info('applock', 'retry_clicked', { windowId: win.id, package: win.package });
-              try {
-                const res = await api.post('/api/windows/applock/retry', { window_id: win.id }, { opId: op });
-                if (!res?.ok) {
-                  L.warn('applock', 'retry_rejected', { windowId: win.id, res });
-                  toast(t('window.kilit_yeniden_istenemedi_pencereyi'));
-                } else {
-                  L.info('applock', 'retry_accepted', { windowId: win.id, ms: Date.now() - started });
-                }
-              } catch (err) {
-                L.error('applock', 'retry_failed', { windowId: win.id, error: err?.message || String(err) });
-                toast(`⚠️ Kilit yeniden istenemedi: ${err?.message || 'bilinmeyen hata'}`);
-              }
-            }}
-            onDismiss={() => useWindowStore.getState().setAppLock(win.package, false)}
+            {...appLockHandlers(win)}
           />
         )}
 

@@ -50,9 +50,24 @@ import { useHeldTrue } from './ui/useHeldTrue.js';
 import { installWebviewMemoryGovernor } from './lib/webviewMemory.js';
 import { useAudioFocusStore } from './state/audioFocusStore.js';
 
+/**
+ * The open windows: the ONE part of the desktop subscribed to the whole window list. A change in one window (focus, fps, its box
+ * every frame of a resize spring) redraws this layer — each frame is memoized — instead of the whole app (taskbar, dialogs, …).
+ */
+function WindowLayer({ settings }) {
+  const windows = useWindowStore((s) => s.windows);
+  return (
+    <AnimatePresence>
+      {windows.map((win) => (
+        <WindowFrame key={win.id} win={win} settings={settings} />
+      ))}
+    </AnimatePresence>
+  );
+}
+
 export default function App() {
   const [backendHealthy, setBackendHealthy] = useState(false);
-  const windows = useWindowStore((s) => s.windows);
+  const hasWindows = useWindowStore((s) => s.windows.length > 0);
   const snapSide = useWindowStore((s) => s.snapSide);
   const connectionState = useSystemStore((s) => s.connectionState);
   const settingsOpen = useSystemStore((s) => s.settingsOpen);
@@ -183,7 +198,7 @@ export default function App() {
   const dialog = useDeviceHubStore((s) => s.dialog);
   const closeConnectDialog = useDeviceHubStore((s) => s.closeConnectDialog);
   const [pairingDismissed, setPairingDismissed] = useState(false);
-  const autoPairing = useHeldTrue(connectionState === 'disconnected' && windows.length === 0 && !pairingDismissed, 1500);
+  const autoPairing = useHeldTrue(connectionState === 'disconnected' && !hasWindows && !pairingDismissed, 1500);
   const stableConnected = !useHeldTrue(connectionState !== 'connected', 1200);
   useEffect(() => {
     if (!stableConnected) return;
@@ -227,11 +242,7 @@ export default function App() {
           <div className="relative min-h-0 flex-1 w-full overflow-hidden">
             <Desktop />
 
-            <AnimatePresence>
-              {windows.map((win) => (
-                <WindowFrame key={win.id} win={win} settings={settings} />
-              ))}
-            </AnimatePresence>
+            <WindowLayer settings={settings} />
 
             <SnapIndicator snapSide={snapSide} />
           </div>

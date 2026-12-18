@@ -74,6 +74,11 @@ export function clearAllWindowThumbnails() {
   }
 }
 
+/** True while someone shows thumbnails (a taskbar preview is open): only then are live windows captured over and over. */
+export function thumbnailWanted() {
+  return listeners.size > 0;
+}
+
 export function subscribeThumbnail(fn) {
   listeners.add(fn);
   return () => listeners.delete(fn);

@@ -15,6 +15,7 @@
 // packets arrive here, just with config/keyframe one bit lower than pre-v4.x.
 
 import { wsUrl } from '../lib/api.js';
+import { closeSocket, openSocket } from '../lib/socketLife.js';
 import { FramePacer } from './framePacer.js';
 import { StreamStatsAccumulator } from './streamStats.js';
 import { hevcSizeFromAnnexB } from './hevcSps.js';
@@ -119,6 +120,10 @@ export class WindowVideoDecoder {
     this._statsInterval = setInterval(() => this._emitStats(), 1000);
     // Set while the pictures replayed to us on joining are being decoded (see _onWireNotice).
     this._replay = null;
+    // The paint gate (setVisible): while nobody can see the window, its frames are decoded but not drawn one by one.
+    this._visible = true;
+    this._unseen = null;          // the newest decoded frame not drawn yet
+    this._unseenPaintMs = 0;      // when a frame was last drawn while unseen
   }
 
   // Çözücüye AYNI ANDA verilen paket sayısı. Gerisi `_pending`'de bekler ve çözücü boşaldıkça (dequeue) akar — hiçbir paket atlanmaz
@@ -131,6 +136,46 @@ export class WindowVideoDecoder {
   static REPLAY_SETTLE_MS = 400;
   // Tekrar oynatmayı çizmeden bekleme üst sınırı: yavaş bir çözücü pencereyi boş bırakmasın.
   static REPLAY_MAX_MS = 5000;
+  // Görünmeyen pencere en geç bu aralıkta bir kare çizer: görev çubuğu önizlemesi ve ekran görüntüsü çok eskimez.
+  static UNSEEN_PAINT_MS = 1000;
+
+  /**
+   * The paint gate. Unseen (minimized, behind a window that fills the screen, page hidden): each decoded frame replaces the one
+   * held before it instead of being drawn, except the first one, one of a new size (the resize flow waits for it) and one a
+   * second. Seen again: the held frame is drawn at once, so the window never shows an old picture.
+   * Decoding itself never stops: skipping a frame would break the reference chain.
+   */
+  setVisible(visible) {
+    const next = Boolean(visible);
+    if (next === this._visible) return;
+    this._visible = next;
+    if (!next) {
+      this._unseenPaintMs = performance.now();
+      return;
+    }
+    const held = this._unseen;
+    this._unseen = null;
+    if (!held) return;
+    if (this.destroyed) {
+      held.close();
+      return;
+    }
+    const ts = held.timestamp; // _paint kareyi kapatır
+    this._paint(held);
+    this._stats.onFrameRendered(performance.now(), ts);
+  }
+
+  /** While unseen: true when this frame is drawn anyway (see setVisible). */
+  _paintsWhileUnseen(frame, nowMs) {
+    if (!this.firstFrameSeen) return true;
+    if (frame.displayWidth !== this.currentFrameWidth || frame.displayHeight !== this.currentFrameHeight) return true;
+    return nowMs - this._unseenPaintMs >= WindowVideoDecoder.UNSEEN_PAINT_MS;
+  }
+
+  _dropUnseen() {
+    this._unseen?.close();
+    this._unseen = null;
+  }
 
   /** Aynı uyarıyı en çok 2 sn'de bir yazar (kopan bir çözücü saniyede yüzlerce satır üretip günlüğü ve arka ucu boğuyordu). */
   _warnThrottled(key, ...args) {
@@ -145,41 +190,13 @@ export class WindowVideoDecoder {
   }
 
   connect(path) {
-    if (this.destroyed) return;
     this.path = path || this.path;
-    if (this.reconnectTimer) {
-      clearTimeout(this.reconnectTimer);
-      this.reconnectTimer = null;
-    }
-    if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
-      return;
-    }
-
-    try {
-      this.ws = new WebSocket(wsUrl(this.path));
-      this.ws.binaryType = 'arraybuffer';
-      this.ws.onopen = () => {
-        this._backoff = 0;
-      };
-      this.ws.onmessage = (ev) => (typeof ev.data === 'string' ? this._onWireNotice(ev.data) : this._onWireChunk(ev.data));
-      this.ws.onclose = (ev) => {
-        this.ws = null;
-        this._endReplay();
-        if (!this.destroyed) {
-          if (ev?.code === 4404) {
-            this._backoff = this._backoff ? Math.min(8000, this._backoff * 2) : 1000;
-          } else {
-            this._backoff = 400;
-          }
-          this.reconnectTimer = setTimeout(() => this.connect(), this._backoff);
-        }
-      };
-    } catch (e) {
-      if (!this.destroyed) {
-        this._backoff = this._backoff ? Math.min(8000, this._backoff * 2) : 1000;
-        this.reconnectTimer = setTimeout(() => this.connect(), this._backoff);
-      }
-    }
+    openSocket(this, wsUrl(this.path), {
+      binary: true,
+      quickRetryMs: 400,
+      onMessage: (ev) => (typeof ev.data === 'string' ? this._onWireNotice(ev.data) : this._onWireChunk(ev.data)),
+      onClosed: () => this._endReplay(),
+    });
   }
 
   _ensureDecoder(spsNalData) {
@@ -302,6 +319,7 @@ export class WindowVideoDecoder {
 
   /** Drops the decoder and whatever waits for it; the next keyframe gets a fresh one. */
   _dropDecoder() {
+    this._dropUnseen();
     try { this.decoder?.close(); } catch (e) {}
     this.decoder = null;
     this.hasReceivedKeyFrame = false;
@@ -438,6 +456,15 @@ export class WindowVideoDecoder {
       videoFrame.close();
       return;
     }
+    if (!this._visible) {
+      const now = performance.now();
+      this._dropUnseen();
+      if (!this._paintsWhileUnseen(videoFrame, now)) {
+        this._unseen = videoFrame;
+        return;
+      }
+      this._unseenPaintMs = now;
+    }
     const ts = videoFrame.timestamp; // _paint kareyi kapatır
     this._paint(videoFrame);
     this._stats.onFrameRendered(performance.now(), ts);
@@ -562,26 +589,11 @@ export class WindowVideoDecoder {
     this._statsListeners?.clear();
     this.destroyed = true;
     this._endReplay();
+    this._dropUnseen();
     this.onFrameResolutionChanged = null;
     this.onFrameRendered = null;
     this.onFirstFrame = null;
-    if (this.reconnectTimer) {
-      clearTimeout(this.reconnectTimer);
-      this.reconnectTimer = null;
-    }
-    if (this.ws) {
-      this.ws.onopen = null;
-      this.ws.onmessage = null;
-      this.ws.onerror = null;
-      this.ws.onclose = null;
-      if (this.ws.readyState === WebSocket.OPEN) {
-        this.ws.close();
-      } else if (this.ws.readyState === WebSocket.CONNECTING) {
-        const wsToClose = this.ws;
-        wsToClose.onopen = () => { try { wsToClose.close(); } catch {} };
-      }
-      this.ws = null;
-    }
+    closeSocket(this);
     if (this.decoder && this.decoder.state !== 'closed') {
       this.decoder.close();
     }

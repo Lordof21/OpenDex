@@ -6,6 +6,7 @@ import { act, cleanup, render } from '@testing-library/react';
 const decoders = [];
 vi.mock('../src/media/videoDecoder.js', () => ({
   WindowVideoDecoder: class {
+    setVisible() {}
     constructor(canvas, options) {
       this.canvas = canvas;
       this.options = options;

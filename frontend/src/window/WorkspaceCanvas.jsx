@@ -6,7 +6,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { WindowVideoDecoder } from '../media/videoDecoder.js';
 import { WindowTouchSocket, mapClickToDeviceCoords } from '../input/touchInject.js';
-import { injectDomKeyEvent, isWindowManagerShortcut } from '../input/keyboardInject.js';
 import { useHoverInject } from '../input/hoverInject.js';
 import { useWindowStore } from './windowStore.js';
 import { useWheelKineticScroll } from './useWheelKineticScroll.js';
@@ -18,7 +17,8 @@ import MouseLookBadge from '../keymapper/MouseLookBadge.jsx';
 import { workspaceTaskAt, workspaceTasksAbove } from './windowMath/index.js';
 import WorkspaceTaskFrame from './WorkspaceTaskFrame.jsx';
 import { logger } from '../lib/logger.js';
-import { setWindowThumbnail } from '../state/windowThumbnailCache.js';
+import { useFreeCanvasesOnUnmount, usePhoneGesture, usePhoneKeyboard, useWindowThumbnail } from './phoneInput.js';
+import { useWindowSeen } from './windowSeen.js';
 import { t as tt } from '../i18n/index.js';
 
 const NO_NODES = Object.freeze([]);
@@ -100,48 +100,22 @@ export default function WorkspaceCanvas({ win }) {
   // (Hiç görevi olmayan container bu durum sayılmaz: davranış eskisi gibi kalır.)
   const tasksNow = win.tasks || [];
   const hasLiveTasks = !(tasksNow.length > 0 && tasksNow.every((t) => t.handoffToPhone));
-  const dirtyThumbRef = useRef(false);
-
-  // Release 2D GPU backing store immediately on unmount.
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    return () => {
-      if (canvas) {
-        canvas.width = 0;
-        canvas.height = 0;
-      }
-    };
-  }, []);
-
-  // Görev çubuğu önizlemesi için son kare önbelleği: sadece yeni kare geldiğinde güncellenir.
-  useEffect(() => {
-    if (win.minimized || !hasFrame) return undefined;
-    const capture = (force = false) => {
-      if (!force && (!dirtyThumbRef.current || (typeof document !== 'undefined' && document.hidden))) return;
-      const canvas = canvasRef.current;
-      if (canvas && canvas.width > 0 && canvas.height > 0) {
-        dirtyThumbRef.current = false;
-        setWindowThumbnail(win.id, canvas);
-      }
-    };
-    capture(true);
-    const interval = setInterval(() => capture(false), 500);
-    return () => {
-      clearInterval(interval);
-      capture(true);
-    };
-  }, [win.id, win.minimized, hasFrame]);
+  useFreeCanvasesOnUnmount(canvasRef);
+  const markThumbDirty = useWindowThumbnail(canvasRef, win.id, !win.minimized && hasFrame);
+  // Unseen (minimized, behind a screen-filling window, page hidden): the shared display keeps decoding but is not drawn every frame.
+  const seen = useWindowSeen(win);
+  const seenRef = useRef(seen);
+  seenRef.current = seen;
+  useEffect(() => { decoderRef.current?.setVisible(seen); }, [seen]);
 
   useEffect(() => {
     if (!hasLiveTasks) return undefined;
     const decoder = new WindowVideoDecoder(canvasRef.current, {
       onFirstFrame: () => {
-        dirtyThumbRef.current = true;
+        markThumbDirty();
         setHasFrame(true);
       },
-      onFrameRendered: () => {
-        dirtyThumbRef.current = true;
-      },
+      onFrameRendered: markThumbDirty,
       // Stream çözünürlüğü SADECE dokunma ölçeği + teşhis içindir.
       // deviceW/deviceH'ye ASLA yazılmaz — orası VD uzayı (task.bounds'un
       // yaşadığı yer), bu ise stream uzayı. Eskiden burası deviceW'yi
@@ -155,6 +129,7 @@ export default function WorkspaceCanvas({ win }) {
         }));
       },
     });
+    decoder.setVisible(seenRef.current);
     decoder.connect(win.wsUrl);
     decoderRef.current = decoder;
     return () => decoder.destroy();
@@ -174,66 +149,22 @@ export default function WorkspaceCanvas({ win }) {
     return () => touch.destroy();
   }, [anchorId, hasLiveTasks]);
 
-  // Keyboard — ported from VideoCanvas.jsx, routed at anchorId like touch:
-  // Android's WM delivers the KeyEvent to whichever task currently has
-  // window focus on the shared VD, the same way it resolves a raw touch
-  // coordinate to a task without us doing any task-relative translation.
-  // (Real-device regression: keyboard silently did nothing while a task
-  // inside the workspace was focused — this effect never existed before.)
-  useEffect(() => {
-    if (win.frozen || !anchorId || !hasLiveTasks) return undefined;
-    const targetWindow = canvasRef.current?.ownerDocument?.defaultView || window;
-
-    // Odaktaki görevin tuş düzeni (VD penceresindeki gibi): eşlenmiş tuş dokunmaya çevrilir, eşlenmeyen telefona yazılır.
-    const keymapHandle = (e, isDown) => {
+  // Keyboard, routed at anchorId like touch: Android's WM delivers the KeyEvent to whichever task has window focus on the shared
+  // VD. The focused task's key layout (keymapRef, filled below) turns a mapped key into a touch inside that task's own box.
+  usePhoneKeyboard({
+    canvasRef,
+    touchRef,
+    targetId: anchorId,
+    enabled: !win.frozen && hasLiveTasks,
+    owns: (host) => host !== window || Boolean(win.focused),
+    blocked: () => keymapRef.current.editing,
+    game: () => ({ game: keymapRef.current.nodes.length > 0, layout: hasLayout(keymapRef.current.taskId, keymapRef.current.package) }),
+    keymap: (e, isDown) => {
       const km = keymapRef.current;
-      if (!km.taskId || km.nodes.length === 0) return false;
-      const frame = km.getFrame();
-      if (!frame) return false;
-      return handleKeymapperInput(e, isDown, km.taskId, km.nodes, touchRef.current, frame.w, frame.h, frame);
-    };
-
-    const onKeyDown = (e) => {
-      if (e.target.closest?.('input, textarea, select, [contenteditable]')) return;
-      // Tuş düzenleyici açıkken klavye ona aittir (arkadaki telefona yazılmaz).
-      if (keymapRef.current.editing) return;
-      // Oyun kipinde (odaktaki görevin aktif tuş düzeni var) Ctrl+W / Ctrl+M oyuna gider: fareyi serbest bırakmak için basılı Ctrl + W ile ilerlemek oyunu kapatmasın.
-      if (isWindowManagerShortcut(e, { game: keymapRef.current.nodes.length > 0, layout: hasLayout(keymapRef.current.taskId, keymapRef.current.package) })) return;
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') return;
-      if (!win.focused && targetWindow === window) return;
-      if (keymapHandle(e, true)) return;
-      e.preventDefault();
-      injectDomKeyEvent(anchorId, e).catch((err) => {
-        console.error('[Keyboard:ERR ❌] Failed to inject (workspace):', err);
-      });
-    };
-
-    const onKeyUp = (e) => {
-      if (e.target.closest?.('input, textarea, select, [contenteditable]')) return;
-      if (keymapRef.current.editing) return;
-      keymapHandle(e, false);
-    };
-
-    const onPaste = (e) => {
-      if (e.target?.closest?.('input, textarea, select, [contenteditable]')) return;
-      if (keymapRef.current.editing) return;
-      if (!win.focused && targetWindow === window) return;
-      const text = e.clipboardData?.getData('text/plain');
-      if (text && touchRef.current) {
-        e.preventDefault();
-        touchRef.current.sendClipboard(text, true);
-      }
-    };
-
-    targetWindow.addEventListener('keydown', onKeyDown);
-    targetWindow.addEventListener('keyup', onKeyUp);
-    targetWindow.addEventListener('paste', onPaste);
-    return () => {
-      targetWindow.removeEventListener('keydown', onKeyDown);
-      targetWindow.removeEventListener('keyup', onKeyUp);
-      targetWindow.removeEventListener('paste', onPaste);
-    };
-  }, [anchorId, win.focused, win.frozen, hasLiveTasks]);
+      const frame = km.taskId && km.nodes.length > 0 ? km.getFrame() : null;
+      return Boolean(frame) && handleKeymapperInput(e, isDown, km.taskId, km.nodes, touchRef.current, frame.w, frame.h, frame);
+    },
+  });
 
   const vdW = win.vdW || 1920;
   const vdH = win.vdH || 1080;
@@ -301,12 +232,7 @@ export default function WorkspaceCanvas({ win }) {
     deviceH: vdH,
     deviceW: vdW,
     shouldSkipPinch: () => keymapRef.current.nodes.length > 0,   // game mode: Ctrl frees the mouse, the wheel only scrolls
-    getDeviceCoords: (e, canvas, rect) => {
-      const canvasResized = canvas.width && canvas.height && (canvas.width !== 300 || canvas.height !== 150);
-      const cw = canvasResized ? canvas.width : (win.streamW || canvas.width || vdW);
-      const ch = canvasResized ? canvas.height : (win.streamH || canvas.height || vdH);
-      return mapClickToDeviceCoords(e.clientX, e.clientY, rect, cw, ch, 'object-fill');
-    },
+    getDeviceCoords: (e) => toStreamCoords(e.clientX, e.clientY),
     deps: [anchorId, hasLiveTasks, win.streamW, win.streamH, vdW, vdH],
   });
 
@@ -330,51 +256,23 @@ export default function WorkspaceCanvas({ win }) {
   // küçülünce otomatik yoğunluklar ekrandaki boyuta uydurulup yeniden yazılıyordu: içerideki uygulamalar Workspace
   // penceresini her boyutlandırışta yeniden kuruluyordu.)
 
-  const gestureRef = useRef(null);
-  const moveRaf = useRef(null);
-  const DRAG_MIN_PX = 6;
-
-  // Dokunma → STREAM uzayı (scrcpy control protokolünün beklediği uzay).
-  // Çerçeve matematiğinin (VD uzayı, yukarıdaki viewport) aksine — ikisi
-  // KASITLI olarak ayrı. canvas.width/height decoder tarafından stream
-  // boyutuna set ediliyor, VideoCanvas.jsx'in yaptığının aynısı.
-  const toStreamCoords = (clientX, clientY) => {
-    const canvas = canvasRef.current;
-    if (!canvas) return { x: 0, y: 0 };
-    const rect = canvas.getBoundingClientRect();
-    const canvasResized = canvas.width && canvas.height && (canvas.width !== 300 || canvas.height !== 150);
-    const cw = canvasResized ? canvas.width : (win.streamW || canvas.width || vdW);
-    const ch = canvasResized ? canvas.height : (win.streamH || canvas.height || vdH);
-    return mapClickToDeviceCoords(clientX, clientY, rect, cw, ch, 'object-fill');
-  };
-
-  const endGesture = (e) => {
-    const g = gestureRef.current;
-    if (!g) return;
-    gestureRef.current = null;
-    if (moveRaf.current) {
-      cancelAnimationFrame(moveRaf.current);
-      moveRaf.current = null;
-    }
-    const clientX = e?.clientX ?? g.last?.clientX ?? g.startClient.x;
-    const clientY = e?.clientY ?? g.last?.clientY ?? g.startClient.y;
-    const p = toStreamCoords(clientX, clientY);
-    try {
-      if (e?.pointerId) canvasRef.current?.releasePointerCapture(e.pointerId);
-    } catch {}
-    // Öne alma beklenirken bırakıldıysa: dokunma bekleyenin ardından, down → up sırasıyla gider.
-    if (g.ready && !g.started) g.ready.then(() => touchRef.current?.up(p.x, p.y));
-    else touchRef.current?.up(p.x, p.y);
-  };
-
-  useReleaseWhenHidden(canvasRef, () => {
-    if (gestureRef.current) endGesture(null);
-    if (focusedTaskId) releaseKeymapperInput(focusedTaskId, touchRef.current);
-    touchRef.current?.releaseAll();
-  });
+  // Dokunma → STREAM uzayı (scrcpy control protokolünün beklediği uzay). Çerçeve matematiğinin (VD uzayı, yukarıdaki viewport)
+  // aksine — ikisi KASITLI olarak ayrı. canvas.width/height decoder tarafından stream boyutuna set ediliyor.
+  function toStreamCoords(clientX, clientY) {
+    const box = streamBox();
+    if (!box) return { x: 0, y: 0 };
+    return mapClickToDeviceCoords(clientX, clientY, canvasRef.current.getBoundingClientRect(), box.cw, box.ch, 'object-fill');
+  }
 
   // Hover (Ctrl basılıyken fare üstte): odaktaki görevin tuş düzeni (oyun kipi) ya da düzenleyici varsa kapalı.
   const hover = useHoverInject({ touchRef, enabled: !keymapEditing && keymapNodes.length === 0 });
+  const gesture = usePhoneGesture({ canvasRef, touchRef, toPhone: toStreamCoords, hover, fps: win.fps });
+
+  useReleaseWhenHidden(canvasRef, () => {
+    gesture.end(null);
+    if (focusedTaskId) releaseKeymapperInput(focusedTaskId, touchRef.current);
+    touchRef.current?.releaseAll();
+  });
 
   const onPointerDown = (e) => {
     if (e.button !== 0) return;
@@ -386,19 +284,18 @@ export default function WorkspaceCanvas({ win }) {
     let pressedTask = null;
     let raised = null;
     if (canvasRect && viewport.scale > 0) {
-      const pressed = workspaceTaskAt(
-        useWindowStore.getState().windows.find((w) => w.isEcoWorkspace)?.tasks,
+      const store = useWindowStore.getState();
+      pressedTask = workspaceTaskAt(
+        store.windows.find((w) => w.isEcoWorkspace)?.tasks,
         (e.clientX - canvasRect.left) / viewport.scale,
         (e.clientY - canvasRect.top) / viewport.scale,
-      );
-      pressedTask = pressed || null;
-      if (pressed) {
-        const store = useWindowStore.getState();
+      ) || null;
+      if (pressedTask) {
         // Başlığa basmak gibi: basılan görev odağa ve çerçeve sırasının önüne geçer (yoksa arkadaki görevin çerçevesi ön planda
         // kalırdı); backend de onu Android'in gerçek yığınında öne alır (verifyWorkspaceTask).
-        const focusChanged = store.windows.find((w) => w.isEcoWorkspace)?.focusedTaskId !== pressed.windowId;
-        if (focusChanged) store.focusWorkspaceTask(pressed.windowId);
-        const verifying = store.verifyWorkspaceTask(pressed.windowId);
+        const focusChanged = store.windows.find((w) => w.isEcoWorkspace)?.focusedTaskId !== pressedTask.windowId;
+        if (focusChanged) store.focusWorkspaceTask(pressedTask.windowId);
+        const verifying = store.verifyWorkspaceTask(pressedTask.windowId);
         // Odağı DEĞİŞTİREN basışta dokunma, öne alma Android'de tamamlanana kadar bekler (en çok RAISE_WAIT_MS): başlığa basmak
         // cihaza hiç dokunma göndermez, içeriğe basış ise dokunmayı hâlâ ARKADAKİ pencereye gönderirken öne alma yarışırdı.
         if (focusChanged) raised = Promise.race([verifying, new Promise((resolve) => setTimeout(resolve, RAISE_WAIT_MS))]);
@@ -407,60 +304,7 @@ export default function WorkspaceCanvas({ win }) {
     // Fareyle bakış açıkken ODAKTAKİ görevde tıklama dokunma değildir (ilk tıklama fareyi yakalar; yakalıyken sol tık düzendeki
     // tuşa gider). Fare zaten yakalıysa konum anlamsızdır. Başka göreve ya da boşluğa tıklama normal çalışır (odak değişir).
     if ((mouseLook.status === 'locked' || (pressedTask && pressedTask.windowId === focusedTaskId)) && mouseLook.claimPointer(e)) return;
-    try { canvasRef.current?.setPointerCapture(e.pointerId); } catch {}
-    const p = toStreamCoords(e.clientX, e.clientY);
-    const g = { startClient: { x: e.clientX, y: e.clientY }, last: e, moved: false, started: false, ready: null };
-    gestureRef.current = g;
-    g.sendDown = () => {
-      if (g.started) return;
-      g.started = true;
-      touchRef.current?.down(p.x, p.y);
-    };
-    if (raised) g.ready = raised.then(g.sendDown);   // basış bırakılırsa endGesture aynı sırayı korur (down → up)
-    else g.sendDown();
-
-    const ownerWin = canvasRef.current?.ownerDocument?.defaultView || window;
-    const onGlobalUp = (ev) => {
-      ownerWin.removeEventListener('pointerup', onGlobalUp);
-      ownerWin.removeEventListener('pointercancel', onGlobalUp);
-      ownerWin.removeEventListener('blur', onGlobalBlur);
-      endGesture(ev);
-    };
-
-    const onGlobalBlur = () => {
-      ownerWin.removeEventListener('pointerup', onGlobalUp);
-      ownerWin.removeEventListener('pointercancel', onGlobalUp);
-      ownerWin.removeEventListener('blur', onGlobalBlur);
-      endGesture(null);
-    };
-
-    ownerWin.addEventListener('pointerup', onGlobalUp);
-    ownerWin.addEventListener('pointercancel', onGlobalUp);
-    ownerWin.addEventListener('blur', onGlobalBlur);
-  };
-
-  const onPointerMove = (e) => {
-    const g = gestureRef.current;
-    if (!g) {
-      hover.move(e, () => toStreamCoords(e.clientX, e.clientY), win.fps);
-      return;
-    }
-    const dx = e.clientX - g.startClient.x;
-    const dy = e.clientY - g.startClient.y;
-    if (!g.moved && Math.hypot(dx, dy) < DRAG_MIN_PX) return;
-    g.moved = true;
-    g.last = e;
-    if (!g.started) return;   // dokunma henüz gitmedi (öne alma bekleniyor): down'dan önce move gönderilmez
-    const p = toStreamCoords(e.clientX, e.clientY);
-    touchRef.current?.move(p.x, p.y);
-  };
-
-  const onPointerUp = (e) => {
-    endGesture(e);
-  };
-
-  const onPointerCancel = (e) => {
-    endGesture(e);
+    gesture.begin(e, raised);
   };
 
   useEffect(() => {
@@ -509,10 +353,7 @@ export default function WorkspaceCanvas({ win }) {
           height: viewport.videoH,
         }}
         onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={onPointerUp}
-        onPointerLeave={hover.cancel}
+        {...gesture.handlers}
       />
       <MouseLookBadge status={mouseLook.status} />
       {!hasLiveTasks && <div className="absolute inset-0 bg-video-backdrop" />}

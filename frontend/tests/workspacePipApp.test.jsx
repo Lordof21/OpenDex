@@ -29,7 +29,7 @@ vi.mock('../src/startup/BootSplash.jsx', async () => {
   const { useEffect } = await import('react');
   return { default: ({ onReady }) => { useEffect(() => { onReady(); }, [onReady]); return null; } };
 });
-vi.mock('../src/media/videoDecoder.js', () => ({ WindowVideoDecoder: class { connect() {} destroy() {} } }));
+vi.mock('../src/media/videoDecoder.js', () => ({ WindowVideoDecoder: class { setVisible() {} connect() {} destroy() {} } }));
 vi.mock('../src/input/touchInject.js', () => ({
   WindowTouchSocket: class { connect() { return this; } destroy() {} down() {} move() {} up() {} sendClipboard() {} },
   mapClickToDeviceCoords: () => ({ x: 0, y: 0 }),

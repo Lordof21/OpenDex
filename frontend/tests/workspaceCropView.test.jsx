@@ -18,6 +18,7 @@ vi.mock('../src/settings/settingsApi.js', () => ({
 globalThis.__cropDecoders = [];
 vi.mock('../src/media/videoDecoder.js', () => ({
   WindowVideoDecoder: class {
+    setVisible() {}
     constructor(canvas, opts) {
       globalThis.__cropDecoders.push(opts);
     }
