@@ -5,6 +5,8 @@ is in `git log` (mostly in Turkish).
 
 ## [Unreleased]
 
+## [0.9.5] - not published yet
+
 ### Added
 
 - **The phone's notifications in Windows** (off by default, *Settings › Power & device › Windows*). A notification that arrives on the phone shows as a Windows notification under its app's name and icon (what is already on the phone joins Windows' notification center quietly, without a banner or a sound); a click opens the app at that message. Removing it on one side removes it on the other. A chat or a download is one card that is updated, not a stack; what was silent on the phone is silent on the PC. A ringing call has *Answer* and *Decline* and goes away when the caller hangs up; a ringing alarm has the clock's own buttons; a message with a one-time code has a *Copy* button for the code. Locking the PC or pressing the panic key takes them all off Windows, as does disconnecting the phone. *Hide the content* leaves only the app's name.
@@ -24,6 +26,11 @@ is in `git log` (mostly in Turkish).
 
 ### Changed
 
+- **Windows nobody can see stop drawing.** A window that is minimized, behind a maximized or full-screen one, or in a hidden page keeps decoding (so it is current the moment it is shown) but paints once a second at most; a taskbar preview of it shows it live again while the preview is open. The thumbnails behind the taskbar previews are no longer re-captured every few seconds when no preview is open.
+- **Less GPU work for a picture shown at its own size.** The mip chain behind the sharp downscale is only built when the picture is at least twice as large as its window; at about 1:1 the plain filter is used.
+- **The tray panel gives its memory back after a minute hidden** (WebView2's memory target goes to *low*, back to normal when it is shown), like the desktop does after a while idle.
+- **The window layer is the only part of the app that follows the list of windows.** Moving, focusing or resizing a window no longer re-renders the rest of the desktop.
+- **One place for what was written several times (no change to look at):** the media clock (one function for "where is this track now"), the touch / keyboard / paste / mouse-look input of a window (`window/phoneInput.js`), the PiP chrome (`usePipChrome`), the socket life-cycle (`lib/socketLife.js`), the quick toggles and volumes on the backend (`device/quick_controls.py`) and the background-task helper (`spawn_background`). The dead code that was found along the way is gone.
 - **A PiP opens on the live picture instead of replaying the last seconds fast.** A client that joins a running stream is sent the cached frames since the last keyframe; they were painted as they were decoded, so up to 12 seconds of old video ran by in 2–3 seconds. The backend now says how many frames are cached ones (`{"replay": N}` on `/ws/video/{id}`), the client decodes them without painting, and the cache itself is 120 frames (about 2 s) instead of 720: less memory held per window, less to decode on joining. Past that a joining client asks the encoder for a keyframe, as before.
 - **Resizing a window no longer asks the phone for a second keyframe.** The new size's config packet made the decoder reset itself, and the reset asked for a keyframe that was already on its way (one extra full picture, every resize).
 - **Clicking the window that already has the focus no longer tells the backend each time.** It is told on a switch at once, and for the focused window at most every 5 s (the request is also what reopens an app that was left from inside its window).
@@ -65,6 +72,7 @@ is in `git log` (mostly in Turkish).
 
 ### Fixed
 
+- **The desktop's right-click menu is no longer cut off by the taskbar.** Its height was guessed (340 px); it is measured now, and the menu and its sub-menu are moved up or left until the whole of them is on the desktop.
 - **"Both" sound no longer breaks up on the phone.** The phone's copy played through Android's deep buffer (about a quarter of a second late) while it was asked to play after 80 ms, so nearly every piece was dropped as late. It now uses the low-latency output, and when a headset still cannot keep up, both sides are delayed to what it can do, without calibrating by hand.
 - **Ctrl and Shift work with the arrow keys in a DeX window:** by word, select, delete a word. The Home key moves to the start of the line (it used to press Android's home button), and AltGr characters such as @ can be typed.
 - **A phone app's shortcut no longer lends its icon to the DeX window.** Started from such a shortcut, the whole of OpenDeX sat on the taskbar under that app's icon; and an app that had waited for the phone now opens in a window of its own, not on the DeX desktop.
