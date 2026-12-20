@@ -125,6 +125,27 @@ describe('tray panel media page', () => {
       expect(names()).toEqual(before);
     });
 
+    it('a small round tab shows how far into its track that stream is, as a ring; the chosen one and a stream of unknown length do not', () => {
+      const known = other('YouTube', false);   // 25 % in
+      render(many([session(), known, { ...other('Radyo', false), durationMs: 0, positionMs: 0, progress: 0 }]));
+      const ring = within(screen.getByRole('tab', { name: 'YouTube: YouTube parçası' })).getByTestId('media-tab-ring');
+      const [, bar] = ring.querySelectorAll('circle');
+      const C = 2 * Math.PI * 13.25;
+      expect(Number(bar.getAttribute('stroke-dashoffset'))).toBeCloseTo(C * 0.75, 0);
+      // the head dot sits on the arc's end: a quarter of the way round (25 %) is 90 degrees
+      expect(within(screen.getByRole('tab', { name: 'YouTube: YouTube parçası' })).getByTestId('media-tab-ring-head').style.transform).toBe('rotate(90deg)');
+      expect(within(screen.getByRole('tab', { selected: true })).queryByTestId('media-tab-ring')).toBeNull();
+      expect(within(screen.getByRole('tab', { name: 'Radyo: Radyo parçası' })).queryByTestId('media-tab-ring')).toBeNull();
+    });
+
+    it('the tabs are liquid glass, with no blur of their own to animate (hover is scale and sheen in the stylesheet)', () => {
+      render(many([session(), other('Chrome', false)]));
+      for (const tab of screen.getAllByRole('tab')) {
+        expect(tab.className).toContain('liquid-glass');
+        expect(tab.className).not.toMatch(/backdrop-blur|hover:bg-/);
+      }
+    });
+
     it('only the other streams that are playing carry the equalizer', () => {
       render(many([session(), other('Chrome', false), other('YouTube', true)]));
       expect(screen.getAllByTestId('media-tab-playing')).toHaveLength(1);
@@ -197,12 +218,13 @@ describe('tray panel media page', () => {
         expect(f.onSelect).not.toHaveBeenCalled();
       });
 
-      it('the position bar has a row of its own, below the name and the buttons', () => {
+      it('is the very same row as in "Diğer akışlar": the bar takes the sub-line\'s place, the transport is the shared one on a glass tone', () => {
         open();
-        const drawer = peek().querySelector('.media-peek-drawer');
-        expect(drawer).toContainElement(within(peek()).getByRole('slider'));
-        expect(drawer).not.toContainElement(within(peek()).getByRole('button', { name: 'Duraklat' }));
-        expect(peek()).toHaveTextContent('Sanatçı');
+        const card = peek();
+        expect(card.querySelector('.media-row')).not.toBeNull();
+        expect(within(card).getByTestId('session-row-scrubber')).toContainElement(within(card).getByRole('slider'));
+        expect(card.querySelector('.media-transport[data-tone="glass"]')).not.toBeNull();
+        expect(card.querySelector('.media-row-sub')).toHaveTextContent('Sanatçı');
       });
 
       it.each([['Önceki parça', -1], ['Sonraki parça', 1]])('%s skips that stream, not the one on the page', (name, dir) => {

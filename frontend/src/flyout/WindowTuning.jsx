@@ -3,6 +3,11 @@
 // is one section with four modes rather than four blocks. Pressing a way puts it in force at once, carrying the picture over:
 // Manual starts at the DPI shown now, Area at the dp that gives the same picture, Automatic at its level nearest to it — so a
 // switch alone moves nothing by surprise, and no "Apply" is needed.
+//
+// Dynamic DP is on while the density follows the window's size (Automatic, Area, Phone) and OFF while it is a fixed figure (Manual). While it
+// is off the section SAYS so, and nothing it offers takes effect by itself: the fixed DPI's slider and the other ways are a draft (with the DPI
+// they would give) until "Apply" / "Apply and turn on" — someone setting a value may want it to take effect only when it is right (and a
+// stream renegotiated at every stop of a slider showed a broken picture).
 import React, { useEffect, useState } from 'react';
 import { LayoutGroup, motion, MotionConfig } from 'framer-motion';
 import { Gauge, Globe, Grid2x2, Plus, Ruler, SlidersHorizontal, Smartphone, Sparkles, X } from 'lucide-react';
@@ -14,6 +19,7 @@ import { AUTO_DENSITY_LEVELS } from '../window/windowStore.js';
 import { SETTINGS_MAX_DPI, SETTINGS_MIN_DPI, customModeOf, customResolutionOf, customSizeIssue, CUSTOM_RESOLUTION_MAX, CUSTOM_RESOLUTION_MIN } from '../window/windowMath/index.js';
 import { addCustomResolution, customResolutionLabel, loadCustomResolutions, removeCustomResolution } from '../window/customResolutions.js';
 import { RollingNumber } from '../ui/RollingNumber.jsx';
+import { cn } from '../lib/utils.js';
 import { t } from '../i18n/index.js';
 import { useFlyoutStore } from './flyoutStore.js';
 import { Chip, Segmented, Slider } from './parts.jsx';
@@ -61,6 +67,9 @@ export function Density({ win, view, live, open, onOpen }) {
   const [preview, setPreview] = useState(null);      // the slider under the finger
   // The way just pressed, until the window reports it (the store answers after the phone is asked): the ink moves at once.
   const [asked, setAsked] = useState(null);          // { mode, value }
+  // While dynamic DP is off: the way and value being set up, NOT in force. { mode, value } or null.
+  const [draft, setDraft] = useState(null);
+  useEffect(() => { setDraft(null); }, [win.id]);    // a draft belongs to its window: another window in focus starts clean
   const ready = useSystemStore((s) => Number(s.deviceProfile?.phone_density) > 0);
   const off = !view.smartResize;
   const applied = view.policy.mode;
@@ -92,13 +101,37 @@ export function Density({ win, view, live, open, onOpen }) {
     }
     return null;
   };
+  const fixed = applied === 'custom' && !off;       // dynamic DP is off: the DPI is a fixed figure
+  useEffect(() => {
+    if (!fixed && draft) setDraft(null);            // it is on (or gone): nothing is waiting any more
+  }, [fixed, draft]);
   const choose = (next) => () => {
+    if (fixed) {
+      // Off stays off: another way (or a new fixed DPI) is only SET UP here; "Apply" / "Apply and turn on" puts it in force.
+      setDraft(next === 'custom' ? null : { mode: next, value: startOf(next) });
+      return;
+    }
     if (next === mode) return;
     const value = startOf(next);
     apply(policyFor(next, value), value);
   };
-  const pick = (value) => apply(policyFor(mode, value), value);
-  const chosenValue = asked ? asked.value : { auto: view.level, custom: view.dpi, target: view.targetDp, phone: null }[mode];
+  const turnOn = (policy, value) => {
+    setDraft(null);
+    apply(policy, value);
+  };
+  // The way whose controls are showing: the draft's while one is being set up.
+  const shownMode = draft ? draft.mode : mode;
+  const pick = (value) => {
+    if (!fixed) return apply(policyFor(mode, value), value);
+    const way = draft ? draft.mode : 'custom';
+    // The fixed DPI put back where it is: nothing is waiting any more.
+    setDraft(way === 'custom' && value === view.dpi ? null : { mode: way, value });
+    return undefined;
+  };
+  const chosenValue = draft
+    ? draft.value
+    : asked ? asked.value : { auto: view.level, custom: view.dpi, target: view.targetDp, phone: null }[mode];
+  const draftDpi = draft ? (draft.mode === 'custom' ? draft.value : figuresFor(policyFor(draft.mode, draft.value)).dpi) : null;
   // What the figures say: the window as it is, as it is about to be, or as the slider under the finger would make it.
   const shown = asked || (preview != null && mode === 'target')
     ? figuresFor(policyFor(mode, mode === 'target' ? preview ?? chosenValue : chosenValue))
@@ -133,9 +166,22 @@ export function Density({ win, view, live, open, onOpen }) {
         />
       </div>
       {off ? (
-        <motion.p {...REVEAL} className={note}>{t('taskbar.gercek_cozunurluk_kapali_dpi_ve')}</motion.p>
+        <>
+          <DynamicState on={false} />
+          <motion.p {...REVEAL} className={note}>{t('taskbar.gercek_cozunurluk_kapali_dpi_ve')}</motion.p>
+        </>
       ) : (
         <>
+          <DynamicState
+            on={!fixed}
+            draft={Boolean(draft)}
+            dpi={view.dpi}
+            draftDpi={draftDpi}
+            draftTurnsOn={Boolean(draft) && draft.mode !== 'custom'}
+            onTurnOn={() => { const value = startOf('auto'); turnOn(policyFor('auto', value), value); }}
+            onApply={() => draft && turnOn(policyFor(draft.mode, draft.value), draft.value)}
+            onDiscard={() => setDraft(null)}
+          />
           <div role="group" aria-label={t('taskbar.yogunluk_kipi')} className="grid shrink-0 grid-cols-4 gap-1">
             {modes.map((item) => (
               <Tile
@@ -146,13 +192,14 @@ export function Density({ win, view, live, open, onOpen }) {
                 label={item.name}
                 disabled={item.disabled}
                 chosen={mode === item.value}
+                looking={Boolean(draft) && draft.mode === item.value}
                 onClick={choose(item.value)}
                 inkId="density-mode"
               />
             ))}
           </div>
-          <motion.div key={mode} {...REVEAL} className="flex min-h-0 flex-1 flex-col justify-center gap-1.5">
-            {mode === 'auto' && (
+          <motion.div key={shownMode} {...REVEAL} className="flex min-h-0 flex-1 flex-col justify-center gap-1.5">
+            {shownMode === 'auto' && (
               <Segmented
                 label={t('common.oto')}
                 value={chosenValue}
@@ -160,23 +207,59 @@ export function Density({ win, view, live, open, onOpen }) {
                 options={AUTO_DENSITY_LEVELS.map((level) => ({ value: level, label: shortLevel(level) }))}
               />
             )}
-            {mode === 'custom' && (
+            {shownMode === 'custom' && (
               <>
                 <Slider label={t('common.ozel_dpi_yogunlugu')} unit="DPI" min={SETTINGS_MIN_DPI} max={SETTINGS_MAX_DPI} step={2} value={chosenValue} onPreview={setPreview} onCommit={pick} />
                 <Presets items={DPI_PRESETS} current={chosenValue} onPick={pick} />
               </>
             )}
-            {mode === 'target' && (
+            {shownMode === 'target' && (
               <>
                 <Slider label={t('common.mantiksal_alan_target_dp')} unit="dp" min={DP_MIN} max={DP_MAX} step={10} value={chosenValue} onPreview={setPreview} onCommit={pick} />
                 <Presets items={TARGET_DP} current={chosenValue} onPick={pick} />
               </>
             )}
-            {mode === 'phone' && <p className="px-1 text-center text-[11.5px] leading-4 text-muted-foreground">{t('taskbar.telefondaki_duzenle_acilir_dpi_target')}</p>}
+            {shownMode === 'phone' && <p className="px-1 text-center text-[11.5px] leading-4 text-muted-foreground">{t('taskbar.telefondaki_duzenle_acilir_dpi_target')}</p>}
           </motion.div>
         </>
       )}
     </Section>
+  );
+}
+
+/**
+ * Says so when dynamic DP is OFF for this window, and is the one explicit way to turn it on. While it is on there is nothing to say: it is the
+ * normal state, and the row's height is what the page has no room for. Off with a draft shows what the DPI would become; nothing here is
+ * applied until the button is pressed.
+ */
+function DynamicState({ on, draft = false, dpi, draftDpi, draftTurnsOn = false, onTurnOn, onApply, onDiscard }) {
+  if (on) return null;
+  // ONE row (the section has no room to scroll): the state, and what matters with it — the fixed DPI while off, the DPI a draft would give.
+  const label = draft && draftDpi != null
+      ? t(draftTurnsOn ? 'taskbar.dinamik_dp_taslak_not' : 'taskbar.dinamik_dp_taslak_sabit', { dpi: draftDpi })
+      : `${t('taskbar.dinamik_dp_kapali')}${dpi != null ? ` · ${dpi} DPI` : ''}`;
+  return (
+    <div className="shrink-0" data-dynamic-dp="off">
+      <div className="flex h-7 items-center gap-2 rounded-xl bg-muted pl-3 pr-1">
+        <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-muted-foreground/60" />
+        <span role="status" title={!draft ? t('taskbar.dinamik_dp_sabit', { dpi }) : undefined} className="min-w-0 flex-1 truncate text-[11.5px] font-semibold text-foreground">{label}</span>
+        {!draft && onTurnOn && (
+          <button type="button" onClick={onTurnOn} className="h-6 shrink-0 cursor-pointer rounded-lg bg-primary px-2.5 text-[11px] font-semibold text-primary-foreground outline-none transition-transform active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-ring">
+            {t('taskbar.dinamik_dp_ac')}
+          </button>
+        )}
+        {draft && (
+          <>
+            <button type="button" onClick={onDiscard} className="h-6 shrink-0 cursor-pointer rounded-lg px-2 text-[11px] font-semibold text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+              {t('common.vazgec')}
+            </button>
+            <button type="button" onClick={onApply} className="h-6 shrink-0 cursor-pointer rounded-lg bg-primary px-2.5 text-[11px] font-semibold text-primary-foreground outline-none transition-transform active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-ring">
+              {draftTurnsOn ? t('taskbar.dinamik_dp_uygula') : t('flyout.uygula')}
+            </button>
+          </>
+        )}
+      </div>
+    </div>
   );
 }
 

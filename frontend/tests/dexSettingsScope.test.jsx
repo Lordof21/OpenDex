@@ -167,17 +167,20 @@ describe('DexSettings — sekmeler ve kapsam', () => {
 });
 
 describe('DexSettings — yoğunluk yalnız odaktaki pencereye', () => {
-  it('Elle kipinde hazır değer YALNIZ odaktaki pencereye yazılır; odak değişince öteki pencereye', () => {
+  it('Elle kipinde (Dinamik DP kapalı) hazır değer önce taslak olur; «Uygula» YALNIZ odaktaki pencereye yazar; odak değişince öteki pencereye', () => {
     setWindows([{ ...WIN_A, dpiPolicy: { mode: 'custom', dpi: 200 } }, { ...WIN_B, dpiPolicy: { mode: 'custom', dpi: 200 } }]);
     renderPanel();
     const spyA = spyOn('setWindowDpiPolicy');
     fireEvent.click(within(pane('window')).getByRole('button', { name: '240 DPI' }));
+    expect(spyA).not.toHaveBeenCalled();                                              // off: a value is a draft until applied
+    fireEvent.click(within(pane('window')).getByRole('button', { name: 'Uygula' }));
     expect(spyA).toHaveBeenCalledTimes(1);
     expect(spyA).toHaveBeenCalledWith('wa', { mode: 'custom', dpi: 240 });
 
     setWindows([{ ...WIN_A, focused: false, dpiPolicy: { mode: 'custom', dpi: 200 } }, { ...WIN_B, focused: true, dpiPolicy: { mode: 'custom', dpi: 200 } }]);
     const spyB = spyOn('setWindowDpiPolicy');
     fireEvent.click(within(pane('window')).getByRole('button', { name: '220 DPI' }));
+    fireEvent.click(within(pane('window')).getByRole('button', { name: 'Uygula' }));
     expect(spyB).toHaveBeenLastCalledWith('wb', { mode: 'custom', dpi: 220 });
   });
 

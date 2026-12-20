@@ -181,7 +181,8 @@ function WindowPage({ win, windows, live, open, onToggle }) {
   });
   return (
     <Scroll>
-      <Switcher windows={windows} target={win} />
+      {/* One window: the first tab already shows which app it is (its icon), a lone chip would only cost the page 46 px. */}
+      {windows.length > 1 && <Switcher windows={windows} target={win} />}
       {/* Keyed by the window: a slider mid-way or a way being looked at never carries over to another one. */}
       <LayoutGroup id={`dex-${win.id}`} key={win.id}>
         <Density win={win} view={view} live={live} open={open === 'density'} onOpen={() => onToggle('density')} />

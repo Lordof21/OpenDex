@@ -195,6 +195,26 @@ describe('MediaCenter — Afiş', () => {
     expect(f.onSelect).toHaveBeenCalledWith('c');
   });
 
+  it('satırın önceki / sonraki düğmeleri oynat düğmesinin grubunda: yalnız O oturumu atlatır, seçmez, oynatmaz', () => {
+    const { f } = mount([sess('a', { is_playing: true }), sess('b'), sess('c')]);
+    const sheet = within(screen.getByRole('region', { name: 'Diğer aktif akışlar' }));
+    const rowB = sheet.getByRole('button', { name: /Şarkı b —/ }).closest('.media-row');
+    const group = rowB.querySelector('.media-transport');
+    const play = within(rowB).getByRole('button', { name: 'Oynat' });
+    expect(group).toContainElement(play);
+    const prev = within(group).getByRole('button', { name: 'Önceki parça' });
+    const next = within(group).getByRole('button', { name: 'Sonraki parça' });
+    // one capsule, in this order: previous · play · next (play in the middle)
+    const capsule = group.querySelector('.media-transport-capsule');
+    expect([...capsule.querySelectorAll('button')]).toEqual([prev, play, next]);
+    fireEvent.click(next);
+    fireEvent.click(prev);
+    expect(f.onStep).toHaveBeenNthCalledWith(1, 1, expect.objectContaining({ id: 'b' }));
+    expect(f.onStep).toHaveBeenNthCalledWith(2, -1, expect.objectContaining({ id: 'b' }));
+    expect(f.onSelect).not.toHaveBeenCalled();
+    expect(f.onToggle).not.toHaveBeenCalled();
+  });
+
   it('boş sahnede kısayollar bir şey yapmaz', () => {
     const { f } = mount([]);
     key(screen.getByRole('dialog', { name: 'Medya merkezi' }), 'k');

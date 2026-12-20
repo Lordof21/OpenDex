@@ -5,6 +5,7 @@ import React, { useEffect, useRef } from 'react';
 import { ArrowUpRight, Music2 } from 'lucide-react';
 import AppIcon from '../../ui/AppIcon.jsx';
 import { Equalizer } from '../../ui/media/Equalizer.jsx';
+import { useSessionClock } from '../../ui/media/useSessionClock.js';
 import { rovingKeys } from '../../ui/rovingKeys.js';
 import { cn } from '../../lib/utils.js';
 import { t } from '../../i18n/index.js';
@@ -18,7 +19,44 @@ export function useStableOrder(sessions) {
   return order.current.map((id) => sessions.find((s) => s.id === id));
 }
 
-const TAB = 'relative flex h-8 shrink-0 cursor-pointer items-center rounded-full outline-none transition-[background-color,color,transform] duration-200 focus-visible:ring-2 focus-visible:ring-ring';
+// Liquid glass (index.css `.liquid-glass`), the same as the back button and the chips on the cover. The blur is the same at rest and
+// under the pointer; hover swells it a little and brightens the sheen. Keyboard focus is an outline (a ring would replace its edges).
+const TAB = 'liquid-glass relative flex h-8 shrink-0 cursor-pointer items-center rounded-full text-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring';
+
+/**
+ * How far into its track a stream is, as a ring round the small icon inside the round tab (the icon says the app, the ring says where
+ * it is). Drawn to be read at a glance: a 3 px arc in the panel's accent colour over a clearly visible track, starting at 12 o'clock and
+ * running clockwise, with a dot at its head so the end is never a guess. The icon is a little smaller than the tab so the ring has room.
+ * Nothing for a stream whose length is unknown (a live one): there is nothing to measure. The page's own stream has its position bar.
+ */
+export const TAB_ICON_PX = 18;
+export function TabRing({ session }) {
+  const { percent, durationMs } = useSessionClock(session);
+  if (!(durationMs > 0)) return null;
+  const R = 13.25;
+  const C = 2 * Math.PI * R;
+  const shown = Math.min(100, Math.max(0, percent));
+  return (
+    <svg viewBox="0 0 32 32" className="pointer-events-none absolute inset-0 size-8 -rotate-90" aria-hidden="true" data-testid="media-tab-ring">
+      <circle cx="16" cy="16" r={R} fill="none" strokeWidth="3" className="stroke-foreground/25" />
+      <circle
+        cx="16"
+        cy="16"
+        r={R}
+        fill="none"
+        strokeWidth="3"
+        strokeLinecap="round"
+        className="stroke-[var(--media-ink)] transition-[stroke-dashoffset] duration-[250ms] ease-linear"
+        strokeDasharray={C}
+        strokeDashoffset={C * (1 - shown / 100)}
+      />
+      {/* the head: a dot on the arc's end (the group turns about the centre, the dot sits at 3 o'clock of the unturned ring) */}
+      <g style={{ transform: `rotate(${shown * 3.6}deg)`, transformOrigin: '16px 16px', transition: 'transform 250ms linear' }} data-testid="media-tab-ring-head">
+        <circle cx={16 + R} cy="16" r="2.4" className="fill-[var(--media-ink)] stroke-background" strokeWidth="1" />
+      </g>
+    </svg>
+  );
+}
 
 function Icon({ session, size }) {
   return session.package
@@ -87,13 +125,14 @@ export function SessionTabs({ sessions, activeId, onSelect, onOpenApp, onToggle,
               className={cn(
                 TAB,
                 chosen
-                  ? 'group/app max-w-[156px] gap-1.5 bg-background/90 pl-1 pr-2.5 text-[11.5px] font-semibold text-foreground shadow-[0_2px_12px_rgba(0,0,0,0.16)]'
-                  : 'w-8 justify-center bg-scrim/45 text-scrim-foreground hover:bg-scrim/65 active:scale-90',
-                // whose mini player is open
-                session.id === peeked?.id && 'bg-scrim/65 ring-2 ring-scrim-foreground/80',
+                  ? 'group/app max-w-[156px] gap-1.5 pl-1 pr-2.5 text-[11.5px] font-semibold shadow-[0_2px_12px_rgba(0,0,0,0.16)]'
+                  : 'w-8 justify-center active:scale-90',
+                // whose mini player is open: the tab stands out a little (an outline would read as a second ring)
+                session.id === peeked?.id && 'scale-110',
               )}
             >
-              <Icon session={session} size={chosen ? 24 : 22} />
+              {!chosen && <TabRing session={session} />}
+              <Icon session={session} size={chosen ? 24 : TAB_ICON_PX} />
               {chosen ? (
                 <>
                   <span className="truncate">{session.source}</span>

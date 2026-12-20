@@ -12,7 +12,7 @@
 
 import React, { forwardRef, useCallback, useContext, useEffect, useMemo, useRef } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
-import { ArrowUpRight, Pause } from 'lucide-react';
+import { ArrowUpRight, ExternalLink, Pause } from 'lucide-react';
 import { EmbeddedPanel, PanelShell } from '../PanelShell.jsx';
 import RouteChip from '../RouteChip.jsx';
 import AppIcon from '../../ui/AppIcon.jsx';
@@ -21,6 +21,7 @@ import { useArtAccent } from '../../ui/media/mediaAccent.js';
 import { useSessionClock } from '../../ui/media/useSessionClock.js';
 import { useSystemStore } from '../../state/systemStore.js';
 import { getAlbumArtUrl } from '../../lib/utils.js';
+import { describeLink, openPageOnPc, usePackagePageLink } from '../../links/pageLinks.js';
 import { PosterArt } from './PosterArt.jsx';
 import { TrackHeadline } from './TrackHeadline.jsx';
 import { Transport } from './Transport.jsx';
@@ -33,8 +34,9 @@ import { riseEnter, stageVariants } from './choreography.js';
 import { cn } from '../../lib/utils.js';
 import { t } from '../../i18n/index.js';
 
-// Kapağın üstündeki rozetler: scrim zemin (blur yok — altında kapak kayıyor), açık metin; iki temada aynı okunur.
-const ART_CHIP = 'h-7 bg-scrim/45 text-scrim-foreground hover:bg-scrim/65';
+// Kapağın üstündeki rozetler: sıvı cam (index.css `.liquid-glass`), geri düğmesi ve sekmelerle aynı. Bulanıklık hiç animasyonlanmaz;
+// hover yalnız ölçeği ve parlaklığı değiştirir. Konumlanmış olmalıdır (yansımalar içine çizilir).
+export const ART_CHIP = 'liquid-glass relative h-7 text-foreground';
 
 function AppChip({ session, onOpenApp }) {
   return (
@@ -42,7 +44,7 @@ function AppChip({ session, onOpenApp }) {
       type="button"
       disabled={!session.package}
       onClick={() => onOpenApp?.(session.package)}
-      className={`group/app inline-flex min-w-0 max-w-[60%] cursor-pointer items-center gap-1.5 rounded-full pl-1 pr-2.5 text-[11.5px] font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default ${ART_CHIP}`}
+      className={`group/app inline-flex min-w-0 max-w-[60%] cursor-pointer items-center gap-1.5 rounded-full pl-1 pr-2.5 text-[11.5px] font-semibold outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-default ${ART_CHIP}`}
       data-tooltip={t('taskbar.source_uygulamasina_git', { source: session.source })}
       data-tooltip-position="bottom"
       data-tooltip-align="start"
@@ -51,6 +53,30 @@ function AppChip({ session, onOpenApp }) {
       {session.package ? <AppIcon pkg={session.package} size={20} className="shrink-0 rounded-full" /> : null}
       <span className="truncate">{session.source}</span>
       <ArrowUpRight className="size-3 shrink-0 opacity-60 transition-transform duration-150 group-hover/app:-translate-y-px group-hover/app:translate-x-px" aria-hidden="true" />
+    </button>
+  );
+}
+
+/**
+ * "PC'de aç": çalan uygulama gösterdiği sayfanın adresini bildiriyorsa (YouTube: izlenen video ve saniye) sayfa bilgisayarın tarayıcısında
+ * açılır, telefondaki oynatma durur. Bildirmeyen uygulamada (müzik uygulamaları) düğme hiç görünmez.
+ */
+function PcChip({ session }) {
+  const link = usePackagePageLink(session.package, Boolean(session.package), session.title);
+  if (!link) return null;
+  const label = t('links.pc_de_ac');
+  return (
+    <button
+      type="button"
+      onClick={() => openPageOnPc({ package: session.package }, link)}
+      className={`grid w-7 shrink-0 cursor-pointer place-items-center rounded-full outline-none transition-transform duration-150 hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${ART_CHIP}`}
+      data-tooltip={`${label} · ${describeLink(link)}`}
+      data-tooltip-position="bottom"
+      data-tooltip-align="end"
+      aria-label={`${label}: ${describeLink(link)}`}
+      data-testid="media-open-on-pc"
+    >
+      <ExternalLink className="size-3.5" aria-hidden="true" />
     </button>
   );
 }
@@ -89,7 +115,14 @@ function NowPlaying({ session, sessions, playing, apiRef, onSelect, onToggle, on
         {many
           ? <SessionTabs sessions={sessions} activeId={session.id} onSelect={onSelect} onOpenApp={onOpenApp} onToggle={onToggle} onStep={onStep} onSeek={onSeek} />
           : <AppChip session={session} onOpenApp={onOpenApp} />}
-        {!embedded && <RouteChip pkg={session.package} className={`shrink-0 px-2.5 ${ART_CHIP}`} tooltipPosition="bottom" tooltipAlign="end" />}
+        {embedded
+          ? !many && <PcChip session={session} />
+          : (
+            <span className="flex shrink-0 items-center gap-1.5">
+              <PcChip session={session} />
+              <RouteChip pkg={session.package} className={`shrink-0 px-2.5 ${ART_CHIP}`} tooltipPosition="bottom" tooltipAlign="end" />
+            </span>
+          )}
       </PosterArt>
 
       <div className={cn('relative z-[4] shrink-0', embedded ? '-mt-7 px-4' : '-mt-12 px-5')}>
@@ -202,7 +235,7 @@ export const MediaCenter = forwardRef(function MediaCenter({
       onKeyDown={onKeyDown}
       data-accent={accent ? 'on' : undefined}
       style={accent ? { '--media-accent': accent } : undefined}
-      className="media-scope left-4 w-[min(392px,calc(100vw-32px))] origin-bottom-left overflow-hidden border-taskbar-border/80 bg-[color:var(--media-surface)] p-0 shadow-window outline-none backdrop-blur-none select-none sm:bg-[color:var(--media-surface)]"
+      className="media-scope left-4 w-[min(392px,calc(100vw-32px))] origin-bottom-left overflow-hidden border-taskbar-border/80 bg-[color:var(--media-surface)] p-0 shadow-window outline-none backdrop-blur-none bg-none select-none sm:bg-[color:var(--media-surface)]"
     >
       <h2 className="sr-only">{t('taskbar.medya_merkezi')}</h2>
       {/* Panel kaymaz: içerik esnek kapakla ekrana sığar. Kapak en kısa hâlindeyken bile sığmayan çok kısa ekranda son
@@ -230,6 +263,7 @@ export const MediaCenter = forwardRef(function MediaCenter({
                   onSelect={onSelect}
                   onToggle={onToggle}
                   onSeek={onSeek}
+                  onStep={onStep}
                   onPauseAll={onPauseAll}
                 />
               </motion.div>

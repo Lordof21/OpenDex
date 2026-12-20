@@ -84,11 +84,11 @@ async function popOut(id) {
   return useWindowStore.getState().focusWindow(id);
 }
 
-export async function open(app, where) {
+export async function open(app, where, options) {
   const store = () => useWindowStore.getState();
   let win = store().windows.find((w) => w.package === app.package);
   if (!win) {
-    await store().openWindow(app);
+    await store().openWindow(app, options);
     win = store().windows.find((w) => w.package === app.package);
     if (!win) return;                                          // refused: the store already told why
   }
@@ -170,7 +170,7 @@ export async function runCommand(command) {
   // Every case is async-safe: the caller only logs failures.
   switch (command?.type) {
     case 'open':
-      return open(command.app, command.where);
+      return open(command.app, command.where, command.options);
     case 'reveal':
       return reveal(command.id);
     case 'dropWaiting':

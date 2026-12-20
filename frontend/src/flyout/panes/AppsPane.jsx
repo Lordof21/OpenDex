@@ -19,6 +19,7 @@ import { useFlyoutStore } from '../flyoutStore.js';
 import { openFromPanel } from '../openFromPanel.js';
 import { canLink, createShortcut } from '../../links/appLinks.js';
 import { CARD } from '../parts.jsx';
+import { moveFocus } from '../gridNav.js';
 
 const SUGGESTED = 5;
 const COLUMNS = 5;
@@ -87,7 +88,7 @@ function SearchField({ inputRef, results, onOpen }) {
   const onKeyDown = (event) => {
     if (isImeKey(event)) return;
     if (event.key === 'Enter' && results[0]) onOpen(results[0], event.shiftKey ? 'phone' : 'pc');
-    else if (event.key === 'ArrowDown') document.querySelector('[data-result]')?.focus();
+    else if (event.key === 'ArrowDown') { event.preventDefault(); document.querySelector('[data-nav]')?.focus({ preventScroll: true }); }
   };
   return (
     <div className="shrink-0 px-3 py-2.5">
@@ -95,6 +96,7 @@ function SearchField({ inputRef, results, onOpen }) {
         <Search className="size-4 shrink-0 text-muted-foreground" />
         <input
           ref={inputRef}
+          data-apps-search=""
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           onKeyDown={onKeyDown}
@@ -119,6 +121,13 @@ function Highlighted({ text, query }) {
   return <>{text.slice(0, at)}<b className="font-bold">{text.slice(at, at + query.length)}</b>{text.slice(at + query.length)}</>;
 }
 
+/** Arrow keys move between apps (also across sections; Up from the top goes back to the search box); Shift+Enter opens it on the phone. */
+function appKeys(event, app, actions) {
+  if (isImeKey(event)) return;
+  if (event.key === 'Enter' && event.shiftKey) { event.preventDefault(); actions.open(app, 'phone'); return; }
+  if (moveFocus(event, { onTop: () => document.querySelector('[data-apps-search]')?.focus() })) event.preventDefault();
+}
+
 /** `travel`: in the full list, this app's icon and name fly from/to their grid places when the view is switched. */
 const travel = (part, on, app) => (on ? { layoutId: `${part}-${appId(app)}`, layoutDependency: on } : {});
 
@@ -129,12 +138,8 @@ function Row({ app, actions, query, travels, ...props }) {
       layoutDependency={query}
       type="button"
       onClick={() => actions.open(app, 'pc')}
-      onKeyDown={(e) => {
-        if (isImeKey(e)) return;
-        if (e.key === 'Enter' && e.shiftKey) { e.preventDefault(); actions.open(app, 'phone'); }
-        else if (e.key === 'ArrowDown') { e.preventDefault(); e.currentTarget.nextElementSibling?.focus(); }
-        else if (e.key === 'ArrowUp') { e.preventDefault(); e.currentTarget.previousElementSibling?.focus(); }
-      }}
+      data-nav=""
+      onKeyDown={(e) => appKeys(e, app, actions)}
       onContextMenu={(e) => actions.menu(e, app)}
       // Skipping off-screen rows clips them, so not where they fly out of the row.
       className={cn('flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2 text-left text-[12px] outline-none hover:bg-accent focus-visible:bg-accent', !travels && '[content-visibility:auto] [contain-intrinsic-size:auto_36px]')}
@@ -159,7 +164,9 @@ function Tile({ app, actions, travels, ...props }) {
       onContextMenu={(e) => actions.menu(e, app)}
       title={appName(app)}
       aria-label={appName(app)}
-      className={cn('flex w-full min-w-0 cursor-pointer flex-col items-center gap-1 rounded-xl py-1.5 outline-none hover:bg-accent focus-visible:bg-accent', !travels && '[content-visibility:auto] [contain-intrinsic-size:auto_72px]')}
+      data-nav=""
+      onKeyDown={(e) => appKeys(e, app, actions)}
+      className={cn('flex w-full min-w-0 cursor-pointer flex-col items-center gap-1 rounded-xl py-1.5 outline-none hover:bg-accent focus-visible:bg-accent focus-visible:ring-2 focus-visible:ring-ring', !travels && '[content-visibility:auto] [contain-intrinsic-size:auto_72px]')}
     >
       <motion.span {...travel('app-icon', travels, app)} className="flex">
         <AppIcon pkg={appId(app)} displayName={appName(app)} size={32} />
@@ -172,8 +179,10 @@ function Tile({ app, actions, travels, ...props }) {
 
 function Results({ results, query, actions }) {
   return (
-    <div className="dex-scroll min-h-0 flex-1 overflow-y-auto px-3 pb-2">
+    <div data-nav-root="" className="dex-scroll min-h-0 flex-1 overflow-y-auto px-3 pb-2">
+      <div data-nav-grid="" data-nav-columns="1">
       {results.map((app) => <Row key={appId(app)} data-result app={app} query={query} actions={actions} />)}
+      </div>
       {!results.length && <p className="px-3 py-8 text-center text-[11.5px] text-muted-foreground">{t('flyout.bulunamadi', { query })}</p>}
     </div>
   );
@@ -191,7 +200,7 @@ function Section({ title, right, shape, children }) {
   );
 }
 
-const Grid = ({ children }) => <div className="grid" style={{ gridTemplateColumns: `repeat(${COLUMNS}, minmax(0, 1fr))` }}>{children}</div>;
+const Grid = ({ children }) => <div data-nav-grid="" data-nav-columns={COLUMNS} className="grid" style={{ gridTemplateColumns: `repeat(${COLUMNS}, minmax(0, 1fr))` }}>{children}</div>;
 
 function Browse({ suggested, pinned, all, view, onView, actions }) {
   const scroller = useRef(null);
@@ -208,10 +217,35 @@ function Browse({ suggested, pinned, all, view, onView, actions }) {
   const travels = switching ? view : false;
   const groups = useMemo(() => groupByLetter(all), [all]);
   const shape = `${view}|${suggested.length}|${pinned.length}`;
-  const jump = (key) => scroller.current?.querySelector(`[data-letter="${key}"]`)?.scrollIntoView({ block: 'start' });
+  const [active, setActive] = useState(null);       // the letter last jumped to (the rail keeps it lit)
+  // Jumping scrolls the letter's first app to the top and lights its apps up for a moment, so the eye finds where it landed. From the
+  // keyboard the focus goes in with it: the arrow keys continue from there.
+  const jump = (key, fromKeyboard = false) => {
+    const root = scroller.current;
+    if (!root) return;
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    root.querySelector(`[data-letter="${key}"]`)?.scrollIntoView?.({ block: 'start', behavior: reduced ? 'auto' : 'smooth' });
+    setActive(key);
+    const members = [...root.querySelectorAll(`[data-group="${key}"]`)];
+    for (const el of members) {
+      el.classList.remove('apps-landed');
+      void el.offsetWidth;                            // restarts the animation when the same letter is pressed twice
+      el.classList.add('apps-landed');
+      el.addEventListener('animationend', () => el.classList.remove('apps-landed'), { once: true });
+    }
+    if (fromKeyboard) (members[0]?.matches('[data-nav]') ? members[0] : members[0]?.querySelector('[data-nav]'))?.focus({ preventScroll: true });
+  };
+  const railKeys = (event) => {
+    const buttons = [...event.currentTarget.querySelectorAll('button')];
+    const at = buttons.indexOf(document.activeElement);
+    const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: buttons.length - 1 }[event.key];
+    if (to === undefined) return;
+    event.preventDefault();
+    buttons[Math.max(0, Math.min(buttons.length - 1, to))]?.focus();
+  };
   return (
     <div className="relative min-h-0 flex-1">
-      <div ref={scroller} className="no-scrollbar h-full overflow-y-auto px-3 pb-2">
+      <div ref={scroller} data-nav-root="" className="no-scrollbar h-full overflow-y-auto pb-2 pl-3 pr-8">
         {suggested.length > 0 && (
           <Section shape={shape} title={t('flyout.onerilen')}><Grid>{suggested.map((app) => <Tile key={appId(app)} app={app} actions={actions} />)}</Grid></Section>
         )}
@@ -233,22 +267,38 @@ function Browse({ suggested, pinned, all, view, onView, actions }) {
             </span>
           )}
         >
-          {view === 'list' ? groups.map((group) => (
-            <div key={group.key} data-letter={group.key}>
-              {group.apps.map((app) => <Row key={appId(app)} app={app} actions={actions} travels={travels} />)}
+          {view === 'list' ? (
+            <div data-nav-grid="" data-nav-columns="1">
+              {groups.map((group) => (
+                <div key={group.key} data-letter={group.key} data-group={group.key} className="rounded-xl">
+                  {group.apps.map((app) => <Row key={appId(app)} app={app} actions={actions} travels={travels} />)}
+                </div>
+              ))}
             </div>
-          )) : (
+          ) : (
             <Grid>
               {groups.flatMap((group) => group.apps.map((app, i) => (
-                <Tile key={appId(app)} data-letter={i === 0 ? group.key : undefined} app={app} actions={actions} travels={travels} />
+                <Tile key={appId(app)} data-letter={i === 0 ? group.key : undefined} data-group={group.key} app={app} actions={actions} travels={travels} />
               )))}
             </Grid>
           )}
         </Section>
       </div>
-      <nav aria-label={t('flyout.harf_rayi')} className="absolute inset-y-1 -right-1 flex w-5 flex-col items-center justify-center">
+      {/* The rail has a column of its own (the list leaves it room on the right) and a soft capsule behind it, so it reads as a control and
+          not as letters stuck to the card edges. */}
+      <nav aria-label={t('flyout.harf_rayi')} onKeyDown={railKeys} className="absolute inset-y-1 right-1 flex w-5 flex-col items-center justify-center rounded-full bg-muted/70 py-1">
         {groups.map((group) => (
-          <button key={group.key} type="button" onClick={() => jump(group.key)} className="grid min-h-0 w-5 flex-1 cursor-pointer place-items-center rounded-full text-[10px] font-semibold leading-none text-muted-foreground transition-colors hover:bg-primary hover:text-primary-foreground" style={{ maxHeight: 18 }}>
+          <button
+            key={group.key}
+            type="button"
+            aria-current={active === group.key ? 'true' : undefined}
+            onClick={(event) => jump(group.key, event.detail === 0)}
+            className={cn(
+              'grid min-h-0 w-4 flex-1 cursor-pointer place-items-center rounded-full text-[10px] font-semibold leading-none outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
+              active === group.key ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent hover:text-foreground',
+            )}
+            style={{ maxHeight: 18 }}
+          >
             {group.key}
           </button>
         ))}

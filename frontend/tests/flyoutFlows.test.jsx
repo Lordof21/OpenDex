@@ -63,14 +63,16 @@ describe('window tab', () => {
     expect(stored('setWindowOverride').map((args) => args.slice(0, 3))).toEqual([['w1', 'resolution_mode', '1080p']]);
   });
 
-  it('a density preset goes to that window', async () => {
+  it('a density preset (dynamic DP is off) is a draft; Apply sends it to that window', async () => {
     await openPanel({ windows: [FIXED_DPI] });
     await windowTab();
     await press(pane().getByRole('button', { name: /220 DPI/ }));
+    expect(stored('setWindowDpiPolicy')).toEqual([]);
+    await press(pane().getByRole('button', { name: 'Uygula' }));
     expect(stored('setWindowDpiPolicy')).toEqual([['w1', { mode: 'custom', dpi: 220 }]]);
   });
 
-  it('the slider asks once, when it is let go', async () => {
+  it('the slider (dynamic DP off) settles a draft when it is let go; Apply asks once', async () => {
     await openPanel({ windows: [FIXED_DPI] });
     await windowTab();
     const slider = pane().getByRole('slider', { name: /Özel DPI/ });
@@ -78,6 +80,8 @@ describe('window tab', () => {
     await act(async () => { fireEvent.change(slider, { target: { value: '260' } }); });
     expect(stored('setWindowDpiPolicy')).toEqual([]);
     await act(async () => { fireEvent.pointerUp(slider); });
+    expect(stored('setWindowDpiPolicy')).toEqual([]);                                  // let go: a draft, not yet sent
+    await press(pane().getByRole('button', { name: 'Uygula' }));
     expect(stored('setWindowDpiPolicy')).toEqual([['w1', { mode: 'custom', dpi: 260 }]]);
   });
 
