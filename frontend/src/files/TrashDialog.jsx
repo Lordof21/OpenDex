@@ -82,7 +82,7 @@ export default function TrashDialog({ winId }) {
             {items.map((it) => (
               <li key={it.id}>
                 <label className="flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 text-xs hover:bg-accent/50">
-                  <input type="checkbox" checked={picked.has(it.id)} onChange={() => toggle(it.id)} className="size-3.5 accent-primary" />
+                  <input type="checkbox" checked={picked.has(it.id)} onChange={() => toggle(it.id)} className="size-3.5 accent-status-active" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium" title={it.name}>{it.name}</span>
                     <span className="block truncate font-mono text-[10px] text-muted-foreground" title={it.original}>{it.original}</span>

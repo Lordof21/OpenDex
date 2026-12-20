@@ -154,7 +154,7 @@ export const WindowPreview = forwardRef(function WindowPreview({
     <PanelShell
       ref={ref} {...motionProps}
       style={positionStyle}
-      className="border border-border/80 bg-popover/95 p-2.5 shadow-2xl backdrop-blur-3xl rounded-2xl"
+      className="border border-border/80 bg-popover/95 p-2.5 shadow-2xl liquid-edge rounded-2xl"
     >
       <div onPointerEnter={onEnter} onPointerLeave={onLeave}>
         <div className="flex items-center gap-2 pb-2">

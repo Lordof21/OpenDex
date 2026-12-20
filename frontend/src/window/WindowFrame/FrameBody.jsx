@@ -71,7 +71,7 @@ export default function FrameBody({
           </div>,
           pipWindow.document.body
         )}
-        <div className="size-full flex flex-col items-center justify-center bg-card/85 p-6 text-center backdrop-blur-md select-none">
+        <div className="size-full flex flex-col items-center justify-center bg-card/95 p-6 text-center liquid-edge select-none">
           <p className="text-sm font-semibold text-foreground">{t('window.pencere_ayri_ekranda_acik_pip')}</p>
           <p className="text-xs text-muted-foreground mt-1 max-w-[260px]">
             {t('window.goruntu_ayri_pencerede_akiyor')}
@@ -90,7 +90,7 @@ export default function FrameBody({
         {/* Slide-down Header on Hover */}
         <div
           ref={headerBoxRef}
-          className={`absolute top-0 left-0 right-0 z-[90] transition-all duration-240 ease-out bg-frame/95 backdrop-blur-2xl border-b border-frame-border shadow-2xl ${
+          className={`absolute top-0 left-0 right-0 z-[90] transition-all duration-240 ease-out bg-frame/95 liquid-edge border-b border-frame-border shadow-2xl ${
             isHeaderHovered
               ? 'translate-y-0 opacity-100 pointer-events-auto'
               : '-translate-y-full opacity-0 pointer-events-none'

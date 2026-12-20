@@ -138,7 +138,7 @@ export default function CalendarDock({ now, focus, reduced }) {
 
   return (
     <motion.section
-      className="overflow-hidden rounded-2xl border border-taskbar-border bg-popover/95 shadow-none backdrop-blur-2xl"
+      className="overflow-hidden rounded-2xl border border-taskbar-border bg-popover/95 shadow-none liquid-edge"
       aria-label={t('taskbar.takvim')}
     >
       <button

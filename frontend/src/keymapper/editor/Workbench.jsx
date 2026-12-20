@@ -423,7 +423,7 @@ export default function Workbench({ win, layoutKeyId, device, deviceKnown = true
       {/* Boş düzen: nereden başlanacağını söyler. */}
       {nodes.length === 0 && !passive && (
         <div data-workbench-chrome="" className="pointer-events-none absolute inset-0 grid place-items-center">
-          <div className="pointer-events-auto max-w-xs space-y-2 rounded-2xl border border-border/80 bg-popover/95 p-4 text-center shadow-2xl backdrop-blur-2xl">
+          <div className="pointer-events-auto max-w-xs space-y-2 rounded-2xl border border-border/80 bg-popover/95 p-4 text-center shadow-2xl liquid-edge">
             <Gamepad2 className="mx-auto size-6 text-primary" aria-hidden="true" />
             <p className="text-xs font-bold text-foreground">{t('keymapper.duzen_bos')}</p>
             <p className="text-[11px] leading-snug text-muted-foreground">{t('keymapper.bos_duzen_ipucu')}</p>
@@ -453,7 +453,7 @@ export default function Workbench({ win, layoutKeyId, device, deviceKnown = true
         // Ortalama: framer-motion satır içi `transform` yazar, Tailwind 3'ün -translate-x-1/2'sini ezer (çubuk ortalanmayıp sağa taşardı).
         // Genişliği belli (w-max) mutlak öğe `inset-x-0 mx-auto` ile ortalanır. Üst geçişi yalnız başlık açılıp kapanınca: sürüklerken gecikme yapmasın.
         defaultClassName={cn('inset-x-0 mx-auto transition-[top] duration-300', isHeaderOpen ? 'top-12' : 'top-2')}
-        className="absolute z-50 w-max max-w-[calc(100%-8px)] overflow-visible rounded-2xl border border-border/80 bg-popover/95 text-xs shadow-2xl backdrop-blur-2xl select-none"
+        className="absolute z-50 w-max max-w-[calc(100%-8px)] overflow-visible rounded-2xl border border-border/80 bg-popover/95 text-xs shadow-2xl liquid-edge select-none"
         bodyClassName="flex flex-wrap items-center justify-center gap-0.5 overflow-visible p-1 pt-0"
         onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => e.stopPropagation()}
@@ -543,7 +543,7 @@ export default function Workbench({ win, layoutKeyId, device, deviceKnown = true
           handleTipPosition="right"
           compact
           defaultClassName="left-2 top-1/2 -translate-y-1/2"
-          className="absolute z-40 w-14 overflow-visible rounded-2xl border border-border/80 bg-popover/95 shadow-2xl backdrop-blur-2xl select-none"
+          className="absolute z-40 w-14 overflow-visible rounded-2xl border border-border/80 bg-popover/95 shadow-2xl liquid-edge select-none"
           bodyClassName="flex flex-col gap-0.5 overflow-visible px-1 pb-1"
           onPointerDown={(e) => e.stopPropagation()}
         >
@@ -555,7 +555,7 @@ export default function Workbench({ win, layoutKeyId, device, deviceKnown = true
 
       {/* Oyna bandı */}
       {livePlay && (
-        <div data-workbench-chrome="" data-testid="live-play-band" className="absolute bottom-3 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full border border-primary/60 bg-popover/95 px-3 py-1.5 text-[11px] font-semibold text-primary shadow-2xl backdrop-blur-2xl">
+        <div data-workbench-chrome="" data-testid="live-play-band" className="absolute bottom-3 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full border border-primary/60 bg-popover/95 px-3 py-1.5 text-[11px] font-semibold text-primary shadow-2xl liquid-edge">
           <Play className="size-4" aria-hidden="true" />
           {t('keymapper.oyna_kipi_bandi')}
           <button type="button" onClick={() => setLivePlay(false)} className="rounded-full bg-primary px-2.5 py-0.5 text-primary-foreground cursor-pointer">{t('keymapper.oynamayi_bitir')}</button>
@@ -564,7 +564,7 @@ export default function Workbench({ win, layoutKeyId, device, deviceKnown = true
 
       {/* Test modu bandı */}
       {testing && (
-        <div data-workbench-chrome="" className="absolute bottom-3 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full border border-primary/60 bg-popover/95 px-3 py-1.5 text-[11px] font-semibold text-primary shadow-2xl backdrop-blur-2xl">
+        <div data-workbench-chrome="" className="absolute bottom-3 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full border border-primary/60 bg-popover/95 px-3 py-1.5 text-[11px] font-semibold text-primary shadow-2xl liquid-edge">
           <PlayCircle className="size-4" aria-hidden="true" />
           {t('keymapper.test_modu_tuslara_bas_telefona_gitmez')}
           <button type="button" onClick={() => setTesting(false)} className="rounded-full bg-primary px-2.5 py-0.5 text-primary-foreground cursor-pointer">{t('keymapper.testi_bitir')}</button>
@@ -584,7 +584,7 @@ export default function Workbench({ win, layoutKeyId, device, deviceKnown = true
             initial={{ opacity: 0, x: 16 }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: 16 }}
-            className="absolute z-40 w-64 rounded-2xl border border-border/80 bg-popover/95 shadow-2xl backdrop-blur-2xl select-none"
+            className="absolute z-40 w-64 rounded-2xl border border-border/80 bg-popover/95 shadow-2xl liquid-edge select-none"
             defaultClassName={cn(narrow ? 'inset-x-2 bottom-2 max-h-[45%] w-auto' : 'bottom-2 right-2', !narrow && (isHeaderOpen ? 'top-24' : 'top-14'))}
             collapsedClassName={narrow ? undefined : '!bottom-auto'}
             bodyClassName="px-3 pb-3"

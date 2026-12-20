@@ -56,7 +56,7 @@ export default function ConflictPanel({ job, autoFocus = false }) {
         <Side title={t('files.mevcut')} size={c.existing.size} mtime={c.existing.mtime} hint={hints.existing} />
       </div>
       <label className="flex cursor-pointer items-center gap-2 text-[11px] text-muted-foreground">
-        <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} className="size-3.5 accent-primary" />
+        <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} className="size-3.5 accent-status-active" />
         {t('files.sonraki_cakismalar_icin_de_aynisini')}
       </label>
       <div className="flex flex-wrap justify-end gap-1.5">

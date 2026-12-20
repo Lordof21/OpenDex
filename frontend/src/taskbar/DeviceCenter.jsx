@@ -144,7 +144,7 @@ export const DeviceCenter = forwardRef(function DeviceCenter({ onBack, ...motion
         style={{ zIndex: Z_INDEX.flyout }}
         className={embedded
           ? 'flex h-full w-full flex-col overflow-hidden'
-          : 'absolute bottom-[calc(100%+16px)] right-4 z-flyout flex max-h-[min(640px,calc(100vh-82px))] w-[min(368px,calc(100vw-32px))] flex-col overflow-hidden rounded-2xl border border-taskbar-border bg-popover text-popover-foreground shadow-2xl sm:right-24 sm:bg-popover/95 sm:backdrop-blur-xl'}
+          : 'absolute bottom-[calc(100%+16px)] right-4 z-flyout flex max-h-[min(640px,calc(100vh-82px))] w-[min(368px,calc(100vw-32px))] flex-col overflow-hidden rounded-2xl border border-taskbar-border bg-popover text-popover-foreground shadow-2xl sm:right-24 sm:bg-popover/95 sm:liquid-edge'}
       >
         {/* Under the tray panel's floating back button there is no bar and no rule. */}
         <header className={cn('flex shrink-0 items-center gap-2 pr-3.5', embedded ? 'h-12' : 'border-b border-border/60 py-2.5', onBack ? 'pl-2.5' : 'pl-3.5')}>

@@ -490,7 +490,7 @@ export default function WorkspaceTaskFrame({
         const liveWDp = Math.round((liveW * 160) / liveDpi);
         const liveHDp = Math.round((liveH * 160) / liveDpi);
         return (
-          <div className="absolute -bottom-8 left-1/2 -translate-x-1/2 px-2.5 py-1 rounded-xl bg-popover/95 border border-border text-[11px] font-mono text-popover-foreground shadow-lg pointer-events-none whitespace-nowrap z-50 flex items-center gap-2 backdrop-blur-md">
+          <div className="absolute -bottom-8 left-1/2 -translate-x-1/2 px-2.5 py-1 rounded-xl bg-popover/95 border border-border text-[11px] font-mono text-popover-foreground shadow-lg pointer-events-none whitespace-nowrap z-50 flex items-center gap-2 liquid-edge">
             <span className="font-semibold text-foreground">
              {tt('window.value_value2_px', { value: Math.round(liveW), value2: Math.round(liveH) })}
             </span>

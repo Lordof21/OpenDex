@@ -81,7 +81,7 @@ export default function AltTabSwitcher() {
         animate={{ opacity: 1, scale: 1 }}
         exit={{ opacity: 0, scale: 0.96 }}
         transition={{ duration: 0.12 }}
-        className="flex gap-3 rounded-[24px] border border-border bg-popover/90 p-3 shadow-window backdrop-blur-2xl"
+        className="flex gap-3 rounded-[24px] border border-border bg-popover/95 p-3 shadow-window liquid-edge"
       >
         {items.map((item, itemIndex) => (
           <div

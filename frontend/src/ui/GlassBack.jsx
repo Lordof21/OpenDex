@@ -1,5 +1,5 @@
-// The way back, as on a phone: a round frosted button at the top left, floating over whatever is under it (a cover, a
-// scrolling page) instead of owning a header bar.
+// The way back, as on a phone: a round liquid-glass button at the top left (index.css `.liquid-glass`), floating over whatever is
+// under it (a cover, a scrolling page) instead of owning a header bar.
 import React from 'react';
 import { ChevronLeft } from 'lucide-react';
 import { cn } from '../lib/utils.js';
@@ -12,8 +12,8 @@ export function GlassBack({ onClick, label = t('flyout.geri'), className }) {
       aria-label={label}
       onClick={onClick}
       className={cn(
-        'grid size-9 shrink-0 cursor-pointer place-items-center rounded-full bg-background/60 text-foreground shadow-[0_2px_12px_rgba(0,0,0,0.16)] ring-1 ring-foreground/10 outline-none backdrop-blur-md',
-        'transition-[background-color,transform] duration-150 hover:bg-background/80 focus-visible:ring-2 focus-visible:ring-ring active:scale-90',
+        'liquid-glass relative grid size-9 shrink-0 cursor-pointer place-items-center rounded-full text-foreground outline-none',
+        'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:scale-90',
         className,
       )}
     >

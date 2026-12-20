@@ -40,7 +40,7 @@ export function Dialog({
           exit="exit"
           className={cn(
             position === 'absolute' ? 'absolute' : 'fixed',
-            'dex-scroll inset-0 flex items-start justify-center overflow-y-auto bg-background/60 p-4 backdrop-blur-sm',
+            'dex-scroll inset-0 flex items-start justify-center overflow-y-auto bg-background/60 p-4',
             align === 'top' && 'pt-10',
             layer,
             overlayClassName,
@@ -60,7 +60,7 @@ export function Dialog({
             {...cardProps}
             onClick={(e) => e.stopPropagation()}
             className={cn(
-              'w-full max-w-md rounded-2xl border border-border/80 bg-popover/95 text-popover-foreground shadow-window backdrop-blur-2xl',
+              'w-full max-w-md rounded-2xl border border-border/80 bg-popover/95 text-popover-foreground shadow-window liquid-edge',
               align !== 'top' && 'my-auto',
               className,
             )}

@@ -36,7 +36,7 @@ function Body({ port, answer }) {
         <OptionRow icon={LockOpen} title={t('wifisafety.exit_keep')} hint={t('wifisafety.exit_keep_hint')} onClick={() => choose(false)} />
 
         <label className={cn(DIALOG_PANEL, 'flex cursor-pointer items-start gap-3 p-3 text-[11.5px] leading-snug text-foreground')}>
-          <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="mt-px size-4 shrink-0 cursor-pointer accent-primary" />
+          <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="mt-px size-4 shrink-0 cursor-pointer accent-status-active" />
           <span>
             <span className="block font-semibold">{t('wifisafety.exit_remember')}</span>
             <span className="block text-[10.5px] text-muted-foreground">{t('wifisafety.exit_remember_note')}</span>

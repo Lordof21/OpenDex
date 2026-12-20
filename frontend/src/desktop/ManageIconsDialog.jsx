@@ -367,7 +367,7 @@ function ManageIconsBody({ onClose, apps, layout, custom, cells, getDefaultLayou
         {empty ??
           sections.map((section) => (
             <section key={section.key} aria-label={section.label}>
-              <h3 className="sticky top-0 z-10 bg-popover/95 px-5 py-1 text-[10.5px] font-semibold tracking-wide text-muted-foreground backdrop-blur">
+              <h3 className="sticky top-0 z-10 bg-popover/95 px-5 py-1 text-[10.5px] font-semibold tracking-wide text-muted-foreground liquid-edge">
                 {section.label}
               </h3>
               <ul className="px-2">

@@ -112,7 +112,7 @@ export default function TransferTray({ compact = false }) {
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 8 }}
           transition={{ duration: 0.16 }}
-          className={cn('absolute z-30 flex max-h-[65%] flex-col rounded-xl border border-border/80 bg-popover/95 text-popover-foreground shadow-window backdrop-blur-2xl', compact ? 'inset-x-2 bottom-[4.75rem]' : 'bottom-9 right-3 w-[22rem] max-w-[calc(100%-1.5rem)]')}
+          className={cn('absolute z-30 flex max-h-[65%] flex-col rounded-xl border border-border/80 bg-popover/95 text-popover-foreground shadow-window liquid-edge', compact ? 'inset-x-2 bottom-[4.75rem]' : 'bottom-9 right-3 w-[22rem] max-w-[calc(100%-1.5rem)]')}
         >
           <header className="flex items-center gap-1 border-b border-border/70 px-3 py-2">
             <h2 className="flex-1 text-xs font-semibold">{t('files.aktarimlar')}</h2>

@@ -179,7 +179,7 @@ export function LauncherSections({
 export function LetterIndex({ groups, onJump }) {
   if (groups.length < 4) return null;
   return (
-    <nav aria-label={t('launcher.harf_dizini')} className="absolute right-[7px] top-1/2 z-[2] hidden -translate-y-1/2 flex-col items-center gap-px rounded-full bg-card/90 p-0.5 shadow-xs ring-1 ring-border/70 backdrop-blur md:flex">
+    <nav aria-label={t('launcher.harf_dizini')} className="absolute right-[7px] top-1/2 z-[2] hidden -translate-y-1/2 flex-col items-center gap-px rounded-full bg-card/90 p-0.5 shadow-xs ring-1 ring-border/70 liquid-edge md:flex">
       {groups.map((group) => (
         <button
           key={group.key}

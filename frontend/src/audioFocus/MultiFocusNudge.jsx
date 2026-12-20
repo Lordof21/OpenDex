@@ -75,7 +75,7 @@ export default function MultiFocusNudge({ sessions }) {
       aria-label={t('audio_focus.nudge_baslik')}
       aria-live="polite"
       data-testid="multi-focus-nudge"
-      className="fixed right-3 w-[320px] rounded-xl border border-border bg-popover/95 p-3 text-popover-foreground shadow-window backdrop-blur-2xl"
+      className="fixed right-3 w-[320px] rounded-xl border border-border bg-popover/95 p-3 text-popover-foreground shadow-window liquid-edge"
       style={{ bottom: TASKBAR_CLEARANCE_PX, zIndex: Z_INDEX.toast }}
     >
       <div className="flex items-start gap-2">

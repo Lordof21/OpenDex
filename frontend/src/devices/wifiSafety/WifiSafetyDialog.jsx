@@ -123,7 +123,7 @@ function Body({ assessment, answer }) {
                     type="checkbox"
                     checked={acknowledged}
                     onChange={(e) => setAcknowledged(e.target.checked)}
-                    className="mt-px size-3.5 shrink-0 accent-primary"
+                    className="mt-px size-3.5 shrink-0 accent-status-active"
                   />
                   <span>{t('wifisafety.ack_danger')}</span>
                 </label>

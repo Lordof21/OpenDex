@@ -56,7 +56,7 @@ export default function WorkspaceTaskHeader({
           actions.openHubAt({ x: event.clientX, y: event.clientY });
         }}
         className={cn(
-          'absolute left-0 right-0 top-0 z-40 flex h-8 select-none items-center justify-between gap-1 rounded-t-[calc(var(--radius-window)-1px)] border-b border-frame-border bg-frame/95 pl-2.5 pr-1 shadow-sm backdrop-blur-xl transition-all duration-200',
+          'absolute left-0 right-0 top-0 z-40 flex h-8 select-none items-center justify-between gap-1 rounded-t-[calc(var(--radius-window)-1px)] border-b border-frame-border bg-frame/95 pl-2.5 pr-1 shadow-sm liquid-edge transition-all duration-200',
           visible ? 'pointer-events-auto translate-y-0 opacity-100' : 'pointer-events-none -translate-y-2 opacity-0',
           focused ? 'text-foreground' : 'text-frame-muted hover:text-foreground',
         )}

@@ -24,7 +24,7 @@ function Cell({ id, label, sort, onSort, className, align }) {
 
 export default function ColumnHeader({ sort, columns, showCheck, onSort }) {
   return (
-    <div role="row" aria-rowindex={1} className="sticky top-0 z-10 border-b border-border/70 bg-background/92 backdrop-blur-sm" style={{ height: HEADER_HEIGHT }}>
+    <div role="row" aria-rowindex={1} className="sticky top-0 z-10 border-b border-border/70 bg-background/90 liquid-edge" style={{ height: HEADER_HEIGHT }}>
       {/* Satırlarla aynı iç boşluk (inset 4 + padding 8); seçim kutusu açıkken satırlar 24 px kayar */}
       <div className="flex h-full items-center gap-2 pr-3" style={{ paddingLeft: showCheck ? 36 : 12 }}>
         <Cell id="name" label={t('common.ad')} sort={sort} onSort={onSort} className="min-w-0 flex-1" />

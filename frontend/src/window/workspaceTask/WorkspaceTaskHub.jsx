@@ -40,7 +40,7 @@ const HANDOFF_ROWS = [
 ];
 
 // Pencere hub'ının yüzeyi (HubPanel): popover/95 + bulanık arka plan, köşe 6, iç boşluk yok (başlık bandı kenara kadar uzanır).
-const PANEL_SURFACE = 'rounded-[22px] border-border/70 bg-popover/95 p-0 backdrop-blur-2xl';
+const PANEL_SURFACE = 'rounded-[22px] border-border/70 bg-popover/95 p-0 liquid-edge';
 
 const SectionTitle = HubSection;
 

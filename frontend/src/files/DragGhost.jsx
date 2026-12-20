@@ -19,7 +19,7 @@ export function DragGhostView({ drag }) {
       className="files-drag-ghost pointer-events-none fixed left-0 top-0"
       style={{ transform: `translate(${drag.x + 14}px, ${drag.y + 14}px)`, zIndex: Z_INDEX.dragGhost }}
     >
-      <div className="flex max-w-60 items-center gap-2 rounded-lg border border-border/80 bg-popover/95 px-2.5 py-1.5 text-xs shadow-window backdrop-blur-xl">
+      <div className="flex max-w-60 items-center gap-2 rounded-lg border border-border/80 bg-popover/95 px-2.5 py-1.5 text-xs shadow-window liquid-edge">
         <span className="relative grid size-7 shrink-0 place-items-center rounded-md bg-accent text-accent-foreground">
           <Icon className="size-4" />
           {drag.count > 1 && <span className="absolute -right-1.5 -top-1.5 grid min-w-4 place-items-center rounded-full bg-primary px-1 text-[9px] font-semibold text-primary-foreground">{drag.count}</span>}

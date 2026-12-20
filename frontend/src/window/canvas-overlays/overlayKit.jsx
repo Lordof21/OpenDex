@@ -80,8 +80,10 @@ export function useCountdown(totalSeconds, resetKey) {
 // ───────────────────────────────────────────────────────────────── katman ve kart
 const TONES = {
   clear: '',
-  dim: 'bg-background/55 backdrop-blur-sm',
-  veil: 'bg-background/80 backdrop-blur-md',
+  // The layers cover a picture that is not moving (a window waiting, frozen, handed to the phone, locked): a blur over still pixels
+  // costs nothing per frame, so these keep the real blur (.glass-veil, the one glass token).
+  dim: 'bg-background/55 glass-veil',
+  veil: 'bg-background/80 glass-veil',
 };
 const LAYER_PADDING = { xs: 'p-2', sm: 'p-3', md: 'p-6' };
 

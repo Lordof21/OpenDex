@@ -19,7 +19,7 @@ export default function DesktopLoadingSkeleton({ deviceLabel = t('common.android
       {/* Floating Futuristic HUD Badge */}
       <motion.div
         variants={staggerItem}
-        className="relative mb-6 flex items-center gap-3 rounded-full border border-border bg-popover/90 px-5 py-2 shadow-2xl backdrop-blur-2xl"
+        className="relative mb-6 flex items-center gap-3 rounded-full border border-border bg-popover/95 px-5 py-2 shadow-2xl liquid-edge"
       >
         <div className="absolute -inset-1 rounded-full bg-gradient-to-r from-primary/15 via-accent/30 to-primary/15 blur-md animate-pulse-ring" />
 
@@ -55,7 +55,7 @@ export default function DesktopLoadingSkeleton({ deviceLabel = t('common.android
             className="flex flex-col items-center gap-2.5 p-2 w-24"
           >
             {/* Squircle Icon Skeleton */}
-            <div className="relative h-13 w-13 overflow-hidden rounded-[22%] bg-muted/60 border border-border/60 shadow-lg backdrop-blur-md">
+            <div className="relative h-13 w-13 overflow-hidden rounded-[22%] bg-muted/60 border border-border/60 shadow-lg liquid-edge">
               <div className="absolute inset-0 bg-gradient-to-r from-transparent via-foreground/10 to-transparent animate-shimmer" />
             </div>
             {/* Text Title Skeleton */}

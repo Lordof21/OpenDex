@@ -83,7 +83,7 @@ export default function DesktopGrid({
                           />
                         </div>
                       ) : (
-                        <span className="relative grid size-11 place-items-center rounded-[12px] border border-border/80 bg-muted/80 text-foreground/85 shadow-sm backdrop-blur-sm overflow-hidden">
+                        <span className="relative grid size-11 place-items-center rounded-[12px] border border-border/80 bg-muted/80 text-foreground/85 shadow-sm liquid-edge overflow-hidden">
                           {entry.appIds && entry.appIds.length > 0 ? (
                             <div className="grid grid-cols-2 gap-0.5 p-1 size-full place-items-center">
                               {entry.appIds.slice(0, 4).map((pkg) => (

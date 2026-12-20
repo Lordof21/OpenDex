@@ -130,7 +130,7 @@ export default function BootSplash({ onReady }) {
         </div>
 
         {/* Orta: Pencere iskelet çerçevesi */}
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[720px] max-w-[90vw] h-[400px] rounded-2xl border border-border/30 bg-popover/40 shadow-xl backdrop-blur-sm overflow-hidden hidden md:block">
+        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[720px] max-w-[90vw] h-[400px] rounded-2xl border border-border/30 bg-popover/75 shadow-xl liquid-edge overflow-hidden hidden md:block">
           {/* Titlebar iskelet */}
           <div className="h-10 border-b border-border/30 bg-muted/30 px-4 flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -159,7 +159,7 @@ export default function BootSplash({ onReady }) {
         </div>
 
         {/* Alt: Taskbar iskelet */}
-        <div className="fixed bottom-0 inset-x-0 h-[50px] border-t border-border/30 bg-taskbar backdrop-blur-xl px-4 flex items-center justify-between">
+        <div className="fixed bottom-0 inset-x-0 h-[50px] border-t border-border/30 bg-taskbar liquid-edge px-4 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <div className="relative size-9 rounded-full bg-muted border border-border/40 overflow-hidden">
               <div className="absolute inset-0 bg-gradient-to-r from-transparent via-foreground/10 to-transparent animate-shimmer" />
@@ -190,7 +190,7 @@ export default function BootSplash({ onReady }) {
         initial={{ scale: 0.97, y: 12 }}
         animate={{ scale: 1, y: 0 }}
         transition={{ duration: 0.38, ease: 'easeOut' }}
-        className="relative z-10 flex flex-col items-center w-full max-w-[460px] rounded-[24px] border border-border/80 bg-popover/95 backdrop-blur-2xl shadow-[var(--shadow-window)] p-6 sm:p-8"
+        className="relative z-10 flex flex-col items-center w-full max-w-[460px] rounded-[24px] border border-border/80 bg-popover/95 liquid-edge shadow-[var(--shadow-window)] p-6 sm:p-8"
       >
         {/* ── Logo ──────────────────────────────────────────────────────────── */}
         <div className="relative mb-5 flex items-center justify-center">

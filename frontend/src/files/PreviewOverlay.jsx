@@ -119,7 +119,7 @@ export default function PreviewOverlay({ winId, compact = false }) {
       aria-modal="true"
       aria-label={t('common.onizleme_name', { name: entry.name })}
       tabIndex={-1}
-      className="absolute inset-0 z-40 flex flex-col bg-scrim/85 text-scrim-foreground outline-none backdrop-blur-sm"
+      className="absolute inset-0 z-40 flex flex-col bg-scrim/85 text-scrim-foreground outline-none"
       onClick={(e) => { if (e.target === e.currentTarget) close(); }}
     >
       <header className="flex items-center gap-2 px-3 py-2">

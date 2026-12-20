@@ -172,7 +172,7 @@ export function PreviewStage({ wallpaper, thumbUrl }) {
         ))}
       </div>
 
-      <div className="absolute bottom-[17%] right-[6%] h-[34%] w-[38%] overflow-hidden rounded-md border border-border/70 bg-popover/90 shadow-md backdrop-blur-sm">
+      <div className="absolute bottom-[17%] right-[6%] h-[34%] w-[38%] overflow-hidden rounded-md border border-border/70 bg-popover/90 shadow-md liquid-edge">
         <div className="h-[5px] border-b border-border/60 bg-muted" />
         <div className="space-y-1 p-1.5">
           <div className="h-[3px] w-3/4 rounded-full bg-foreground/25" />
@@ -180,7 +180,7 @@ export function PreviewStage({ wallpaper, thumbUrl }) {
         </div>
       </div>
 
-      <div className="absolute inset-x-0 bottom-0 flex h-[11%] items-center justify-center gap-1.5 border-t border-taskbar-border bg-taskbar backdrop-blur-md">
+      <div className="absolute inset-x-0 bottom-0 flex h-[11%] items-center justify-center gap-1.5 border-t border-taskbar-border bg-taskbar liquid-edge">
         {[0, 1, 2, 3].map((dot) => (
           <span key={dot} className="size-[6px] rounded-[2px] bg-taskbar-foreground/45" />
         ))}

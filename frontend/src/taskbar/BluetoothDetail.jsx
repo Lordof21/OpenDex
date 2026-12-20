@@ -28,7 +28,7 @@ import { ConfirmStrip, EmptyNote, KeyValueRow } from '../ui/Feedback.jsx';
 import { SectionLabel } from '../ui/Typography.jsx';
 import { t } from '../i18n/index.js';
 
-const POLL_MS = 3000;
+const POLL_MS = 6000;
 const READONLY_POLL_MS = 10000; // the fallback is a full `dumpsys bluetooth_manager` — keep it rare
 
 const KIND = {

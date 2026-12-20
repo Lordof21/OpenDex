@@ -355,7 +355,7 @@ function Picker({ area, winId, geom, rootRef }) {
       {/* The way to switch kind, to take the whole window, and to leave. */}
       {phase !== 'counting' && phase !== 'flash' && (
         <div className="pointer-events-none absolute flex justify-center" style={{ left: visible.x, top: visible.y + 10, width: visible.w }}>
-          <div className="pointer-events-auto flex max-w-full items-center gap-1 rounded-full border border-border/70 bg-popover/95 p-1 text-popover-foreground shadow-window backdrop-blur-xl" onPointerDown={(e) => e.stopPropagation()}>
+          <div className="pointer-events-auto flex max-w-full items-center gap-1 rounded-full border border-border/70 bg-popover/95 p-1 text-popover-foreground shadow-window liquid-edge" onPointerDown={(e) => e.stopPropagation()}>
             <div className="w-[216px] shrink-0">
               <Segmented
                 label={t('capture.tur')}
@@ -373,7 +373,7 @@ function Picker({ area, winId, geom, rootRef }) {
 
       {phase === 'idle' && (
         <div className="pointer-events-none absolute flex justify-center" style={{ left: visible.x, top: visible.y + 58, width: visible.w }}>
-          <span className="rounded-full bg-black/60 px-3 py-1 text-[11px] font-medium text-white backdrop-blur-sm">{t('capture.surukle')}</span>
+          <span className="rounded-full bg-black/80 px-3 py-1 text-[11px] font-medium text-white liquid-edge">{t('capture.surukle')}</span>
         </div>
       )}
 
@@ -387,7 +387,7 @@ function Picker({ area, winId, geom, rootRef }) {
             top: rect.y + rect.h + 56 < visible.y + visible.h ? rect.y + rect.h + 10 : Math.max(visible.y + 62, rect.y - 52),
           }}
         >
-          <div className="pointer-events-auto flex items-center gap-1 rounded-full border border-border/70 bg-popover/95 p-1 shadow-window backdrop-blur-xl" onPointerDown={(e) => e.stopPropagation()}>
+          <div className="pointer-events-auto flex items-center gap-1 rounded-full border border-border/70 bg-popover/95 p-1 shadow-window liquid-edge" onPointerDown={(e) => e.stopPropagation()}>
             <Button size="lg" onClick={confirm} startIcon={mode === 'image' ? <Camera className="size-4" /> : <Video className="size-4" />}>
               {mode === 'image' ? t('capture.cek') : t('capture.kaydi_baslat')}
             </Button>
@@ -459,7 +459,7 @@ function Shelf({ item }) {
     <motion.div
       role="status"
       data-testid="capture-shelf"
-      className="pointer-events-auto absolute bottom-3 right-3 flex w-[min(320px,calc(100%-24px))] items-center gap-2.5 rounded-2xl border border-border/70 bg-popover/95 p-2 pr-1.5 text-popover-foreground shadow-window backdrop-blur-xl"
+      className="pointer-events-auto absolute bottom-3 right-3 flex w-[min(320px,calc(100%-24px))] items-center gap-2.5 rounded-2xl border border-border/70 bg-popover/95 p-2 pr-1.5 text-popover-foreground shadow-window liquid-edge"
       initial={reduce ? false : { opacity: 0, y: 12, scale: 0.96 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, y: 8, scale: 0.97 }}

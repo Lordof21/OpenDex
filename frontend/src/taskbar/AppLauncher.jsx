@@ -343,7 +343,7 @@ export const AppLauncher = forwardRef(function AppLauncher({
         initial={instant ? false : { opacity: 0 }}
         animate={{ opacity: 1, transition: { duration: DURATION_ENTER, ease: easeOutEnter } }}
         exit={{ opacity: 0, transition: { duration: DURATION_EXIT, ease: easeInExit } }}
-        className="absolute inset-0 cursor-default bg-background/50 backdrop-blur-[4px]"
+        className="absolute inset-0 cursor-default bg-background/50"
         onPointerDown={onClose}
         aria-label={t('taskbar.uygulamalari_kapat')}
       />
@@ -356,7 +356,7 @@ export const AppLauncher = forwardRef(function AppLauncher({
         role="dialog"
         aria-modal="true"
         aria-label={t('taskbar.uygulamalar')}
-        className="relative flex h-[min(760px,calc(100vh-96px))] w-[min(1120px,100%)] flex-col overflow-hidden rounded-[28px] border border-border/70 bg-popover text-popover-foreground shadow-window backdrop-blur-3xl"
+        className="relative flex h-[min(760px,calc(100vh-96px))] w-[min(1120px,100%)] flex-col overflow-hidden rounded-[28px] border border-border/70 bg-popover text-popover-foreground shadow-window liquid-edge"
       >
         <header className="flex h-16 shrink-0 items-center gap-3 px-4">
           <span className="grid size-10 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground" aria-hidden="true">

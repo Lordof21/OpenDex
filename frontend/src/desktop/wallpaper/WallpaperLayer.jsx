@@ -10,6 +10,7 @@ import { imageStore } from './imageStore.js';
 import { artStyle, blurStyle, dimStyle } from './layerStyle.js';
 import { DEFAULT_PREFS } from './prefs.js';
 import { useWallpaperStore } from './wallpaperStore.js';
+import { applyMica, buildMicaBlob, micaSource } from './mica.js';
 
 const FADE_S = 0.65;
 const REVOKE_AFTER_MS = FADE_S * 1000 + 500;
@@ -96,6 +97,17 @@ export default function WallpaperLayer({ wallpaper, readBlob = readBlobFromStore
   const fade = reduced ? 0 : FADE_S;
   // Yerleşim anında uygulanır: aynı resimse en son tarifin `fit`i, yoksa sahnelenmiş olanın.
   const art = wp.key === wallpaper.key ? { ...wp, fit: wallpaper.fit } : wp;
+
+  // The taskbar's Mica: a small soft copy of the wallpaper, made once per wallpaper (mica.js), read by `.mica` through --mica-image.
+  const micaKey = `${wp.key}|${url || ''}|${wallpaper.dim}`;
+  useEffect(() => {
+    let alive = true;
+    buildMicaBlob({ color: wp.color, src: micaSource(wp, url), dim: wallpaper.dim }).then((blob) => {
+      if (alive) applyMica(blob);
+    });
+    return () => { alive = false; };
+  }, [micaKey]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => applyMica(null), []);
 
   return (
     <div aria-hidden="true" data-wallpaper={wallpaper.key} className="pointer-events-none absolute inset-0 overflow-hidden">

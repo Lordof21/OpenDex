@@ -176,7 +176,7 @@ function ImagesTab({ prefs, images, thumbs, persistent, busy, problems, onPick, 
               onSelect={() => onSelect(img.id)}
               actions={
                 <span className="absolute left-1.5 top-1.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
-                  <IconButton label={t('desktop.name_resmini_sil', { name: img.name })} size="xs" shape="full" tooltip={false} danger="destructive" className="bg-popover/90 text-foreground shadow-md backdrop-blur" onClick={() => onRemove(img)}>
+                  <IconButton label={t('desktop.name_resmini_sil', { name: img.name })} size="xs" shape="full" tooltip={false} danger="destructive" className="bg-popover/90 text-foreground shadow-md liquid-edge" onClick={() => onRemove(img)}>
                     <Trash2 />
                   </IconButton>
                 </span>
@@ -424,7 +424,7 @@ function WallpaperBody({ onClose }) {
 
         {/* Sağ: kaynak sekmeleri */}
         <section className="dex-scroll order-2 flex shrink-0 flex-col md:order-none md:min-h-0 md:overflow-y-auto" aria-label={t('desktop.kapak_kaynagi')}>
-          <div className="sticky top-0 z-10 bg-popover/95 px-3 pb-2 pt-1 backdrop-blur md:pt-0">
+          <div className="sticky top-0 z-10 bg-popover/95 px-3 pb-2 pt-1 liquid-edge md:pt-0">
             <SegmentedControl
               label={t('desktop.kapak_kaynagi')}
               value={tab}
@@ -473,7 +473,7 @@ function WallpaperBody({ onClose }) {
       </footer>
 
       {dropping && (
-        <div className="pointer-events-none absolute inset-2 z-20 grid place-items-center rounded-[20px] border-2 border-dashed border-primary bg-primary/10 backdrop-blur-[2px]" role="presentation">
+        <div className="pointer-events-none absolute inset-2 z-20 grid place-items-center rounded-[20px] border-2 border-dashed border-primary bg-primary/10" role="presentation">
           <span className="flex items-center gap-2 rounded-full bg-popover px-4 py-2 text-xs font-semibold shadow-lg"><Upload className="size-4 text-primary" aria-hidden="true" />{t('desktop.birakin_kapak_resmi_olarak_eklensin')}</span>
         </div>
       )}
