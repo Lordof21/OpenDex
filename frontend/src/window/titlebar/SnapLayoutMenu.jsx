@@ -17,7 +17,12 @@ const LAYOUTS = [
   ['tl', 'tr', 'bl', 'br'],
 ];
 
-const pct = (v) => `${(v * 100).toFixed(3)}%`;
+// Unchosen cells are a clear mid-grey (ink over the tray), not "paper on paper": in the default mono theme the old
+// background/80 fill was almost the tray's own colour and the eye had to hunt for the zones. The chosen one is solid.
+const ZONE_OFF = 'border-foreground/25 bg-foreground/15';
+const ZONE_ON = 'border-primary bg-primary';
+
+const pct =(v) => `${(v * 100).toFixed(3)}%`;
 
 export default function SnapLayoutMenu({ current, onPick }) {
   return (
@@ -33,7 +38,7 @@ export default function SnapLayoutMenu({ current, onPick }) {
       onClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => rovingKeys(e, '[role="menuitem"]', { orientation: 'both' })}
     >
-      <div className="rounded-[20px] border border-border/70 bg-popover/95 p-2.5 shadow-window backdrop-blur-2xl">
+      <div className="rounded-[20px] border border-border/70 bg-popover/95 p-2.5 shadow-window liquid-edge">
         <div className="grid grid-cols-2 gap-2">
           {LAYOUTS.map((zones, index) => (
             <div key={index} className="relative h-[52px] rounded-md bg-muted/60" role="group">
@@ -50,9 +55,9 @@ export default function SnapLayoutMenu({ current, onPick }) {
                         onPick(zone);
                       }}
                       aria-label={t('window.zone_konumuna_yerlestir', { zone })}
-                      className={`size-full rounded-[3px] border border-border/60 bg-background/80 transition-colors hover:border-primary hover:bg-primary/70 ${
-                        current === zone ? 'border-primary bg-primary/40' : ''
-                      } cursor-pointer`}
+                      className={`size-full cursor-pointer rounded-[3px] border transition-colors hover:border-primary hover:bg-primary/70 ${
+                        current === zone ? ZONE_ON : ZONE_OFF
+                      }`}
                     />
                   </div>
                 );
@@ -69,9 +74,9 @@ export default function SnapLayoutMenu({ current, onPick }) {
             onPick('max');
           }}
           aria-label={t('window.ekrani_kapla')}
-          className={`mt-2 h-7 w-full rounded-full border border-border/60 bg-background/80 text-[10.5px] font-semibold text-muted-foreground transition-colors hover:border-primary hover:bg-primary/70 hover:text-primary-foreground ${
-            current === 'max' ? 'border-primary bg-primary/40' : ''
-          } cursor-pointer`}
+          className={`mt-2 h-7 w-full cursor-pointer rounded-full border text-[10.5px] font-semibold transition-colors hover:border-primary hover:bg-primary/70 hover:text-primary-foreground ${
+            current === 'max' ? `${ZONE_ON} text-primary-foreground` : `${ZONE_OFF} text-muted-foreground`
+          }`}
         >
           {t('window.ekrani_kapla')}
         </button>

@@ -1,7 +1,7 @@
 // Title-bar speaker of a window with its own audio channel. Click: mute/unmute this app on the
 // PC. Right-click: level + output route. Same store as the mixer — two views of one state, never two states.
 
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Volume2, VolumeX } from 'lucide-react';
 import { PhoneSoundIcon } from '../../ui/icons/WindowIcons.jsx';
 import { effectiveRoute, selectAppForWindow, useAudioMixerStore } from '../../state/audioMixerStore.js';
@@ -11,7 +11,7 @@ import { useDismiss } from '../../lib/useDismiss.js';
 import { cn } from '../../lib/utils.js';
 import { t } from '../../i18n/index.js';
 
-export default function AudioButton({ windowId, compact = false }) {
+export default function AudioButton({ windowId, compact = false, onOpenChange }) {
   const app = useAudioMixerStore(selectAppForWindow(windowId));
   const toggleMuted = useAudioMixerStore((s) => s.toggleMuted);
   const setVolume = useAudioMixerStore((s) => s.setVolume);
@@ -20,6 +20,11 @@ export default function AudioButton({ windowId, compact = false }) {
   const rootRef = useRef(null);
 
   useDismiss(() => setOpen(false), { inside: [rootRef], enabled: open });
+  // A header that floats over the picture (PiP) must stay down while the panel hangs below it; told again as gone when this unmounts.
+  useEffect(() => {
+    onOpenChange?.(open);
+    return () => onOpenChange?.(false);
+  }, [open]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!app) return null;          // no own channel (Android ≤12, mirror window, or not tracked yet)
 

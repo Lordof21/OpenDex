@@ -109,15 +109,16 @@ export class WindowVideoDecoder {
     this.reconnectTimer = null;
     this.path = null;
     this._statsListeners = new Set();
-    // GERÇEK ölçümler (streamStats.js) ve sunum hızlandırıcı (framePacer.js).
-    this._stats = new StreamStatsAccumulator();
+    // GERÇEK ölçümler (streamStats.js): yalnız bir dinleyici (F8 telemetrisi) varken sayılır — yoksa paket başına
+    // sayaç tutmak ve saniyelik zamanlayıcı boşa iş olurdu (bkz. onStats/offStats).
+    this._stats = null;
+    this._statsInterval = null;
     this._pacer = new FramePacer();
     this._lastKeyframeRequestMs = -Infinity;
     // Çözücüye henüz verilmemiş paketler (sırayla). Bağlanınca arka uç tüm GOP'u TEK SEFERDE yollar (yüzlerce paket): hepsini
     // çözücünün kendi kuyruğuna yığmak eşiği aşıp çözücüyü sıfırlıyor ve görüntü sonraki anahtar kareye kadar donuk kalıyordu.
     this._pending = [];
     this._warnedAt = new Map();
-    this._statsInterval = setInterval(() => this._emitStats(), 1000);
     // Set while the pictures replayed to us on joining are being decoded (see _onWireNotice).
     this._replay = null;
     // The paint gate (setVisible): while nobody can see the window, its frames are decoded but not drawn one by one.
@@ -162,7 +163,7 @@ export class WindowVideoDecoder {
     }
     const ts = held.timestamp; // _paint kareyi kapatır
     this._paint(held);
-    this._stats.onFrameRendered(performance.now(), ts);
+    this._stats?.onFrameRendered(performance.now(), ts);
   }
 
   /** While unseen: true when this frame is drawn anyway (see setVisible). */
@@ -282,7 +283,7 @@ export class WindowVideoDecoder {
       return false;
     }
     if (replay.held) {
-      this._stats.onSkip(replay.held.timestamp);
+      this._stats?.onSkip(replay.held.timestamp);
       replay.held.close();
     }
     replay.held = videoFrame;
@@ -306,7 +307,7 @@ export class WindowVideoDecoder {
     if (!frame) return;
     const ts = frame.timestamp; // _paint kareyi kapatır
     this._paint(frame);
-    this._stats.onFrameRendered(performance.now(), ts);
+    this._stats?.onFrameRendered(performance.now(), ts);
   }
 
   _endReplay() {
@@ -325,7 +326,7 @@ export class WindowVideoDecoder {
     this.hasReceivedKeyFrame = false;
     this._pending.length = 0;
     this._pacer.reset();
-    this._stats.onResync();
+    this._stats?.onResync();
   }
 
   /** The chain broke (decoder error, backlog): start over, and ask for the keyframe that lets it. */
@@ -369,7 +370,7 @@ export class WindowVideoDecoder {
   _onWireChunk(buffer) {
     if (!buffer) return;
     const { isConfig, isKeyFrame, ptsUs, nalData } = parseFrameHeader(buffer);
-    this._stats.onChunk(performance.now(), buffer.byteLength || 0, { isConfig, ptsUs: isConfig ? null : ptsUs });
+    this._stats?.onChunk(performance.now(), buffer.byteLength || 0, { isConfig, ptsUs: isConfig ? null : ptsUs });
     // AV1 akışı Annex B değildir (başlangıç kodu yok). Aksi halde AV1 verisi H.264 olarak çözülmeye çalışılır
     // ("Decoding error"). Karar her yapılandırma paketinde (= kodlayıcı başlangıcı) yenilenir; paket gelmemişse ilk veriden.
     if (isConfig || this._isAv1 === undefined) {
@@ -452,7 +453,7 @@ export class WindowVideoDecoder {
     if (!this._pacer.shouldPaint(pending, performance.now())) {
       // Daha yeni kareler çözülmeyi bekliyor: bu eski kareyi ekrana basmak "hızlı sarma"
       // görüntüsü olurdu. Çözme zinciri BOZULMADI (kare zaten çözüldü), yalnızca sunum atlanır.
-      this._stats.onSkip(videoFrame.timestamp);
+      this._stats?.onSkip(videoFrame.timestamp);
       videoFrame.close();
       return;
     }
@@ -467,7 +468,7 @@ export class WindowVideoDecoder {
     }
     const ts = videoFrame.timestamp; // _paint kareyi kapatır
     this._paint(videoFrame);
-    this._stats.onFrameRendered(performance.now(), ts);
+    this._stats?.onFrameRendered(performance.now(), ts);
   }
 
   _paint(videoFrame) {
@@ -602,18 +603,26 @@ export class WindowVideoDecoder {
   }
 
   _emitStats() {
-    if (this.destroyed || !this._statsListeners) return;
-    // Pencere HER saniye kapanır (dinleyici olmasa da) — aksi halde ilk dinleyici, uzun bir
-    // pencerenin ortalamasını "anlık değer" diye görürdü.
+    if (this.destroyed || !this._stats) return;
     const snap = this._stats.snapshot(performance.now());
     for (const l of this._statsListeners) l(snap);
   }
 
+  /** İlk dinleyici sayımı başlatır (taze bir pencereyle: eski bir ortalama "anlık" diye görünmez). */
   onStats(listener) {
+    if (this.destroyed) return;
     this._statsListeners.add(listener);
+    if (this._stats) return;
+    this._stats = new StreamStatsAccumulator();
+    this._statsInterval = setInterval(() => this._emitStats(), 1000);
   }
 
+  /** Son dinleyici gidince sayım ve zamanlayıcı tamamen durur. */
   offStats(listener) {
     this._statsListeners.delete(listener);
+    if (this._statsListeners.size > 0 || !this._stats) return;
+    clearInterval(this._statsInterval);
+    this._statsInterval = null;
+    this._stats = null;
   }
 }

@@ -52,6 +52,8 @@ import LoadDetails from './LoadDetails.jsx';
 import LoadEvents from './LoadEvents.jsx';
 import LoadHeadline from './LoadHeadline.jsx';
 import LoadPanelHeader from './LoadPanelHeader.jsx';
+import LoadIdle from './LoadIdle.jsx';
+import { useHeightMorph } from '../useHeightMorph.js';
 
 export { DeviceLoadTrayButton } from './DeviceLoadTrayButton.jsx';
 
@@ -71,6 +73,12 @@ export function DeviceLoadPanel(motionProps) {
   const tableView = useDeviceLoadStore((s) => s.tableView);
   const setTableView = useDeviceLoadStore((s) => s.setTableView);
   const load = useDeviceLoadStore((s) => s.load);
+  const enabled = useDeviceLoadStore((s) => s.enabled);
+  const bound = useDeviceLoadStore((s) => s.bound || !s.loadedOnce); // until the first answer, do not claim there is no phone
+  const switching = useDeviceLoadStore((s) => s.switching);
+  const setMonitoring = useDeviceLoadStore((s) => s.setMonitoring);
+  const shellRef = useRef(null);
+  useHeightMorph(shellRef, enabled);
   const [hoverT, setHoverT] = useSharedHover();
   const [pinnedT, setPinnedT] = useState(null);
   const [pickedId, setPickedId] = useState(null); // the event clicked in the list: it, not every event at that moment, is "the selected one"
@@ -290,28 +298,43 @@ export function DeviceLoadPanel(motionProps) {
 
   return (
     <motion.section
+      ref={shellRef}
       {...motionProps}
       transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
       aria-label={t('telemetry.telefon_yuku')}
       data-taskbar-portal="true"
+      data-monitoring={enabled ? 'on' : 'off'}
       style={{ zIndex: Z_INDEX.flyout }}
-      className="absolute bottom-[calc(100%+16px)] right-4 z-flyout flex h-[min(760px,calc(100vh-82px))] w-[min(780px,calc(100vw-32px))] flex-col overflow-hidden rounded-2xl border border-taskbar-border bg-popover text-popover-foreground shadow-2xl sm:right-24 sm:bg-popover/95 sm:backdrop-blur-xl"
+      className={cn(
+        'absolute bottom-[calc(100%+16px)] right-4 z-flyout flex flex-col overflow-hidden rounded-2xl border border-taskbar-border bg-popover text-popover-foreground shadow-2xl transition-[width] duration-300 ease-[cubic-bezier(0.3,0,0.15,1)] motion-reduce:transition-none sm:right-24 sm:bg-popover/95 sm:liquid-edge',
+        // Measuring on: the full dashboard. Off: a small card that is only as tall as what it shows (useHeightMorph slides between the two).
+        enabled
+          ? 'h-[min(760px,calc(100vh-82px))] w-[min(780px,calc(100vw-32px))]'
+          : 'max-h-[min(760px,calc(100vh-82px))] w-[min(440px,calc(100vw-32px))]',
+      )}
     >
+      {!enabled ? (
+        <motion.div key="idle" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2, delay: 0.06 }} className="flex min-h-0 flex-1 flex-col">
+          <LoadIdle markers={markersAll} adb={adb} adbTop={adbTop} bound={bound} busy={switching} onToggle={setMonitoring} />
+        </motion.div>
+      ) : (
+      <motion.div key="full" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2, delay: 0.06 }} className="flex min-h-0 flex-1 flex-col">
       <LoadPanelHeader
-        {...{ stale, active, latest, lastError, nowS, intervalS, zoomed, setZoom, fmtSpan, rangeMinutes, chooseRange, tableView, setTableView }}
+        {...{ stale, active, latest, lastError, nowS, intervalS, zoomed, setZoom, fmtSpan, rangeMinutes, chooseRange, tableView, setTableView, switching }}
+        onToggleMonitoring={setMonitoring}
       />
 
       <div
         ref={scrollerRef}
         data-load-scroller
-        className={cn('min-h-0 flex-1 space-y-3 overflow-y-auto overflow-x-hidden dex-scroll px-3.5 pb-3.5', !pinned && 'pt-3.5', loading && samples.length > 0 && 'opacity-80')}
+        className={cn('min-h-0 flex-1 space-y-3 overflow-y-auto overflow-x-hidden dex-scroll px-3.5 pb-3.5 [scrollbar-gutter:stable_both-edges]', !pinned && 'pt-3.5', loading && samples.length > 0 && 'opacity-80')}
       >
         {/* The selected moment: a summary of it, and the way back to live */}
         {pinned && (
           <div
             data-pin-bar
             role="status"
-            className="sticky top-0 z-20 -mx-3.5 flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border/70 bg-popover/95 px-3.5 py-2 text-[10.5px] backdrop-blur"
+            className="sticky top-0 z-20 -mx-3.5 flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border/70 bg-popover/95 px-3.5 py-2 text-[10.5px] liquid-edge"
           >
             <span className="flex items-center gap-1.5 font-semibold text-foreground">
               <Crosshair className="size-3.5" strokeWidth={2.2} aria-hidden="true" />
@@ -375,6 +398,8 @@ export function DeviceLoadPanel(motionProps) {
           <span className="font-mono"> {' '}{t('telemetry.logs_telemetry_tarih_jsonl')}</span>.
         </p>
       </div>
+      </motion.div>
+      )}
     </motion.section>
   );
 }

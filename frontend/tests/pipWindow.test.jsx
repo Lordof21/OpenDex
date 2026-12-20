@@ -110,6 +110,39 @@ describe('PiP penceresi — masaüstündeki pencerenin katmanları', () => {
   });
 });
 
+describe('PiP penceresi — penceresi artık yoksa', () => {
+  let defaultGet;
+  beforeEach(() => { defaultGet = api.get.getMockImplementation(); });
+  afterEach(() => { api.get.mockImplementation(defaultGet); });         // the other tests expect the window to be listed
+  const windowsAre = (value) => api.get.mockImplementation((path) => (path === '/api/windows' ? value() : Promise.resolve([])));
+
+  it('backend listesinde penceresi yok: birkaç bakıştan sonra PiP kendini kapatır (boş "Bağlantı bekleniyor" dikdörtgeni kalmaz)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      windowsAre(() => Promise.resolve([{ window_id: 'baska', package: 'com.x', width: 1, height: 1 }]));
+      render(<PipApp winId="w1" />);
+      await act(async () => { await vi.advanceTimersByTimeAsync(10); });
+      expect(osWindow.close).not.toHaveBeenCalled();                         // masaüstü pencereyi daha kuruyor olabilir: önce bakılır
+      await act(async () => { await vi.advanceTimersByTimeAsync(6000); });
+      expect(osWindow.close).toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('backend cevap VERMİYORSA bilinmiyor demektir: PiP kapanmaz', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      windowsAre(() => Promise.reject(new Error('503')));
+      render(<PipApp winId="w1" />);
+      await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+      expect(osWindow.close).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe('PiP penceresi — başlık', () => {
   it('başlık 36 px; DeX penceresinin 44 px başlığı değildir', async () => {
     await mountPip();
@@ -471,6 +504,18 @@ describe('PiP penceresi — kendi çerçevesi', () => {
     await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
     expect(osWindow.startResizeDragging).not.toHaveBeenCalled();
     rect.mockRestore();
+  });
+
+  it('bir ekran kenarına değen pencerenin işletim sistemi çerçevesi (köşe, ince çizgi) kabuktan kaldırılır; değmeyince geri gelir', async () => {
+    osWindow.isMaximized.mockResolvedValue(true);
+    invoke.mockClear();
+    await mountPip();
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith('pip_frame_flush', { flush: true }));
+    cleanup();
+    osWindow.isMaximized.mockResolvedValue(false);
+    invoke.mockClear();
+    await mountPip();
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith('pip_frame_flush', { flush: false }));
   });
 
   it('büyütülmüşken tutamaç yok; pencerenin gerçek durumu başlıktaki simgeye yansır', async () => {

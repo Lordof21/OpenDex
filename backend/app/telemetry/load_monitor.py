@@ -45,6 +45,7 @@ class DeviceLoadMonitor:
         battery_getter: Callable[[], dict[str, Any] | None] | None = None,
         thermal_level_getter: Callable[[], str | None] | None = None,
         daemon_getter: Callable[[], Any] | None = None,
+        wanted_getter: Callable[[], Awaitable[bool]] | None = None,
         clock: Callable[[], float] = time.monotonic,
         wallclock: Callable[[], float] = time.time,
     ) -> None:
@@ -52,6 +53,10 @@ class DeviceLoadMonitor:
         self._settings = settings
         self._emit = emit
         self._daemon_getter = daemon_getter or (lambda: None)
+        # The user's own switch (the panel's "Ölçümü kapat"): read when a phone is bound, changed live by `set_wanted`.
+        # Off = the phone is not asked anything for this panel; the host-side counters (commands, events) keep running.
+        self._wanted_getter = wanted_getter
+        self._wanted = True
         self.source: str | None = None  # "daemon" | "shell": where the last tick came from
         self._streams_getter = streams_getter or (lambda: [])
         self._packages_getter = packages_getter or (lambda: [])
@@ -104,22 +109,49 @@ class DeviceLoadMonitor:
 
     # ------------------------------------------------------------------ lifecycle
 
+    @property
+    def wanted(self) -> bool:
+        """The user's switch (persisted in the project settings)."""
+        return self._wanted
+
     async def start(self, serial: str) -> None:
         await self.stop()
         if not self.enabled:
             return
         self._serial = serial
+        if self._wanted_getter is not None:
+            try:
+                self._wanted = bool(await self._wanted_getter())
+            except Exception:  # noqa: BLE001 — an unreadable preference must not leave the panel without data
+                self._wanted = True
+        self._launch()
+
+    async def set_wanted(self, wanted: bool) -> None:
+        """The panel's switch: off stops the phone readings at once, on starts them again (when a phone is bound)."""
+        self._wanted = bool(wanted)
+        if self._wanted:
+            self._launch()
+        else:
+            await self._halt()
+
+    def _launch(self) -> None:
+        if not self._wanted or not self._serial or self._task is not None or not self.enabled:
+            return
         self._discovery = None
         self._prev = None
         self._prev_t = None
         self._task = asyncio.create_task(self._loop(), name="device-load-monitor")
 
-    async def stop(self) -> None:
+    async def _halt(self) -> None:
         task, self._task = self._task, None
         if task is not None and task is not asyncio.current_task():
             task.cancel()
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await task
+        self.last_error = None
+
+    async def stop(self) -> None:
+        await self._halt()
         self._serial = None
 
     async def _loop(self) -> None:
@@ -396,6 +428,8 @@ class DeviceLoadMonitor:
         disc = self._discovery
         return {
             "active": self._task is not None and not self._task.done(),
+            "enabled": self._wanted,                 # the user's switch; False = the phone is not being read for this panel
+            "bound": self._serial is not None,       # a phone is connected (so "off" is a choice, not "no phone")
             "last_error": self.last_error,
             "interval_s": self.interval_s,
             "now": round(now, 3),

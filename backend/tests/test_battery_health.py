@@ -58,7 +58,7 @@ def test_the_poco_x7_pro_at_80_percent_on_a_pc_port():
     assert c["eta"] == {"minutes": 133, "kind": "full", "tapers": True}
 
     assert r["thermal"] == {
-        "battery_c": 33.8, "battery_state": "ok", "soc_c": 41.0, "soc_state": "ok", "android_level": "none",
+        "battery_c": 33.8, "battery_state": "ok", "soc_c": 41.0, "soc_state": "ok", "soc_age_s": None, "android_level": "none",
         "charge_throttle_likely": False,
     }
     assert r["protection"] == {"on": True, "kind": "xiaomi", "night_charge": True}

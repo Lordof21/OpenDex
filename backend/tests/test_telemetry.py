@@ -1054,3 +1054,68 @@ def test_the_load_snapshot_carries_the_top_commands_next_to_the_buckets(tmp_path
     snap = mon.snapshot()
     assert snap["adb_top"] == [{"command": "settings get global wifi_on", "category": "device_state", "via": "daemon", "per_min": 1.0}]
     assert snap["adb"][0]["key"] == "device_state"
+
+
+# ----------------------------------------------------------------------------- the user's switch (Ölçümü kapat)
+
+
+async def test_the_switch_off_keeps_the_phone_unread_and_on_starts_it_again(tmp_path):
+    mon, _clock, _wall = _monitor(ScriptedAdb([]), tmp_path)
+    mon._serial = None
+    mon._wanted_getter = AsyncMock(return_value=False)
+    await mon.start("SER")
+    assert mon._task is None and mon.snapshot()["enabled"] is False and mon.snapshot()["bound"] is True
+    assert mon.snapshot()["active"] is False
+
+    await mon.set_wanted(True)
+    assert mon._task is not None and mon.snapshot()["enabled"] is True and mon.snapshot()["active"] is True
+    await mon.set_wanted(False)
+    assert mon._task is None and mon.snapshot()["active"] is False and mon.snapshot()["bound"] is True
+    await mon.stop()
+    assert mon.snapshot()["bound"] is False
+
+
+async def test_a_phone_bound_later_follows_the_saved_switch(tmp_path):
+    mon, _clock, _wall = _monitor(ScriptedAdb([]), tmp_path)
+    mon._serial = None
+    mon._wanted_getter = AsyncMock(return_value=True)
+    await mon.start("SER")
+    assert mon._task is not None
+    await mon.stop()
+    mon._wanted_getter = AsyncMock(side_effect=RuntimeError("db locked"))
+    await mon.start("SER")          # an unreadable preference never leaves the panel without data
+    assert mon._task is not None and mon.wanted is True
+    await mon.stop()
+
+
+async def test_the_switch_endpoint_saves_it_and_applies_it(tmp_path):
+    from app.storage import settings_db
+
+    await settings_db.init(tmp_path / "settings.db")
+    mon, _clock, _wall = _monitor(ScriptedAdb([]), tmp_path)
+    ctx = SimpleNamespace(load_monitor=mon)
+    answer = await telemetry_ep.put_load_monitor(telemetry_ep.LoadMonitorSwitch(enabled=False), ctx)
+    assert answer == {"enabled": False, "active": False}
+    assert (await settings_db.get_project_settings()).device_load_monitor is False
+    answer = await telemetry_ep.put_load_monitor(telemetry_ep.LoadMonitorSwitch(enabled=True), ctx)
+    assert answer["enabled"] is True and (await settings_db.get_project_settings()).device_load_monitor is True
+    await mon.stop()
+
+
+def test_the_processor_temperature_is_the_last_one_pushed_with_its_age_and_nothing_is_asked_of_the_phone():
+    from app.windows.thermal_monitor import ThermalMonitor
+
+    tm = ThermalMonitor(adb=None, settings=SimpleNamespace(THERMAL_POLL_INTERVAL_S=10.0))
+    assert tm.known_temperatures() == ({}, None)                       # nothing pushed yet: unknown, not invented
+    tm._store_temperatures({"soc": 44.5, "battery": 36.0})
+    tm._temperatures_at -= 600                                          # pushed ten minutes ago, nothing since
+    temps, age = tm.known_temperatures()
+    assert temps["soc"] == 44.5 and 599 <= age <= 605                  # still the answer (no expiry), with its age
+    assert tm.fresh_temperatures() == {}                                # the load monitor's own fallback keeps its short memory
+
+
+def test_the_battery_report_carries_the_age_of_the_processor_reading():
+    from app.device.battery_health import thermal_block
+
+    assert thermal_block(36.0, 44.5, "none", False, soc_age_s=600.4)["soc_age_s"] == 600
+    assert thermal_block(36.0, None, "none", False, soc_age_s=600)["soc_age_s"] is None

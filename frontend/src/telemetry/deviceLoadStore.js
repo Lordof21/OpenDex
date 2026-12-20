@@ -17,15 +17,16 @@ function readPrefs() {
     return {
       rangeMinutes: [5, 15, 60, 120].includes(prefs.rangeMinutes) ? prefs.rangeMinutes : 15,
       tableView: prefs.tableView === true,
+      enabled: prefs.monitoring !== false, // the last known state of the switch: the panel opens in the right size before the first answer
     };
   } catch {
-    return { rangeMinutes: 15, tableView: false };
+    return { rangeMinutes: 15, tableView: false, enabled: true };
   }
 }
 
 function writePrefs(state) {
   try {
-    localStorage.setItem(PREFS_KEY, JSON.stringify({ rangeMinutes: state.rangeMinutes, tableView: state.tableView }));
+    localStorage.setItem(PREFS_KEY, JSON.stringify({ rangeMinutes: state.rangeMinutes, tableView: state.tableView, monitoring: state.enabled }));
   } catch {
     // storage unavailable (private window, blocked): the choice simply is not remembered
   }
@@ -63,11 +64,13 @@ export const useDeviceLoadStore = create((set, get) => ({
   meta: null,
   intervalS: 5,
   active: false,
+  bound: false, // a phone is connected: "off" is then a choice, not "no phone"
+  switching: false,
   loading: false,
   loadedOnce: false,
   error: null,
   lastError: null, // the backend's last probe failure (the panel says why there is no data)
-  ...readPrefs(), // rangeMinutes, tableView — remembered across openings
+  ...readPrefs(), // rangeMinutes, tableView, enabled (the user's switch "Ölçümü kapat": false = the phone is not read for this panel) — remembered across openings
   coveredFrom: null, // see historyCursor
 
   setRange(minutes) {
@@ -102,14 +105,31 @@ export const useDeviceLoadStore = create((set, get) => ({
           meta: snap.meta || null,
           intervalS: snap.interval_s || 5,
           active: Boolean(snap.active),
+          enabled: snap.enabled !== false,
+          bound: Boolean(snap.bound),
           lastError: snap.last_error || null,
           loading: false,
           loadedOnce: true,
           coveredFrom,
         };
       });
+      writePrefs(get());
     } catch (err) {
       set({ loading: false, loadedOnce: true, error: err?.message || t('telemetry.yuk_verisi_alinamadi') });
+    }
+  },
+
+  /** The panel's switch: off stops every phone reading for it (kept across restarts), on starts them again. The answer
+   *  is optimistic — a failed request puts the old state back. */
+  async setMonitoring(on) {
+    const before = get().enabled;
+    set({ enabled: Boolean(on), switching: true });
+    try {
+      const answer = await api.put('/api/telemetry/load/monitor', { enabled: Boolean(on) });
+      set({ enabled: answer?.enabled !== false, active: Boolean(answer?.active), switching: false });
+      writePrefs(get());
+    } catch {
+      set({ enabled: before, switching: false });
     }
   },
 

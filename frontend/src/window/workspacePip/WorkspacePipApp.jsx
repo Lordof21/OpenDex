@@ -8,7 +8,7 @@
 import { useEffect, useRef, useState } from 'react';
 import BootSplash from '../../startup/BootSplash.jsx';
 import Toasts from '../../ui/Toasts.jsx';
-import PipFrame, { PipWaiting } from '../pip/PipFrame.jsx';
+import PipFrame, { PipBooting, PipWaiting } from '../pip/PipFrame.jsx';
 import { closeThisTauriWindow } from '../titlebar/useOsWindowController.js';
 import { usePipChrome } from '../pip/usePipChrome.jsx';
 import { usePipOsWindow } from '../pip/usePipOsWindow.js';
@@ -50,7 +50,7 @@ function WorkspacePipShell({ taskWindowId }) {
   const chrome = usePipChrome({ winId, win, os, effectiveSettings, title: task?.title });
 
   if (!chrome.frameProps) {
-    return <PipWaiting />;
+    return <PipWaiting os={os} />;
   }
 
   return (
@@ -69,10 +69,16 @@ function WorkspacePipShell({ taskWindowId }) {
   );
 }
 
+/** The splash with a way out: until the backend answers there is no frame, so no header (see PipEscapeHeader). */
+function BootingPip({ onReady }) {
+  const os = usePipOsWindow();
+  return <PipBooting os={os}><BootSplash onReady={onReady} /></PipBooting>;
+}
+
 export default function WorkspacePipApp({ taskWindowId }) {
   const [backendHealthy, setBackendHealthy] = useState(false);
   if (!backendHealthy) {
-    return <BootSplash onReady={() => setBackendHealthy(true)} />;
+    return <BootingPip onReady={() => setBackendHealthy(true)} />;
   }
   return <WorkspacePipShell taskWindowId={taskWindowId} />;
 }

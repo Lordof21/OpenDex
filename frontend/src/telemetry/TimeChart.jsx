@@ -492,7 +492,7 @@ export function TimeChart({
 
       {hovered && !brush && (
         <div
-          className="pointer-events-none absolute top-1 z-10 min-w-[150px] rounded-md border border-border/70 bg-popover/95 px-2 py-1.5 text-[10px] shadow-lg backdrop-blur"
+          className="pointer-events-none absolute top-1 z-10 min-w-[150px] rounded-md border border-border/70 bg-popover/95 px-2 py-1.5 text-[10px] shadow-lg liquid-edge"
           style={flip ? { right: width - tooltipLeft + 10 } : { left: tooltipLeft + 10 }}
           role="status"
         >

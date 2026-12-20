@@ -113,7 +113,7 @@ describe('BatteryDetail — the phone as it was measured', () => {
     expect(screen.getByTestId('battery-eta')).toHaveTextContent('Bu hızla kalan ≈ 10 sa');
   });
 
-  it('the page polls the report while it is open and stops when it is closed', async () => {
+  it('reads the report when opened and when the phone pushes a change (not more than every 15 s); only a slow net runs on a timer', async () => {
     vi.useFakeTimers();
     try {
       api.get.mockResolvedValue(POCO);
@@ -121,10 +121,14 @@ describe('BatteryDetail — the phone as it was measured', () => {
       await act(async () => {});
       expect(api.get).toHaveBeenCalledWith('/api/device/battery/health');
       const calls = api.get.mock.calls.length;
-      await act(async () => { vi.advanceTimersByTime(5000); });
-      expect(api.get.mock.calls.length).toBe(calls + 1);
+      await act(async () => { vi.advanceTimersByTime(20_000); });       // quiet phone: nothing asks
+      expect(api.get.mock.calls.length).toBe(calls);
+      await act(async () => { useSystemStore.getState().setBatteryInfo({ level: 51, is_charging: false }); });
+      expect(api.get.mock.calls.length).toBe(calls + 1);                 // pushed change after 15 s: one read
+      await act(async () => { useSystemStore.getState().setBatteryInfo({ level: 50, is_charging: false }); });
+      expect(api.get.mock.calls.length).toBe(calls + 1);                 // a second push at once: not another read
       unmount();
-      await act(async () => { vi.advanceTimersByTime(20_000); });
+      await act(async () => { vi.advanceTimersByTime(120_000); });
       expect(api.get.mock.calls.length).toBe(calls + 1);
     } finally {
       vi.useRealTimers();

@@ -45,22 +45,29 @@ export default function LatencyHudOverlay({ win, decoder, hasFrame }) {
   const [isExpanded, setIsExpanded] = useState(false);
   // Hidden until the user asks for it (F8): a measurement overlay on every window is not a default.
   const [isVisible, setIsVisible] = useState(false);
+  // The measurement belongs to the window in front: F8 answers only there, and a window that loses the focus stops
+  // measuring (no ping probe, no stats counters on the decoder) until it has it back. `win.focused` is absent in
+  // documents with a single window (PiP): that window is the focused one.
+  const focused = win?.focused !== false;
+  const focusedRef = useRef(focused);
+  focusedRef.current = focused;
+  const live = isVisible && focused;
   // Always-mounted anchor (also while the HUD is hidden): tells which document this overlay is drawn in.
   const anchorRef = useRef(null);
   const rtt = useBackendRtt();
 
-  useEffect(() => (isVisible ? startBackendRttProbe() : undefined), [isVisible]);
+  useEffect(() => (live ? startBackendRttProbe() : undefined), [live]);
 
   useEffect(() => {
     // A new decoder starts a new measurement: the previous decoder's last numbers must not linger as if current.
     setStats(null);
-    if (!isVisible || !decoder || typeof decoder.onStats !== 'function') return undefined;
+    if (!live || !decoder || typeof decoder.onStats !== 'function') return undefined;
     const handleStats = (next) => setStats(next);
     decoder.onStats(handleStats);
     return () => {
       if (typeof decoder.offStats === 'function') decoder.offStats(handleStats);
     };
-  }, [decoder, isVisible]);
+  }, [decoder, live]);
 
   // Keyboard shortcut F8: Toggle HUD visibility. Keys are delivered to the window of the document that has the focus, so
   // the listener belongs to the window THIS overlay is drawn in: a window popped out to Picture-in-Picture lives in
@@ -68,7 +75,7 @@ export default function LatencyHudOverlay({ win, decoder, hasFrame }) {
   useEffect(() => {
     const view = anchorRef.current?.ownerDocument?.defaultView || window;
     const onKey = (e) => {
-      if (e.key === 'F8') {
+      if (e.key === 'F8' && focusedRef.current) {
         e.preventDefault();
         setIsVisible((v) => !v);
       }
@@ -77,7 +84,7 @@ export default function LatencyHudOverlay({ win, decoder, hasFrame }) {
     return () => view.removeEventListener('keydown', onKey);
   }, []);
 
-  if (!isVisible || !hasFrame) return <span ref={anchorRef} hidden aria-hidden="true" />;
+  if (!live || !hasFrame) return <span ref={anchorRef} hidden aria-hidden="true" />;
 
   // Tıkanıklık ANLIK durumu yansıtır: kuyrukta 100ms üzeri birikme varsa veya bu pencerede kare atlanıyorsa.
   // Kümülatif toplam resync sayacı burayı kalıcı olarak kilitlemez; sistem normale dönünce rozet kendiliğinden kaybolur.
@@ -111,7 +118,7 @@ export default function LatencyHudOverlay({ win, decoder, hasFrame }) {
         onClick={() => setIsExpanded((prev) => !prev)}
         whileHover={{ scale: 1.03 }}
         whileTap={{ scale: 0.97 }}
-        className="flex items-center gap-2 px-2.5 py-1 rounded-full bg-scrim hover:bg-scrim/95 backdrop-blur-md border border-scrim-foreground/10 hover:border-info/40 shadow-window text-[11px] text-scrim-foreground transition-colors duration-150 cursor-pointer"
+        className="flex items-center gap-2 px-2.5 py-1 rounded-full bg-[var(--scrim-strong)] liquid-edge border border-scrim-foreground/10 hover:border-info/40 shadow-window text-[11px] text-scrim-foreground transition-colors duration-150 cursor-pointer"
         title={t('window.canli_yayin_olcumlerini_genisletmek')}
       >
         <span className="relative flex h-2 w-2">
@@ -154,7 +161,7 @@ export default function LatencyHudOverlay({ win, decoder, hasFrame }) {
             animate={{ opacity: 1, y: 4, scale: 1 }}
             exit={{ opacity: 0, y: -6, scale: 0.96 }}
             transition={{ duration: 0.16, ease: 'easeOut' }}
-            className="w-80 mt-1.5 p-3 rounded-xl bg-scrim backdrop-blur-xl border border-scrim-foreground/10 shadow-window text-xs text-scrim-foreground ring-1 ring-info/20"
+            className="w-80 mt-1.5 p-3 rounded-xl bg-[var(--scrim-strong)] liquid-edge border border-scrim-foreground/10 shadow-window text-xs text-scrim-foreground ring-1 ring-info/20"
           >
             <div className="flex items-center justify-between pb-2 mb-2 border-b border-scrim-foreground/10">
               <div className="flex items-center gap-1.5 text-info text-[10px] font-bold tracking-wider uppercase">

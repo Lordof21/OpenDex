@@ -239,6 +239,7 @@ class Settings(BaseSettings):
     # One `adb shell` of file reads per tick (no dumpsys); discovery (thermal zones, pids) every TELEMETRY_DISCOVERY_S
     # or when the open apps change. History kept in memory for the panel; samples also appended to
     # logs/telemetry-YYYYMMDD.jsonl when TELEMETRY_RECORD.
+    # The user's own switch, the panel's "Measuring", is a project setting (device_load_monitor): off, the phone is not read for the panel at all.
     TELEMETRY_ENABLED: bool = True
     TELEMETRY_INTERVAL_S: float = 5.0      # seconds between two load samples
     TELEMETRY_DISCOVERY_S: float = 30.0    # seconds between re-discoveries (thermal zones, process ids)

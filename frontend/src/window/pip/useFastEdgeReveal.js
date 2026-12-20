@@ -25,6 +25,19 @@ export const REVEAL_HOLD_MS = 1000;       // açılan başlığın EN AZ açık 
 export const REVEAL_CLOSE_DELAY_MS = 350;
 const KEEP_OPEN_PX = 48;                  // PiP açıkken: başlık (36) + pay; bunun altına inince kapanma sayacı başlar
 
+/**
+ * Is the pointer over ANOTHER window's frame (one that is neither `container` nor inside it, nor around it)? Windows overlap: the one
+ * behind has its top edge under the one in front, and a fast move upwards across that line — over the front window — opened the
+ * header of the window behind it. A frame is a `[data-window-frame-id]` (DeX window) or a `[data-task-frame-id]` (Workspace task).
+ */
+export function overOtherFrame(target, container) {
+  if (!container || !target?.closest) return false;
+  return ['[data-window-frame-id]', '[data-task-frame-id]'].some((selector) => {
+    const owner = target.closest(selector);
+    return Boolean(owner) && owner !== container && !owner.contains(container) && !container.contains(owner);
+  });
+}
+
 /** Hızlı üst-kenar hareketini algılar. `containerRef` verilirse üst kenar o elemanındır (yoksa pencerenin üstü). */
 export function useFastEdgeIntent({ enabled, onIntent, containerRef = null }) {
   const intentRef = useRef(onIntent);
@@ -38,6 +51,11 @@ export function useFastEdgeIntent({ enabled, onIntent, containerRef = null }) {
 
     const onMove = (event) => {
       if (event.buttons) { // basılı düğme: telefona kaydırma/sürükleme
+        samples = [];
+        previousRelY = null;
+        return;
+      }
+      if (overOtherFrame(event.target, containerRef?.current)) {   // over a window in front of this one: its edge is not the pointer's
         samples = [];
         previousRelY = null;
         return;

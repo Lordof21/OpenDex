@@ -79,3 +79,25 @@ describe('LatencyHudOverlay — F8', () => {
     expect(queryByTitle(PILL)).toBeNull();
   });
 });
+
+describe('LatencyHudOverlay — only the window in front measures', () => {
+  const stats = () => ({ onStats: vi.fn(), offStats: vi.fn() });
+
+  it('F8 is ignored by a window that is not focused', () => {
+    const { queryByTitle } = render(<LatencyHudOverlay win={{ focused: false }} decoder={stats()} hasFrame />);
+    f8(window);
+    expect(queryByTitle(PILL)).toBeNull();
+  });
+
+  it('measures only while it is focused: losing the focus stops the stats listener, getting it back restarts it', () => {
+    const decoder = stats();
+    const { rerender } = render(<LatencyHudOverlay win={{ focused: true }} decoder={decoder} hasFrame />);
+    expect(decoder.onStats).not.toHaveBeenCalled();             // hidden until F8
+    f8(window);
+    expect(decoder.onStats).toHaveBeenCalledTimes(1);
+    rerender(<LatencyHudOverlay win={{ focused: false }} decoder={decoder} hasFrame />);
+    expect(decoder.offStats).toHaveBeenCalledTimes(1);          // no measuring behind the front window
+    rerender(<LatencyHudOverlay win={{ focused: true }} decoder={decoder} hasFrame />);
+    expect(decoder.onStats).toHaveBeenCalledTimes(2);
+  });
+});

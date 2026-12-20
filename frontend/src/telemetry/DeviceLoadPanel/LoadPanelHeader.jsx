@@ -5,10 +5,12 @@ import { SegmentedControl } from '../../ui/SegmentedControl.jsx';
 import { RANGES, fmt, fmtClock } from '../loadModel.js';
 import { t } from '../../i18n/index.js';
 import { agoText } from './panelParts.jsx';
+import LoadMonitorSwitch from './LoadMonitorSwitch.jsx';
 
 /** Title and live state on the left; the zoom chip, the time range and the chart / table switch on the right. */
 export default function LoadPanelHeader({
   stale, active, latest, lastError, nowS, intervalS, zoomed, setZoom, fmtSpan, rangeMinutes, chooseRange, tableView, setTableView,
+  switching, onToggleMonitoring,
 }) {
   return (
     <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border/70 px-4 py-3">
@@ -73,6 +75,7 @@ export default function LoadPanelHeader({
           {tableView ? <LineChart className="size-3" aria-hidden="true" /> : <Table2 className="size-3" aria-hidden="true" />}
           {tableView ? t('telemetry.grafik') : t('telemetry.tablo')}
         </button>
+        <LoadMonitorSwitch on busy={switching} onToggle={onToggleMonitoring} />
       </div>
     </header>
   );

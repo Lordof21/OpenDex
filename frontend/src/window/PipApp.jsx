@@ -21,7 +21,7 @@ import CaptureLayer from './CaptureLayer.jsx';
 import { closeThisTauriWindow } from './titlebar/useOsWindowController.js';
 import Toasts from '../ui/Toasts.jsx';
 import { usePipShortcuts } from './pip/usePipShortcuts.js';
-import PipFrame, { PipWaiting } from './pip/PipFrame.jsx';
+import PipFrame, { PipBooting, PipWaiting } from './pip/PipFrame.jsx';
 import { usePipChrome } from './pip/usePipChrome.jsx';
 import { usePipOsWindow } from './pip/usePipOsWindow.js';
 import { servePipThumbnails } from './pip/pipThumbnail.js';
@@ -39,6 +39,8 @@ import { logger } from '../lib/logger.js';
 const RESIZE_SETTLE_MS = 300;       // son resize olayından bu kadar sonra "durdu mu?" bakılır
 const RELEASE_POLL_MS = 100;        // düğme hâlâ basılıysa bu aralıkla yeniden sorulur
 const RELEASE_GIVE_UP_MS = 15_000;  // düğme bu kadar basılı görünürse (takılı durum) yine de uygulanır
+const GONE_LOOKS = 3;                // the window is not in the backend's list: this many more looks (GONE_LOOK_MS apart), then the PiP closes itself
+const GONE_LOOK_MS = 1500;
 const RETURN_LOOK_DELAY_MS = 800;   // telefondan dönüşte backend sanal ekranı yerine koyar; bu kadar sonra boyuta bakılır
 
 export default function PipApp({ winId }) {
@@ -67,12 +69,23 @@ export default function PipApp({ winId }) {
     connectEventStream();
     getSettings().then(setSettings).catch(() => {});
 
-    Promise.all([
-      api.get('/api/windows').catch(() => []),
+    // `null` = the backend could not answer (nothing is known); an array that lacks this window = the window is GONE (closed, or the backend
+    // restarted since): a PiP that outlives its window would otherwise wait for it for ever, a blank rectangle on the desktop.
+    let alive = true;
+    let retry = null;
+    const load = (attempt = 0) => Promise.all([
+      api.get('/api/windows').catch(() => null),
       api.get('/api/apps').catch(() => []),
     ])
       .then(([windowsList, appsList]) => {
+        if (!alive) return;
         const found = Array.isArray(windowsList) && windowsList.find((w) => w.window_id === winId);
+        if (!found && Array.isArray(windowsList)) {
+          // The desktop may still be creating it: a few looks, then the PiP closes itself.
+          if (attempt < GONE_LOOKS) retry = setTimeout(() => load(attempt + 1), GONE_LOOK_MS);
+          else closeThisTauriWindow();
+          return;
+        }
         if (found) {
           const appMeta = Array.isArray(appsList) && appsList.find((a) => a.package === found.package);
           const displayTitle = appTitleFor(found.package, appMeta?.display_name);
@@ -120,6 +133,11 @@ export default function PipApp({ winId }) {
       .catch((err) => {
         console.error('[PipApp] Failed to fetch window details:', err);
       });
+    load();
+    return () => {
+      alive = false;
+      clearTimeout(retry);
+    };
   }, [backendHealthy, winId, pinnedAtOpen]);
 
   useEffect(() => {
@@ -312,11 +330,11 @@ export default function PipApp({ winId }) {
   frameRef.current = { headerOverlay: chrome.headerOverlay, chromeless: chrome.chromeless };
 
   if (!backendHealthy) {
-    return <BootSplash onReady={() => setBackendHealthy(true)} />;
+    return <PipBooting os={os}><BootSplash onReady={() => setBackendHealthy(true)} /></PipBooting>;
   }
 
   if (!win) {
-    return <PipWaiting />;
+    return <PipWaiting os={os} />;
   }
 
   return (

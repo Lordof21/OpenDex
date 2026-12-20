@@ -891,7 +891,7 @@ describe('DeviceLoadPanel', () => {
     render(<DeviceLoadPanel />);
     fireEvent.click(screen.getByRole('radio', { name: '2 sa' }));
     fireEvent.click(screen.getByRole('button', { name: 'Tablo' }));
-    expect(JSON.parse(localStorage.getItem('opendex.load-panel'))).toEqual({ rangeMinutes: 120, tableView: true });
+    expect(JSON.parse(localStorage.getItem('opendex.load-panel'))).toEqual({ rangeMinutes: 120, tableView: true, monitoring: true });
   });
 
   it('the tray button shows the felt temperature and flags a critical finding', () => {

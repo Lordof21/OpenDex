@@ -70,6 +70,7 @@ fn main() {
             gpu::set_gpu_preference,
             restart::restart_app,
             pointer::primary_button_down,
+            pip_edges::pip_frame_flush,
             sidecar::api_token,
             files::fs_shell_token,
             files::fs_pick_folder,

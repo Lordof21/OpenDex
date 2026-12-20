@@ -59,7 +59,7 @@ export default function SnapIndicator({ snapSide }) {
         exit={{ opacity: 0, scale: 0.96 }}
         transition={{ type: 'spring', damping: 26, stiffness: 320 }}
         style={style}
-        className="pointer-events-none fixed z-snapIndicator flex items-center justify-center rounded-window border-2 border-primary/70 bg-primary/15 shadow-window backdrop-blur-[2px]"
+        className="pointer-events-none fixed z-snapIndicator flex items-center justify-center rounded-window border-2 border-primary/70 bg-primary/15 shadow-window"
       >
         {/* Subtle inner aura */}
         <div className="absolute inset-0 rounded-window bg-primary/5" />
@@ -69,7 +69,7 @@ export default function SnapIndicator({ snapSide }) {
           initial={{ opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.05, duration: 0.15 }}
-          className="relative z-10 flex items-center gap-2 rounded-full border border-border bg-popover/95 px-4 py-2 text-xs font-semibold text-popover-foreground shadow-window backdrop-blur-md"
+          className="relative z-10 flex items-center gap-2 rounded-full border border-border bg-popover/95 px-4 py-2 text-xs font-semibold text-popover-foreground shadow-window liquid-edge"
         >
           <Icon className="h-4 w-4 text-primary" />
           <span>{label}</span>

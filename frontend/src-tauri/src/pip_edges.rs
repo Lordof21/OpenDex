@@ -18,6 +18,23 @@ fn draws_own_edges(label: &str) -> bool {
     label.starts_with("os-window-") && !label.ends_with("-ghost")
 }
 
+/// The look of the OS frame of a popped-out window. Windows 11 rounds the corners of a frameless window and draws a 1 px border of its
+/// own round it, on every side — also on a side that lies on the screen's edge, where the page's own frame line is already left off
+/// (frontend window/pip/pipBorder.js). `flush`: the window touches an edge of the work area (snapped to a half / a corner, maximized,
+/// full screen): square corners and no OS border, so nothing of the window is seen at that edge; the page still draws its line on the
+/// sides that are not on an edge. Not flush: the default look. Older Windows has neither attribute: nothing happens.
+#[tauri::command]
+pub fn pip_frame_flush(window: tauri::WebviewWindow, flush: bool) {
+    #[cfg(windows)]
+    if draws_own_edges(window.label()) {
+        if let Ok(hwnd) = window.hwnd() {
+            win::set_flush(hwnd, flush);
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = (window, flush);
+}
+
 #[cfg(windows)]
 mod win {
     use windows::core::w;
@@ -43,6 +60,17 @@ mod win {
                 result
             }
             _ => result,
+        }
+    }
+
+    /// DWMWCP_DONOTROUND / DWMWCP_DEFAULT and DWMWA_COLOR_NONE / DWMWA_COLOR_DEFAULT (the border colour).
+    pub fn set_flush(hwnd: HWND, flush: bool) {
+        use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_WINDOW_CORNER_PREFERENCE, DWM_WINDOW_CORNER_PREFERENCE, DWMWCP_DEFAULT, DWMWCP_DONOTROUND};
+        let corners: DWM_WINDOW_CORNER_PREFERENCE = if flush { DWMWCP_DONOTROUND } else { DWMWCP_DEFAULT };
+        let border: u32 = if flush { 0xFFFF_FFFE } else { 0xFFFF_FFFF };
+        unsafe {
+            let _ = DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &corners as *const _ as *const _, std::mem::size_of::<DWM_WINDOW_CORNER_PREFERENCE>() as u32);
+            let _ = DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, &border as *const _ as *const _, std::mem::size_of::<u32>() as u32);
         }
     }
 

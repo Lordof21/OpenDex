@@ -2,7 +2,7 @@
 // ne zamana dek) ve nasıl hissettirdiği (sıcaklık, koruma). Veri daemon'dan (battery_health) gelir; backend hesaplar
 // (device/battery_health.py), burası yalnızca gösterir — ölçülemeyen değer "—" olur, uydurulmaz.
 
-import React, { useEffect } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
 import {
   Activity, BatteryCharging, BatteryMedium, Calendar, Cpu, HeartPulse, Info, Plug, RefreshCw, ShieldCheck, Thermometer, TriangleAlert, Zap,
@@ -18,7 +18,10 @@ import {
 } from '../state/batteryView.js';
 import { t } from '../i18n/index.js';
 
-const POLL_MS = 5000;
+// The page reads the full report when it opens and when the phone pushes a battery change (device_battery_update, sent only
+// when something differs), but not more often than this; the slow timer is only the safety net for a push that never came.
+const MIN_REFRESH_MS = 15000;
+const SAFETY_MS = 60000;
 
 /** In the tray panel (fixed height) the rows share what is left: taller when there are few, tighter when there are many. */
 function Row({ icon: Icon, label, value, tone, title }) {
@@ -73,11 +76,21 @@ export default function BatteryDetail() {
   const report = useSystemStore((s) => s.batteryHealth);
   const fetchHealth = useSystemStore((s) => s.fetchBatteryHealth);
 
-  useEffect(() => {
+  const lastRead = useRef(0);
+  const read = useCallback(() => {
+    lastRead.current = Date.now();
     fetchHealth?.();
-    const id = setInterval(() => fetchHealth?.(), POLL_MS);
-    return () => clearInterval(id);
   }, [fetchHealth]);
+
+  useEffect(() => {
+    read();
+    const id = setInterval(read, SAFETY_MS);
+    return () => clearInterval(id);
+  }, [read]);
+
+  useEffect(() => {
+    if (info && Date.now() - lastRead.current >= MIN_REFRESH_MS) read();
+  }, [info, read]);
 
   // The 5-second push is already here while the full report is on its way (or when the phone helper is too old for it).
   const level = report?.level ?? info?.level ?? null;
@@ -93,7 +106,7 @@ export default function BatteryDetail() {
   const capacity = report?.capacity;
 
   return (
-    <div className={cn('dex-scroll min-h-0 flex-1 overflow-y-auto pb-1', compact && 'flex flex-col')} data-testid="battery-detail">
+    <div className={cn('no-scrollbar min-h-0 flex-1 overflow-y-auto pb-1', compact && 'flex flex-col')} data-testid="battery-detail">
       <div className={cn('mt-2 rounded-2xl border', compact ? 'shrink-0 border-transparent bg-primary px-3.5 py-3 text-primary-foreground' : 'border-border/70 bg-muted/50 p-3')}>
         <div className="flex items-center gap-2.5">
           <span className={cn('grid size-9 place-items-center rounded-full', chip)}>

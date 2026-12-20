@@ -157,7 +157,9 @@ def protection_block(facts: dict[str, Any]) -> dict[str, Any] | None:
     return None
 
 
-def thermal_block(battery_c: float | None, soc_c: float | None, android_level: str | None, charging: bool) -> dict[str, Any]:
+def thermal_block(
+    battery_c: float | None, soc_c: float | None, android_level: str | None, charging: bool, soc_age_s: float | None = None,
+) -> dict[str, Any]:
     """The battery and the SoC with the state each is in, and whether charging is probably being throttled."""
     def state(c: float | None, warm: float, hot: float) -> str | None:
         if c is None:
@@ -169,6 +171,7 @@ def thermal_block(battery_c: float | None, soc_c: float | None, android_level: s
         "battery_state": state(battery_c, BATTERY_WARM_C, BATTERY_HOT_C),
         "soc_c": round(soc_c, 1) if soc_c is not None else None,
         "soc_state": state(soc_c, SOC_WARM_C, SOC_HOT_C),
+        "soc_age_s": round(soc_age_s) if soc_age_s is not None and soc_c is not None else None,   # how old the processor reading is (pushed on change)
         "android_level": android_level,       # the platform's own thermal status: none | light | moderate | severe | critical
         "charge_throttle_likely": bool(charging and battery_c is not None and battery_c >= BATTERY_WARM_C),
     }
@@ -240,6 +243,7 @@ def build_report(
     now_ms: float,
     soc_c: float | None = None,
     android_thermal: str | None = None,
+    soc_age_s: float | None = None,
     limited: bool = False,
 ) -> dict[str, Any]:
     """The Battery page's whole state from the phone's facts. `limited`: the facts came from the old `battery_update` only."""
@@ -274,7 +278,7 @@ def build_report(
         usb_type = None
         source = "fast" if battery_w is not None and battery_w >= FAST_CHARGE_W else "adapter"
 
-    thermal = thermal_block(facts.get("temp_c"), soc_c, android_thermal, charging)
+    thermal = thermal_block(facts.get("temp_c"), soc_c, android_thermal, charging, soc_age_s)
     protection = protection_block(facts)
 
     diagnoses: list[str] = []
@@ -346,11 +350,13 @@ class BatteryHealthService:
         daemon_getter: Callable[[], Any],
         temps_getter: Callable[[], dict[str, float]] | None = None,
         thermal_level_getter: Callable[[], str | None] | None = None,
+        temps_known: Callable[[], tuple[dict[str, float], float | None]] | None = None,
         clock: Callable[[], float] = time.monotonic,
         wall_clock: Callable[[], float] = time.time,
     ) -> None:
         self._daemon_getter = daemon_getter
         self._temps = temps_getter or (lambda: {})
+        self._temps_known = temps_known              # the last PUSHED temperatures and their age (no phone call)
         self._thermal_level = thermal_level_getter or (lambda: None)
         self._wall = wall_clock
         self._journal = BatteryJournal(clock)
@@ -380,14 +386,18 @@ class BatteryHealthService:
         if not facts:
             return {"ok": False, "error": "battery_unavailable"}
 
-        temps = {}
+        temps: dict[str, float] = {}
+        soc_age: float | None = None
         try:
-            temps = self._temps() or {}
+            if self._temps_known is not None:
+                temps, soc_age = self._temps_known()
+            else:
+                temps = self._temps() or {}
         except Exception:  # noqa: BLE001 — a missing SoC reading must not take the battery page down
             temps = {}
         soc = temps.get("soc")
         return build_report(
             facts, journal=self._journal, now_ms=self._wall() * 1000,
             soc_c=soc if isinstance(soc, (int, float)) else None,
-            android_thermal=self._thermal_level(), limited=limited,
+            android_thermal=self._thermal_level(), soc_age_s=soc_age, limited=limited,
         )
