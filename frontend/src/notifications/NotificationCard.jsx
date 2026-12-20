@@ -8,9 +8,10 @@
 //   * eylem hapları                → bildirimin kendi Android eylemleri
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { motion, useMotionValue, useReducedMotion, useTransform } from 'framer-motion';
-import { Check, ChevronDown, X } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import { cn } from '../lib/utils.js';
 import AppIcon from '../ui/AppIcon.jsx';
+import NotificationActionButtons from './NotificationActionButtons.jsx';
 import {
   cardIconVariants,
   cardLineVariants,
@@ -144,6 +145,7 @@ function NotificationCard({
   onOpen,
   onDismiss,
   onMarkRead,
+  onOpenOnPc,
   footer = null,
   animate,
   className,
@@ -276,26 +278,14 @@ function NotificationCard({
               </span>
               {interactive && (
                 <span className="absolute right-0 flex translate-x-1 items-center gap-0.5 opacity-0 transition-all duration-200 group-hover/card:translate-x-0 group-hover/card:opacity-100 group-focus-within/card:translate-x-0 group-focus-within/card:opacity-100">
-                  {model.unread && onMarkRead && (
-                    <button
-                      type="button"
-                      onClick={stop(() => onMarkRead(model))}
-                      className="grid size-5 place-items-center rounded-full text-notification-foreground/60 transition-colors hover:bg-notification-hover hover:text-status-active"
-                      aria-label={t('notifications.okundu_olarak_isaretle')}
-                      title={t('notifications.okundu')}
-                    >
-                      <Check className="size-3" strokeWidth={2.4} />
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={stop(() => onDismiss?.(model))}
-                    className="grid size-5 place-items-center rounded-full text-notification-foreground/60 transition-colors hover:bg-notification-hover hover:text-notification-foreground"
-                    aria-label={t('notifications.bildirimi_kapat')}
-                    title={t('common.kapat')}
-                  >
-                    <X className="size-3" strokeWidth={2.4} />
-                  </button>
+                  <NotificationActionButtons
+                    model={model}
+                    look="card"
+                    privacy={privacy}
+                    onOpenOnPc={onOpenOnPc}
+                    onMarkRead={onMarkRead}
+                    onDismiss={onDismiss}
+                  />
                 </span>
               )}
             </span>

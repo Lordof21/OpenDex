@@ -11,9 +11,10 @@
 // Merkezde FLIP (`layout`) yoktur: yalnız yükseklik + opacity, hepsi aynı süzülen yayla (notificationMotion.GLIDE).
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useMotionValue, useReducedMotion, useTransform } from 'framer-motion';
-import { BellRing, Check, ChevronDown, ListFilter, X } from 'lucide-react';
+import { BellRing, ChevronDown, ListFilter, X } from 'lucide-react';
 import { cardSpring, centerCardVariants } from '../ui/motion.js';
 import AppIcon from '../ui/AppIcon.jsx';
+import NotificationActionButtons from './NotificationActionButtons.jsx';
 import { cn } from '../lib/utils.js';
 import { bucketModels } from './notificationModel.js';
 import { GLIDE, heightPresence } from './notificationMotion.js';
@@ -87,7 +88,7 @@ function onListKeyDown(event) {
   row?.scrollIntoView?.({ block: 'nearest' });
 }
 
-export default function NotificationCenterList({ models, now, filtered = false, onResetFilter, privacy, onOpen, onDismiss, onDismissMany, onMarkRead }) {
+export default function NotificationCenterList({ models, now, filtered = false, onResetFilter, privacy, onOpen, onOpenOnPc, onDismiss, onDismissMany, onMarkRead }) {
   const sections = useMemo(() => bucketModels(models, now ? now.getTime() : Date.now()), [models, now]);
   const [openGroups, setOpenGroups] = useState(() => new Set());
   const [openTexts, setOpenTexts] = useState(() => new Set());   // messages unfolded one by one
@@ -116,6 +117,7 @@ export default function NotificationCenterList({ models, now, filtered = false, 
                       onToggleText={(id) => setOpenTexts((s) => toggle(s, id))}
                       privacy={privacy}
                       onOpen={onOpen}
+                      onOpenOnPc={onOpenOnPc}
                       onDismiss={onDismiss}
                       onDismissMany={onDismissMany}
                       onMarkRead={onMarkRead}
@@ -167,7 +169,7 @@ function Pill({ open, count, label, onClick }) {
  * every message down to its own line (and the hidden ones in); each message then unfolds on its own. Swiping the card away
  * (or its ✕) clears all of them; each message keeps its own open / mark read / dismiss.
  */
-function GroupCard({ items, order, open, onToggle, openTexts, onToggleText, privacy, onOpen, onDismiss, onDismissMany, onMarkRead }) {
+function GroupCard({ items, order, open, onToggle, openTexts, onToggleText, privacy, onOpen, onOpenOnPc, onDismiss, onDismissMany, onMarkRead }) {
   const reduce = useReducedMotion();
   const first = items[0];
   const multi = items.length > 1;
@@ -238,6 +240,7 @@ function GroupCard({ items, order, open, onToggle, openTexts, onToggleText, priv
                     onToggleText={() => onToggleText(model.id)}
                     privacy={privacy}
                     onOpen={(m) => { if (!dragged.current) onOpen?.(m); }}
+                    onOpenOnPc={onOpenOnPc}
                     onDismiss={onDismiss}
                     onMarkRead={onMarkRead}
                   />
@@ -299,7 +302,7 @@ const PEEK_LINES = 2;                // a message's text under its title, closed
  * out and in). `unfolded`: the whole title and the whole text. Pressing it opens where it points; on hover the time gives way
  * to "read" and "dismiss". Enter opens, Delete dismisses.
  */
-function Message({ model, compact, unfolded, canUnfold, onToggleText, privacy, onOpen, onDismiss, onMarkRead }) {
+function Message({ model, compact, unfolded, canUnfold, onToggleText, privacy, onOpen, onOpenOnPc, onDismiss, onMarkRead }) {
   const reduce = useReducedMotion();
   const label = [model.appName, privacy ? 'gizli bildirim' : model.title, model.time].filter(Boolean).join(', ');
   const title = privacy ? t('notifications.gizli_bildirim') : model.title || model.appName;
@@ -310,10 +313,6 @@ function Message({ model, compact, unfolded, canUnfold, onToggleText, privacy, o
   const settled = useRef(false);
   useEffect(() => { if (widths) settled.current = true; }, [widths]);
   const still = reduce || !settled.current;
-  const stop = (fn) => (event) => {
-    event.stopPropagation();
-    fn?.();
-  };
   // Where the text is: beside the title (pushed right by it, up onto its line, as wide as is left before the time) or under it.
   // A title too long to leave room beside it: the text does not travel there to vanish; it stays on its line and folds away
   // under the title like a sheet (and unfolds the same way back).
@@ -365,7 +364,7 @@ function Message({ model, compact, unfolded, canUnfold, onToggleText, privacy, o
             </div>
             <span className="min-w-0 flex-1" />
             <span ref={timeBox} className="shrink-0 pl-1.5">
-              <Time model={model} onDismiss={onDismiss} onMarkRead={onMarkRead} stop={stop} />
+              <Time model={model} privacy={privacy} onOpenOnPc={onOpenOnPc} onDismiss={onDismiss} onMarkRead={onMarkRead} />
             </span>
           </div>
           {/* The text: one element, beside the title or under it. Before the first measure it waits under the title. */}
@@ -414,7 +413,7 @@ function Message({ model, compact, unfolded, canUnfold, onToggleText, privacy, o
 }
 
 /** "· 5m", which gives way to "read" and "dismiss" while the pointer (or the keyboard) is on the message. */
-function Time({ model, onDismiss, onMarkRead, stop }) {
+function Time({ model, privacy, onOpenOnPc, onDismiss, onMarkRead }) {
   return (
     <span className="relative flex h-[18px] shrink-0 items-center">
       <span className="text-[11px] font-medium leading-[18px] tabular-nums text-muted-foreground transition-all duration-200 group-hover/row:translate-x-1 group-hover/row:opacity-0 group-focus-visible/row:opacity-0 group-has-[:focus-visible]/row:opacity-0">
@@ -422,26 +421,14 @@ function Time({ model, onDismiss, onMarkRead, stop }) {
         {model.time}
       </span>
       <span className="absolute right-0 flex translate-x-1 items-center gap-0.5 opacity-0 transition-all duration-200 group-hover/row:translate-x-0 group-hover/row:opacity-100 group-focus-visible/row:translate-x-0 group-focus-visible/row:opacity-100 group-has-[:focus-visible]/row:translate-x-0 group-has-[:focus-visible]/row:opacity-100">
-        {model.unread && onMarkRead && (
-          <button
-            type="button"
-            onClick={stop(() => onMarkRead(model))}
-            className="grid size-6 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-status-active"
-            aria-label={t('notifications.okundu_olarak_isaretle')}
-            title={t('notifications.okundu')}
-          >
-            <Check className="size-3" strokeWidth={2.4} />
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={stop(() => onDismiss?.(model))}
-          className="grid size-6 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-          aria-label={t('notifications.bildirimi_kapat')}
-          title={t('common.kapat')}
-        >
-          <X className="size-3" strokeWidth={2.4} />
-        </button>
+        <NotificationActionButtons
+          model={model}
+          look="row"
+          privacy={privacy}
+          onOpenOnPc={onOpenOnPc}
+          onMarkRead={onMarkRead}
+          onDismiss={onDismiss}
+        />
       </span>
     </span>
   );

@@ -3,6 +3,7 @@ import { api } from '../lib/api.js';
 import { playNotificationEarcon } from '../notifications/NotificationSound.js';
 import { sendEventMessage } from '../events/eventStream.js';
 import { logger } from '../lib/logger.js';
+import { isFlyoutWebview } from '../lib/tauriShell.js';
 import { ART_RETRY_DELAYS_MS, VERIFY_DELAYS_MS, formatTime, isStaleMediaEvent, reanchor, resolveArt, trackIdOf } from './mediaModel.js';
 import { useSystemStore } from './systemStore.js';
 import { t as tt } from '../i18n/index.js';
@@ -208,8 +209,9 @@ export const useNotificationStore = create((set, get) => ({
         updatedToasts = [{ ...itemWithUnread, toastSeq }, ...filteredToasts].slice(0, 3);
       }
 
-      // Sound: NEVER play sound for media player or ongoing system notifications!
-      if (state.soundEnabled && !isOngoing && !announcedElsewhere?.()) {
+      // Sound: NEVER play sound for media player or ongoing system notifications! And only the main window sounds: the tray panel
+      // (a second page that receives the same events and stays alive hidden) used to chime too — the second sound of one message.
+      if (state.soundEnabled && !isOngoing && !isFlyoutWebview() && !announcedElsewhere?.()) {
         playNotificationEarcon();
       }
 

@@ -62,6 +62,10 @@ pub struct Spec {
     dismissible: bool,
     #[serde(default)]
     buttons: Vec<Button>,
+    /// Extra choices in the notification's own "..." menu (and its right-click menu), not under the text: "open the page on this PC".
+    /// Windows adds them to its two fixed entries; they never take a button's place.
+    #[serde(default)]
+    context_actions: Vec<Button>,
     /// The one-time code behind the "copy" button.
     #[serde(default)]
     copy: Option<String>,
@@ -148,7 +152,10 @@ pub fn xml_for(spec: &Spec) -> String {
         out.push_str(r#"<audio src="ms-winsoundevent:Notification.Looping.Call" loop="true"/>"#);
     }
     let buttons: Vec<&Button> = spec.buttons.iter().filter(|b| valid_id(&b.id)).take(5).collect();
-    if !buttons.is_empty() {
+    let menu: Vec<&Button> = spec.context_actions.iter().filter(|b| valid_id(&b.id)).take(3).collect();
+    // Windows shows a reminder as an ordinary banner unless it has a button.
+    let alarm_needs_one = spec.kind == Kind::Alarm && buttons.is_empty();
+    if !buttons.is_empty() || !menu.is_empty() || alarm_needs_one {
         out.push_str("<actions>");
         for button in buttons {
             out.push_str(&format!(
@@ -157,10 +164,18 @@ pub fn xml_for(spec: &Spec) -> String {
                 button.id
             ));
         }
+        if alarm_needs_one {
+            out.push_str(r#"<action content="" arguments="dismiss" activationType="system"/>"#);
+        }
+        // `foreground`, like every button here: `system` is only valid for "dismiss"/"snooze" and makes Windows drop the list.
+        for item in menu {
+            out.push_str(&format!(
+                r#"<action content="{}" arguments="{}" placement="contextMenu" activationType="foreground"/>"#,
+                xml_text(&item.label, 60),
+                item.id
+            ));
+        }
         out.push_str("</actions>");
-    } else if spec.kind == Kind::Alarm {
-        // Windows shows a reminder as an ordinary banner unless it has a button.
-        out.push_str(r#"<actions><action content="" arguments="dismiss" activationType="system"/></actions>"#);
     }
     out.push_str("</toast>");
     out
@@ -706,6 +721,7 @@ mod tests {
             popup: true,
             dismissible: true,
             buttons: vec![],
+            context_actions: vec![],
             copy: None,
             progress: None,
             quiet_if_focused: vec![],
@@ -806,6 +822,61 @@ mod tests {
         }
 
         #[test]
+        fn a_menu_entry_goes_in_the_context_menu_and_leaves_the_buttons_alone() {
+            let xml = xml_for(&Spec {
+                buttons: vec![button("a-0", "Go to Community"), button("a-1", "Mute Community")],
+                context_actions: vec![button("open_pc", "PC'de aç (reddit.com)")],
+                ..spec()
+            });
+            assert!(xml.contains(r#"<action content="Go to Community" arguments="a-0" activationType="foreground"/>"#));
+            assert!(xml.contains(r#"<action content="Mute Community" arguments="a-1" activationType="foreground"/>"#));
+            assert!(xml.contains(
+                r#"<action content="PC&apos;de aç (reddit.com)" arguments="open_pc" placement="contextMenu" activationType="foreground"/>"#
+            ));
+            // after the buttons, inside the one <actions> block
+            assert_eq!(xml.matches("<actions>").count(), 1);
+            assert!(xml.find("a-1").unwrap() < xml.find("open_pc").unwrap());
+            assert!(!xml.contains(r#"activationType="system""#));
+        }
+
+        #[test]
+        fn a_menu_entry_alone_still_makes_an_actions_block() {
+            let xml = xml_for(&Spec { context_actions: vec![button("open_pc", "PC'de aç")], ..spec() });
+            assert!(xml.contains("<actions><action content=\"PC&apos;de aç\" arguments=\"open_pc\" placement=\"contextMenu\""));
+            assert_eq!(xml.matches("<action content").count(), 1);
+        }
+
+        #[test]
+        fn without_a_menu_entry_nothing_changes() {
+            assert!(!xml_for(&spec()).contains("contextMenu"));
+            assert!(!xml_for(&Spec { buttons: vec![button("copy", "Kopyala")], ..spec() }).contains("contextMenu"));
+        }
+
+        #[test]
+        fn a_menu_entry_id_that_could_break_the_markup_is_left_out() {
+            let xml = xml_for(&Spec { context_actions: vec![button(r#"x" evil="1"#, "Kötü")], ..spec() });
+            assert!(!xml.contains("evil"));
+            assert!(!xml.contains("<actions>"));
+        }
+
+        #[test]
+        fn a_menu_entry_label_is_cut_and_cannot_write_markup() {
+            let xml = xml_for(&Spec { context_actions: vec![button("open_pc", &format!("<b>{}", "ş".repeat(100)))], ..spec() });
+            assert!(!xml.contains("<b>"));
+            assert!(xml.contains("&lt;b&gt;"));
+            // 60 characters of the label, "<b>" being three of them, then escaped
+            let content = xml.split(r#"content=""#).nth(1).unwrap().split('"').next().unwrap();
+            assert_eq!(content.matches('ş').count(), 57);
+        }
+
+        #[test]
+        fn an_alarm_keeps_its_dismiss_button_next_to_a_menu_entry() {
+            let xml = xml_for(&Spec { kind: Kind::Alarm, context_actions: vec![button("open_pc", "PC'de aç")], ..spec() });
+            assert!(xml.contains(r#"arguments="dismiss" activationType="system""#));
+            assert_eq!(xml.matches("<actions>").count(), 1);
+        }
+
+        #[test]
         fn a_notification_put_up_later_keeps_its_own_time() {
             let at = |time: &str| xml_for(&Spec { display_timestamp: Some(time.into()), ..spec() });
             assert!(at("2026-12-16T18:24:14.000Z").starts_with(r#"<toast launch="open" displayTimestamp="2026-12-16T18:24:14.000Z">"#));
@@ -827,6 +898,9 @@ mod tests {
                 Spec { display_timestamp: Some("2026-12-16T18:24:14.000Z".into()), popup: false, ..spec() },
                 Spec { progress: Some(Progress { value: 0.5, indeterminate: false }), popup: false, ..spec() },
                 Spec { title: hostile.clone(), body: hostile.clone(), buttons: vec![button("a-0", &hostile)], ..spec() },
+                Spec { buttons: vec![button("a-0", "Go to Community")], context_actions: vec![button("open_pc", "PC'de aç (reddit.com)")], ..spec() },
+                Spec { context_actions: vec![button("open_pc", &hostile)], ..spec() },
+                Spec { kind: Kind::Alarm, context_actions: vec![button("open_pc", "PC'de aç")], ..spec() },
             ] {
                 let document = XmlDocument::new().unwrap();
                 document.LoadXml(&HSTRING::from(xml_for(&case))).unwrap();

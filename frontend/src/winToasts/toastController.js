@@ -24,7 +24,7 @@ const SESSION_ENDED = new Set(['user_disconnect', 'switch_failed', 'device_switc
 /**
  * deps: invoke(command, args) → Promise (rejects on failure), context(item) → the ctx of planFor without `now`,
  *       prepare(package) → Promise (the app's icon file), listNotifications() → Promise<items>,
- *       open(item), dismissOnPhone(id), press(id, actionId), answerCall(id, action) → Promise, callFailed(item),
+ *       open(item), openOnPc(item), dismissOnPhone(id), press(id, actionId), answerCall(id, action) → Promise, callFailed(item),
  *       onError(what, err), now() → ms
  */
 export function createToastController(deps) {
@@ -244,6 +244,8 @@ export function createToastController(deps) {
         if (record.kind === 'normal' && !item.is_ongoing) deps.dismissOnPhone(id);
       } else if (action === 'open') {
         deps.open(item);
+      } else if (action === 'open_pc') {
+        deps.openOnPc(item); // the page, in this computer's browser: no DeX window
       } else if (action === 'answer' || action === 'decline') {
         if (record.kind !== 'call') return;
         try {

@@ -14,6 +14,7 @@ import {
   Users,
 } from 'lucide-react';
 import { formatRelativeTime, timestampMs } from '../desktop/notifications/timeUtils.js';
+import { hostOfUrl } from '../lib/openExternal.js';
 import { t } from '../i18n/index.js';
 
 /** Backend kategorisi (schemas/notifications.py NotificationCategory) → rozet ikonu, renk token'ı, erişilebilir ad. */
@@ -44,6 +45,8 @@ export function toCardModel(n) {
   const title = n.title || n.headline || '';
   const text = n.text || n.detail || '';
   const bigText = n.big_text || null;
+  // The page the notification stands for (backend: an https address the app opens itself). Anything else is not offered.
+  const webUrl = typeof n.web_url === 'string' && /^https:\/\//i.test(n.web_url) ? n.web_url : null;
   return {
     id: String(n.id ?? n.key ?? `${pkg}:${title}`),
     pkg,
@@ -57,6 +60,8 @@ export function toCardModel(n) {
     category: n.category || 'generic',
     unread: n.read === false,
     ongoing: Boolean(n.is_ongoing),
+    webUrl,
+    webHost: webUrl ? hostOfUrl(webUrl) : '',
     raw: isDemo ? null : n,
   };
 }

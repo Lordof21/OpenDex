@@ -348,6 +348,22 @@ def _starts(adb):
 
 
 @pytest.mark.asyncio
+async def test_the_first_launch_on_display_zero_is_a_start_not_monkey_so_the_rotation_lock_stays(monkeypatch):
+    """Field log 2026-12-20: `monkey` released the phone's rotation lock (thawRotation) every time it ran — the user's auto-rotate came
+    on by itself after an AppLock start. The relaunch that makes AppLock own Display 0 is an ordinary `am start` now."""
+    _task_on_display(monkeypatch, {"7"})
+    adb, ev, daemon = _Adb([LOCK_FOCUS, APP_FOCUS]), _Events(), _Daemon()
+    sockets = SimpleNamespace(control=SimpleNamespace(send=lambda data: asyncio.sleep(0)))
+    await wait_for_app_lock_unlock(
+        adb=adb, events=ev, serial="S", sockets=sockets, wlog=_wlog(),
+        pkg_name=PKG, win_id="w1", disp_id="7", p1_dpi=420, daemon=daemon, timeout_s=5.0,
+    )
+    assert not any(c.startswith("monkey") for c in adb.calls)
+    launches = [c for c in _starts(adb) if "--display 0" in c]
+    assert len(launches) == 1 and PKG in launches[0] and launches[0].endswith("-f 0x10000000")   # a plain new-task start of the app
+
+
+@pytest.mark.asyncio
 async def test_unlock_leaves_the_task_the_applock_restored_alone(monkeypatch):
     """Field log 2026-10-16 (WhatsApp notification): the AppLock re-delivered the tapped conversation after the unlock, and the
     launcher start that followed (`am start -n .Main`, START_APP) reset the task to its home page."""
@@ -361,8 +377,8 @@ async def test_unlock_leaves_the_task_the_applock_restored_alone(monkeypatch):
         pkg_name=PKG, win_id="w1", disp_id="7", p1_dpi=420, daemon=daemon, timeout_s=5.0,
     ) is True
 
-    assert daemon.reorder_calls == [("42", True)]       # raised by id, nothing started
-    assert _starts(adb) == [] and sent == []
+    assert daemon.reorder_calls == [("42", True)]       # raised by id, nothing started on the window's own display
+    assert [c for c in _starts(adb) if "--display 7" in c] == [] and sent == []
     assert ev.kinds() == ["app_lock_pending", "app_lock_resolved"]
 
 

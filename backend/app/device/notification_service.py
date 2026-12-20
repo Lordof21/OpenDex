@@ -69,7 +69,7 @@ class NotificationSupervisor:
     DEBOUNCE_INTERVAL_S = 0.180  # 180ms sliding window prevents dumpsys storms
     # Fallback only. logcat events already trigger a refresh within ~0.2 s; this merely catches a dropped stream.
     HEARTBEAT_S = 10.0
-    PUSH_RECHECK_S = 2.0  # how often an idle fallback loop re-checks whether the daemon's push became live
+    PUSH_RECHECK_S = 60.0  # safety net only: an idle loop waits for a wake-up (_wake_idle), not for a short timer
     # How long a daemon that VANISHED is waited for before dumpsys takes over. The phone's adbd restarts on a screen
     # lock / USB cable change and takes the daemon with it; the client has a new one up in ~2 s.
     PUSH_GRACE_S = 20.0
@@ -97,6 +97,9 @@ class NotificationSupervisor:
         # The source ("push" / "dumpsys") whose full list has been applied for this phone. What that source reports afterwards
         # is new (`fresh` on the events); anything before it, and the first list of another source, was already in the shade.
         self._baseline: str | None = None
+        # What the loops that idle while the daemon pushes wait on. Replaced by a fresh one at every wake-up so that several
+        # waiters all see it. Set when a snapshot arrives, the daemon is lost, or a phone is bound.
+        self._mode_wake = asyncio.Event()
 
         # Debounce control
         self._refresh_task: asyncio.Task[None] | None = None
@@ -117,6 +120,7 @@ class NotificationSupervisor:
         daemon.subscribe("notifications_update", self._on_daemon_snapshot)
         daemon.subscribe("notification_posted", self._on_daemon_posted)
         daemon.subscribe("notification_removed", self._on_daemon_removed)
+        daemon.subscribe("daemon_lost", lambda _data: self._wake_idle())
 
     @property
     def push_live(self) -> bool:
@@ -146,8 +150,22 @@ class NotificationSupervisor:
     def source(self) -> str:
         return "daemon" if self.push_live else "dumpsys"
 
+    def _wake_idle(self) -> None:
+        woken, self._mode_wake = self._mode_wake, asyncio.Event()
+        woken.set()
+
+    async def _idle_until_mode_change(self) -> None:
+        """Sleeps while the daemon pushes: until the push state changes (a snapshot, the daemon lost, a phone bound), or — for
+        a daemon that vanished — until its grace runs out; PUSH_RECHECK_S is only the safety net. No short timer wakes this."""
+        timeout = self.PUSH_RECHECK_S
+        if self._push_lost_at is not None:
+            timeout = min(timeout, max(0.05, self.PUSH_GRACE_S - (time.monotonic() - self._push_lost_at) + 0.05))
+        with contextlib.suppress(asyncio.TimeoutError):
+            await asyncio.wait_for(self._mode_wake.wait(), timeout)
+
     def start(self, serial: str) -> None:
         self._serial = serial
+        self._wake_idle()
         if self._task is None or self._task.done():
             self._task = asyncio.create_task(self._logcat_stream_loop())
         if self._poll_task is None or self._poll_task.done():
@@ -331,7 +349,7 @@ class NotificationSupervisor:
             try:
                 if not self._serial or self.push_live:
                     # No device, or the daemon pushes: no `logcat` process on the phone at all.
-                    await asyncio.sleep(self.PUSH_RECHECK_S)
+                    await self._idle_until_mode_change()
                     continue
                 if self._mode_logged != "fallback":
                     self._mode_logged = "fallback"
@@ -409,7 +427,10 @@ class NotificationSupervisor:
         await self._daemon_settled()
         while True:
             try:
-                await asyncio.sleep(self._poll_interval_s)
+                if self.push_live:
+                    await self._idle_until_mode_change()    # nothing to catch: the push is the source
+                else:
+                    await asyncio.sleep(self._poll_interval_s)
                 if self._serial and not self.push_live:
                     await self._refresh_notifications()
             except asyncio.CancelledError:
@@ -422,6 +443,7 @@ class NotificationSupervisor:
 
     async def _on_daemon_snapshot(self, data: dict[str, Any]) -> None:
         """notifications_update: the listener's whole list (on connect, and on request)."""
+        self._wake_idle()
         if not self._serial or not data.get("ok"):
             if not data.get("ok"):
                 log.warning("[NotificationService] daemon bildirim dinleyicisi yok (%s) — dumpsys yoluna geçildi",

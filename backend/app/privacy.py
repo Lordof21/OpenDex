@@ -21,6 +21,7 @@ from urllib.parse import urlsplit
 PRIVATE_KEYS = frozenset({
     "title", "text", "big_text", "sub_text", "lines", "reply_placeholder", "ticker", "summary", "info_text",
     "artist", "album", "album_artist", "subtitle", "description", "content_description", "page_title",
+    "web_url",      # the page a notification or a copied link stands for: a reading history
 })
 
 

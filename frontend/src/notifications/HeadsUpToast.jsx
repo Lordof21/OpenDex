@@ -5,6 +5,7 @@ import { useNotificationStore } from '../state/notificationStore.js';
 import { useNotificationWindowRouting } from '../window/useNotificationWindowRouting.js';
 import NotificationCard from './NotificationCard.jsx';
 import { toCardModel } from './notificationVisuals.js';
+import { openUrlOnPc } from '../links/pageLinks.js';
 
 export const TOAST_DURATION_MS = 5000;
 
@@ -54,6 +55,13 @@ const HeadsUpToast = React.forwardRef(function HeadsUpToast({ toast, index = 0, 
     dismissToast(toast.id);
   };
 
+  // The page the notification stands for opens in this computer's browser; the notification is then dealt with.
+  const handleOpenOnPc = async () => {
+    if (!model.webUrl || !(await openUrlOnPc(model.webUrl))) return;
+    markRead([toast.id]);
+    dismissToast(toast.id);
+  };
+
   const depth = Math.min(index, STACK_OPACITY.length - 1);
   const stackPose = stacked
     ? { opacity: STACK_OPACITY[depth], y: depth * STACK_Y, scale: 1 - depth * STACK_SCALE, filter: 'blur(0px)' }
@@ -72,6 +80,7 @@ const HeadsUpToast = React.forwardRef(function HeadsUpToast({ toast, index = 0, 
         onOpen={handleOpen}
         onDismiss={() => dismissToast(toast.id)}
         onMarkRead={handleMarkRead}
+        onOpenOnPc={handleOpenOnPc}
         footer={
           !stacked && (
             <span className="absolute inset-x-0 bottom-0 h-[2px] overflow-hidden bg-notification-hover/60" aria-hidden="true">

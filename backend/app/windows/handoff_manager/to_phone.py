@@ -4,7 +4,6 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import inspect
-import shlex
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -312,11 +311,9 @@ class ToPhoneMixin:
                 )
             else:
                 log.info("🚀 [HANDOFF: TELEFONDA BAŞLATMA] %s Display 0'da başlatılıyor", run.pkg)
-                await self._adb.shell(
-                    f"monkey -p {shlex.quote(run.pkg)} -c android.intent.category.LAUNCHER 1",
-                    serial=run.serial,
-                    timeout_s=2.0,
-                )
+                # Not `monkey`: it releases the phone's rotation lock when it finishes (thawRotation), so the user's auto-rotate
+                # came on by itself. A plain start of the launcher activity does the same work and touches no setting.
+                await android_shell.bring_to_front(self._adb, run.serial, run.pkg, 0, timeout_s=3.0)
         except Exception as exc:
             if run.source == "pc":
                 raise          # nobody else moved it: this handoff failed

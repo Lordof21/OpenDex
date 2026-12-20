@@ -2,6 +2,7 @@
 import { useEffect, useRef } from 'react';
 import { api } from '../lib/api.js';
 import { inTauri } from '../lib/isTauri.js';
+import { openExternal } from '../lib/openExternal.js';
 import { logger } from '../lib/logger.js';
 import { listenShell } from '../lib/tauriShell.js';
 import { subscribeToBackendEvents } from '../events/eventStream.js';
@@ -27,7 +28,8 @@ function windowsShowing(pkg) {
   return ['main', ...own];
 }
 
-function controllerFor(hideContent) {
+/** Exported for the wiring tests: the controller with its real dependencies. */
+export function controllerFor(hideContent) {
   return createToastController({
     invoke,
     now: () => Date.now(),
@@ -42,6 +44,15 @@ function controllerFor(hideContent) {
     open: (item) => {
       useNotificationStore.getState().markRead(item.id);
       openFromNotification(item).catch((err) => logger.warn('wintoast', 'bildirim açılamadı', err));
+    },
+    // The "..." menu's "PC'de aç": the page the notification stands for, in this computer's browser. Read only once it opened.
+    openOnPc: (item) => {
+      openExternal(item.web_url)
+        .then((opened) => {
+          if (opened) useNotificationStore.getState().markRead(item.id);
+          else logger.warn('wintoast', 'sayfa tarayıcıda açılamadı');
+        })
+        .catch((err) => logger.warn('wintoast', 'sayfa tarayıcıda açılamadı', err));
     },
     dismissOnPhone: (id) => useNotificationStore.getState().removeNotification(id),
     press: (id, actionId) => useNotificationStore.getState().invokeAction(id, actionId).catch(() => {}),

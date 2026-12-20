@@ -16,6 +16,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Iterable
 
+from ..web_address import clean_https_url
 from .otp_detect import find_otp
 from ..schemas.notifications import (
     NotificationAction,
@@ -111,6 +112,7 @@ class RawNotification:
     silent: bool = False                   # daemon only: its channel makes no sound
     dnd: bool = False                      # daemon only: held back by Do Not Disturb
     progress: dict[str, Any] | None = None  # daemon only
+    web_url: str | None = None             # daemon only: the https page the tap intent stands for (chosen and verified on the phone)
 
 
 def _parse_flags(raw: str) -> int:
@@ -269,6 +271,7 @@ def _build_item(raw: RawNotification, now_ts: float) -> tuple[RichNotificationIt
         alert_once=bool(raw.flags & _FLAG_ONLY_ALERT_ONCE),
         progress=raw.progress,
         otp=None if is_ongoing else find_otp(title, body_text),
+        web_url=None if is_ongoing or raw.ringing in ("call", "alarm") else raw.web_url,
     )
     return item, bool(raw.flags & (_FLAG_GROUP_SUMMARY | _FLAG_AUTOGROUP_SUMMARY))
 
@@ -334,6 +337,7 @@ def raw_from_daemon(d: dict[str, Any]) -> RawNotification | None:
         silent=d.get("silent") is True,
         dnd=d.get("dnd") is True,
         progress=_progress(d),
+        web_url=clean_https_url(d.get("web_url")),
     )
 
 

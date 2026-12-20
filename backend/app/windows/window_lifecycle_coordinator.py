@@ -164,9 +164,10 @@ async def wait_for_app_lock_unlock(
         except Exception as exc:  # noqa: BLE001 — the watch below still decides; the user is told by its outcome
             wlog.warning("🔁 [KİLİT: YENİDEN İSTE] %s Display %s üzerinde başlatılamadı: %s", pkg_name, target, exc)
     else:
-        # (Re)launch on Display 0 so AppLock definitely owns Display 0
+        # (Re)launch on Display 0 so AppLock definitely owns Display 0. Not with `monkey`: when it finishes it releases the phone's
+        # rotation lock (WindowManager.thawRotation), which switched the user's auto-rotate on after every such start (device log 2026-12-20).
         with contextlib.suppress(Exception):
-            await adb.shell(f"monkey -p {shlex.quote(pkg_name)} -c android.intent.category.LAUNCHER 1", serial=serial, timeout_s=2.0)
+            await android_shell.bring_to_front(adb, serial, pkg_name, 0, windowing_mode=1, timeout_s=3.0)
     # Without the lock seen yet, "the lock went away" is only believed after this long: a force-stopped app starts cold.
     unseen_grace_s = 6.0 if fresh else 4.0
 

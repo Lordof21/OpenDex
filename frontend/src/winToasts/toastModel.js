@@ -1,6 +1,7 @@
 // What one phone notification becomes on Windows: nothing, a notification there, or the removal of the one that is up. Pure
 // decisions, no I/O — toastController.js carries them out and src-tauri/src/win_toasts.rs draws them.
 
+import { hostOfUrl } from '../lib/openExternal.js';
 import { t } from '../i18n/index.js';
 
 /** A second message this soon after one that rang replaces it without ringing again. */
@@ -12,7 +13,7 @@ export const ringingKind = (item) => (item.kind === 'call' || item.kind === 'ala
 
 /** What is visible of the notification: the same signature twice is the same card. */
 export const signatureOf = (item) =>
-  JSON.stringify([item.title, item.text, item.kind || 'normal', item.progress?.value ?? null, item.progress?.max ?? null]);
+  JSON.stringify([item.title, item.text, item.kind || 'normal', item.progress?.value ?? null, item.progress?.max ?? null, item.web_url || null]);
 
 /** Is this a notification that belongs on Windows at all (whether or not it is new)? */
 function belongs(item) {
@@ -36,6 +37,17 @@ function buttonsFor(item, kind, hide) {
     buttons.push({ id: `a-${action.action_id}`, label: action.title });
   }
   return buttons;
+}
+
+/**
+ * The notification's own "..." menu (and its right-click menu) on Windows: "open the page on this PC", for a notification that stands
+ * for one. Not a button — the buttons under the text stay the phone's own. The site is named unless the content is hidden.
+ */
+function menuFor(item, kind, hide) {
+  if (kind !== 'normal' || item.progress || item.is_ongoing) return [];
+  if (typeof item.web_url !== 'string' || !/^https:\/\//i.test(item.web_url)) return [];
+  const host = hostOfUrl(item.web_url);
+  return [{ id: 'open_pc', label: hide || !host ? t('links.pc_de_ac') : t('links.pc_de_ac_site', { host }) }];
 }
 
 function wordsFor(item, kind, hide, appName) {
@@ -87,6 +99,7 @@ export function planFor(item, shown, ctx) {
       displayTimestamp: ctx.backfill && item.timestamp > 0 ? new Date(item.timestamp * 1000).toISOString() : null,
       dismissible: kind === 'normal' && !item.is_ongoing,
       buttons: buttonsFor(item, kind, hide),
+      contextActions: menuFor(item, kind, hide),
       copy: kind === 'normal' && item.otp ? item.otp : null,
       progress: progress
         ? { value: progress.max > 0 ? progress.value / progress.max : 0, indeterminate: Boolean(progress.indeterminate) }

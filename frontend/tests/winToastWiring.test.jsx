@@ -16,13 +16,16 @@ vi.mock('../src/lib/tauriShell.js', async (importOriginal) => ({
   invokeShell: (...a) => shell(...a),
   listenShell: () => () => {},
 }));
+vi.mock('../src/links/appLinks.js', async (importOriginal) => ({ ...(await importOriginal()), ensureIcon: () => Promise.resolve() }));
+const openExternal = vi.fn();
+vi.mock('../src/lib/openExternal.js', async (importOriginal) => ({ ...(await importOriginal()), openExternal: (...a) => openExternal(...a) }));
 const chime = vi.fn();
 vi.mock('../src/notifications/NotificationSound.js', () => ({ playNotificationEarcon: () => chime() }));
 
 import { setExternalAnnouncer, useNotificationStore } from '../src/state/notificationStore.js';
 import { useWindowStore } from '../src/window/windowStore.js';
 import { openFromNotification } from '../src/flyout/desktopHost.js';
-import { useWindowsToasts } from '../src/winToasts/useWindowsToasts.js';
+import { controllerFor, useWindowsToasts } from '../src/winToasts/useWindowsToasts.js';
 import WindowsGroup from '../src/settings/WindowsGroup.jsx';
 
 const item = { id: 'a1', package: 'com.whatsapp', app_name: 'WhatsApp', android_key: 'k1', title: 'Ahmet', text: 'Selam' };
@@ -39,6 +42,48 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+});
+
+describe('"PC\'de aç" in the notification\'s "..." menu', () => {
+  const page = 'https://www.reddit.com/r/hukuk/comments/1ypd3o1/x/';
+  const reddit = { ...item, id: 'r1', package: 'com.reddit.frontpage', app_name: 'Reddit', category: 'generic', kind: 'normal', actions: [], fresh: true, web_url: page };
+  let openItem;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    openExternal.mockReset().mockResolvedValue(true);
+    openItem = vi.fn();
+    useNotificationStore.setState({ notifications: [{ ...reddit, read: false }], openNotificationItem: openItem });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const up = async () => {
+    const controller = controllerFor({ current: false });
+    controller.onBackendEvent({ type: 'notification_received', payload: reddit });
+    await vi.advanceTimersByTimeAsync(500);
+    return controller;
+  };
+
+  it('is put up with the entry, and choosing it opens the page in the browser and reads the notification', async () => {
+    const controller = await up();
+    const shown = invoke.mock.calls.find(([command]) => command === 'win_toast_show')[1].spec;
+    expect(shown.contextActions).toEqual([{ id: 'open_pc', label: "PC'de aç (reddit.com)" }]);
+    await controller.onShellEvent({ id: 'r1', action: 'open_pc' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(openExternal).toHaveBeenCalledWith(page);
+    expect(useNotificationStore.getState().notifications[0].read).toBe(true);
+    expect(openItem).not.toHaveBeenCalled(); // no DeX window, no deep navigation
+    controller.dispose();
+  });
+
+  it('a browser that could not be asked leaves the notification unread', async () => {
+    openExternal.mockResolvedValue(false);
+    const controller = await up();
+    await controller.onShellEvent({ id: 'r1', action: 'open_pc' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(useNotificationStore.getState().notifications[0].read).toBe(false);
+    controller.dispose();
+  });
 });
 
 describe('a click on the Windows notification', () => {

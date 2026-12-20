@@ -72,6 +72,9 @@ class RichNotificationItem:
     alert_once: bool = False              # updates of it do not alert again
     progress: dict[str, Any] | None = None  # {"value", "max", "indeterminate"} of a progress bar
     otp: str | None = None                # the one-time code in it, digits only
+    # The web page the notification stands for (an https address the posting app opens itself — chosen on the phone, see
+    # WebLinks.java; rebuilt by web_address.clean_https_url here). Lets the PC open it in its own browser.
+    web_url: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -100,4 +103,5 @@ class RichNotificationItem:
             "alert_once": self.alert_once,
             "progress": self.progress,
             "otp": self.otp,
+            "web_url": self.web_url,
         }

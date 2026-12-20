@@ -377,4 +377,18 @@ describe('Notification System & Store Architecture', () => {
     expect(useNotificationStore.getState().activeToasts).toHaveLength(1);
     expect(playNotificationEarcon).toHaveBeenCalledTimes(1);
   });
+
+  it('the tray panel never chimes: only the main window sounds, a second page would be the second sound of one message', () => {
+    const was = window.location.search;
+    window.history.replaceState({}, '', '/?flyout=1');
+    try {
+      handleEvent({ type: 'notification_received', payload: { id: 'wa_9', package: 'com.whatsapp', title: 'Grup', text: 'Selam' } });
+      expect(useNotificationStore.getState().activeToasts).toHaveLength(1);   // it still lists and shows the card
+      expect(playNotificationEarcon).not.toHaveBeenCalled();
+    } finally {
+      window.history.replaceState({}, '', was ? `/${was}` : '/');
+    }
+    handleEvent({ type: 'notification_received', payload: { id: 'wa_10', package: 'com.whatsapp', title: 'Grup', text: 'Tekrar' } });
+    expect(playNotificationEarcon).toHaveBeenCalledTimes(1);                     // the main window does
+  });
 });

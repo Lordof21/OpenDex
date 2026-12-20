@@ -32,6 +32,7 @@ import { useUndoableDismiss } from '../notifications/useUndoableDismiss.js';
 import { PANEL_HEIGHT } from '../notifications/listWindow.js';
 import { appFacets, applyFilter, sortNewestFirst } from '../notifications/notificationModel.js';
 import { toCardModel } from '../notifications/notificationVisuals.js';
+import { openUrlOnPc } from '../links/pageLinks.js';
 import { cardSpring } from '../ui/motion.js';
 import { Kick } from '../ui/Kick.jsx';
 import { Z_INDEX } from '../ui/zIndex.js';
@@ -137,6 +138,11 @@ export const ClockCalendar = forwardRef(function ClockCalendar({
     storeMarkRead([model.id]);
   };
 
+  // The page the notification stands for opens in the computer's browser; the panel stays (the user may want the next one).
+  const handleOpenOnPc = async (model) => {
+    if (model.webUrl && (await openUrlOnPc(model.webUrl))) storeMarkRead([model.id]);
+  };
+
   // How many times each header button was pressed: a new value plays its icon's move once.
   const [runs, setRuns] = useState({ read: 0, refresh: 0, clear: 0 });
   const ran = (key) => setRuns((now) => ({ ...now, [key]: now[key] + 1 }));
@@ -169,7 +175,7 @@ export const ClockCalendar = forwardRef(function ClockCalendar({
     >
       {/* Üst: bildirim merkezi */}
       <section
-        className="notification-panel relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-taskbar-border bg-popover/95 shadow-none backdrop-blur-2xl"
+        className="notification-panel relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-taskbar-border bg-popover/95 shadow-none liquid-edge"
         aria-label={t('taskbar.bildirimler')}
       >
         <header className="relative shrink-0 px-4 pb-1 pt-3">
@@ -254,6 +260,7 @@ export const ClockCalendar = forwardRef(function ClockCalendar({
             onResetFilter={resetFilter}
             privacy={privacy}
             onOpen={handleOpen}
+            onOpenOnPc={handleOpenOnPc}
             onDismiss={(model) => undoable.hide([model.id])}
             onDismissMany={(items) => undoable.hide(items.map((m) => m.id))}
             onMarkRead={handleMarkRead}

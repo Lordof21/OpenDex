@@ -33,6 +33,7 @@ beforeEach(() => {
     context: () => ({ appName: 'WhatsApp', hideContent: false, soundEnabled: true, quietIfFocused: [] }),
     listNotifications: vi.fn(async () => []),
     open: vi.fn(),
+    openOnPc: vi.fn(),
     dismissOnPhone: vi.fn(),
     press: vi.fn(),
     answerCall: vi.fn(async () => ({})),
@@ -190,6 +191,15 @@ describe('what the user does to the Windows notification', () => {
     await put(message());
     await c.onShellEvent({ id: 'a1', action: 'open' });
     expect(deps.open).toHaveBeenCalledWith(expect.objectContaining({ id: 'a1', package: 'com.whatsapp' }));
+    expect(deps.dismissOnPhone).not.toHaveBeenCalled();
+  });
+
+  it('chooses "PC\'de aç" in the menu: the page opens on the PC, no DeX window, nothing deleted', async () => {
+    await put(message({ web_url: 'https://www.reddit.com/r/hukuk/comments/1ypd3o1/x/' }));
+    expect(shows()[0].contextActions).toEqual([{ id: 'open_pc', label: "PC'de aç (reddit.com)" }]);
+    await c.onShellEvent({ id: 'a1', action: 'open_pc' });
+    expect(deps.openOnPc).toHaveBeenCalledWith(expect.objectContaining({ id: 'a1', web_url: 'https://www.reddit.com/r/hukuk/comments/1ypd3o1/x/' }));
+    expect(deps.open).not.toHaveBeenCalled();
     expect(deps.dismissOnPhone).not.toHaveBeenCalled();
   });
 
