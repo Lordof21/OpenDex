@@ -1,6 +1,9 @@
 // Every tooltip of the tray panel, in the app's own style. The panel is 376×560: a tooltip drawn by the element itself
 // (CSS ::after) is cut at its edges and a `title` is the system's plain box, so both are replaced by one layer that places
 // the box inside the panel. A `title` is lifted off its element while the pointer is on it and put back afterwards.
+//
+// `titlesOnly`: the one instance of a whole page (main.jsx) — it takes the plain `title`s that no panel's own layer sees (the app drawer, the
+// title bars, Settings…) and leaves alone what has its own tooltip (`data-tooltip`: drawn by CSS) and what sits inside a panel (its own layer).
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -16,7 +19,7 @@ function repeatsItself(element, text) {
   return ![element, ...element.querySelectorAll('*')].some((node) => node.scrollWidth > node.clientWidth);
 }
 
-export default function FlyoutTooltips() {
+export default function FlyoutTooltips({ titlesOnly = false }) {
   const [tip, setTip] = useState(null);     // { text, rect }
   const [place, setPlace] = useState(null);
   const box = useRef(null);
@@ -33,10 +36,11 @@ export default function FlyoutTooltips() {
       setTip(null);
     };
     const enter = (target) => {
-      const element = target?.closest?.('[data-tooltip], [title]');
+      const element = target?.closest?.(titlesOnly ? '[title]' : '[data-tooltip], [title]');
       if (element === owner) return;
       leave();
       if (!element) return;
+      if (titlesOnly && (element.hasAttribute('data-tooltip') || element.closest('[data-taskbar-panel]'))) return;
       const title = element.getAttribute('title');
       const text = (element.getAttribute('data-tooltip') || title || '').trim();
       owner = element;
@@ -78,7 +82,7 @@ export default function FlyoutTooltips() {
           ref={box}
           role="tooltip"
           className="pointer-events-none fixed w-max max-w-[240px] rounded-md border border-border bg-popover px-2 py-1 text-[11px] font-medium leading-[1.3] text-popover-foreground shadow-md"
-          style={{ zIndex: Z_INDEX.flyoutDialog + 1, top: place?.top ?? 0, left: place?.left ?? 0, visibility: place ? 'visible' : 'hidden' }}
+          style={{ zIndex: Z_INDEX.flyoutNested + 1, top: place?.top ?? 0, left: place?.left ?? 0, visibility: place ? 'visible' : 'hidden' }}
           initial={{ opacity: 0, y: 4 }}
           animate={{ opacity: place ? 1 : 0, y: place ? 0 : place?.from ?? 4 }}
           exit={{ opacity: 0, transition: { duration: 0.08 } }}

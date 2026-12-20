@@ -32,3 +32,42 @@ describe('FlyoutTooltips', () => {
     expect(screen.getByRole('tooltip').textContent).toBe('Telefonlar');
   });
 });
+
+describe('FlyoutTooltips titlesOnly — the one layer of a whole page', () => {
+  it('draws a plain title in the app\'s style where no panel has a layer of its own (the app drawer\'s tiles)', () => {
+    render(<><button type="button" title="YouTube — Video paylaşım"><svg /></button><p>başka</p><FlyoutTooltips titlesOnly /></>);
+    const button = screen.getByRole('button');
+    fireEvent.pointerOver(button);
+    expect(button.getAttribute('title')).toBeNull();           // the system's plain box never appears
+    show();
+    expect(screen.getByRole('tooltip').textContent).toBe('YouTube — Video paylaşım');
+    fireEvent.pointerOver(screen.getByText('başka'));
+    expect(button.getAttribute('title')).toBe('YouTube — Video paylaşım');
+  });
+
+  it('a name that is already on screen in full says nothing new — and no system box either', () => {
+    render(<><button type="button" title="YouTube">YouTube</button><FlyoutTooltips titlesOnly /></>);
+    const button = screen.getByRole('button');
+    fireEvent.pointerOver(button);
+    show();
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    expect(button.getAttribute('title')).toBeNull();
+  });
+
+  it('leaves a data-tooltip to the stylesheet (it would show twice) and a panel to its own layer', () => {
+    render(
+      <>
+        <button type="button" data-tooltip="CSS ipucu" title="x">A</button>
+        <div data-taskbar-panel=""><button type="button" title="Panelde">B</button></div>
+        <FlyoutTooltips titlesOnly />
+      </>,
+    );
+    fireEvent.pointerOver(screen.getByRole('button', { name: 'A' }));
+    show();
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    fireEvent.pointerOver(screen.getByRole('button', { name: 'B' }));
+    show();
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    expect(screen.getByRole('button', { name: 'B' }).getAttribute('title')).toBe('Panelde');   // untouched
+  });
+});

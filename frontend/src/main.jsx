@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { ThemeProvider } from './state/ThemeContext.jsx';
 import { installLogTransport } from './lib/logTransport.js';
 import { initLanguage } from './i18n/index.js';
+import FlyoutTooltips from './ui/FlyoutTooltips.jsx';
 import './index.css';
 
 const params = new URLSearchParams(window.location.search);
@@ -23,6 +24,7 @@ if (params.has('pipghost')) {
       createRoot(document.getElementById('root')).render(
         <ThemeProvider>
           <PipApp winId={winId} />
+          <FlyoutTooltips titlesOnly />
         </ThemeProvider>,
       );
     });
@@ -36,6 +38,7 @@ if (params.has('pipghost')) {
       createRoot(document.getElementById('root')).render(
         <ThemeProvider>
           <WorkspacePipApp taskWindowId={taskWindowId} />
+          <FlyoutTooltips titlesOnly />
         </ThemeProvider>,
       );
     });
@@ -60,6 +63,7 @@ if (params.has('pipghost')) {
       createRoot(document.getElementById('root')).render(
         <ThemeProvider>
           <OwnAppRoot kind={params.get('app')} winId={params.get('win')} />
+          <FlyoutTooltips titlesOnly />
         </ThemeProvider>,
       );
     });
@@ -85,6 +89,8 @@ if (params.has('pipghost')) {
         <React.StrictMode>
           <ThemeProvider>
             <App />
+            {/* A plain `title` anywhere on the page (the app drawer's tiles, title bars, Settings) is drawn in the app's own style. */}
+            <FlyoutTooltips titlesOnly />
           </ThemeProvider>
         </React.StrictMode>,
       );
