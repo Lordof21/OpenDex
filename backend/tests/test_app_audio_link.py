@@ -116,3 +116,34 @@ async def test_a_daemon_that_never_sent_a_keepalive_is_not_timed_out(monkeypatch
     assert not pump.done()
     reader.feed_eof()
     assert await pump is True
+
+
+class _CountingAdb:
+    def __init__(self):
+        self.forwards = 0
+
+    async def forward(self, *args, **kwargs):
+        self.forwards += 1
+        raise RuntimeError("device not found")
+
+    async def forward_remove(self, *args, **kwargs):
+        return None
+
+
+async def test_a_missing_phone_costs_no_adb_command_and_its_return_wakes_the_loop(monkeypatch):
+    """Field log: 832 `adb forward` in 30 minutes while the phone was not there. With the phone off adb's list the loop
+    waits (no process); the list's change wakes it, and only then does it ask adb."""
+    monkeypatch.setattr(app_audio_link, "MIN_BACKOFF_S", 0.01)
+    monkeypatch.setattr(app_audio_link, "MAX_BACKOFF_S", 0.02)
+    ready = [False]
+    adb = _CountingAdb()
+    link = AppAudioLink(adb, on_frame=None, on_end=None, device_ready=lambda serial: ready[0])
+    await link.start("SER")
+    await asyncio.sleep(0.15)
+    assert adb.forwards == 0
+
+    ready[0] = True
+    link.device_list_changed()
+    await asyncio.sleep(0.1)
+    await link.stop()
+    assert adb.forwards >= 1

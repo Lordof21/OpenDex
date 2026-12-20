@@ -7,6 +7,7 @@ it cannot answer), the old command still does.
 import asyncio
 import base64
 import time
+from unittest.mock import AsyncMock, MagicMock
 from types import SimpleNamespace
 
 import pytest
@@ -648,3 +649,53 @@ def test_nothing_registered_means_the_shell_path():
         assert daemon_registry.live("find_task") is offline and daemon_registry.live("nope") is None
     finally:
         daemon_registry.register(None)
+
+
+# ---------------------------------------------------------------- idle loops wait for an event, not for a timer
+
+
+async def test_the_thermal_loop_idles_while_pushed_and_wakes_the_moment_the_daemon_is_lost():
+    """THERMAL_POLL_INTERVAL_S is 100 s here: a loop that slept on it could not notice the loss within the test."""
+    adb = RecordingAdb({"dumpsys thermalservice": "Thermal Status: 1"})
+    daemon = FakeDaemon(thermal_state={"ok": True, "status": 2, "temps": {"soc": 45.1}, "push": True})
+    monitor = ThermalMonitor(adb, Settings(THERMAL_POLL_INTERVAL_S=100.0))
+    monitor.attach_daemon(daemon)
+
+    async def on_throttle(level):
+        pass
+
+    await monitor.start("SER", on_throttle)
+    await asyncio.sleep(0.1)
+    assert adb.commands == [] and daemon.calls == [("thermal_state",)]       # idle: not one extra question
+
+    daemon.is_connected = False
+    await daemon.push("daemon_lost", {})
+    await asyncio.sleep(0.1)
+    await monitor.stop()
+    assert "dumpsys thermalservice" in adb.commands                          # the fallback took over at once
+
+
+async def test_the_notification_loops_idle_while_pushed_and_wake_when_the_daemon_is_lost():
+    from app.device.notification_service import NotificationSupervisor
+
+    daemon = FakeDaemon()
+    sup = NotificationSupervisor(RecordingAdb(), MagicMock(emit=AsyncMock()))
+    sup.attach_daemon(daemon)
+    sup._serial = "SER"
+    sup._mode_logged = "push"
+
+    task = asyncio.create_task(sup._idle_until_mode_change())
+    await asyncio.sleep(0.05)
+    assert not task.done()                                                    # nothing wakes it on a timer
+
+    await daemon.push("daemon_lost", {})
+    await asyncio.wait_for(task, 1.0)
+
+    # A vanished daemon keeps counting as live for PUSH_GRACE_S: the wait ends when the grace does, not a minute later.
+    daemon.is_connected = False
+    sup.PUSH_GRACE_S = 0.1
+    assert sup.push_live is True
+    started = asyncio.get_event_loop().time()
+    await asyncio.wait_for(sup._idle_until_mode_change(), 1.0)
+    assert asyncio.get_event_loop().time() - started < 0.5
+    assert sup.push_live is False

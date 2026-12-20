@@ -31,7 +31,7 @@ CATEGORIES: dict[str, tuple[str, bool]] = {
 
 _WINDOW_S = 60.0
 _MAX_EVENTS = 20_000
-_TOP_DEFAULT = 6
+_TOP_DEFAULT = 12
 
 
 def classify(command: str) -> str:

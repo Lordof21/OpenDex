@@ -97,10 +97,10 @@ export const QuickSettings = forwardRef(function QuickSettings({
     systemStore?.fetchVolumeStreams?.();
   }, [view]);
 
-  // The phone's power button / a scrcpy spawn can change the panel behind our back: while this
-  // panel is open, re-read the real state so the tile never shows a stale value.
+  // The phone's power button / a scrcpy spawn can change the panel behind our back. The phone PUSHES every change
+  // (device_states_update → setHardwareStates), so the tiles follow it; this slow re-read is only the safety net.
   useEffect(() => {
-    const id = setInterval(() => systemStore?.fetchHardwareStates?.(), 5000);
+    const id = setInterval(() => systemStore?.fetchHardwareStates?.(), 60000);
     return () => clearInterval(id);
   }, []);
 

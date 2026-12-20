@@ -6,7 +6,7 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.net.Uri;
 import android.os.Handler;
-import android.os.Looper;
+import android.os.HandlerThread;
 import android.os.PersistableBundle;
 
 import org.json.JSONObject;
@@ -35,8 +35,18 @@ final class Clipboard {
             ShellContext shell = ShellContext.get();
             if (shell == null) throw new IllegalStateException("no system context");
             // Built around the shell identity: getSystemService() would call the service as "android" from uid 2000.
-            manager = ClipboardManager.class.getDeclaredConstructor(Context.class, Handler.class)
-                    .newInstance(shell, new Handler(Looper.getMainLooper()));
+            // The listener is called on this handler's looper. NOT the main looper: the daemon's main thread runs the accept loop and never
+            // Looper.loop(), so a callback posted there would wait for ever (why DisplayEvents and Wifi have a thread of their own too).
+            HandlerThread thread = new HandlerThread("OpenDex-Clip");
+            thread.setDaemon(true);
+            thread.start();
+            try {
+                manager = ClipboardManager.class.getDeclaredConstructor(Context.class, Handler.class)
+                        .newInstance(shell, new Handler(thread.getLooper()));
+            } catch (Throwable t) {
+                thread.quitSafely();        // a phone that refuses the manager must not keep a thread per attempt
+                throw t;
+            }
         }
         return manager;
     }
@@ -50,14 +60,55 @@ final class Clipboard {
         return extras != null && extras.getBoolean("android.content.extra.IS_SENSITIVE", false);
     }
 
-    /** When the clipboard last changed, without reading it. */
-    static JSONObject stamp() throws Exception {
+    private static ClipboardManager.OnPrimaryClipChangedListener listener;
+    private static long lastPushed = Long.MIN_VALUE;
+
+    /**
+     * `clip_watch on|off`: while on, every change of the primary clip is pushed as clip_changed {stamp, sensitive} — the stamp the PC
+     * would otherwise ask for once a second. Armed by the PC only while its clipboard feature runs, and only in this process: a
+     * restarted daemon starts with it off (the PC arms it again on connecting). `push` in the answer: the listener is registered.
+     * One copy can call the listener twice with the same stamp (HyperOS does); only the first is pushed.
+     */
+    static synchronized JSONObject watch(boolean on) throws Exception {
+        if (on && listener == null) {
+            ClipboardManager.OnPrimaryClipChangedListener l = () -> {
+                try {
+                    JSONObject changed = stampJson("clip_changed");
+                    long stamp = changed.optLong("stamp");
+                    synchronized (Clipboard.class) {
+                        if (stamp == lastPushed) return;
+                        lastPushed = stamp;
+                    }
+                    OpenDexDaemon.broadcastEvent(changed);
+                } catch (Throwable t) {
+                    Log.warn("Clipboard", "clip_changed not sent: " + Json.reason(t));
+                }
+            };
+            manager().addPrimaryClipChangedListener(l);
+            listener = l;
+            lastPushed = Long.MIN_VALUE;
+            Log.info("Clipboard", "primary clip listener registered (push mode)");
+        } else if (!on && listener != null) {
+            manager().removePrimaryClipChangedListener(listener);
+            listener = null;
+        }
+        JSONObject res = answer("clip_watch");
+        Json.put(res, "ok", true);
+        return Json.put(res, "push", listener != null);
+    }
+
+    private static JSONObject stampJson(String type) throws Exception {
         ClipDescription description = manager().getPrimaryClipDescription();
-        JSONObject res = answer("clip_stamp");
+        JSONObject res = answer(type);
         Json.put(res, "ok", true);
         Json.put(res, "stamp", description == null ? 0L : description.getTimestamp());
         Json.put(res, "sensitive", sensitive(description));
         return res;
+    }
+
+    /** When the clipboard last changed, without reading it. */
+    static JSONObject stamp() throws Exception {
+        return stampJson("clip_stamp");
     }
 
     /** kind "text" | "image" | "none" | "too_large"; for the first two the content is in `path`. */

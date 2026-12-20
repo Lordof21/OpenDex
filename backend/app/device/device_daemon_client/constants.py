@@ -79,11 +79,12 @@ _PUSHED_EVENTS: dict[str, str] = {
     "task_removed": "device_task_removed",
     "display_added": "device_display_added",
     "display_removed": "device_display_removed",
+    "packages_changed": "device_packages_changed",   # {packages: [...]}: an app was installed, removed or updated on the phone
 }
 # Pushed events handed to in-process subscribers ONLY (subscribe()), never to the EventBus: the EventBus also fans out
 # to every frontend, and these carry raw phone data (notification texts) that their owners turn into their own events.
-# notification_* → NotificationSupervisor; thermal_update → ThermalMonitor.
-_SUBSCRIBER_EVENTS = frozenset({"notification_posted", "notification_removed", "notifications_update", "thermal_update"})
+# notification_* → NotificationSupervisor; thermal_update → ThermalMonitor; clip_changed → ClipboardSync.
+_SUBSCRIBER_EVENTS = frozenset({"notification_posted", "notification_removed", "notifications_update", "thermal_update", "clip_changed"})
 
 _BT_ADDRESS_RE = re.compile(r"[0-9A-F]{2}(:[0-9A-F]{2}){5}")
 _BT_VERBS = ("connect", "disconnect", "forget")

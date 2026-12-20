@@ -212,6 +212,10 @@ class CloseMixin:
     # How long a link drop holds handoff detection if its heal never lifts the hold (see _link_dropped).
     LINK_DROP_HOLD_S = 60.0
     ORPHAN_SWEEP_INTERVAL_S = 30.0
+    # The sweep itself only looks at this process's own list (free). The adb side (`adb forward --list`, one process) runs
+    # at start, after a sweep that found an orphan, and as a slow safety net — a server that ends normally removes its own
+    # forward, so asking every 30 s found nothing (field log: 460 asks).
+    STALE_FORWARD_EVERY_SWEEPS = 20
 
     def _owned_servers(self) -> set[int]:
         owned = {id(s.server) for s in self._sessions.values()}
@@ -253,11 +257,13 @@ class CloseMixin:
         # Once at once: a backend that was killed left its servers' adb forwards on this PC (scrcpy_launcher.reap_stale_forwards).
         if self._serial:
             await reap_stale_forwards(self._adb, self._serial)
+        sweeps = 0
         while True:
             try:
                 await asyncio.sleep(self.ORPHAN_SWEEP_INTERVAL_S)
-                await self.reap_orphan_servers()
-                if self._serial:
+                sweeps += 1
+                reaped = await self.reap_orphan_servers()
+                if self._serial and (reaped or sweeps % self.STALE_FORWARD_EVERY_SWEEPS == 0):
                     await reap_stale_forwards(self._adb, self._serial)
             except asyncio.CancelledError:
                 break

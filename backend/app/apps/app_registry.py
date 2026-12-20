@@ -18,6 +18,7 @@ from __future__ import annotations
 import logging
 import re
 import time
+from typing import Callable
 
 from ..config import Settings
 from ..device.adb import Adb
@@ -123,9 +124,15 @@ def parse_brief_query(output: str) -> list[AppInfo]:
 
 
 class AppRegistry:
-    def __init__(self, adb: Adb, settings: Settings) -> None:
+    # The list is a JVM start on the phone that reads every app: a cache nothing can invalidate is asked again after a minute.
+    # While the daemon pushes package changes (capability `package_events`) those invalidate it instead, and this is only the net.
+    CACHE_TTL_S = 60.0
+    CACHE_TTL_PUSHED_S = 30 * 60.0
+
+    def __init__(self, adb: Adb, settings: Settings, *, packages_pushed: Callable[[], bool] | None = None) -> None:
         self._adb = adb
         self._settings = settings
+        self._packages_pushed = packages_pushed
         self._cache: dict[str, list[AppInfo]] = {}
         self._cache_time: dict[str, float] = {}
 
@@ -156,9 +163,22 @@ class AppRegistry:
         )
         return parse_brief_query(out)
 
+    def invalidate(self, serial: str | None = None) -> None:
+        """The phone's app list changed (or may have): the next list_launcher_apps reads it again."""
+        if serial is None:
+            self._cache.clear()
+            self._cache_time.clear()
+        else:
+            self._cache.pop(serial, None)
+            self._cache_time.pop(serial, None)
+
+    def _cache_ttl(self) -> float:
+        pushed = self._packages_pushed is not None and self._packages_pushed()
+        return self.CACHE_TTL_PUSHED_S if pushed else self.CACHE_TTL_S
+
     async def list_launcher_apps(self, serial: str, force: bool = False) -> list[AppInfo]:
         now = time.monotonic()
-        if not force and serial in self._cache and (now - self._cache_time.get(serial, 0.0)) < 60.0:
+        if not force and serial in self._cache and (now - self._cache_time.get(serial, 0.0)) < self._cache_ttl():
             return self._cache[serial]
 
         raw_apps: list[AppInfo] = []

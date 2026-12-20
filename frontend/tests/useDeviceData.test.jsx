@@ -44,6 +44,19 @@ describe('useDeviceData', () => {
     expect(load).toHaveBeenCalledTimes(4);                           // it has what it needs: no more asking
   });
 
+  it.each(['device_reconnected', 'device_packages_changed'])('%s: reads again once after the burst (a drop or an install changed what the phone answers)', async (type) => {
+    useSystemStore.setState({ connectionState: 'connected' });
+    const load = vi.fn(async () => true);
+    renderHook(() => useDeviceData(load));
+    await advance(0);
+    expect(load).toHaveBeenCalledTimes(1);
+    await emit(type);
+    await emit(type);
+    await advance(2000);
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(load).toHaveBeenLastCalledWith({ force: true });
+  });
+
   it('keeps asking, further apart, while connected and refused', async () => {
     useSystemStore.setState({ connectionState: 'connected' });
     const load = vi.fn(async () => false);

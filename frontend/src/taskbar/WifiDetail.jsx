@@ -19,7 +19,8 @@ import { t } from '../i18n/index.js';
 import { usePanelLook } from './PanelShell.jsx';
 import { Section } from '../flyout/Expandable.jsx';
 
-const STATUS_POLL_MS = 5000;
+// Four adb commands per read, and no phone event exists for it (see backend ChangeWatch): rarely, the page re-reads itself after every action anyway.
+const STATUS_POLL_MS = 15000;
 const SAVED_PREVIEW = 5;
 
 const STANDARD = {

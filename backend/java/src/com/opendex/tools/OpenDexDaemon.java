@@ -127,7 +127,7 @@ public class OpenDexDaemon {
             // the phone's "multi audio focus" (several apps playing at once): read from the audio dump, set through the service
             "audio_multi_focus",
             "task_events", "tasks_list", "display_events",
-            "clipboard",
+            "clipboard", "clip_events",
             "bluetooth", "bt_list", "bt_connect", "bt_disconnect", "bt_forget", "wifi_connect_saved", "wifi_disconnect", "quit", "exit",
             // 1.2 — what the backend used to fork `dumpsys` / `logcat` / `ps` / app_process for
             "notification_events", "notifications_list", "notif_invoke", "thermal_events", "thermal_get", "event_log",
@@ -186,6 +186,45 @@ public class OpenDexDaemon {
     /** Pushed events from the daemon's listeners (TaskEvents, DisplayEvents, …). */
     static void broadcastEvent(JSONObject json) {
         broadcast(json.toString());
+    }
+
+    // The last value of each pushed read: an unchanged one is not sent again.
+    private static final Object DIFF_LOCK = new Object();
+    private static String lastVols = "", lastBat = "", lastStates = "";
+
+    /** Is a PC connected? (ChangeWatch looks only while one is.) */
+    static boolean hasClients() {
+        return !activeClients.isEmpty();
+    }
+
+    static void pushVolumesIfChanged() {
+        if (activeClients.isEmpty()) return;
+        String vols = getVolumesJson().toString();
+        synchronized (DIFF_LOCK) {
+            if (vols.equals(lastVols)) return;
+            lastVols = vols;
+        }
+        broadcast(vols);
+    }
+
+    static void pushBatteryIfChanged() {
+        if (activeClients.isEmpty()) return;
+        String bat = Battery.updateJson().toString();
+        synchronized (DIFF_LOCK) {
+            if (bat.equals(lastBat)) return;
+            lastBat = bat;
+        }
+        broadcast(bat);
+    }
+
+    static void pushStatesIfChanged() {
+        if (activeClients.isEmpty() || System.currentTimeMillis() < statesRetryAtMs) return;
+        String states = getHardwareStatesJson().toString();
+        synchronized (DIFF_LOCK) {
+            if (states.equals(lastStates)) return;
+            lastStates = states;
+        }
+        broadcast(states);
     }
 
     private static final Object FOCUS_LOCK = new Object();
@@ -297,6 +336,8 @@ public class OpenDexDaemon {
     /** What this daemon offers: the base set, plus — only when a token protects the socket — authentication and shell. */
     private static List<String> capabilities() {
         List<String> caps = new ArrayList<>(CAPABILITIES);
+        // Only what registered: the PC thins its own questions for it, so it must not be promised on a phone that refused.
+        if (ChangeWatch.packagesCovered) caps.add("package_events");
         if (AUTH_TOKEN != null) {
             caps.add("auth");
             caps.add("shell");
@@ -356,8 +397,10 @@ public class OpenDexDaemon {
         ThermalEvents.start(scheduler);
         NotificationEvents.start(scheduler);
 
+        ChangeWatch.start();   // package changes are pushed; this tick keeps everything else (measured: ~0.2 % of one core)
+
         scheduler.scheduleAtFixedRate(new Runnable() {
-            String lastMediaKey = "", lastVols = "", lastBat = "", lastStates = "";
+            String lastMediaKey = "";
             int tick = 0;
 
             @Override
@@ -380,22 +423,16 @@ public class OpenDexDaemon {
                     if (!mediaKey.equals(lastMediaKey)) { lastMediaKey = mediaKey; broadcast(mediaObj.toString()); }
 
                     tick++;
+
                     // Push mode (TaskStackListener): focus and tasks arrive as events; this poll is only a slow
                     // safety net (every 5th tick ≈ 6 s). Without the listener it stays primary, as before.
                     if (!TaskEvents.isRegistered() || tick % 5 == 0) broadcastFocusIfChanged();
                     TaskEvents.pollIfUnregistered();
 
-                    String vols = getVolumesJson().toString();
-                    if (!vols.equals(lastVols)) { lastVols = vols; broadcast(vols); }
-
+                    pushVolumesIfChanged();
                     if (tick % 4 == 0) {
-                        String bat = Battery.updateJson().toString();
-                        if (!bat.equals(lastBat)) { lastBat = bat; broadcast(bat); }
-
-                        if (System.currentTimeMillis() >= statesRetryAtMs) {
-                            String states = getHardwareStatesJson().toString();
-                            if (!states.equals(lastStates)) { lastStates = states; broadcast(states); }
-                        }
+                        pushBatteryIfChanged();
+                        pushStatesIfChanged();
                     }
                 } catch (Throwable ignored) {}
             }

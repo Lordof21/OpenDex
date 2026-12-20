@@ -27,14 +27,22 @@ export function useDeviceData(load) {
       timer = setTimeout(run, RETRY_MS[attempt++]);
     };
     run();
+    let settle = null;
     const stop = subscribeToBackendEvents((event) => {
-      if (event.type !== 'device_connected') return;
-      attempt = 0;
-      run({ force: true });                 // the phone is ready now, and it may be another phone
+      if (event.type === 'device_connected') {
+        attempt = 0;
+        run({ force: true });               // the phone is ready now, and it may be another phone
+      } else if (event.type === 'device_reconnected' || event.type === 'device_packages_changed') {
+        // The same phone back after a drop (a read made while it was away got nothing), or an app installed / removed / updated: a
+        // burst of these is one read.
+        clearTimeout(settle);
+        settle = setTimeout(() => { attempt = 0; run({ force: true }); }, 1500);
+      }
     });
     return () => {
       alive = false;
       clearTimeout(timer);
+      clearTimeout(settle);
       stop();
     };
   }, [connected, load]);

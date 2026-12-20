@@ -14,7 +14,9 @@ import { resetWifiSafety, useWifiSafetyStore } from './wifiSafety/wifiSafetyStor
 import { isPlainTcpPort } from './wifiSafety/wifiSafetyModel.js';
 import { t } from '../i18n/index.js';
 
-export const KNOWN_POLL_MS = 8000;
+// Registered devices are re-read when adb's list changes (devices_changed, pushed) and, slowly, for the one thing that
+// carries no event: mDNS "found on the network".
+export const KNOWN_POLL_MS = 30000;
 export const NOTE_MS = 6000;
 const PORT_KEY = 'opendex.adbTcpPort';
 export const DEFAULT_TCP_PORT = '5555';
@@ -31,6 +33,7 @@ function readPort() {
 const noteTimers = new Map();
 let watchers = 0;
 let pollTimer = null;
+let stopListWatch = null;
 
 const toast = (message, tone) => useSystemStore.getState().pushToast(message, tone ? { tone } : undefined);
 const errorText = (err, fallback) => (typeof err?.detail === 'string' && err.detail.trim() ? err.detail : fallback);
@@ -131,12 +134,17 @@ export const useDeviceHubStore = create((set, get) => {
       if (watchers === 1) {
         get().fetchKnown();
         pollTimer = setInterval(() => get().fetchKnown(), KNOWN_POLL_MS);
+        stopListWatch = useSystemStore.subscribe((state, prev) => {
+          if (state.devices !== prev.devices) get().fetchKnown();
+        });
       }
       return () => {
         watchers -= 1;
         if (watchers === 0) {
           clearInterval(pollTimer);
           pollTimer = null;
+          stopListWatch?.();
+          stopListWatch = null;
         }
       };
     },

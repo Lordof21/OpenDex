@@ -19,7 +19,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Awaitable, Callable
 
 from ..config import Settings
 from ..events import EventBus, cancel_and_wait, spawn_background
@@ -51,7 +51,10 @@ class ConnectionSupervisor:
         events: EventBus,
         settings: Settings,
         window_manager: "WindowManager | None" = None,
+        phone_ping: Callable[[], Awaitable[bool | None]] | None = None,
     ) -> None:
+        # True/False: the daemon answered / did not. None: it cannot be asked (not connected, an old jar) — adb then does.
+        self._phone_ping = phone_ping
         self._devices = devices
         self._events = events
         self._settings = settings
@@ -254,13 +257,25 @@ class ConnectionSupervisor:
             return
         if now - self._pulse_at < STALL_S or now < self._next_probe_at:
             return
-        try:
-            await asyncio.wait_for(self._devices.get_android_id(self._serial), PROBE_TIMEOUT_S)
-            answered = True
-        except Exception:  # noqa: BLE001 — a timeout or an adb error: the phone did not answer
-            answered = False
+        answered = await self._ask_phone()
         self._next_probe_at = now + (PROBE_IDLE_S if answered else PROBE_WEAK_S)
         await self._set_weak(not answered)
+
+    async def _ask_phone(self) -> bool:
+        """Does the phone answer something small? The daemon's `ping` rides the link the windows ride and starts no process
+        (field log: the `adb shell` question this replaces ran 322 times); only without a daemon does it fall back to adb."""
+        if self._phone_ping is not None:
+            try:
+                verdict = await asyncio.wait_for(self._phone_ping(), PROBE_TIMEOUT_S)
+            except Exception:  # noqa: BLE001 — a timeout or a broken pipe: the phone did not answer
+                return False
+            if verdict is not None:
+                return verdict
+        try:
+            await asyncio.wait_for(self._devices.get_android_id(self._serial), PROBE_TIMEOUT_S)
+            return True
+        except Exception:  # noqa: BLE001 — a timeout or an adb error: the phone did not answer
+            return False
 
     async def _set_weak(self, weak: bool) -> None:
         if weak == self._weak:

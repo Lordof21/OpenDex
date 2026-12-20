@@ -44,7 +44,9 @@ class RpcMixin:
             return None
 
         if metered:
-            adb_meter.record_rpc(cmd_body.split(None, 1)[0] if cmd_body.strip() else req_prefix)
+            name = cmd_body.split(None, 1)[0] if cmd_body.strip() else req_prefix
+            adb_meter.record_rpc(name)
+            log.debug("[RPC] %s", name)    # the name only (never the arguments): one line per call, like the "exec:" line of an adb command
         self._next_req_id += 1
         req_id = str(self._next_req_id)
         fut: asyncio.Future[dict[str, Any]] = asyncio.get_event_loop().create_future()

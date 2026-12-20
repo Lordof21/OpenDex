@@ -228,6 +228,7 @@ final class CommandRouter {
                         "type", "notif_invoke_result");
                 case "thermal_get": return ThermalEvents.snapshotJson();
                 case "clip_stamp": return Clipboard.stamp();
+                case "clip_watch": return Clipboard.watch(parts.length > 1 && "on".equals(parts[1]));
                 case "clip_get": return Clipboard.get();
                 case "clip_set": return Clipboard.set(parts.length > 1 ? parts[1] : "", parts.length > 2 ? parts[2] : "");
                 case "event_log":

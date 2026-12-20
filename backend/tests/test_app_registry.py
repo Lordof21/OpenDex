@@ -59,3 +59,41 @@ class TestBriefFallback:
 
 def test_prettify_package_uses_tail():
     assert prettify_package("com.google.android.youtube") == "Youtube"
+
+
+# ---------------------------------------------------------------- the list is read again when the phone says so
+
+
+async def test_a_pushing_phone_keeps_the_list_until_it_says_the_apps_changed(monkeypatch):
+    """Field log: the PC started a JVM on the phone for the whole app list every five minutes. With the daemon's package
+    push the cached list stays valid (30 min net) and is read again only after a change event."""
+    from types import SimpleNamespace
+
+    from app.apps import app_registry as module
+    from app.apps.app_registry import AppRegistry
+
+    reads = []
+
+    async def fake_extract(adb, serial, size=128):
+        reads.append(serial)
+        return {"com.a": "A"}
+
+    monkeypatch.setattr("app.apps.icon_service.batch_extract_icons", fake_extract)
+    clock = [1000.0]
+    monkeypatch.setattr(module.time, "monotonic", lambda: clock[0])
+    pushed = [True]
+    registry = AppRegistry(SimpleNamespace(), SimpleNamespace(), packages_pushed=lambda: pushed[0])
+
+    await registry.list_launcher_apps("SER")
+    clock[0] += 10 * 60                                   # ten minutes later: still the same answer
+    await registry.list_launcher_apps("SER")
+    assert reads == ["SER"]
+
+    registry.invalidate()                                 # the phone said an app was installed
+    await registry.list_launcher_apps("SER")
+    assert reads == ["SER", "SER"]
+
+    pushed[0] = False                                     # a phone that does not push: the old minute
+    clock[0] += 61
+    await registry.list_launcher_apps("SER")
+    assert reads == ["SER", "SER", "SER"]

@@ -525,15 +525,18 @@ async def test_wait_ready_waits_only_inside_the_startup_window():
 
 
 @pytest.mark.asyncio
-async def test_a_metered_rpc_is_counted_under_its_name_and_a_carried_shell_command_is_not(monkeypatch):
+async def test_a_metered_rpc_is_counted_under_its_name_and_a_carried_shell_command_is_not(monkeypatch, caplog):
     from app.device import device_daemon_client as module
     from app.telemetry.adb_meter import AdbMeter
 
     meter = AdbMeter()
     monkeypatch.setattr(module.rpc, "adb_meter", meter)
+    caplog.set_level("DEBUG", logger="app.device.device_daemon_client")
     client = _connected_client()
     asyncio.ensure_future(client.get_hardware_states())
     await asyncio.sleep(0)
     asyncio.ensure_future(client._send_rpc_full("shell c2V0dGluZ3M=", "shell", metered=False))   # a command carried for Adb.shell
     await asyncio.sleep(0)
     assert [(t["command"], t["category"]) for t in meter.top()] == [("RPC states_get", "daemon_rpc")]
+    # …and written to the log by name, one line per call (the arguments never): the file can be counted like the adb "exec:" lines.
+    assert [r.getMessage() for r in caplog.records if r.getMessage().startswith("[RPC]")] == ["[RPC] states_get"]

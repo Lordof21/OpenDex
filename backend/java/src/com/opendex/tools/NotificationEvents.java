@@ -225,6 +225,8 @@ final class NotificationEvents extends NotificationListenerService {
         try { media |= extras != null && extras.containsKey(Notification.EXTRA_MEDIA_SESSION); } catch (Throwable ignored) {}
         Json.put(item, "media", media || Notification.CATEGORY_TRANSPORT.equals(n.category));
         Json.put(item, "content_intent", launchIntent(n.contentIntent));
+        String web = webUrl(n.contentIntent, sbn.getPackageName());
+        if (web != null) Json.put(item, "web_url", web);
         return item;
     }
 
@@ -393,6 +395,20 @@ final class NotificationEvents extends NotificationListenerService {
      * ({@code Intent.toShortString(false, true, true, false)}): the backend turns it into `am start` arguments with the
      * parser it already has. GET_INTENT_SENDER_INTENT is granted to shell. Null when there is none / unreadable.
      */
+    /**
+     * The web page the notification stands for (see {@link WebLinks}): only the ONE chosen https address leaves the phone, never
+     * the intent's other extras (a payload may carry message text). Null when there is none, or the app does not open it itself.
+     */
+    private static String webUrl(PendingIntent pi, String pkg) {
+        if (pi == null) return null;
+        try {
+            Intent intent = (Intent) PendingIntent.class.getMethod("getIntent").invoke(pi);
+            return WebLinks.of(SystemContext.get(), pkg, intent);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
     private static String launchIntent(PendingIntent pi) {
         if (pi == null) return null;
         try {

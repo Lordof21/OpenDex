@@ -86,6 +86,11 @@ class DeviceManager:
         """The latest list seen (no adb round trip) — copies, callers may mark them."""
         return [d.model_copy() for d in self._last]
 
+    def is_usable(self, serial: str) -> bool:
+        """Does the latest list show `serial` as a working `device` (no adb round trip)? What a loop asks before it starts a
+        command for a phone that may be gone."""
+        return any(d.serial == serial and d.state == DeviceState.DEVICE for d in self._last)
+
     def cached_model(self, serial: str) -> str | None:
         """The model adb reported for `serial` in the latest list (no device round trip) — a label, None when unknown."""
         for device in self._last:

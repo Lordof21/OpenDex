@@ -367,3 +367,52 @@ async def test_stop_ends_a_reconnect_attempt_still_in_flight():
 
     assert wm.restore_calls == 0
     assert not events.has_event("device_reconnected")
+
+
+@pytest.mark.asyncio
+async def test_the_silent_stream_question_goes_to_the_daemon_not_to_an_adb_shell(monkeypatch):
+    """A silent stream asks the phone something small. With a daemon that answers `ping` that costs no process: the
+    `adb shell settings get secure android_id` this replaced ran 322 times in one field log."""
+    for name, value in (("STALL_S", 0.1), ("PROBE_TIMEOUT_S", 0.1), ("PROBE_WEAK_S", 0.1), ("PROBE_IDLE_S", 0.1)):
+        monkeypatch.setattr(f"app.device.connection_supervisor.{name}", value)
+    answers = [True]
+    pings = []
+
+    async def phone_ping():
+        pings.append(1)
+        return answers[0]
+
+    wm = _HealWindowManager()
+    wm.packets = 10
+    settings = Settings(DEVICE_POLL_INTERVAL_S=0.05, DEVICE_DISCONNECT_GRACE_S=1.0, RECONNECT_BACKOFF_MS=[20])
+    dev_mgr, events = _FakeDeviceManager(_link(1)), _FakeEvents()
+    sup = ConnectionSupervisor(dev_mgr, events, settings, wm, phone_ping=phone_ping)
+    await sup.start("DEV_L", "ANDROID_ID_L")
+    weak = lambda: [p["weak"] for t, p in events.emitted if t == "link_quality"]  # noqa: E731
+
+    await asyncio.sleep(0.5)
+    assert pings and dev_mgr.get_android_id_calls == [] and weak() == []
+
+    answers[0] = False                                   # the daemon stops answering → weak, still no adb process
+    await asyncio.sleep(0.4)
+    assert weak() == [True] and dev_mgr.get_android_id_calls == []
+    await sup.stop()
+
+
+@pytest.mark.asyncio
+async def test_without_a_daemon_the_silent_stream_question_falls_back_to_adb(monkeypatch):
+    for name, value in (("STALL_S", 0.1), ("PROBE_IDLE_S", 0.1)):
+        monkeypatch.setattr(f"app.device.connection_supervisor.{name}", value)
+
+    async def phone_ping():
+        return None                                      # not connected / an old jar: cannot be asked this way
+
+    wm = _HealWindowManager()
+    wm.packets = 10
+    settings = Settings(DEVICE_POLL_INTERVAL_S=0.05, DEVICE_DISCONNECT_GRACE_S=1.0, RECONNECT_BACKOFF_MS=[20])
+    dev_mgr = _FakeDeviceManager(_link(1))
+    sup = ConnectionSupervisor(dev_mgr, _FakeEvents(), settings, wm, phone_ping=phone_ping)
+    await sup.start("DEV_L", "ANDROID_ID_L")
+    await asyncio.sleep(0.5)
+    await sup.stop()
+    assert dev_mgr.get_android_id_calls

@@ -155,7 +155,7 @@ class MonitorMixin:
             )
 
     WATCHDOG_INTERVAL_S = 10.0
-    WATCHDOG_INTERVAL_PUSH_S = 30.0
+    WATCHDOG_INTERVAL_PUSH_S = 60.0
 
     def _watchdog_interval(self) -> float:
         """With the daemon's TaskStackListener live, focus changes are pushed within ~100 ms and this poll is only a
@@ -167,7 +167,7 @@ class MonitorMixin:
         """
         KESİNTİSİZ CİHAZLARARASI GEÇİŞ (Continuity & Handoff Fallback Watchdog)
         Primary path is event-driven via _on_device_task_focused (focus_update pushed by the daemon).
-        This loop is a secondary fail-safe: every 10 s, every 30 s while task events are pushed.
+        This loop is a secondary fail-safe: every 10 s, every 60 s while task events are pushed.
         """
         while True:
             try:

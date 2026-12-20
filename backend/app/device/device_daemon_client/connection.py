@@ -186,6 +186,7 @@ class ConnectionMixin:
 
                 lines_read = await self._listen_stream()
                 await self._close_socket()
+                await self._notify_subscribers("daemon_lost", {})   # idle loops that waited on the push wake up now
                 
                 # Daemon stream ended — reset running flag so next iteration verifies process via pgrep/spawn
                 self._daemon_known_running = False
@@ -224,6 +225,7 @@ class ConnectionMixin:
                         type(exc).__name__, exc, backoff, _consecutive_fails,
                     )
                 await self._close_socket()
+                await self._notify_subscribers("daemon_lost", {})
                 await asyncio.sleep(backoff)
                 backoff = min(backoff * 1.5, 5.0)
 

@@ -25,7 +25,8 @@ FLAG_END = 0x1
 FLAG_KEEPALIVE = 0x2                   # empty frame the daemon sends every second while the channel is idle
 MAX_FRAME = 1 << 20                    # sanity bound: a 20 ms chunk is 3840 B
 MIN_BACKOFF_S = 0.25                   # a Wi-Fi blip should cost a fraction of a second of silence, not seconds
-MAX_BACKOFF_S = 2.0
+MAX_BACKOFF_S = 8.0                    # a listed phone whose daemon does not answer: the attempts thin out
+GONE_WAIT_S = 30.0                     # the phone is not on adb's list: nothing to ask; a change of the list wakes us sooner
 KEEPALIVE_TIMEOUT_S = 4.0              # a daemon that sends keepalives and goes silent for this long has lost the link
 
 OnFrame = Callable[[int, bytes], Awaitable[None]]      # (stream_id, 12-byte header + pcm)
@@ -50,8 +51,15 @@ class AppAudioLink:
     restarting, or not up yet). `adb forward` accepts the TCP connect even when nothing listens on the phone, so the
     backoff is only reset once real data arrived — an empty accept/close loop must not spin at the minimum delay."""
 
-    def __init__(self, adb: Adb, *, on_frame: OnFrame, on_end: OnEnd, port: int = AUDIO_PORT) -> None:
+    def __init__(
+        self, adb: Adb, *, on_frame: OnFrame, on_end: OnEnd, port: int = AUDIO_PORT,
+        device_ready: Callable[[str], bool] | None = None,
+    ) -> None:
         self._adb = adb
+        # Is the phone on adb's list right now (free: the tracker's pushed list)? Without it the loop ran an
+        # `adb forward` every couple of seconds for a phone that was not there (field log: 832 of them in 30 minutes).
+        self._device_ready = device_ready
+        self._nudge = asyncio.Event()
         self._on_frame = on_frame
         self._on_end = on_end
         self._port = port
@@ -65,6 +73,10 @@ class AppAudioLink:
     @property
     def serial(self) -> str | None:
         return self._serial if self.running else None
+
+    def device_list_changed(self) -> None:
+        """adb's device list changed: a loop that waits for the phone to come back looks again now."""
+        self._nudge.set()
 
     async def start(self, serial: str) -> None:
         if self.running and self._serial == serial:
@@ -85,6 +97,13 @@ class AppAudioLink:
         backoff = MIN_BACKOFF_S
         while True:
             got_data = False
+            if self._device_ready is not None and not self._device_ready(serial):
+                # No phone, no command: wait for the list to change (the timeout is only a safety net).
+                self._nudge.clear()
+                with contextlib.suppress(asyncio.TimeoutError):
+                    await asyncio.wait_for(self._nudge.wait(), GONE_WAIT_S)
+                backoff = MIN_BACKOFF_S
+                continue
             try:
                 await self._adb.forward(self._port, AUDIO_SOCKET, serial=serial)
                 reader, writer = await asyncio.wait_for(
