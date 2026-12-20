@@ -100,7 +100,7 @@ Every tunable of the backend is an environment variable with the prefix `OPENDEX
 
 | Variable | Type | Default | Description |
 |---|---|---|---|
-| `OPENDEX_TELEMETRY_ENABLED` | `bool` | `true` | One `adb shell` of file reads per tick (no dumpsys); discovery (thermal zones, pids) every TELEMETRY_DISCOVERY_S or when the open apps change. History kept in memory for the panel; samples also appended to logs/telemetry-YYYYMMDD.jsonl when TELEMETRY_RECORD. |
+| `OPENDEX_TELEMETRY_ENABLED` | `bool` | `true` | One `adb shell` of file reads per tick (no dumpsys); discovery (thermal zones, pids) every TELEMETRY_DISCOVERY_S or when the open apps change. History kept in memory for the panel; samples also appended to logs/telemetry-YYYYMMDD.jsonl when TELEMETRY_RECORD. The user's own switch, the panel's "Measuring", is a project setting (device_load_monitor): off, the phone is not read for the panel at all. |
 | `OPENDEX_TELEMETRY_INTERVAL_S` | `float` | `5.0` | seconds between two load samples |
 | `OPENDEX_TELEMETRY_DISCOVERY_S` | `float` | `30.0` | seconds between re-discoveries (thermal zones, process ids) |
 | `OPENDEX_TELEMETRY_HISTORY_S` | `float` | `7200.0` | how much history the panel keeps in memory |

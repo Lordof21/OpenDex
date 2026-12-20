@@ -39,8 +39,9 @@
     "windows_notifications": false,
     "windows_notifications_hide_content": false,
     "panic_hotkey": "ctrl_alt_shift_h",
-    "clipboard_mode": "manual",
+    "clipboard_mode": "links",
     "update_check_enabled": true,
+    "device_load_monitor": true,
     "update_channel": "stable",
     "phone_handoff_windowing": "fullscreen",
     "app_closed_behavior": "close",
@@ -259,6 +260,7 @@
       "battery_state": "ok",
       "soc_c": 47.5,
       "soc_state": "ok",
+      "soc_age_s": null,
       "android_level": "none",
       "charge_throttle_likely": false
     },
@@ -501,6 +503,7 @@
       "alert_once": false,
       "progress": null,
       "otp": null,
+      "web_url": null,
       "age_min": 2
     },
     {
@@ -537,6 +540,7 @@
       "alert_once": false,
       "progress": null,
       "otp": null,
+      "web_url": null,
       "age_min": 14
     },
     {
@@ -565,6 +569,7 @@
       "alert_once": false,
       "progress": null,
       "otp": null,
+      "web_url": null,
       "age_min": 31
     }
   ],

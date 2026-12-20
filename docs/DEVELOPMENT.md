@@ -172,5 +172,5 @@ python backend/java/build.py            # javac + d8 → backend/vendor/opendex-
 * Terminal: `OPENDEX_TRACE=<flow>` (e.g. `windows,density`), or `POST /api/v1/diagnostics/log-level` at run time, opens the named flows on the terminal. `OPENDEX_LOG_LEVEL=DEBUG` only adds DEBUG lines to the file; it no longer opens every flow on the terminal.
 * `OPENDEX_API_DOCS=true` serves Swagger UI at `/docs` for the **running** backend.
 * The phone side logs to `/data/local/tmp/opendex-daemon.log` (`adb shell cat …`).
-* In the UI, **F8** shows or hides each window's stream HUD (RTT, FPS, decode queue; hidden by default); the **Phone Load** panel shows what OpenDeX asks of the phone.
+* In the UI, **F8** shows or hides the focused window's stream HUD (RTT, FPS, decode queue; hidden by default; nothing is counted while it is hidden or the window is not in front); the **Phone Load** panel shows what OpenDeX asks of the phone. Its *Measuring* switch (setting `device_load_monitor`, `PUT /api/telemetry/load/monitor`) stops all phone readings for the panel; off, it shows only the commands and events counted on this computer and the battery / processor temperature.
 * Phone-side checks that cannot be automated are in [DEVICE_CHECKLIST.md](DEVICE_CHECKLIST.md) (Turkish).

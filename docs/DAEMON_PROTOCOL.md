@@ -122,11 +122,11 @@ The backend gates each feature on the list in the greeting, so a skewed jar (new
 fallback, not a hang. Base list:
 
 <!-- BEGIN GENERATED: capabilities -->
-`ping`, `proc_probe`, `media_get`, `media_action`, `media_seek`, `get_focus`, `set_density`, `set_task_density`, `set_task_windowing`, `get_task_geometry`, `move_task`, `move_task_to_display`, `move_task_wct`, `restart_task_activity`, `task_density_info`, `volumes_get`, `volume_set`, `states_get`, `state_set`, `battery_get`, `battery_health`, `display_power`, `status`, `audio_route`, `audio_stop`, `audio_list`, `audio_playout`, `audio_probe`, `audio_multi_focus`, `task_events`, `tasks_list`, `display_events`, `clipboard`, `bluetooth`, `bt_list`, `bt_connect`, `bt_disconnect`, `bt_forget`, `wifi_connect_saved`, `wifi_disconnect`, `quit`, `exit`, `notification_events`, `notifications_list`, `notif_invoke`, `thermal_events`, `thermal_get`, `event_log`, `load_sample`, `proc_scan`, `find_task`, `task_info`, `top_activities`, `power_get`, `dump`, `assist_content`, `display_get`, `set_task_windowing_bounds`, `task_reorder`, `park_task`, `restore_mini_task`, `start_freeform`
+`ping`, `proc_probe`, `media_get`, `media_action`, `media_seek`, `get_focus`, `set_density`, `set_task_density`, `set_task_windowing`, `get_task_geometry`, `move_task`, `move_task_to_display`, `move_task_wct`, `restart_task_activity`, `task_density_info`, `volumes_get`, `volume_set`, `states_get`, `state_set`, `battery_get`, `battery_health`, `display_power`, `status`, `audio_route`, `audio_stop`, `audio_list`, `audio_playout`, `audio_probe`, `audio_multi_focus`, `task_events`, `tasks_list`, `display_events`, `clipboard`, `clip_events`, `bluetooth`, `bt_list`, `bt_connect`, `bt_disconnect`, `bt_forget`, `wifi_connect_saved`, `wifi_disconnect`, `quit`, `exit`, `notification_events`, `notifications_list`, `notif_invoke`, `thermal_events`, `thermal_get`, `event_log`, `load_sample`, `proc_scan`, `find_task`, `task_info`, `top_activities`, `power_get`, `dump`, `assist_content`, `display_get`, `set_task_windowing_bounds`, `task_reorder`, `park_task`, `restore_mini_task`, `start_freeform`
 <!-- END GENERATED: capabilities -->
 
 Added only when the daemon was started **with a key**: <!-- BEGIN GENERATED: capabilities-token -->
-`auth`, `shell`, `fs`
+`package_events`, `auth`, `shell`, `fs`
 <!-- END GENERATED: capabilities-token -->. (`auth` — the handshake itself, `shell` — the `shell` command, `fs` — the `fs_*` commands.)
 
 Most names are commands of the same name. A few are *flags*: `clipboard` (the `clip_*` commands), `task_events`, `display_events`, `notification_events`,
@@ -139,7 +139,7 @@ All commands of the main dispatch (`handleCommand` in `CommandRouter.java`) — 
 fails if one of them is missing from the tables below:
 
 <!-- BEGIN GENERATED: commands -->
-`ping`, `proc_probe`, `media_get`, `media_action`, `media_seek`, `get_focus`, `set_density`, `set_task_density`, `set_task_windowing`, `get_task_geometry`, `move_task_wct`, `park_task`, `task_reorder`, `move_task_to_display`, `move_task`, `volumes_get`, `volume_set`, `states_get`, `state_set`, `battery_get`, `battery_health`, `notifications_list`, `notif_invoke`, `thermal_get`, `clip_stamp`, `clip_get`, `clip_set`, `event_log`, `load_sample`, `proc_scan`, `find_task`, `task_info`, `assist_content`, `power_get`, `top_activities`, `dump`, `display_power`, `audio_route`, `audio_target`, `audio_probe`, `audio_stop`, `audio_list`, `audio_multi_focus`, `tasks_list`, `display_get`, `bt_list`, `bt_connect`, `bt_disconnect`, `bt_forget`, `wifi_connect_saved`, `wifi_disconnect`, `task_density_info`, `start_freeform`, `restore_mini_task`, `restart_task_activity`, `status`
+`ping`, `proc_probe`, `media_get`, `media_action`, `media_seek`, `get_focus`, `set_density`, `set_task_density`, `set_task_windowing`, `get_task_geometry`, `move_task_wct`, `park_task`, `task_reorder`, `move_task_to_display`, `move_task`, `volumes_get`, `volume_set`, `states_get`, `state_set`, `battery_get`, `battery_health`, `notifications_list`, `notif_invoke`, `thermal_get`, `clip_stamp`, `clip_watch`, `clip_get`, `clip_set`, `event_log`, `load_sample`, `proc_scan`, `find_task`, `task_info`, `assist_content`, `power_get`, `top_activities`, `dump`, `display_power`, `audio_route`, `audio_target`, `audio_probe`, `audio_stop`, `audio_list`, `audio_multi_focus`, `tasks_list`, `display_get`, `bt_list`, `bt_connect`, `bt_disconnect`, `bt_forget`, `wifi_connect_saved`, `wifi_disconnect`, `task_density_info`, `start_freeform`, `restore_mini_task`, `restart_task_activity`, `status`
 <!-- END GENERATED: commands -->
 
 Besides these: `quit` / `exit` (terminate the process), `shell` (below) and the `fs_*` family (below). Replies below are `type`
@@ -192,6 +192,7 @@ values; every reply also carries `req_id` when the request had one, and `ok` is 
 | `battery_health` | — | `battery_health` — health and charge diagnostics (what the Battery page shows). |
 | `thermal_get` | — | `thermal_update` — throttling level. |
 | `clip_stamp` | — | `clip_stamp` — when the phone's clipboard last changed and whether it is marked sensitive; the content is not read (`Clipboard`). |
+| `clip_watch` | `on` \| `off` | `clip_watch` — `push`: the primary-clip listener is registered (on its own looper thread: the daemon's main thread never runs `Looper.loop()`). While on, every change is pushed as `clip_changed {stamp, sensitive}` (capability `clip_events`; one copy that calls the listener twice is pushed once). The PC arms it while its clipboard feature runs (`Clipboard`). |
 | `clip_get` | — | `clip` — `kind` `text` / `image` / `none` / `too_large`; the content is written to a file under `/data/local/tmp/opendex-clip` that the PC pulls and removes. |
 | `clip_set` | `text <file>` or `uri <content://media/…>` | `clip_set` — puts the pushed text file, or the indexed picture, on the clipboard. |
 | `status` | — | `status_result` — uptime, active clients, version, listener flags, last error. |
@@ -202,6 +203,7 @@ values; every reply also carries `req_id` when the request had one, and `ok` is 
 | Command | Arguments | Reply |
 |---|---|---|
 | `notifications_list` | — | `notifications_update` — the current list. |
+| _(notification items)_ | — | A notification item (`notifications_update` / pushed events) also carries `web_url` when its tap intent stands for a page: ONE https address (`dat=` first, else a text extra that is nothing but an address), kept only if the posting app itself handles it (`WebLinks.java`); absent otherwise. |
 | `notif_invoke` | action arguments | `notif_invoke_result` — runs a notification's action / dismiss (`NotificationInvoker`). `launch <base64 key> <display id>` sends the notification's own `contentIntent` onto that display (`{ok, package, display, kind, sender_mode, cleared}` or `{ok:false, error}`), with the sender background-start mode `ALLOW_ALWAYS` (the plain `ALLOWED` mode is blocked for a shell sender on Android 15+/16): the app opens the exact screen the notification pointed at, with its own identity and extras. Errors `notification_not_found` / `no_content_intent` mean there is nothing to open. Daemon only — it needs the live listener. |
 
 ### Wi-Fi and Bluetooth
@@ -302,6 +304,8 @@ unchanged value costs no bytes):
 | `task_removed`, `display_added`, `display_removed` | One-shot display/task listener events. | `device_task_removed`, `device_display_added`, `device_display_removed` |
 | `display_update` | The phone panel's own size/density changed (user changed "Display size"). | `device_profile_changed` |
 | `notification_posted`, `notification_removed`, `notifications_update` | Notification listener. | *in-process only* — never forwarded raw: they carry notification text; the notification supervisor turns them into `notification_*` events |
+| `clip_changed` | Primary clip listener (armed by `clip_watch on`). | *in-process only* — the clipboard sync wakes and uses the pushed stamp |
+| `packages_changed` | An app was installed, removed or updated (`PackageManager.getChangedPackages`, one cheap call every 10 s while a PC is connected; capability `package_events`). | `device_packages_changed` — the PC re-reads the app list only then |
 | `thermal_update` | Thermal status listener. | *in-process only* — the thermal monitor turns it into `thermal_throttle` |
 
 ## Audio link

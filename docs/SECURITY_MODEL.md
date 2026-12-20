@@ -81,6 +81,24 @@ earlier unauthenticated `exec` command no longer exists.
 Anything that ends up in a shell command line or on the helper's line protocol — package names, host names, media actions, Bluetooth addresses — is validated by a strict
 grammar when it enters the API (`schemas/identifiers.py`, and the same patterns again in the daemon client and the Java parsers); a line break in a daemon command is refused at the last gate, because it would *be* a second command.
 
+### 7. Web links in both directions (`windows/page_links.py`)
+
+* **Phone → PC** ("Open on PC"): the address comes from the app's own answer to the system assistant (`assist_content`), is read only when a menu opens or the button
+  is pressed (kept 5 s), and is passed to the computer's browser only if it is `https` — no user name in it, no control characters, at most 2048 characters.
+* **PC → phone** ("Open on phone"): the address is read from the PC clipboard **only when the button is pressed** (the manual clipboard mode reads nothing otherwise), never
+  when its owner marked it private (a password manager), and only when the clipboard is one `https` word. Before it reaches the phone's command line it is **rebuilt** —
+  host in ASCII (IDNA), path / query / fragment percent-encoded — and must match a pattern with no quote, space, backtick, backslash, bracket or `|`; the app that opens it
+  is named with `-p` (asked of Android with `cmd package query-activities`, never a list of names) so no chooser appears on a screen nobody looks at.
+* **A notification's page** ("Open on PC" on a card, in the "…" menu of its Windows notification): the phone helper reads the address out of the notification's own tap intent and
+  sends ONE https address, or none (`WebLinks.java`): the whole value must be one address (no space, no embedded JSON), at most 2048 characters, with a path or a query, not an image,
+  and the posting app must itself open it (`queryIntentActivities` with its package) — so a CDN banner is never offered. The other extras of the intent are never sent (a payload may
+  hold message text). The backend rebuilds it with the same `web_address.clean_https_url` rule; `web_url` is a private key in logs (`privacy.PRIVATE_KEYS`).
+* **A link copied on the phone** (clipboard mode "Suggest links", the default for a settings file with none saved; also "Automatic"): the phone's clipboard is **read** when it changes,
+  dropped at once unless it is one web address — an https address, or a site written without its scheme (`chatgpt.com`), which is opened over https (not private-marked, at most 4096 bytes), and the address is kept only in memory and in the event to the window — never in a log,
+  never on disk, never written to this PC's clipboard. Choose "Off" to read nothing by itself. The clipboard row's "last copied" line says which phone app was in front and, for an address,
+  its SITE (`GET /api/clipboard` → `last.package`, `last.host`) — never the address or any other content.
+* Logs name the site (`privacy.host_only`), never the page.
+
 ## What OpenDeX changes on the phone
 
 Honesty matters more than reassurance here. While it runs, OpenDeX does the following to the phone:

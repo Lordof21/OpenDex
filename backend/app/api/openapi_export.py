@@ -23,7 +23,7 @@ from fastapi.routing import APIRoute
 
 from .deps import get_active_serial
 from .v1.endpoints import (
-    adb_setup, apps, audio, devices, diagnostics, fs, input, notifications, pairing, settings, system, telemetry, updates, windows, clipboard,
+    adb_setup, apps, audio, devices, diagnostics, fs, input, links, notifications, pairing, settings, system, telemetry, updates, windows, clipboard,
 )
 
 # The endpoint routers api/v1/router.py mounts. Their `routes` are plain APIRoute objects whatever the FastAPI version
@@ -31,7 +31,7 @@ from .v1.endpoints import (
 # schema cannot show (the bound-device guard) are read from these. tests/test_openapi_snapshot.py pins that the list is complete.
 ENDPOINT_ROUTERS: tuple[APIRouter, ...] = tuple(
     module.router
-    for module in (devices, adb_setup, pairing, apps, windows, settings, audio, input, notifications, diagnostics, system, telemetry, fs, updates, clipboard)
+    for module in (devices, adb_setup, pairing, apps, windows, settings, audio, input, notifications, diagnostics, system, telemetry, fs, updates, clipboard, links)
 )
 
 PUBLIC_PREFIX = "/api/v1"
@@ -89,6 +89,7 @@ TAGS: list[dict[str, str]] = [
     {"name": "settings", "description": "Project settings (persisted) and window layouts."},
     {"name": "audio", "description": "Per-app audio routing (Phone / DeX / Both), the cross-device sync and its calibration."},
     {"name": "clipboard", "description": "Clipboard between the PC and the phone: the mode and the two one-off transfers."},
+    {"name": "links", "description": "Web links between the phone and the PC: the page an app shows (open it on the PC) and a link opened on the phone."},
     {"name": "input", "description": "Keyboard and key injection (touch and pointer input travel over the `/ws/input/{window_id}` WebSocket)."},
     {"name": "notifications", "description": "The phone's notifications (list, act, dismiss, open) and media-session control."},
     {"name": "diagnostics", "description": "Environment and capability checks, logs, encoder tests."},

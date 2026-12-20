@@ -305,6 +305,7 @@ refused with `bad_request`. Unknown commands are ignored.
 | `device_task_removed` | {taskId, package?} |
 | `device_display_added` | {id, name?, w?, h?} |
 | `device_display_removed` | {id} |
+| `device_packages_changed` | {packages: [name, ...]}: an app was installed, removed or updated on the phone (daemon capability package_events) |
 | `device_profile_changed` | {profile} — the phone's own screen changed (display size / smallest width) while bound |
 | `devices_changed` | {devices: [DeviceInfo], active_serial, active_android_id, session, auto_connect_paused, switching, seq} — adb's list / the bound phone changed |
 | `device_bind_failed` | {serial, reason, attempt} — bringing a session up failed and was undone; retries follow |
@@ -326,6 +327,7 @@ refused with `bad_request`. Unknown commands are ignored.
 | `fs_changed` | {provider, device, path} — a folder's content changed; open listings refresh |
 | **Clipboard** | |
 | `clipboard_synced` | {direction: "to_phone"\|"to_pc", kind: "text"\|"image"} — never the content |
+| `clipboard_link_copied` | {web_url, host, window_id\|null, package\|null} — an https link was copied on the phone (modes "links"/"auto"); web_url is never logged |
 <!-- END GENERATED: events -->
 
 The payload column is a sketch taken from the comments next to each name in

@@ -2,7 +2,7 @@
 
 # API reference
 
-All 153 operations of the public OpenAPI document ([`openapi.json`](openapi.json), OpenAPI 3.1.0), grouped by tag. Conventions that apply to every operation — authentication, the Origin/Host guard, limits, error shapes — are in [API.md](../API.md); the WebSocket channels and the event types are there too.
+All 161 operations of the public OpenAPI document ([`openapi.json`](openapi.json), OpenAPI 3.1.0), grouped by tag. Conventions that apply to every operation — authentication, the Origin/Host guard, limits, error shapes — are in [API.md](../API.md); the WebSocket channels and the event types are there too.
 
 Paths are relative to `http://127.0.0.1:8710/api/v1` (every operation is also served under `/api`, unversioned). **Auth** `token` = needs the API token; **Device** = answers `409` while no phone is bound.
 
@@ -16,11 +16,12 @@ Paths are relative to `http://127.0.0.1:8710/api/v1` (every operation is also se
 | [windows](#windows) | 23 |
 | [settings](#settings) | 4 |
 | [audio](#audio) | 8 |
-| [clipboard](#clipboard) | 4 |
+| [clipboard](#clipboard) | 6 |
+| [links](#links) | 5 |
 | [input](#input) | 5 |
 | [notifications](#notifications) | 11 |
 | [diagnostics](#diagnostics) | 6 |
-| [telemetry](#telemetry) | 2 |
+| [telemetry](#telemetry) | 3 |
 | [fs](#fs) | 29 |
 | [system](#system) | 2 |
 | [updates](#updates) | 5 |
@@ -1181,8 +1182,9 @@ Updates settings and applies live quality/audio reconfigurations.
 | `windows_notifications` | boolean | no | default `false` |
 | `windows_notifications_hide_content` | boolean | no | default `false` |
 | `panic_hotkey` | `"off"` \| `"ctrl_alt_shift_h"` \| `"ctrl_shift_f12"` | no | default `"ctrl_alt_shift_h"` |
-| `clipboard_mode` | `"manual"` \| `"auto"` | no | default `"manual"` |
+| `clipboard_mode` | `"manual"` \| `"auto"` \| `"links"` | no | default `"links"` |
 | `update_check_enabled` | boolean | no | default `true` |
+| `device_load_monitor` | boolean | no | default `true` |
 | `update_channel` | `"stable"` \| `"beta"` | no | default `"stable"` |
 | `phone_handoff_windowing` | `"fullscreen"` \| `"freeform"` | no | default `"fullscreen"` |
 | `app_closed_behavior` | `"close"` \| `"badge"` | no | default `"close"` |
@@ -1342,6 +1344,8 @@ Clipboard between the PC and the phone: the mode and the two one-off transfers.
 | `PUT` | `/clipboard/mode` | Set Mode | token |  |
 | `POST` | `/clipboard/send` | PC → phone. | token |  |
 | `POST` | `/clipboard/fetch` | Phone → PC. | token |  |
+| `POST` | `/clipboard/link` | The https address on this PC's clipboard, for "Telefonda aç". Read only now, because the user pressed the b… | token |  |
+| `POST` | `/clipboard/phone-link` | The https address on the PHONE's clipboard, for "PC'de aç" (the other way round). Same rules: read now, in… | token |  |
 
 ### `GET /clipboard`
 
@@ -1361,7 +1365,7 @@ Set Mode
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| `mode` | `"manual"` \| `"auto"` | yes |  |
+| `mode` | `"manual"` \| `"auto"` \| `"links"` | yes |  |
 
 **Responses:** `200` Successful Response · `422` Validation Error · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
 
@@ -1380,6 +1384,107 @@ Phone → PC.
 *token required*
 
 **Responses:** `200` Successful Response · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
+
+### `POST /clipboard/link`
+
+The https address on this PC's clipboard, for "Telefonda aç". Read only now, because the user pressed the button (the manual mode
+reads nothing otherwise); nothing but a single https address is ever returned, and private content is not looked at.
+
+*token required*
+
+**Responses:** `200` Successful Response · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
+
+### `POST /clipboard/phone-link`
+
+The https address on the PHONE's clipboard, for "PC'de aç" (the other way round). Same rules: read now, in any mode, one address or nothing.
+
+*token required*
+
+**Responses:** `200` Successful Response · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
+
+## links
+
+Web links between the phone and the PC: the page an app shows (open it on the PC) and a link opened on the phone.
+
+| Method | Path | Summary | Auth | Device |
+|---|---|---|---|---|
+| `GET` | `/windows/{window_id}/page-link` | The page this window's app shows, when it says so (asked only now, kept a few seconds): "Tarayıcıda aç" is… | token |  |
+| `GET` | `/links/page` | The page an APP shows, wherever it is on the phone (the Media Center lists playing apps, not windows): the… | token |  |
+| `POST` | `/links/pause-phone` | After a video was opened on the PC: the player on the phone (a window's app, or an app) is paused if it is… | token |  |
+| `POST` | `/links/viewer` | Which phone app shows this address (asked of Android). The interface opens that app's window, then sends th… | token |  |
+| `POST` | `/links/open-on-phone` | A link opened on the phone: into the DeX window of `package` (target "window"), or on the phone's own screen. | token |  |
+
+### `GET /windows/{window_id}/page-link`
+
+The page this window's app shows, when it says so (asked only now, kept a few seconds): "Tarayıcıda aç" is offered only where
+there is an address. Never an error for "no page" — `available: false` and why.
+
+*token required*
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `window_id` | path | string | yes |  |
+| `fresh` | query | boolean | no | default `false` |
+
+**Responses:** `200` Successful Response · `422` Validation Error · `401` token missing/wrong · `403` foreign Origin/Host
+
+### `GET /links/page`
+
+The page an APP shows, wherever it is on the phone (the Media Center lists playing apps, not windows): the same answer as for a window.
+
+*token required*
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `package` | query | string (1–200 chars) | yes |  |
+| `fresh` | query | boolean | no | default `false` |
+
+**Responses:** `200` Successful Response · `422` Validation Error · `401` token missing/wrong · `403` foreign Origin/Host
+
+### `POST /links/pause-phone`
+
+After a video was opened on the PC: the player on the phone (a window's app, or an app) is paused if it is playing (two sounds otherwise).
+
+*token required*
+
+**Request body** (JSON, `PauseRequest`)
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `window_id` | string (≤ 64 chars) (nullable) | no |  |
+| `package` | string (≤ 200 chars) (nullable) | no |  |
+
+**Responses:** `200` Successful Response · `422` Validation Error · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
+
+### `POST /links/viewer`
+
+Which phone app shows this address (asked of Android). The interface opens that app's window, then sends the link into it.
+
+*token required*
+
+**Request body** (JSON, `LinkRequest`)
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `url` | string (1–4096 chars) | yes |  |
+
+**Responses:** `200` Successful Response · `422` Validation Error · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
+
+### `POST /links/open-on-phone`
+
+A link opened on the phone: into the DeX window of `package` (target "window"), or on the phone's own screen.
+
+*token required*
+
+**Request body** (JSON, `OpenOnPhoneRequest`)
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `url` | string (1–4096 chars) | yes |  |
+| `target` | `"window"` \| `"phone"` | no | default `"window"` |
+| `package` | string (≤ 200 chars) (nullable) | no |  |
+
+**Responses:** `200` Successful Response · `422` Validation Error · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
 
 ## input
 
@@ -1714,6 +1819,7 @@ Phone load: CPU/thermal/power attribution, per-window stream rates, what OpenDeX
 |---|---|---|---|---|
 | `GET` | `/telemetry` | One shared, cached sample (younger than ~1 s is reused): polling it from several panels costs one adb round… | token |  |
 | `GET` | `/telemetry/load` | Samples of the last `minutes`, the markers on the same timeline, current findings and background command ra… | token |  |
+| `PUT` | `/telemetry/load/monitor` | The Telefon Yükü switch. Off: the phone is not read for the panel any more (no CPU/temperature/power pollin… | token |  |
 
 ### `GET /telemetry`
 
@@ -1738,6 +1844,22 @@ rates. `active` is False while no phone is bound (the history of the last sessio
 | `since` | query | number (≥ 0) (nullable) | no |  |
 
 **Responses:** `200` Successful Response · `422` Validation Error · `401` token missing/wrong · `403` foreign Origin/Host
+
+### `PUT /telemetry/load/monitor`
+
+The Telefon Yükü switch. Off: the phone is not read for the panel any more (no CPU/temperature/power polling) until
+it is switched on again; the choice is kept across restarts. Events and the commands OpenDeX sends are counted on this
+computer and stay available either way. Answers `{enabled, active}`.
+
+*token required*
+
+**Request body** (JSON, `LoadMonitorSwitch`)
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `enabled` | boolean | yes |  |
+
+**Responses:** `200` Successful Response · `422` Validation Error · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
 
 ## fs
 

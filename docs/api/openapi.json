@@ -5078,6 +5078,59 @@
         }
       }
     },
+    "/api/v1/telemetry/load/monitor": {
+      "put": {
+        "tags": [
+          "telemetry",
+          "telemetry"
+        ],
+        "summary": "Put Load Monitor",
+        "description": "The Telefon Yükü switch. Off: the phone is not read for the panel any more (no CPU/temperature/power polling) until\nit is switched on again; the choice is kept across restarts. Events and the commands OpenDeX sends are counted on this\ncomputer and stay available either way. Answers `{enabled, active}`.",
+        "operationId": "put_load_monitor_api_v1_telemetry_load_monitor_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoadMonitorSwitch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForeignOrigin"
+          },
+          "411": {
+            "$ref": "#/components/responses/LengthRequired"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          }
+        }
+      }
+    },
     "/api/v1/fs/places": {
       "get": {
         "tags": [
@@ -7086,6 +7139,356 @@
           }
         }
       }
+    },
+    "/api/v1/clipboard/link": {
+      "post": {
+        "tags": [
+          "clipboard"
+        ],
+        "summary": "Link",
+        "description": "The https address on this PC's clipboard, for \"Telefonda aç\". Read only now, because the user pressed the button (the manual mode\nreads nothing otherwise); nothing but a single https address is ever returned, and private content is not looked at.",
+        "operationId": "link_api_v1_clipboard_link_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClipboardLink"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForeignOrigin"
+          },
+          "411": {
+            "$ref": "#/components/responses/LengthRequired"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          }
+        }
+      }
+    },
+    "/api/v1/clipboard/phone-link": {
+      "post": {
+        "tags": [
+          "clipboard"
+        ],
+        "summary": "Phone Link",
+        "description": "The https address on the PHONE's clipboard, for \"PC'de aç\" (the other way round). Same rules: read now, in any mode, one address or nothing.",
+        "operationId": "phone_link_api_v1_clipboard_phone_link_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClipboardLink"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForeignOrigin"
+          },
+          "411": {
+            "$ref": "#/components/responses/LengthRequired"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          }
+        }
+      }
+    },
+    "/api/v1/windows/{window_id}/page-link": {
+      "get": {
+        "tags": [
+          "links"
+        ],
+        "summary": "Window Page Link",
+        "description": "The page this window's app shows, when it says so (asked only now, kept a few seconds): \"Tarayıcıda aç\" is offered only where\nthere is an address. Never an error for \"no page\" — `available: false` and why.",
+        "operationId": "window_page_link_api_v1_windows__window_id__page_link_get",
+        "parameters": [
+          {
+            "name": "window_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Window Id"
+            }
+          },
+          {
+            "name": "fresh",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Fresh"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageLinkReply"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForeignOrigin"
+          }
+        }
+      }
+    },
+    "/api/v1/links/page": {
+      "get": {
+        "tags": [
+          "links"
+        ],
+        "summary": "Package Page Link",
+        "description": "The page an APP shows, wherever it is on the phone (the Media Center lists playing apps, not windows): the same answer as for a window.",
+        "operationId": "package_page_link_api_v1_links_page_get",
+        "parameters": [
+          {
+            "name": "package",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "title": "Package"
+            }
+          },
+          {
+            "name": "fresh",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Fresh"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageLinkReply"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForeignOrigin"
+          }
+        }
+      }
+    },
+    "/api/v1/links/pause-phone": {
+      "post": {
+        "tags": [
+          "links"
+        ],
+        "summary": "Pause Phone Player",
+        "description": "After a video was opened on the PC: the player on the phone (a window's app, or an app) is paused if it is playing (two sounds otherwise).",
+        "operationId": "pause_phone_player_api_v1_links_pause_phone_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PauseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PauseReply"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForeignOrigin"
+          },
+          "411": {
+            "$ref": "#/components/responses/LengthRequired"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          }
+        }
+      }
+    },
+    "/api/v1/links/viewer": {
+      "post": {
+        "tags": [
+          "links"
+        ],
+        "summary": "Link Viewer",
+        "description": "Which phone app shows this address (asked of Android). The interface opens that app's window, then sends the link into it.",
+        "operationId": "link_viewer_api_v1_links_viewer_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ViewerReply"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForeignOrigin"
+          },
+          "411": {
+            "$ref": "#/components/responses/LengthRequired"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          }
+        }
+      }
+    },
+    "/api/v1/links/open-on-phone": {
+      "post": {
+        "tags": [
+          "links"
+        ],
+        "summary": "Open On Phone",
+        "description": "A link opened on the phone: into the DeX window of `package` (target \"window\"), or on the phone's own screen.",
+        "operationId": "open_on_phone_api_v1_links_open_on_phone_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenOnPhoneRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenOnPhoneReply"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForeignOrigin"
+          },
+          "411": {
+            "$ref": "#/components/responses/LengthRequired"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -7394,7 +7797,8 @@
             "type": "string",
             "enum": [
               "to_phone",
-              "to_pc"
+              "to_pc",
+              "offered"
             ],
             "title": "Direction"
           },
@@ -7409,6 +7813,28 @@
           "at": {
             "type": "number",
             "title": "At"
+          },
+          "package": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Package"
+          },
+          "host": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Host"
           }
         },
         "type": "object",
@@ -7419,13 +7845,32 @@
         ],
         "title": "ClipboardLast"
       },
+      "ClipboardLink": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "host": {
+            "type": "string",
+            "title": "Host"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url",
+          "host"
+        ],
+        "title": "ClipboardLink"
+      },
       "ClipboardState": {
         "properties": {
           "mode": {
             "type": "string",
             "enum": [
               "manual",
-              "auto"
+              "auto",
+              "links"
             ],
             "title": "Mode"
           },
@@ -8255,6 +8700,34 @@
         "type": "object",
         "title": "KnownDeviceUpdate"
       },
+      "LinkRequest": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "title": "LinkRequest"
+      },
+      "LoadMonitorSwitch": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "title": "LoadMonitorSwitch"
+      },
       "LogLevelRequest": {
         "properties": {
           "trace": {
@@ -8535,6 +9008,80 @@
         ],
         "title": "OpenNotificationRequest"
       },
+      "OpenOnPhoneReply": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "host": {
+            "type": "string",
+            "title": "Host"
+          },
+          "target": {
+            "type": "string",
+            "enum": [
+              "window",
+              "phone"
+            ],
+            "title": "Target"
+          },
+          "package": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Package"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "host",
+          "target"
+        ],
+        "title": "OpenOnPhoneReply"
+      },
+      "OpenOnPhoneRequest": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Url"
+          },
+          "target": {
+            "type": "string",
+            "enum": [
+              "window",
+              "phone"
+            ],
+            "title": "Target",
+            "default": "window"
+          },
+          "package": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Package"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "title": "OpenOnPhoneRequest"
+      },
       "OpenRequest": {
         "properties": {
           "location": {
@@ -8608,6 +9155,133 @@
           "package"
         ],
         "title": "OpenWorkspaceWindowRequest"
+      },
+      "PageLinkReply": {
+        "properties": {
+          "window_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Window Id"
+          },
+          "package": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Package"
+          },
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          },
+          "host": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Host"
+          },
+          "position_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Ms"
+          },
+          "video": {
+            "type": "boolean",
+            "title": "Video",
+            "default": false
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "available"
+        ],
+        "title": "PageLinkReply"
+      },
+      "PauseReply": {
+        "properties": {
+          "paused": {
+            "type": "boolean",
+            "title": "Paused"
+          }
+        },
+        "type": "object",
+        "required": [
+          "paused"
+        ],
+        "title": "PauseReply"
+      },
+      "PauseRequest": {
+        "properties": {
+          "window_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Window Id"
+          },
+          "package": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Package"
+          }
+        },
+        "type": "object",
+        "title": "PauseRequest"
       },
       "PopoutWindowRequest": {
         "properties": {
@@ -8897,14 +9571,20 @@
             "type": "string",
             "enum": [
               "manual",
-              "auto"
+              "auto",
+              "links"
             ],
             "title": "Clipboard Mode",
-            "default": "manual"
+            "default": "links"
           },
           "update_check_enabled": {
             "type": "boolean",
             "title": "Update Check Enabled",
+            "default": true
+          },
+          "device_load_monitor": {
+            "type": "boolean",
+            "title": "Device Load Monitor",
             "default": true
           },
           "update_channel": {
@@ -9742,6 +10422,19 @@
         ],
         "title": "VerifyWorkspaceTaskRequest"
       },
+      "ViewerReply": {
+        "properties": {
+          "package": {
+            "type": "string",
+            "title": "Package"
+          }
+        },
+        "type": "object",
+        "required": [
+          "package"
+        ],
+        "title": "ViewerReply"
+      },
       "VisibilityRequest": {
         "properties": {
           "window_id": {
@@ -10145,7 +10838,8 @@
             "type": "string",
             "enum": [
               "manual",
-              "auto"
+              "auto",
+              "links"
             ],
             "title": "Mode"
           }
@@ -10287,6 +10981,10 @@
     {
       "name": "clipboard",
       "description": "Clipboard between the PC and the phone: the mode and the two one-off transfers."
+    },
+    {
+      "name": "links",
+      "description": "Web links between the phone and the PC: the page an app shows (open it on the PC) and a link opened on the phone."
     },
     {
       "name": "input",
