@@ -15,6 +15,7 @@ import {
   Camera,
   Check,
   Crop,
+  ExternalLink,
   Globe,
   Keyboard,
   LockKeyhole,
@@ -107,6 +108,10 @@ export const HubPanel = forwardRef(function HubPanel(
     // "Sayfayı yenile": Chromium tabanlı bir tarayıcı penceresinde açık sekmeyi yeniden yükler. Verilmezse (web sayfası yok) yok.
     onReloadPage,
     reloadingPage = false,
+    // "PC'de aç": penceredeki uygulama bir web sayfası gösterdiğini bildiriyorsa o sayfa bilgisayarın tarayıcısında açılır. Verilmezse (sayfa yok) karo yok.
+    // `pageLinkLabel`: karonun ipucundaki site (ve oynatıcıysa saniye).
+    onOpenOnPc,
+    pageLinkLabel = '',
     // "Dinamik DP": `dynamicDpMode` = pencerenin kendi seçimi ('follow' | 'on' | 'off'), `dynamicDp` = şu an geçerli olan.
     // `dynamicDpOffAvailable`: "Kapalı" mevcut yoğunluğa sabitler — yoğunluk bilinmiyorsa seçilemez.
     dynamicDp = true,
@@ -195,6 +200,18 @@ export const HubPanel = forwardRef(function HubPanel(
         onClick={onSend}
       />
     ),
+    onOpenOnPc && (
+      <HubTile
+        key="open-pc"
+        size="mini"
+        toggle={false}
+        testId="hub-open-pc"
+        icon={<ExternalLink className="size-4" />}
+        label={t('links.pc_de_ac')}
+        hint={pageLinkLabel ? `${t('links.pc_de_ac_ipucu')} (${pageLinkLabel})` : t('links.pc_de_ac_ipucu')}
+        onClick={onOpenOnPc}
+      />
+    ),
     onReloadPage && (
       <HubTile
         key="reload"
@@ -231,7 +248,7 @@ export const HubPanel = forwardRef(function HubPanel(
       exit={{ opacity: 0, y: -7, scale: 0.985 }}
       transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
       style={{ top: headerHeight + 4, maxHeight: `calc(100% - ${headerHeight + 12}px)`, ...(layout.width ? { width: layout.width } : null) }}
-      className="absolute right-2 z-[120] flex w-[min(320px,calc(100%-16px))] origin-top-right isolate flex-col overflow-hidden rounded-[22px] border border-border/70 bg-popover/95 text-popover-foreground shadow-window select-none backdrop-blur-2xl"
+      className="absolute right-2 z-[120] flex w-[min(320px,calc(100%-16px))] origin-top-right isolate flex-col overflow-hidden rounded-[22px] border border-border/70 bg-popover/95 text-popover-foreground shadow-window select-none liquid-edge"
       role="dialog"
       aria-label={t('window.pencere_hub_i')}
       onPointerDown={(e) => e.stopPropagation()}
@@ -340,8 +357,8 @@ export const HubPanel = forwardRef(function HubPanel(
         )}
 
         {actionTiles.length > 0 && (
-          <div className={cn('mt-1.5 grid gap-1', actionTiles.length >= 3 ? 'grid-cols-3' : 'grid-cols-2')}>
-            {actionTiles.length >= 3 ? actionTiles : actionTiles.map((tile) => React.cloneElement(tile, { size: 'wide' }))}
+          <div className={cn('mt-1.5 grid gap-1', actionTiles.length === 3 ? 'grid-cols-3' : 'grid-cols-2')}>
+            {actionTiles.length === 3 ? actionTiles : actionTiles.map((tile) => React.cloneElement(tile, { size: 'wide' }))}
           </div>
         )}
         </div>

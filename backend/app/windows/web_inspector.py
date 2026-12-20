@@ -50,6 +50,7 @@ async def inspect_app_runtime(
 
     cdp_socket: str | None = None
     is_browser_cdp = False
+    fallback_socket: str | None = None   # the shared plain Chromium name: used only when no socket proved to be this package's
 
     # Check /proc/net/unix for live CDP abstract sockets (< 5ms)
     try:
@@ -64,15 +65,20 @@ async def inspect_app_runtime(
                 # Dynamic verification: the socket's own /json/version says whose it is (Android-Package) — Chrome's is
                 # `chrome_devtools_remote`, Samsung Internet's `Terrace_devtools_remote`, Brave's carries its package name.
                 owner = await _socket_owner(adb, serial, candidate_socket, inode, timeout_s=0.5)
-                if owner == clean_pkg or (
-                    owner is None and candidate_socket == "chrome_devtools_remote" and clean_pkg in _KNOWN_CHROMIUM_FALLBACK_PACKAGES
-                ):
+                if owner == clean_pkg:
                     cdp_socket, is_browser_cdp = candidate_socket, True
                     break
+                if owner is None and candidate_socket == "chrome_devtools_remote" and clean_pkg in _KNOWN_CHROMIUM_FALLBACK_PACKAGES:
+                    # The plain name is shared by several Chromium browsers and a silent one proves nothing: a socket that
+                    # NAMES this package (Chrome keeps one per process: `chrome_devtools_remote_<pid>`) wins if there is one.
+                    fallback_socket = candidate_socket
+                    continue
                 log.debug(
                     "[WEB_INSPECTOR] Soket %s, hedef %s tarafından SAHİPLENİLMİYOR (sahibi: %s). Yabancı soket izole edildi.",
                     candidate_socket, package, owner,
                 )
+        if cdp_socket is None and fallback_socket is not None:
+            cdp_socket, is_browser_cdp = fallback_socket, True
     except Exception as exc:
         log.debug("[WEB_INSPECTOR] /proc/net/unix okunamadı (%s): %s", package, exc)
 

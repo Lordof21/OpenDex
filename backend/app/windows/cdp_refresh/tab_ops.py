@@ -289,6 +289,23 @@ async def _restore_after_load(ws: Any, state: dict[str, Any], *, timeout_s: floa
                 return
 
 
+async def active_page_url(adb: "Adb", serial: str, socket_name: str, *, timeout_s: float = 2.0) -> str | None:
+    """The address of the tab in front, READ ONLY (the list DevTools publishes over HTTP, then the visible one among its pages): nothing
+    is evaluated in the page, reloaded or changed. None when no http(s) tab answered. Never raises; the port forward is removed
+    unconditionally. "Open this page on the PC" asks this of browsers whose app does not name its page to the system assistant."""
+    async with _get_cdp_lock(serial):
+        try:
+            async with open_cdp_session(adb, serial, socket_name, timeout_s=timeout_s) as port:
+                pages = await _web_pages(port)
+                if not pages:
+                    return None
+                url = (await _find_active_page_target(port, pages, timeout_s=0.4)).get("url")
+                return url if isinstance(url, str) and url else None
+        except Exception as exc:  # noqa: BLE001
+            log.debug("[CDP_URL] Aktif sekme adresi okunamadı: %s", exc)
+            return None
+
+
 async def soft_reload_active_tab(
     adb: "Adb",
     serial: str,

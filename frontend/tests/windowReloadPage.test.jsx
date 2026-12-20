@@ -24,6 +24,10 @@ import { useSystemStore } from '../src/state/systemStore.js';
 import { useWindowStore } from '../src/window/windowStore.js';
 import { forgetWebReload, reloadDoneToast, reloadFailedToast } from '../src/window/webReload.js';
 import { appMenuModel } from '../src/taskbar/taskbarModel.js';
+import { forgetPageLink } from '../src/links/pageLinks.js';
+
+// The page-link question ("PC'de aç", tests/pageLinks.test.jsx) shares the Hub; these tests count only the reload question.
+const reloadAsks = () => api.get.mock.calls.filter(([url]) => String(url).endsWith('/web-reload')).length;
 
 const BROWSER = {
   id: 'b1', package: 'com.brave.browser', title: 'Brave', x: 10, y: 10, w: 800, h: 600, zIndex: 2, focused: true, minimized: false,
@@ -45,6 +49,7 @@ let pushToast;
 beforeEach(() => {
   vi.clearAllMocks();
   forgetWebReload();
+  forgetPageLink();
   api.get.mockResolvedValue({ window_id: 'b1', available: true });
   api.post.mockResolvedValue({ ok: true });
   pushToast = vi.fn();
@@ -70,16 +75,16 @@ describe('Hub: "Sayfayı yenile" görünürlüğü', () => {
 
     api.get.mockRejectedValueOnce(new Error('offline'));
     openHub(BROWSER);
-    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(reloadAsks()).toBe(2));
     expect(screen.queryByText('Sayfayı yenile')).toBeNull();
   });
 
   it('telefona pencere başlığı görününce BİR kez sorulur (Hub ile paylaşılır); gerçek uygulaması olmayan pencerede hiç sorulmaz', async () => {
     render(<Live id="b1" />);
-    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(reloadAsks()).toBe(1));
     fireEvent.click(screen.getByLabelText('Pencere Hub ayarları'));
     expect(await screen.findByText('Sayfayı yenile')).toBeInTheDocument();
-    expect(api.get).toHaveBeenCalledTimes(1); // Hub aynı yanıtı kullanır
+    expect(reloadAsks()).toBe(1); // Hub aynı yanıtı kullanır
     cleanup();
 
     api.get.mockClear();

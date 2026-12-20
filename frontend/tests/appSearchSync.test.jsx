@@ -48,3 +48,29 @@ describe('useAppSearchSync', () => {
     expect(sync).not.toHaveBeenCalled();
   });
 });
+
+describe('useAppSearchSync — event driven', () => {
+  it('reads the list again when the phone says its apps changed, and not on a timer', async () => {
+    vi.useFakeTimers();
+    try {
+      const { handleEvent } = await import('../src/events/eventStream.js');
+      renderHook(() => useAppSearchSync(true, true));
+      await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+      expect(get).toHaveBeenCalledTimes(1);
+
+      await act(async () => { await vi.advanceTimersByTimeAsync(10 * 60_000); });
+      expect(get).toHaveBeenCalledTimes(1);                           // ten minutes of nothing: no question
+
+      await act(async () => { handleEvent({ type: 'device_packages_changed', payload: { packages: ['a'] } }); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(2500); });
+      expect(get).toHaveBeenCalledTimes(2);
+
+      // An app installed while the phone was away: no event came, but the helper greeting us again is the cue.
+      await act(async () => { handleEvent({ type: 'device_daemon_connected', payload: { capabilities: [] } }); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(2500); });
+      expect(get).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

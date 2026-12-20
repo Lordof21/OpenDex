@@ -143,3 +143,27 @@ async def test_mi_browser_is_found_through_the_socket_that_says_it_is_mi_browser
     # still isolated: another app never gets it
     other = await inspect_app_runtime(_Mi(), "SER", "com.miui.gallery")
     assert other.is_browser_cdp is False and other.cdp_socket is None
+
+
+# The phone of 2026-12-19: the plain name belongs to a browser that does not answer (Brave, frozen in the background), Chrome's own socket
+# carries its process id.
+_TABLE_WITH_SILENT_PLAIN = """\
+0000000000000000: 00000003 00000000 00000000 0001 03 24985757 @chrome_devtools_remote
+0000000000000000: 00000002 00000000 00010000 0001 01 24828425 @Terrace_devtools_remote
+0000000000000000: 00000002 00000000 00010000 0001 01 30009999 @chrome_devtools_remote_28333
+"""
+
+
+@pytest.mark.asyncio
+async def test_a_socket_that_proved_to_be_chromes_beats_the_silent_shared_name(monkeypatch):
+    class _Phone:
+        async def shell(self, command, **_):
+            return _TABLE_WITH_SILENT_PLAIN
+
+    _owners(monkeypatch, {"chrome_devtools_remote_28333": "com.android.chrome"})   # the plain name and Terrace stay silent
+    chrome = await inspect_app_runtime(_Phone(), "SER", "com.android.chrome")
+    assert chrome.is_browser_cdp is True and chrome.cdp_socket == "chrome_devtools_remote_28333"
+    # with nobody answering the plain name is still Chrome's (the old fallback), and an unknown package still gets nothing
+    _owners(monkeypatch, {})
+    assert (await inspect_app_runtime(_Phone(), "SER", "com.android.chrome")).cdp_socket == "chrome_devtools_remote"
+    assert (await inspect_app_runtime(_Phone(), "SER", "com.sec.android.app.sbrowser")).cdp_socket is None

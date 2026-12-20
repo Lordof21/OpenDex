@@ -19,3 +19,12 @@ export async function openExternal(url) {
     return false;
   }
 }
+
+/** `reddit.com` for `https://www.reddit.com/r/…` — the site, for a tooltip or a message. Empty for anything that is not an address. */
+export function hostOfUrl(url) {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '');
+  } catch {
+    return '';
+  }
+}

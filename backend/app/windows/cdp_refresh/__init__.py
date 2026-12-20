@@ -15,7 +15,7 @@ Keeps what the user was doing (video, form input, scroll position) when a browse
   common.py             constants, logger, shared state
 """
 from .watcher import BrowserTabAutoAttachWatcher
-from .tab_ops import capture_browser_scroll_state, refresh_browser_layout_inplace, soft_reload_active_tab
+from .tab_ops import active_page_url, capture_browser_scroll_state, refresh_browser_layout_inplace, soft_reload_active_tab
 from .registry import (
     capture_window_place,
     get_browser_auto_attach_watcher,
@@ -43,6 +43,7 @@ __all__ = [
     "refresh_browser_layout_inplace",
     "release_all_browser_watchers",
     "settle_window_place",
+    "active_page_url",
     "soft_reload_active_tab",
     "start_browser_auto_attach_watcher",
     "start_window_watcher",

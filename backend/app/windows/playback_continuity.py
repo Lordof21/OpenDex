@@ -33,14 +33,13 @@ from typing import Any, Callable
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from ..privacy import host_only
+from ..web_address import URL_RE as _URL_RE
 
 log = logging.getLogger(__name__)
 
 _PLAYING_STATES = {"PLAYING", "BUFFERING"}
 _STOPPED_STATES = {"STOPPED", "PAUSED", "NONE"}
 _PACKAGE_RE = re.compile(r"[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+")
-# An http(s) address with nothing the shell could read as syntax once it sits in single quotes (no quote, backtick, space, backslash).
-_URL_RE = re.compile(r"https?://[A-Za-z0-9._~:/?#@!$&()*+,;=%-]+")
 _NO_PAGE_RETRY_S = 600.0   # an app that did not describe its player is not asked again for this long (an unanswered request costs seconds)
 
 

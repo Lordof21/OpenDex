@@ -16,6 +16,7 @@ import { TaskbarAppMenu } from '../TaskbarAppMenu.jsx';
 import { OverflowPanel } from '../TaskbarOverflow.jsx';
 import { appMenuModel } from '../taskbarModel.js';
 import { reloadPageWithToast } from '../../window/webReload.js';
+import { describeLink, openPageOnPc } from '../../links/pageLinks.js';
 
 /** Everything that opens above the bar: the drawer, the panels, the hover card, the app menu and the overflow list. */
 export default function TaskbarPopups({
@@ -24,7 +25,7 @@ export default function TaskbarPopups({
   quickView, setQuickView, isWifiOn, isBtOn, toggleHardwareState, openDex, toggleSurface, now, notifications, setNotifications,
   removeNotification, clearAll, fetchNotifications, focusMinutes, setFocusMinutes, focusActive, focusClock, toggleFocus,
   previewApp, previewAppData, previewAnchorX, previewTimerRef, closePreview, closeTaskbarApp, appMenu, menuWin, windows,
-  hasAppSession, menuHasWebPage, restartMenuApp, closeAllOfApp, dismissAppMenu, hiddenApps, overflowAnchorX,
+  hasAppSession, menuHasWebPage, menuPageLink, restartMenuApp, closeAllOfApp, dismissAppMenu, hiddenApps, overflowAnchorX,
 }) {
   return (
     <AnimatePresence>
@@ -146,6 +147,7 @@ export default function TaskbarPopups({
             hasSession: hasAppSession(menuWin),
             sameAppCount: windows.filter((w) => w.package && w.package === menuWin.package).length,
             hasWebPage: menuHasWebPage,
+            hasPageLink: Boolean(menuPageLink),
           })}
           anchorX={appMenu.anchorX}
           onToggle={() => launchApp(menuWin.id)}
@@ -154,6 +156,8 @@ export default function TaskbarPopups({
           onReclaim={() => useWindowStore.getState().reclaimWindow(menuWin.id)}
           onRestart={() => restartMenuApp(menuWin.id)}
           onReloadPage={() => reloadPageWithToast(menuWin.id)}
+          onOpenOnPc={() => openPageOnPc({ windowId: menuWin.id }, menuPageLink)}
+          pageLinkLabel={describeLink(menuPageLink)}
           onClose={() => closeTaskbarApp(menuWin.id)}
           onCloseAll={() => closeAllOfApp(menuWin)}
           onDismiss={dismissAppMenu}

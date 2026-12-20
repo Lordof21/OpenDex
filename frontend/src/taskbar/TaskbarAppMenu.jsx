@@ -1,12 +1,13 @@
 // Görev çubuğu uygulama düğmesinin bağlam menüsü (basılı tut ya da sağ tık): düğmenin tıklamasıyla AYNI eylemler + pencereye özel olanlar.
 //
-//   [ad]  Küçült / Geri yükle / Öne getir · Telefona aktar / Telefondan geri al · (web sayfası varsa) Sayfayı yenile · Uygulamayı yeniden başlat
+//   [ad]  Küçült / Geri yükle / Öne getir · Telefona aktar / Telefondan geri al · (uygulama sayfa adresi bildiriyorsa) PC'de aç
+//         · (web sayfası varsa) Sayfayı yenile · Uygulamayı yeniden başlat
 //         · (varsa) Hepsini kapat · Kapat
 //
 // Hangi eylemlerin sunulacağı saf modelden gelir (taskbarModel.appMenuModel); burada yalnız çizim, klavye ve odak vardır:
 //   · açılınca ilk öğeye odak · ↑/↓/Home/End gezinir · Esc ve dışarı tıklama kapatır (Taskbar'ın yüzey mantığı) · kapanınca odak düğmeye döner.
 import React, { forwardRef, useEffect, useRef } from 'react';
-import { AppWindow, Globe, Layers, Minus, Monitor, RotateCw, Smartphone, X } from 'lucide-react';
+import { AppWindow, ExternalLink, Globe, Layers, Minus, Monitor, RotateCw, Smartphone, X } from 'lucide-react';
 
 import { PanelShell } from './PanelShell.jsx';
 import { MenuItem, MenuLabel, MenuSeparator } from '../ui/Menu.jsx';
@@ -26,6 +27,8 @@ export const TaskbarAppMenu = forwardRef(function TaskbarAppMenu({
   onReclaim,
   onRestart,
   onReloadPage,
+  onOpenOnPc,
+  pageLinkLabel = '',
   onClose,
   onCloseAll,
   onDismiss,
@@ -71,7 +74,7 @@ export const TaskbarAppMenu = forwardRef(function TaskbarAppMenu({
       {...motionProps}
       data-taskbar-menu=""
       style={{ left: `${cardLeft(anchorX, MENU_WIDTH, vw)}px`, width: `${MENU_WIDTH}px` }}
-      className="rounded-xl border border-border/80 bg-popover/95 p-1 shadow-2xl backdrop-blur-3xl"
+      className="rounded-xl border border-border/80 bg-popover/95 p-1 shadow-2xl liquid-edge"
     >
       <div ref={listRef} role="menu" aria-label={t('taskbar.name_menusu', { name })} onKeyDown={onKeyDown}>
         <MenuLabel>{name}</MenuLabel>
@@ -83,6 +86,14 @@ export const TaskbarAppMenu = forwardRef(function TaskbarAppMenu({
         )}
         {model.canReclaim && (
           <MenuItem icon={<Monitor className="size-3.5" />} label={t('taskbar.telefondan_geri_al')} onClick={run(onReclaim)} />
+        )}
+        {model.canOpenOnPc && (
+          <MenuItem
+            icon={<ExternalLink className="size-3.5" />}
+            label={t('links.pc_de_ac')}
+            hint={pageLinkLabel || undefined}
+            onClick={run(onOpenOnPc)}
+          />
         )}
         {model.canReloadPage && (
           <MenuItem icon={<Globe className="size-3.5" />} label={t('common.sayfayi_yenile')} onClick={run(onReloadPage)} />

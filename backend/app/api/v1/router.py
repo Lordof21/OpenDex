@@ -13,6 +13,7 @@ from .endpoints import (
     diagnostics,
     fs,
     input,
+    links,
     notifications,
     pairing,
     settings,
@@ -39,3 +40,4 @@ api_router.include_router(telemetry.router, tags=["telemetry"])
 api_router.include_router(fs.router, tags=["fs"])
 api_router.include_router(updates.router, tags=["updates"])
 api_router.include_router(clipboard.router)
+api_router.include_router(links.router)

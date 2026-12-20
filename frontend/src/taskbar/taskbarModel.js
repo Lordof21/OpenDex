@@ -130,7 +130,7 @@ export function badgeLabel(count) {
  * `hasSession`: pencerenin arkasında gerçek bir Android uygulaması var (Workspace kabı, Dosyalar/kırpma ve ayna değil).
  * `sameAppCount`: aynı uygulamanın açık pencere sayısı ("hepsini kapat" yalnız birden fazlaysa).
  */
-export function appMenuModel(win, { hasSession = false, sameAppCount = 1, hasWebPage = false } = {}) {
+export function appMenuModel(win, { hasSession = false, sameAppCount = 1, hasWebPage = false, hasPageLink = false } = {}) {
   const toggle = toggleActionFor(win);
   const onPhone = Boolean(win?.handoffToPhone);
   return {
@@ -141,6 +141,8 @@ export function appMenuModel(win, { hasSession = false, sameAppCount = 1, hasWeb
     canRestart: hasSession,
     // `hasWebPage`: telefon bu uygulamada yenilenecek bir web sayfası olduğunu söyledi (webReload.js) — liste değil, yoklama.
     canReloadPage: hasSession && hasWebPage,
+    // `hasPageLink`: uygulama gösterdiği sayfanın adresini bildirdi (links/pageLinks.js) — bildirmeyen uygulamada eylem yok.
+    canOpenOnPc: hasSession && hasPageLink,
     closeAllCount: sameAppCount > 1 ? sameAppCount : 0,
   };
 }

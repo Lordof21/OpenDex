@@ -16,6 +16,7 @@ import { useTaskbarReorder } from '../useTaskbarReorder.js';
 import { isBareTaskbarTarget, isWindowActive, notificationCounts, splitForOverflow } from '../taskbarModel.js';
 import { restartDoneToast, restartFailedToast } from '../../window/appRestart.js';
 import { useWebReloadAvailable } from '../../window/webReload.js';
+import { usePageLink } from '../../links/pageLinks.js';
 import { isFrontendOnlyWindow } from '../../window/frontendOnly.js';
 import { isMirrorPackage } from '../../window/mirrorPackage.js';
 import { Z_INDEX } from '../../ui/zIndex.js';
@@ -277,6 +278,12 @@ export default function Taskbar({ windowSize = { width: 1920, height: 1080 } }) 
     surface === 'appmenu' && Boolean(menuWin) && hasAppSession(menuWin),
   );
 
+  // "PC'de aç": uygulama gösterdiği sayfanın adresini bildiriyorsa menüde görünür (telefona yalnız menü açıkken sorulur).
+  const menuPageLink = usePageLink(
+    menuWin?.id,
+    surface === 'appmenu' && Boolean(menuWin) && hasAppSession(menuWin),
+  );
+
   const restartMenuApp = async (id) => {
     try {
       const result = await useWindowStore.getState().restartWindowApp(id);
@@ -333,7 +340,7 @@ export default function Taskbar({ windowSize = { width: 1920, height: 1080 } }) 
       <nav
         ref={navRef}
         aria-label={tt('taskbar.dex_gorev_cubugu')}
-        className="taskbar-surface relative grid h-[50px] w-full grid-cols-[1fr_auto_1fr] items-center border-t border-taskbar-border bg-taskbar px-2.5 backdrop-blur-2xl sm:px-3"
+        className="taskbar-surface relative grid h-[50px] w-full grid-cols-[1fr_auto_1fr] items-center border-t border-taskbar-border bg-taskbar px-2.5 mica [--mica-tint:var(--taskbar)] sm:px-3"
       >
         {/* LEFT: Media Player Widget */}
         <div ref={leftRef} className="flex min-w-0 items-center justify-start">
@@ -370,7 +377,7 @@ export default function Taskbar({ windowSize = { width: 1920, height: 1080 } }) 
             quickView, setQuickView, isWifiOn, isBtOn, toggleHardwareState, openDex, toggleSurface, now, notifications, setNotifications,
             removeNotification, clearAll, fetchNotifications, focusMinutes, setFocusMinutes, focusActive, focusClock, toggleFocus,
             previewApp, previewAppData, previewAnchorX, previewTimerRef, closePreview, closeTaskbarApp, appMenu, menuWin, windows,
-            hasAppSession, menuHasWebPage, restartMenuApp, closeAllOfApp, dismissAppMenu, hiddenApps, overflowAnchorX }}
+            hasAppSession, menuHasWebPage, menuPageLink, restartMenuApp, closeAllOfApp, dismissAppMenu, hiddenApps, overflowAnchorX }}
         />
       </nav>
       {/* "An app was paused" → multi-app sound? Asked once per run, never takes focus (audioFocus/MultiFocusNudge.jsx). */}
