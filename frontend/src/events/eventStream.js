@@ -14,6 +14,7 @@ import { useConnectivityStore } from '../state/connectivityStore.js';
 import { useDeviceLoadStore } from '../telemetry/deviceLoadStore.js';
 import { useDeviceHubStore } from '../devices/deviceHubStore.js';
 import { useUpdatesStore } from '../updates/updatesStore.js';
+import { useCopiedLinkStore } from '../links/copiedLinks.js';
 import { logger } from '../lib/logger.js';
 import { isFlyoutWebview, isOwnAppWebview, isPipWebview, isSecondaryWebview } from '../lib/tauriShell.js';
 import { t } from '../i18n/index.js';
@@ -205,6 +206,11 @@ export function handleEvent(event) {
     // A newer OpenDeX than the one running (backend app/updates/, announced once per version): one toast + the icon's dot.
     case 'update_available':
       useUpdatesStore.getState().onAvailable(event.payload || {});
+      break;
+    // A link was copied on the phone (backend clipboard/sync.py): offered as "PC'de aç" on the window it was copied in. The main window
+    // only — the panels and the PiP have no header to put it in.
+    case 'clipboard_link_copied':
+      if (!isSecondaryWebview()) useCopiedLinkStore.getState().offer(event.payload || {});
       break;
     case 'device_lost':
       // Windows stay open (frozen frames) — supervisor contract.

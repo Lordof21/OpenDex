@@ -18,6 +18,7 @@ import SnapLayoutMenu from './titlebar/SnapLayoutMenu.jsx';
 import AudioButton from './titlebar/AudioButton.jsx';
 import ReloadPageButton from './titlebar/ReloadPageButton.jsx';
 import RecordButton from './titlebar/RecordButton.jsx';
+import CopiedLinkButton from './titlebar/CopiedLinkButton.jsx';
 import { isFrontendOnlyWindow } from './frontendOnly.js';
 import { isMirrorPackage } from './mirrorPackage.js';
 import HandoffMenu from './titlebar/HandoffMenu.jsx';
@@ -57,7 +58,8 @@ export default function TitleBar({
   // PiP only: lays the OS window out on a zone of the screen (windowModel.OS_SNAP_ZONES, or 'max'). Given → hovering "maximize" opens the
   // layout menu (both PiPs); absent → no menu.
   onSnap,
-  onSnapMenuOpenChange,
+  // PiP only: told true while something hangs BELOW the header (the layout menu, the audio panel) — a floating header stays down then.
+  onHoldChange,
 }) {
   const {
     toggleMaximize,
@@ -83,9 +85,15 @@ export default function TitleBar({
   }, []);
   const density = headerDensity(barWidth, isPip);
   const [snapMenuOpen, setSnapMenuOpen] = useState(false);
-  // A PiP whose header floats over the picture closes it when the cursor leaves the header strip; the layout menu hangs BELOW the strip,
-  // so the owner is told while it is open (it then keeps the header down).
-  useEffect(() => { onSnapMenuOpenChange?.(snapMenuOpen); }, [snapMenuOpen]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const [audioOpen, setAudioOpen] = useState(false);
+  // A PiP whose header floats over the picture closes it when the cursor leaves the header strip; the layout menu and the audio panel
+  // hang BELOW the strip, so the owner is told while either is open (it then keeps the header down). Told "no" again when this unmounts:
+  // a header that was open when the window went full screen must not stay held by a menu that is no longer there.
+  const hold = snapMenuOpen || audioOpen;
+  useEffect(() => {
+    onHoldChange?.(hold);
+    return () => onHoldChange?.(false);
+  }, [hold]);   // eslint-disable-line react-hooks/exhaustive-deps
   const snapMenuTimeoutRef = useRef(null);
   // "Telefona nasıl aktarılsın" menüsü: başlığa sağ tık → imlecin yanında; "Telefona aktar" düğmesine basılı tut → düğmenin altında.
   const [handoffMenuAnchor, setHandoffMenuAnchor] = useState(null);
@@ -200,10 +208,13 @@ export default function TitleBar({
 
         {/* This window's own audio channel (Android 13+; hidden otherwise). A DeX crop window carries its source
             Workspace task's audio. */}
-        {!isFiles && density !== 'narrow' && <AudioButton windowId={win.sourceTaskId || win.id} />}
+        {!isFiles && density !== 'narrow' && <AudioButton windowId={win.sourceTaskId || win.id} onOpenChange={setAudioOpen} />}
 
         {/* Chromium-based app: reload the foreground tab (appears only when the window really has a page; the Hub has it too). */}
         {density === 'full' && <ReloadPageButton windowId={win.id} enabled={hasAppSession} />}
+
+        {/* A link copied on the phone in this window's app: "PC'de aç" for 30 seconds (the Hub's first tile carries it too). */}
+        {!isFiles && <CopiedLinkButton windowId={win.id} density={density} enabled={hasAppSession} />}
 
         {/* Screenshot, area and video start from the Hub (Capture card) and the shortcuts; the header shows only a running
             recording — a red stop with the time — so it can always be ended without opening the Hub. */}
@@ -270,9 +281,11 @@ export default function TitleBar({
             snapMenuTimeoutRef.current = setTimeout(() => setSnapMenuOpen(false), 250);
           }}
         >
+          {/* The layout menu opens at once under this button: its own tooltip would sit on top of the menu. */}
           <WindowControl
             label={isMaximized ? t('window.onceki_boyut') : t('window.ekrani_kapla')}
             onClick={() => handleMaximize()}
+            tooltip={!snapMenuOpen}
           >
             {isMaximized ? (
               <Copy className="size-3.5 -scale-x-100" />

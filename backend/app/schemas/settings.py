@@ -103,12 +103,21 @@ class ProjectSettings(BaseModel):
     windows_notifications_hide_content: bool = False
     # Panik tuşu (her yerden): OpenDeX pencerelerini gizler, sesi susturur, görüntüyü durdurur; yeniden basınca geri getirir.
     panic_hotkey: Literal["off", "ctrl_alt_shift_h", "ctrl_shift_f12"] = "ctrl_alt_shift_h"
-    # Pano: "manual" yalnız düğmeye basınca okur ve yazar; "auto" iki tarafta en son kopyalananı ötekine geçirir.
-    clipboard_mode: Literal["manual", "auto"] = "manual"
+    # Pano — arayüzde: Kapalı / Otomatik / Bağlantı öner.
+    #   "manual" (Kapalı): kendiliğinden hiçbir şey okunmaz; yalnız düğmeye basınca okur ve yazar.
+    #   "auto" (Otomatik): iki tarafta en son kopyalananı ötekine geçirir.
+    #   "links" (Bağlantı öner, varsayılan): telefonda kopyalanan şey okunur; https bağlantı değilse HEMEN atılır, bağlantıysa yalnız
+    #   ilgili pencerenin başlığında ve Hub'ında "PC'de aç" diye önerilir. PC panosuna HİÇBİR ŞEY yazılmaz.
+    # Ayarı daha önce kaydedilmiş kullanıcıda kayıtlı değer geçerlidir; varsayılan yalnız hiç kaydedilmemişte uygulanır.
+    clipboard_mode: Literal["manual", "auto", "links"] = "links"
     # Yeni sürüm denetimi (app/updates/): açıkken OpenDeX GitHub'dan yalnız sürüm numarasını sorar (açılıştan ~30 sn sonra, sonra
     # günde bir). Kapalıyken yalnız kullanıcının "Şimdi denetle" dediği an sorar. Kanal: "stable" yalnız kararlı sürümler,
     # "beta" ön-sürümleri de gösterir.
     update_check_enabled: bool = True
+    # Telefon Yükü paneli (app/telemetry/): açıkken OpenDeX telefondan birkaç saniyede bir yük ölçer (CPU, sıcaklık, güç). Kapalıyken
+    # telefona bu panel için HİÇ sorulmaz; panel yalnız PC'de zaten bilinenleri (olaylar, gönderilen komutlar) ve istenince pil/işlemci
+    # sıcaklığını gösterir.
+    device_load_monitor: bool = True
     update_channel: Literal["stable", "beta"] = "stable"
     # Uygulamayı telefona aktarırken görevin pencereleme kipi. "fullscreen" (varsayılan, önerilen):
     # telefonun ekranını tamamen kaplar. "freeform" (deneysel): ekranın ~%80'inde ortalı serbest pencere; üretici

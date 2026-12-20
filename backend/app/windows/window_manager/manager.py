@@ -273,6 +273,13 @@ class WindowManager(
     def get_session(self, window_id: str) -> WindowSession | None:
         return self._sessions.get(window_id)
 
+    def get_session_on_display(self, package: str, display_id: object) -> WindowSession | None:
+        """The open window of `package` that lives on this phone display: what a link copied there belongs to."""
+        for s in self._sessions.values():
+            if not s.closing and s.state.package == package and s.state.display_id is not None and str(s.state.display_id) == str(display_id):
+                return s
+        return None
+
     def get_session_by_package(self, package: str) -> WindowSession | None:
         """Finds active window session for a given Android package name."""
         for s in self._sessions.values():

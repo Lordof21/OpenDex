@@ -568,8 +568,9 @@ export const WINDOW_CLOSE_OPTIONS = [
 
 /** The clipboard between the PC and the phone (backend `clipboard_mode`). */
 export const CLIPBOARD_OPTIONS = [
-  { value: 'manual', label: t('clipboard.manual'), description: t('clipboard.manual_hint'), tag: t('common.varsayilan') },
+  { value: 'manual', label: t('clipboard.off'), description: t('clipboard.manual_hint') },
   { value: 'auto', label: t('clipboard.auto'), description: t('clipboard.auto_hint') },
+  { value: 'links', label: t('clipboard.links'), description: t('clipboard.links_hint'), tag: t('common.varsayilan') },
 ];
 
 /** The key that hides OpenDeX from anywhere (src-tauri/presence.rs). */

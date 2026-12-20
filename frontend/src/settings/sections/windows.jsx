@@ -254,7 +254,7 @@ export function PowerSection({ ctl }) {
         <ToggleRow item="pauseWhenLocked" icon={Lock} checked={v.pauseWhenLocked} onToggle={() => a.toggle('pause_when_locked', v.pauseWhenLocked)} />
       </Group>
       <WindowsGroup values={v} actions={a} />
-      <ChoiceGroup item="clipboardMode" icon={ClipboardList} options={CLIPBOARD_OPTIONS} value={v.clipboardMode} onChange={a.setClipboardMode} columns={2} />
+      <ChoiceGroup item="clipboardMode" icon={ClipboardList} options={CLIPBOARD_OPTIONS} value={v.clipboardMode} onChange={a.setClipboardMode} columns={3} />
       <ChoiceGroup item="panicHotkey" icon={EyeOff} options={PANIC_HOTKEY_OPTIONS} value={v.panicHotkey} onChange={a.setPanicHotkey} columns={3} />
       <ChoiceGroup item="tcpipOnExit" icon={ShieldCheck} options={TCPIP_EXIT_OPTIONS} value={v.tcpipOnExit} onChange={a.setTcpipOnExit} columns={3} />
       <Group title={t('setup.title')}>

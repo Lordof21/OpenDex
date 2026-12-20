@@ -47,6 +47,7 @@ from ..telemetry.load_monitor import DeviceLoadMonitor
 from ..updates.service import UpdateService
 from ..windows.applock_watcher import AppLockWatcher
 from ..windows.display_ids import display_event_log
+from ..windows.page_links import PageLinkReader, devtools_page_url
 from ..windows.thermal_monitor import ThermalMonitor
 from ..windows.window_manager import WindowManager
 from ..wireless.mdns_discovery import MdnsDiscovery
@@ -95,15 +96,17 @@ class AppContext(SessionMixin, TransportMixin):
             battery_getter=lambda: self.daemon_client.last_battery_state if self.daemon_client.is_connected else None,
             thermal_level_getter=lambda: str(self.thermal_monitor.level) if self.thermal_monitor.running else None,
             daemon_getter=lambda: self.daemon_client,
+            wanted_getter=self._load_monitor_wanted,
         )
         # The Battery page (health, charger, ETA, temperatures) — facts from the daemon, meaning from device/battery_health.
         self.battery_health = BatteryHealthService(
             daemon_getter=lambda: self.daemon_client,
             temps_getter=self.thermal_monitor.fresh_temperatures,
             thermal_level_getter=lambda: str(self.thermal_monitor.level),
+            temps_known=self.thermal_monitor.known_temperatures,
         )
         self.supervisor = ConnectionSupervisor(
-            self.device_manager, self.event_bus, settings, self.window_manager
+            self.device_manager, self.event_bus, settings, self.window_manager, phone_ping=self._ping_phone,
         )
         self.window_manager.set_link_probe(self.supervisor.link_dropped)
         self.device_manager.on_change(self.supervisor.devices_changed)
@@ -126,7 +129,12 @@ class AppContext(SessionMixin, TransportMixin):
         self._bind_retry_after = 0.0
         self._device_state_seq = 0  # every computed state is numbered: the UI drops one older than what it applied
         self.mdns = MdnsDiscovery()
-        self.app_registry = AppRegistry(self.adb, settings)
+        self.app_registry = AppRegistry(
+            self.adb, settings, packages_pushed=lambda: self.daemon_client.supports("package_events"),
+        )
+        # The app list is read again when the phone says it changed, and after the daemon was away (a change in that gap is unseen).
+        for changed in ("device_packages_changed", "device_daemon_connected"):
+            self.event_bus.on(changed, self._on_packages_changed)
         self.pairing = PairingListener(self.adb, self.mdns, self.device_manager)
         from ..device.device_daemon_client import DeviceDaemonClient
         from ..device.notification_service import NotificationSupervisor
@@ -160,7 +168,9 @@ class AppContext(SessionMixin, TransportMixin):
             self.adb,
             on_frame=lambda stream_id, chunk: self.app_audio.on_frame(stream_id, chunk),
             on_end=lambda stream_id: self.app_audio.on_end(stream_id),
+            device_ready=self.device_manager.is_usable,
         )
+        self.device_manager.on_change(self.app_audio_link.device_list_changed)
         self.app_audio = AppAudioRouter(
             self.broadcasters,
             self.event_bus,
@@ -223,7 +233,14 @@ class AppContext(SessionMixin, TransportMixin):
         async def _clipboard_mode() -> str:
             return (await settings_db.get_project_settings()).clipboard_mode
 
-        self.clipboard = ClipboardSync(self.clipboard_phone, self.event_bus, _clipboard_mode)
+        def _window_showing(package: str, display_id: object) -> str | None:
+            session = self.window_manager.get_session_on_display(package, display_id)
+            return session.state.window_id if session is not None else None
+
+        self.clipboard = ClipboardSync(self.clipboard_phone, self.event_bus, _clipboard_mode, window_showing=_window_showing)
+        # The page a window's app shows, asked only when a menu or a click needs it (windows/page_links.py).
+        self.page_links = PageLinkReader(
+            lambda: self.daemon_client, devtools_url=lambda package: devtools_page_url(self.adb, self.serial, package))
         # Is there a newer OpenDeX? (informs only — app/updates/; started in the lifespan, stopped in shutdown)
         self.updates = UpdateService(
             settings, emit=self.event_bus.emit,
@@ -435,6 +452,21 @@ class AppContext(SessionMixin, TransportMixin):
     async def _audio_sync_offset(self) -> int:
         """"İkisi": the user's by-ear fine tune (ms) — read when a capture is (re)established or retuned."""
         return (await settings_db.get_project_settings()).audio_sync_offset_ms
+
+    async def _load_monitor_wanted(self) -> bool:
+        """The Telefon Yükü switch ("Ölçümü kapat"): read whenever a phone is bound."""
+        return (await settings_db.get_project_settings()).device_load_monitor
+
+    async def _on_packages_changed(self, **_payload) -> None:
+        self.app_registry.invalidate()
+
+    async def _ping_phone(self) -> bool | None:
+        """The link supervisor's question about a silent stream: did the daemon answer `ping`? None = it cannot be asked
+        (not connected, an older jar), and the supervisor asks through adb instead."""
+        daemon = self.daemon_client
+        if not daemon.supports("ping"):
+            return None
+        return await daemon.ping() is not None
 
     async def _suppress_legacy_audio(self) -> None:
         await self.session_audio.set_suppressed(True)

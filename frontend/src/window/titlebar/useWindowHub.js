@@ -8,6 +8,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { restartDoneToast, restartFailedToast } from '../appRestart.js';
 import { reloadPageWithToast, useWebReloadAvailable } from '../webReload.js';
+import { openCopiedLink, useCopiedLink } from '../../links/copiedLinks.js';
+import { describeLink, openPageOnPc, usePageLink } from '../../links/pageLinks.js';
 import { isCropWindow } from '../cropWindow.js';
 import { isFilesWindow } from '../filesWindow.js';
 import { isFrontendOnlyWindow } from '../frontendOnly.js';
@@ -104,6 +106,19 @@ export function useWindowHub({
     setHubOpen(false);
   }, [win.id, reloadingPage]);
 
+  // "PC'de aç": uygulama gösterdiği web sayfasının adresini bildiriyorsa (telefona yalnız Hub açıkken sorulur) sayfa bilgisayarın
+  // tarayıcısında açılır. Bildirmeyen uygulamada (çoğu yerel uygulama) karo hiç görünmez.
+  // Bir bağlantı az önce bu pencerenin uygulamasında kopyalandıysa (30 sn) karo önce onu sunar ve kullanılınca ya da süresi dolunca
+  // kalkar; sonra uygulamanın kendi bildirdiği sayfa (varsa) kalıcı olarak yerinde durur.
+  const copiedLink = useCopiedLink(hasAppSession ? win.id : null);
+  const pageLink = usePageLink(win.id, hubOpen && hasAppSession);
+  const shownLink = copiedLink ?? pageLink;
+  const openOnPc = useCallback(async () => {
+    if (copiedLink) await openCopiedLink(win.id);
+    else if (pageLink) await openPageOnPc({ windowId: win.id }, pageLink);
+    setHubOpen(false);
+  }, [win.id, copiedLink, pageLink]);
+
   // "Tuş düzeni": editör VideoCanvas'ta yaşar; yalnız onu çizen pencere sunar (Workspace kabı, kırpma ve Dosyalar değil).
   const hasKeymapEditor = !win.isEcoWorkspace && !isCropWindow(win) && !isFilesWindow(win);
   const keymapCount = useKeymapStore((s) => s.presets[layoutKey(s, win.id, win.package)]?.length || 0);
@@ -166,6 +181,8 @@ export function useWindowHub({
     restartingApp,
     onReloadPage: hasAppSession && webReloadAvailable ? reloadPage : undefined,
     reloadingPage,
+    onOpenOnPc: hasAppSession && shownLink ? openOnPc : undefined,
+    pageLinkLabel: describeLink(shownLink),
     dynamicDp: dpStatus.active,
     dynamicDpMode: dpStatus.mode,
     dynamicDpLocked: dpStatus.locked,

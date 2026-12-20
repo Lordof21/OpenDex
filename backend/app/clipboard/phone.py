@@ -30,6 +30,20 @@ class PhoneClipboard:
             raise OSError("the phone did not answer the clipboard request")
         return reply
 
+    def supports_events(self) -> bool:
+        """The phone's helper can say when its clipboard changes (an older jar cannot: it has to be asked)."""
+        daemon = self._daemon()
+        return daemon is not None and daemon.supports("clip_events")
+
+    async def watch(self, on: bool) -> bool:
+        """Arm (or disarm) the helper's clip listener. True: it will push `clip_changed {stamp}` — nothing needs asking."""
+        reply = await self._call("clip_watch on" if on else "clip_watch off")
+        return bool(reply.get("push"))
+
+    def subscribe(self, callback):
+        """`callback({stamp, sensitive})` on every clip_changed; returns the unsubscribe function."""
+        return self._daemon().subscribe("clip_changed", callback)
+
     async def stamp(self) -> tuple[int, bool]:
         """(when it last changed, marked sensitive) — the content is not read."""
         reply = await self._call("clip_stamp")

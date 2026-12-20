@@ -56,7 +56,7 @@ export function useSettingsController() {
     windowsNotifications: flag('windows_notifications', false),
     windowsNotificationsHide: flag('windows_notifications_hide_content', false),
     panicHotkey: live.panic_hotkey || 'ctrl_alt_shift_h',
-    clipboardMode: live.clipboard_mode || 'manual',
+    clipboardMode: live.clipboard_mode || 'links',
     tcpipOnExit: live.adb_tcpip_on_exit || 'ask',
     windowingMode: live.windowing_mode ? (live.windowing_mode === 'hybrid_auto' ? 'hybrid' : live.windowing_mode) : 'hybrid',
     handoffWindowing: live.phone_handoff_windowing || 'fullscreen',

@@ -733,7 +733,7 @@ export default function SettingsPanel() {
             aria-label={t('settings.tum_opendex_ayarlari')}
             onPointerDown={focusSettings}
             className={cn(
-              'pointer-events-auto absolute flex flex-col overflow-hidden border border-border/80 bg-popover/95 backdrop-blur-2xl transition-shadow duration-200 select-none shadow-none',
+              'pointer-events-auto absolute flex flex-col overflow-hidden border border-border/80 bg-popover/95 liquid-edge transition-shadow duration-200 select-none shadow-none',
               sheet ? 'rounded-none' : 'rounded-2xl',
               settingsFocused ? 'ring-1 ring-primary/20' : 'opacity-95',
             )}
