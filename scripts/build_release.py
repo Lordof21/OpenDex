@@ -110,7 +110,12 @@ def main():
     skip_backend = "--skip-backend" in sys.argv
     skip_installer = "--skip-installer" in sys.argv
 
-    step_1_java()
+    if "--skip-java" in sys.argv:
+        # CI (an Android SDK is not on the runner): the committed backend/vendor/opendex-tools.jar is what ships. It is committed together with
+        # every change under backend/java/, so it is current in a clean checkout.
+        print("\n[INFO] Phone helper build skipped (--skip-java): the committed backend/vendor/opendex-tools.jar is used.")
+    else:
+        step_1_java()
     step_2_frontend()
 
     if skip_backend:

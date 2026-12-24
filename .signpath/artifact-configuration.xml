@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The SignPath artifact configuration for OpenDeX (docs/CODE_SIGNING.md says where to paste it).
+  The artifact is the zip that .github/workflows/release.yml uploads as "opendex-unsigned": the installer and the portable package.
+  The installer gets its own signature; the portable package keeps its zip and has the two executables inside it signed.
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <pe-file path="OpenDeX_*_x64-setup.exe">
+      <authenticode-sign />
+    </pe-file>
+    <msi-file path="OpenDeX_*_x64_*.msi" max-matches="unbounded">
+      <authenticode-sign />
+    </msi-file>
+    <zip-file path="OpenDeX_*_windows-x64_portable.zip">
+      <directory path="OpenDeX">
+        <pe-file path="opendex.exe">
+          <authenticode-sign />
+        </pe-file>
+        <pe-file path="opendex-backend.exe">
+          <authenticode-sign />
+        </pe-file>
+      </directory>
+    </zip-file>
+  </zip-file>
+</artifact-configuration>

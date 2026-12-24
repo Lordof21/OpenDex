@@ -2,14 +2,14 @@
 
 # API reference
 
-All 161 operations of the public OpenAPI document ([`openapi.json`](openapi.json), OpenAPI 3.1.0), grouped by tag. Conventions that apply to every operation — authentication, the Origin/Host guard, limits, error shapes — are in [API.md](../API.md); the WebSocket channels and the event types are there too.
+All 163 operations of the public OpenAPI document ([`openapi.json`](openapi.json), OpenAPI 3.1.0), grouped by tag. Conventions that apply to every operation — authentication, the Origin/Host guard, limits, error shapes — are in [API.md](../API.md); the WebSocket channels and the event types are there too.
 
 Paths are relative to `http://127.0.0.1:8710/api/v1` (every operation is also served under `/api`, unversioned). **Auth** `token` = needs the API token; **Device** = answers `409` while no phone is bound.
 
 | Group | Operations |
 |---|---|
 | [general](#general) | 3 |
-| [devices](#devices) | 36 |
+| [devices](#devices) | 37 |
 | [adb](#adb) | 5 |
 | [pairing](#pairing) | 5 |
 | [apps](#apps) | 5 |
@@ -23,7 +23,7 @@ Paths are relative to `http://127.0.0.1:8710/api/v1` (every operation is also se
 | [diagnostics](#diagnostics) | 6 |
 | [telemetry](#telemetry) | 3 |
 | [fs](#fs) | 29 |
-| [system](#system) | 2 |
+| [system](#system) | 3 |
 | [updates](#updates) | 5 |
 
 The same few refusals apply to many operations; they are named once here and abbreviated in each operation's *Responses* line:
@@ -87,12 +87,13 @@ The bound phone: connection state, battery and its diagnostics, volumes, quick t
 | `POST` | `/device/encoder-stress-test` | Opt-in, manually-triggered empirical measurement of how many concurrent virtual-display/encoder sessions th… | token |  |
 | `POST` | `/device/unlock` | Wakes the phone panel (through the display-power controller) and dismisses the keyguard. | token | yes |
 | `POST` | `/device/disconnect` | Ends the session (its windows close) and keeps it ended: automatic connecting pauses until the user picks a… | token |  |
+| `POST` | `/device/auto-connect/pause` | "Stop" next to "looking for <phone>": nothing is connected by itself until the user picks a phone (the same… | token |  |
 | `GET` | `/device/tcpip/exit-question` | Asked before "Bağlantıyı kes" and before quitting: must the user decide about the open 5555 port? | token |  |
 | `POST` | `/device/tcpip/exit-choice` | The user's answer for the disconnect or quit that follows; `remember` makes it the setting. | token |  |
 | `POST` | `/device/tcpip` | USB -> Wi-Fi (`adb tcpip`) with the open windows. `ok` only once the wireless link is VERIFIED and the sess… | token |  |
 | `POST` | `/device/bind` | Makes the given adb link (USB or Wi-Fi) the session — the user's pick in the Device Center. With no session… | token |  |
 | `GET` | `/devices/known` | Remembered devices for one-click reconnect (Cihaz Geçiş Planı §3), most recently seen first. ``discovered``… | token |  |
-| `POST` | `/devices/known/{android_id}/connect` | Explicit, user-clicked reconnect to a remembered device (Cihaz Geçiş Planı §7.1 — this endpoint is the ONLY… | token |  |
+| `POST` | `/devices/known/{android_id}/connect` | Explicit, user-clicked reconnect to a remembered device (Cihaz Geçiş Planı §7.1). The other place a known d… | token |  |
 | `PATCH` | `/devices/known/{android_id}` | Renames a remembered device (`alias`; empty = the model name again). | token |  |
 | `DELETE` | `/devices/known/{android_id}` | Removes a device from the remembered list (does not touch an active session). | token |  |
 | `GET` | `/device/battery/health` | The Battery page: health (%, capacity, cycles, first use), the charger (class, limits, real current, ETA),… | token | yes |
@@ -180,6 +181,15 @@ session's own Wi-Fi link is released from adb; a USB link stays listed, ready to
 
 **Responses:** `200` Successful Response · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
 
+### `POST /device/auto-connect/pause`
+
+"Stop" next to "looking for <phone>": nothing is connected by itself until the user picks a phone (the same pause a
+disconnect puts on).
+
+*token required*
+
+**Responses:** `200` Successful Response · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
+
 ### `GET /device/tcpip/exit-question`
 
 Asked before "Bağlantıyı kes" and before quitting: must the user decide about the open 5555 port?
@@ -238,9 +248,9 @@ could not be brought up (the reason is in `detail`).
 Remembered devices for one-click reconnect (Cihaz Geçiş Planı §3), most
 recently seen first. ``discovered`` is computed fresh on every call from the
 passive mDNS listener — never a live probe, and never attributed unless
-there is exactly one paired candidate and at least one live advert (an
+there is exactly one paired candidate and one live advert (an
 mDNS advert does not carry android_id, so a real match can't be proven
-without connecting — see mdns_discovery.py and §3.2).
+without connecting — see wireless/auto_connect.py and §3.2).
 
 *token required*
 
@@ -249,8 +259,7 @@ without connecting — see mdns_discovery.py and §3.2).
 ### `POST /devices/known/{android_id}/connect`
 
 Explicit, user-clicked reconnect to a remembered device (Cihaz Geçiş
-Planı §7.1 — this endpoint is the ONLY place a known device's `adb connect`
-ever happens; nothing calls it automatically).
+Planı §7.1). The other place a known device is connected is wireless/auto_connect.py: a paired phone, over TLS only.
 
 *token required*
 
@@ -651,7 +660,8 @@ cannot be read comes back as an honest `unmeasured` caution.
 ### `POST /pairing/pair-code`
 
 mDNS bağımsız eşleştirme — QR akışı `_adb-tls-pairing._tcp` yayınını hiç
-almadığında (güvenlik duvarı/VPN/hotspot multicast engeli) kullanılan yedek.
+almadığında (güvenlik duvarı/VPN/hotspot multicast engeli) kullanılan yedek. Eşleşince aynı telefonun bağlantı portu
+ağdaki yayınından okunur ve bağlanılır; yayın görülmezse portu kullanıcı yazar (`needs_port`).
 
 *token required*
 
@@ -872,6 +882,7 @@ failed fingerprint/PIN attempt.
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `window_id` | string | yes |  |
+| `on_phone` | boolean | no | default `false` |
 
 **Responses:** `200` Successful Response · `422` Validation Error · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
 
@@ -1156,7 +1167,7 @@ Updates settings and applies live quality/audio reconfigurations.
 | `custom_dpi` | integer (0–1200) | no | default `0` |
 | `target_dp` | integer (0–4000) | no | default `0` |
 | `ambient_backdrop` | boolean | no | default `true` |
-| `audio_codec` | `"raw"` \| `"opus"` | no | default `"raw"` |
+| `audio_codec` | `"raw"` | no | default `"raw"` |
 | `custom_encoder_limit` | integer (0–64) | no | default `0` |
 | `header_hover_mode` | boolean | no | default `false` |
 | `dp_lock_enabled` | boolean | no | default `false` |
@@ -1175,6 +1186,7 @@ Updates settings and applies live quality/audio reconfigurations.
 | `windowing_mode` | `"eco"` \| `"independent"` \| `"hybrid_auto"` | no | default `"hybrid_auto"` |
 | `remember_devices` | boolean | no | default `true` |
 | `usb_stability_guard` | boolean | no | default `true` |
+| `auto_connect_wireless` | boolean | no | default `true` |
 | `phone_footprint` | object | no |  |
 | `adb_tcpip_on_exit` | `"ask"` \| `"close"` \| `"keep"` | no | default `"ask"` |
 | `pause_when_locked` | boolean | no | default `true` |
@@ -1182,6 +1194,7 @@ Updates settings and applies live quality/audio reconfigurations.
 | `windows_notifications` | boolean | no | default `false` |
 | `windows_notifications_hide_content` | boolean | no | default `false` |
 | `panic_hotkey` | `"off"` \| `"ctrl_alt_shift_h"` \| `"ctrl_shift_f12"` | no | default `"ctrl_alt_shift_h"` |
+| `show_hotkey` | `"off"` \| `"ctrl_alt_shift_o"` \| `"ctrl_shift_f11"` | no | default `"ctrl_alt_shift_o"` |
 | `clipboard_mode` | `"manual"` \| `"auto"` \| `"links"` | no | default `"links"` |
 | `update_check_enabled` | boolean | no | default `true` |
 | `device_load_monitor` | boolean | no | default `true` |
@@ -2312,6 +2325,7 @@ however it got its script — cannot widen what the file manager may read.
 | Method | Path | Summary | Auth | Device |
 |---|---|---|---|---|
 | `POST` | `/system/away` | Nobody is at the PC (locked, asleep, privacy mode): the windows' pictures pause; false brings them back. Th… | token |  |
+| `POST` | `/system/decodable` | The video codecs the interface can really decode on this computer, best first. Open windows whose codec is… | token |  |
 | `POST` | `/system/shutdown` | Ends the backend gracefully — the desktop shell's "quit": windows close and the phone's servers stop before… | token |  |
 
 ### `POST /system/away`
@@ -2326,6 +2340,21 @@ knows when; the interface tells the backend and, on start, always says false.
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `away` | boolean | yes |  |
+
+**Responses:** `200` Successful Response · `422` Validation Error · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
+
+### `POST /system/decodable`
+
+The video codecs the interface can really decode on this computer, best first. Open windows whose codec is no longer among them
+start again with the best one that is.
+
+*token required*
+
+**Request body** (JSON, `Decodable`)
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `codecs` | array of `"h265"` \| `"h264"` \| `"av1"` | yes |  |
 
 **Responses:** `200` Successful Response · `422` Validation Error · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
 

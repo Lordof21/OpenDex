@@ -56,7 +56,7 @@ hands a running app to the phone's screen and back. Nothing is installed on the 
 <td><img src="docs/images/live/media-center.webp" alt="Media center with the playing track and other streams"><br><b>Media Center.</b> Control whatever plays on the phone, pause all streams at once.</td>
 </tr>
 <tr>
-<td><img src="docs/images/live/notifications.webp" alt="Notification center with a calendar"><br><b>Notifications.</b> Grouped by app; open or reply from the desktop.</td>
+<td><img src="docs/images/live/notifications.webp" alt="Notification center with a calendar"><br><b>Notifications.</b> Grouped by app; one click opens the message in its app.</td>
 <td><img src="docs/images/live/phone-load.webp" alt="Phone load panel with temperature and processor charts"><br><b>Phone Load.</b> CPU, temperature and what OpenDeX asks of the phone, in plain words.</td>
 </tr>
 <tr>
@@ -69,17 +69,29 @@ hands a running app to the phone's screen and back. Nothing is installed on the 
 
 **Windows (x64)** — from the [Releases page](https://github.com/Lordof21/OpenDex/releases/latest) (checksums in `SHA256SUMS.txt`):
 
-* `OpenDeX_0.1.0_x64_tr-TR.msi` — installer
-* `OpenDeX_0.1.0_windows-x64_portable.zip` — unzip and run `opendex.exe`
+* `OpenDeX_<version>_x64_tr-TR.msi` — installer
+* `OpenDeX_<version>_windows-x64_portable.zip` — unzip and run `opendex.exe`
 
-The builds are **unsigned**, so SmartScreen may warn (*More info → Run anyway*).
+The builds are **unsigned** for now, so Windows may stop the installer once with a blue *Windows protected your PC* window: press *More info*, then *Run anyway*. Check a download against `SHA256SUMS.txt`. See [Code signing policy](#code-signing-policy).
 
 > **Enjoying it?** A [⭐ star](https://github.com/Lordof21/OpenDex/stargazers) helps others find OpenDeX, and a [☕ coffee](https://github.com/sponsors/Lordof21) fuels the next update. Thank you!
 
+## Code signing policy
+
+OpenDeX is applying for free code signing for open source from the [SignPath Foundation](https://signpath.org/). **Until that is granted the Windows builds are unsigned** (SmartScreen warns, and the checksums in `SHA256SUMS.txt` are the way to verify a download). Once it is granted, the installer and the executables in the portable package will be signed with a certificate issued to the SignPath Foundation, and this section will read: *Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).*
+
+How a signed release is made (the workflow is [`.github/workflows/release.yml`](.github/workflows/release.yml)):
+
+* Only a build made by GitHub Actions from a tag of this repository is sent for signing, so what is signed is what the source builds. A build made on a developer's PC is never signed.
+* **Roles:** one maintainer, [@Lordof21](https://github.com/Lordof21), is the committer, the reviewer and the approver of a signing request. Signing is approved by hand for every release. Both accounts use multi-factor authentication.
+* Only OpenDeX's own files are signed (the app, its backend and the installer). Third-party files are never signed with this certificate.
+
+**Privacy.** OpenDeX talks to your phone over `adb` on your own computer and has no account, no telemetry and no analytics. The one request it makes to the internet by itself is the Updates window asking `api.github.com` for the list of this repository's releases (read-only; nothing about you or your phone is sent; `OPENDEX_UPDATE_CHECK=0` turns it off). "Install adb" downloads Google's platform-tools only when you press it. See also the [security model](docs/SECURITY_MODEL.md).
+
 ## Get started
 
-1. Install Android **platform-tools** (`adb`) and turn on **USB debugging** on the phone.
-2. Install OpenDeX, plug the phone in, accept the prompt.
+1. On the phone, turn on **USB debugging** (*Settings → About phone*, tap *Build number* seven times, then *Developer options*). Android 11 or newer.
+2. Install OpenDeX, plug the phone in, accept the prompt on the phone. No `adb` on the computer? OpenDeX offers to install it with one click.
 3. Open OpenDeX and pick an app. No cable? The pairing dialog does QR / code pairing over Wi-Fi.
 
 Details and per-Android-version notes: **[docs/INSTALL.md](docs/INSTALL.md)**. From source: **[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)**.

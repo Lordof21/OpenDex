@@ -28,6 +28,7 @@ checksum. See [`backend/scrcpy/README.md`](../backend/scrcpy/README.md) and [../
 python scripts/build_release.py                 # all four steps
 python scripts/build_release.py --skip-backend  # reuse the sidecar already in frontend/src-tauri/binaries/
 python scripts/build_release.py --skip-installer
+python scripts/build_release.py --skip-java     # use the committed backend/vendor/opendex-tools.jar (what CI does: no Android SDK needed)
 python scripts/build_release.py --obfuscate     # obfuscated JS bundle and jar (see "Hardening", below)
 ```
 

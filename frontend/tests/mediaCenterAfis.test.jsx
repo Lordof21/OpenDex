@@ -109,10 +109,11 @@ describe('MediaCenter — Afiş', () => {
     expect(f.onStep).toHaveBeenLastCalledWith(1, expect.objectContaining({ id: 'a' }));
     key(panel, 'p');
     expect(f.onStep).toHaveBeenLastCalledWith(-1, expect.objectContaining({ id: 'a' }));
+    // The track plays on while the test runs: half a per cent (1 s) of room, against the 5 % a jump makes.
     key(panel, 'l');
-    expect(f.onSeek).toHaveBeenLastCalledWith('a', expect.closeTo(30, 1));
+    expect(f.onSeek).toHaveBeenLastCalledWith('a', expect.closeTo(30, 0));
     key(panel, 'j');
-    expect(f.onSeek).toHaveBeenLastCalledWith('a', expect.closeTo(20, 1));
+    expect(f.onSeek).toHaveBeenLastCalledWith('a', expect.closeTo(20, 0));
   });
 
   it('kapanınca odak önceki öğeye döner', () => {

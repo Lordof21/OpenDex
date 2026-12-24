@@ -132,7 +132,7 @@ the cause is not explained.
 
 | | |
 |---|---|
-| Settings (`PUT /settings`) | `enable_audio` (default on), `audio_output_mode` (`pc` — the default — / `phone` / `both`), `audio_sync_offset_ms` (−300…+500 ms, default 0), `audio_codec` (`raw` PCM is the default; `opus` is reserved) — [CONFIGURATION.md](CONFIGURATION.md) lists the backend-side `OPENDEX_*` variables |
+| Settings (`PUT /settings`) | `enable_audio` (default on), `audio_output_mode` (`pc` — the default — / `phone` / `both`), `audio_sync_offset_ms` (−300…+500 ms, default 0), `audio_codec` (`raw` PCM only) — [CONFIGURATION.md](CONFIGURATION.md) lists the backend-side `OPENDEX_*` variables |
 | REST | `GET /audio/apps`, `PUT /audio/apps/{package}`, `PUT /audio/sync`, `POST /audio/clock`, `POST /audio/probe`, `GET /audio/multi-focus`, `POST /audio/multi-focus/recheck`, `PUT /audio/multi-focus` — [REFERENCE](api/REFERENCE.md#audio) |
 | WebSocket | `/ws/audio`, `/ws/audio/{window_id}` |
 | Events | `app_audio_mode`, `app_audio_state`, `multi_audio_focus_update` |

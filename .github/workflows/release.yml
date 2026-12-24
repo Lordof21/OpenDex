@@ -1,0 +1,195 @@
+name: Release
+
+# Builds the Windows installer and portable package on a GitHub-hosted runner (the only kind SignPath accepts as the origin of a
+# signed build), smoke-tests the packaged backend, optionally has SignPath sign it, and optionally creates a DRAFT release.
+#
+#   * push of a tag `v<version>`  -> build, sign, draft release (nothing is public until you press Publish on GitHub)
+#   * Actions > Release > Run     -> build only; tick "sign" and "draft" to go further
+#
+# One-time setup of the signing part is in docs/CODE_SIGNING.md. Without the SignPath secrets/variables the `sign` job is skipped
+# and a tag push still builds and uploads the unsigned files as a workflow artifact.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      sign:
+        description: "Send the build to SignPath for signing (needs the SignPath secret and variables)"
+        type: boolean
+        default: false
+      draft:
+        description: "Create a DRAFT GitHub release from the result"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  PYTHONIOENCODING: utf-8
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version
+        id: version
+        shell: bash
+        run: |
+          version=$(python -c "import json;print(json.load(open('frontend/src-tauri/tauri.conf.json',encoding='utf-8'))['version'])")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
+            echo "::error::The tag ${GITHUB_REF_NAME} is not v${version} (tauri.conf.json). Bump the version first."
+            exit 1
+          fi
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Backend dependencies (Nuitka installs itself)
+        run: python -m pip install -e backend
+
+      - name: Frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      # No Android SDK on the runner: the phone helper is the committed backend/vendor/opendex-tools.jar (committed with every change
+      # under backend/java/). About 20 minutes: Nuitka compiles the backend to native code.
+      - name: Build (backend sidecar, interface, installer, portable package)
+        run: python -u scripts/build_release.py --skip-java
+
+      - name: Smoke test the packaged backend
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem download -Filter '*_portable.zip' | Select-Object -First 1
+          Expand-Archive $zip.FullName -DestinationPath "$env:RUNNER_TEMP\smoke"
+          $env:OPENDEX_HTTP_PORT = '18710'
+          $env:OPENDEX_ADB_MANAGED_ONLY = '1'
+          $env:OPENDEX_ADB_MANAGED_DIR = "$env:RUNNER_TEMP\no-adb"
+          $env:OPENDEX_ADB_CHOICE_FILE = "$env:RUNNER_TEMP\no-adb-path"
+          $p = Start-Process "$env:RUNNER_TEMP\smoke\OpenDeX\opendex-backend.exe" -PassThru -WindowStyle Hidden
+          try {
+            $health = $null
+            foreach ($i in 1..45) {
+              Start-Sleep -Seconds 2
+              try { $health = Invoke-RestMethod 'http://127.0.0.1:18710/api/health' -TimeoutSec 3; break } catch {}
+            }
+            if (-not $health) { throw 'the packaged backend did not answer /api/health in 90 s' }
+            "health: $($health | ConvertTo-Json -Compress)"
+            if ($health.version -ne '${{ steps.version.outputs.version }}') { throw "version $($health.version) is not ${{ steps.version.outputs.version }}" }
+          } finally {
+            taskkill /PID $p.Id /T /F | Out-Null
+          }
+
+      # One artifact holding exactly the files to sign. SignPath reads it by id; docs/CODE_SIGNING.md has its artifact configuration.
+      - name: Upload the unsigned build
+        id: upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: opendex-unsigned
+          path: |
+            download/*-setup.exe
+            download/*.msi
+            download/*_portable.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  # The macOS and Linux packages (their own file: it also runs alone, to try a change).
+  posix:
+    uses: ./.github/workflows/build-posix.yml
+    secrets: inherit
+
+  sign:
+    needs: build
+    # Only when asked for (a tag push, or the "sign" box) AND the SignPath secret exists.
+    if: ${{ (github.ref_type == 'tag' || inputs.sign) && vars.SIGNPATH_ORGANIZATION_ID != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read        # SignPath reads the unsigned artifact of this run
+    steps:
+      - name: Sign with SignPath (free for open source, via the SignPath Foundation)
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          github-artifact-id: ${{ needs.build.outputs.artifact-id }}
+          wait-for-completion: true
+          # The release is approved by hand in SignPath: give it time.
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: opendex-signed
+          path: signed/*
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    needs: [build, posix, sign]
+    # `sign` may have been skipped (no SignPath set up): then the unsigned build goes into the draft, and the notes say so.
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.posix.result == 'success' && needs.sign.result != 'failure' && (github.ref_type == 'tag' || inputs.draft) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write      # creates the (draft) release
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.sign.result == 'success' && 'opendex-signed' || 'opendex-unsigned' }}
+          path: download
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: opendex-posix-*
+          merge-multiple: true
+          path: download
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Checksums of exactly these files
+        run: |
+          cd download
+          ls -l
+          sha256sum *-setup.exe *.msi *_portable.zip *.dmg *.deb *.rpm *.AppImage > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      # release_github.py refuses a download/ whose SHA256SUMS.txt does not describe the files next to it. Always a DRAFT: the notes
+      # are written by hand (see the previous releases), then Publish.
+      - name: Draft release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SIGNED: ${{ needs.sign.result == 'success' }}
+        run: |
+          if [ "$SIGNED" = "true" ]; then kind="signed by the SignPath Foundation"; else kind="UNSIGNED"; fi
+          python scripts/release_github.py --draft --notes "Draft built by GitHub Actions from ${GITHUB_SHA} (${kind}). Write the release notes here, then publish."

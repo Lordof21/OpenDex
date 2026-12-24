@@ -8,7 +8,7 @@ resize them, snap them, hand them back to the phone, and use a taskbar, launcher
 **Does it need root? Does it install anything on the phone?** No root and no app. It pushes two jars to `/data/local/tmp` and starts them with `adb` as the `shell` user.
 It does change a few Android developer multi-window settings that stay on — [SECURITY_MODEL.md](SECURITY_MODEL.md#what-opendex-changes-on-the-phone).
 
-**Which phones and Android versions?** Android 10+ for windows, 13+ for per-app audio. Verified on one phone only — [DEVICE_COMPATIBILITY.md](DEVICE_COMPATIBILITY.md).
+**Which phones and Android versions?** Android 11+ for windows, 13+ for per-app audio. Verified on one phone only — [DEVICE_COMPATIBILITY.md](DEVICE_COMPATIBILITY.md).
 
 **Windows only?** The packaged app targets Windows. The backend and the UI are cross-platform code (Linux CI), but there is no Linux/macOS package, and the Java helper build script
 looks for the Android SDK in Windows locations — [ROADMAP.md](ROADMAP.md).

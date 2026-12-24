@@ -141,6 +141,8 @@ No account, no cloud, no analytics, no crash reporter. The one thing OpenDeX ask
 
 ## Known limits and non-goals
 
+* **Connecting by itself** (`wireless/auto_connect.py`) goes only to the one phone this computer has already paired with, over Android's own paired and
+  encrypted wireless debugging; it never pairs, and it stops when several phones are paired or the user disconnected.
 * **Same-user malware is out of scope** (see the trust boundary above).
 * **The phone's `adb` access is total.** Anyone who can authorise USB/wireless debugging on your phone (or pair a QR code you show) controls it; the Wireless-debugging
   pairing codes OpenDeX shows are the same ones Android would show — keep the QR off screenshots.

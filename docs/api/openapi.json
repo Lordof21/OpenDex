@@ -314,6 +314,38 @@
         }
       }
     },
+    "/api/v1/device/auto-connect/pause": {
+      "post": {
+        "tags": [
+          "devices"
+        ],
+        "summary": "Pause Auto Connect",
+        "description": "\"Stop\" next to \"looking for <phone>\": nothing is connected by itself until the user picks a phone (the same pause a\ndisconnect puts on).",
+        "operationId": "pause_auto_connect_api_v1_device_auto_connect_pause_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForeignOrigin"
+          },
+          "411": {
+            "$ref": "#/components/responses/LengthRequired"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          }
+        }
+      }
+    },
     "/api/v1/device/tcpip/exit-question": {
       "get": {
         "tags": [
@@ -504,7 +536,7 @@
           "devices"
         ],
         "summary": "Get Known Devices",
-        "description": "Remembered devices for one-click reconnect (Cihaz Geçiş Planı §3), most\nrecently seen first. ``discovered`` is computed fresh on every call from the\npassive mDNS listener — never a live probe, and never attributed unless\nthere is exactly one paired candidate and at least one live advert (an\nmDNS advert does not carry android_id, so a real match can't be proven\nwithout connecting — see mdns_discovery.py and §3.2).",
+        "description": "Remembered devices for one-click reconnect (Cihaz Geçiş Planı §3), most\nrecently seen first. ``discovered`` is computed fresh on every call from the\npassive mDNS listener — never a live probe, and never attributed unless\nthere is exactly one paired candidate and one live advert (an\nmDNS advert does not carry android_id, so a real match can't be proven\nwithout connecting — see wireless/auto_connect.py and §3.2).",
         "operationId": "get_known_devices_api_v1_devices_known_get",
         "responses": {
           "200": {
@@ -536,7 +568,7 @@
           "devices"
         ],
         "summary": "Connect Known Device",
-        "description": "Explicit, user-clicked reconnect to a remembered device (Cihaz Geçiş\nPlanı §7.1 — this endpoint is the ONLY place a known device's `adb connect`\never happens; nothing calls it automatically).",
+        "description": "Explicit, user-clicked reconnect to a remembered device (Cihaz Geçiş\nPlanı §7.1). The other place a known device is connected is wireless/auto_connect.py: a paired phone, over TLS only.",
         "operationId": "connect_known_device_api_v1_devices_known__android_id__connect_post",
         "parameters": [
           {
@@ -1937,7 +1969,7 @@
           "pairing"
         ],
         "summary": "Pair With Code",
-        "description": "mDNS bağımsız eşleştirme — QR akışı `_adb-tls-pairing._tcp` yayınını hiç\nalmadığında (güvenlik duvarı/VPN/hotspot multicast engeli) kullanılan yedek.",
+        "description": "mDNS bağımsız eşleştirme — QR akışı `_adb-tls-pairing._tcp` yayınını hiç\nalmadığında (güvenlik duvarı/VPN/hotspot multicast engeli) kullanılan yedek. Eşleşince aynı telefonun bağlantı portu\nağdaki yayınından okunur ve bağlanılır; yayın görülmezse portu kullanıcı yazar (`needs_port`).",
         "operationId": "pair_with_code_api_v1_pairing_pair_code_post",
         "requestBody": {
           "content": {
@@ -1954,7 +1986,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/PairCodeResult"
+                }
               }
             }
           },
@@ -4911,6 +4945,59 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/AwayState"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForeignOrigin"
+          },
+          "411": {
+            "$ref": "#/components/responses/LengthRequired"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          }
+        }
+      }
+    },
+    "/api/v1/system/decodable": {
+      "post": {
+        "tags": [
+          "system",
+          "system"
+        ],
+        "summary": "Set Decodable",
+        "description": "The video codecs the interface can really decode on this computer, best first. Open windows whose codec is no longer among them\nstart again with the best one that is.",
+        "operationId": "set_decodable_api_v1_system_decodable_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Decodable"
               }
             }
           },
@@ -7949,6 +8036,29 @@
         "title": "CustomDesktopItem",
         "description": "A desktop item that is not an Android app (a folder): what the UI needs to draw it again after a restart."
       },
+      "Decodable": {
+        "properties": {
+          "codecs": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "h265",
+                "h264",
+                "av1"
+              ]
+            },
+            "type": "array",
+            "maxItems": 3,
+            "minItems": 1,
+            "title": "Codecs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "codecs"
+        ],
+        "title": "Decodable"
+      },
       "DeleteRequest": {
         "properties": {
           "items": {
@@ -8164,6 +8274,7 @@
           "device",
           "unauthorized",
           "offline",
+          "no permissions",
           "unknown"
         ],
         "title": "DeviceState"
@@ -9240,6 +9351,28 @@
         ],
         "title": "PageLinkReply"
       },
+      "PairCodeResult": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "default": true
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "connected",
+              "needs_port"
+            ],
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "PairCodeResult"
+      },
       "PauseReply": {
         "properties": {
           "paused": {
@@ -9384,10 +9517,7 @@
           },
           "audio_codec": {
             "type": "string",
-            "enum": [
-              "raw",
-              "opus"
-            ],
+            "const": "raw",
             "title": "Audio Codec",
             "default": "raw"
           },
@@ -9516,6 +9646,11 @@
             "title": "Usb Stability Guard",
             "default": true
           },
+          "auto_connect_wireless": {
+            "type": "boolean",
+            "title": "Auto Connect Wireless",
+            "default": true
+          },
           "phone_footprint": {
             "additionalProperties": {
               "type": "string",
@@ -9566,6 +9701,16 @@
             ],
             "title": "Panic Hotkey",
             "default": "ctrl_alt_shift_h"
+          },
+          "show_hotkey": {
+            "type": "string",
+            "enum": [
+              "off",
+              "ctrl_alt_shift_o",
+              "ctrl_shift_f11"
+            ],
+            "title": "Show Hotkey",
+            "default": "ctrl_alt_shift_o"
           },
           "clipboard_mode": {
             "type": "string",
@@ -9640,6 +9785,11 @@
           "text": {
             "type": "string",
             "title": "Text"
+          },
+          "expires_in_s": {
+            "type": "integer",
+            "title": "Expires In S",
+            "default": 300
           }
         },
         "type": "object",
@@ -9928,6 +10078,11 @@
           "window_id": {
             "type": "string",
             "title": "Window Id"
+          },
+          "on_phone": {
+            "type": "boolean",
+            "title": "On Phone",
+            "default": false
           }
         },
         "type": "object",
@@ -10809,6 +10964,17 @@
               }
             ],
             "title": "Seamless Handoff"
+          },
+          "app_lock_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App Lock Enabled"
           },
           "locus": {
             "type": "string",

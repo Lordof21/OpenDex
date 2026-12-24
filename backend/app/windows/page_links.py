@@ -26,7 +26,6 @@ import re
 import time
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable
-from urllib.parse import urlsplit
 
 from ..privacy import host_only
 from ..web_address import MAX_URL_CHARS, URL_RE as _URL_RE, clean_https_url, site_of

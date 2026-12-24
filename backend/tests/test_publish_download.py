@@ -84,3 +84,32 @@ def test_old_prebuilt_vendor_files_do_not_block_a_publish_but_a_stale_jar_does(p
     os.utime(pub.RELEASE_DIR / "vendor" / "opendex-tools.jar", (old, old))
     with pytest.raises(RuntimeError, match="opendex-tools.jar"):
         pub.publish(since=time.time() - 3600)
+
+
+@pytest.mark.parametrize("platform, names", [
+    ("darwin", ["dmg/OpenDeX_0.1.0_aarch64.dmg"]),
+    ("linux", ["deb/OpenDeX_0.1.0_amd64.deb", "rpm/OpenDeX-0.1.0-1.x86_64.rpm", "appimage/OpenDeX_0.1.0_amd64.AppImage"]),
+])
+def test_the_other_systems_packages_are_collected_and_a_missing_one_stops(pub, platform, names):
+    for name in names:
+        path = pub.RELEASE_DIR / "bundle" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"package")
+    assert [p.name for p in pub.publish_posix(0, platform)] == [n.split("/")[1] for n in names]
+    path.unlink()
+    with pytest.raises(RuntimeError, match="tek dosya"):
+        pub.publish_posix(0, platform)
+
+
+def test_the_installer_that_asks_for_a_language_and_one_msi_per_language_are_published(pub):
+    (pub.TAURI_DIR / "tauri.conf.json").write_text(
+        '{"version": "0.1.0", "bundle": {"targets": ["nsis", "msi"], "windows": {"wix": {"language": ["en-US", "tr-TR"]}}}}', encoding="utf-8"
+    )
+    (pub.RELEASE_DIR / "bundle" / "msi" / "OpenDeX_0.1.0_x64_en-US.msi").write_bytes(b"msi")
+    with pytest.raises(RuntimeError, match="setup.exe"):
+        pub.publish(since=0)
+    (pub.RELEASE_DIR / "bundle" / "nsis").mkdir()
+    (pub.RELEASE_DIR / "bundle" / "nsis" / "OpenDeX_0.1.0_x64-setup.exe").write_bytes(b"setup")
+    pub.publish(since=0)
+    sums = (pub.DOWNLOAD_DIR / "SHA256SUMS.txt").read_text(encoding="utf-8")
+    assert all(name in sums for name in ("x64-setup.exe", "x64_en-US.msi", "x64_tr-TR.msi", "portable.zip"))

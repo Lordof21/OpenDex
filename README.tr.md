@@ -56,7 +56,7 @@ telefonun ekranına verip geri alabilirsiniz. Telefona uygulama kurulmaz, root g
 <td><img src="docs/images/live/media-center.webp" alt="Çalan parça ve diğer akışlarla medya merkezi"><br><b>Medya Merkezi.</b> Telefonda çalanı yönet, tüm akışları tek tıkla duraklat.</td>
 </tr>
 <tr>
-<td><img src="docs/images/live/notifications.webp" alt="Takvimli bildirim merkezi"><br><b>Bildirimler.</b> Uygulamaya göre gruplanır; masaüstünden aç ya da yanıtla.</td>
+<td><img src="docs/images/live/notifications.webp" alt="Takvimli bildirim merkezi"><br><b>Bildirimler.</b> Uygulamaya göre gruplanır; tek tıkla ilgili mesaj uygulamasında açılır.</td>
 <td><img src="docs/images/live/phone-load.webp" alt="Sıcaklık ve işlemci grafikleriyle telefon yükü paneli"><br><b>Telefon Yükü.</b> CPU, sıcaklık ve OpenDeX'in telefondan ne istediği, sade dille.</td>
 </tr>
 <tr>
@@ -69,17 +69,29 @@ telefonun ekranına verip geri alabilirsiniz. Telefona uygulama kurulmaz, root g
 
 **Windows (x64)** — [Releases sayfasından](https://github.com/Lordof21/OpenDex/releases/latest) (sağlama toplamları `SHA256SUMS.txt` içinde):
 
-* `OpenDeX_0.1.0_x64_tr-TR.msi` — kurulum paketi
-* `OpenDeX_0.1.0_windows-x64_portable.zip` — zip'i açıp `opendex.exe`'yi çalıştırın
+* `OpenDeX_<sürüm>_x64_tr-TR.msi` — kurulum paketi
+* `OpenDeX_<sürüm>_windows-x64_portable.zip` — zip'i açıp `opendex.exe`'yi çalıştırın
 
-Sürümler **imzasızdır**; SmartScreen uyarabilir (*Ek bilgi → Yine de çalıştır*).
+Sürümler şimdilik **imzasızdır**; Windows kurulumu bir kez mavi *Windows kişisel bilgisayarınızı korudu* penceresiyle durdurabilir: *Ek bilgi*'ye, sonra *Yine de çalıştır*'a basın. İndirdiğinizi `SHA256SUMS.txt` ile doğrulayın. Bkz. [Kod imzalama politikası](#kod-imzalama-politikası).
 
 > **Beğendin mi?** [⭐ Yıldız](https://github.com/Lordof21/OpenDex/stargazers) başkalarının OpenDeX'i bulmasını sağlar, bir [☕ kahve](https://github.com/sponsors/Lordof21) de sıradaki güncellemenin yakıtı olur. Teşekkürler!
 
+## Kod imzalama politikası
+
+OpenDeX, açık kaynak projeler için ücretsiz kod imzalamayı [SignPath Foundation](https://signpath.org/)'dan almak için başvuruda. **Bu verilene kadar Windows sürümleri imzasızdır** (SmartScreen uyarır; indirmeyi doğrulamak için `SHA256SUMS.txt` içindeki sağlama toplamlarına bakın). Verildiğinde kurulum paketi ve portable paketteki çalıştırılabilir dosyalar SignPath Foundation adına verilen bir sertifikayla imzalanacak ve bu bölüm şöyle olacak: *Ücretsiz kod imzalama [SignPath.io](https://signpath.io) tarafından, sertifika [SignPath Foundation](https://signpath.org) tarafından sağlanmaktadır.*
+
+İmzalı bir sürüm şöyle yapılır (iş akışı: [`.github/workflows/release.yml`](.github/workflows/release.yml)):
+
+* İmzaya yalnızca bu deponun bir etiketinden GitHub Actions'ın ürettiği derleme gönderilir; yani imzalanan, kaynak kodun ürettiğidir. Bir geliştiricinin bilgisayarında yapılan derleme asla imzalanmaz.
+* **Roller:** tek bakımcı, [@Lordof21](https://github.com/Lordof21), imza isteğinin hem yazarı, hem gözden geçireni, hem onaylayanıdır. Her sürümün imzası elle onaylanır. İki hesapta da çok adımlı doğrulama açıktır.
+* Yalnızca OpenDeX'in kendi dosyaları (uygulama, backend, kurulum paketi) imzalanır. Üçüncü taraf dosyalar bu sertifikayla asla imzalanmaz.
+
+**Gizlilik.** OpenDeX telefonunuzla kendi bilgisayarınızda `adb` üzerinden konuşur; hesap, telemetri ya da analiz yoktur. İnternete kendiliğinden yaptığı tek istek, Güncellemeler penceresinin `api.github.com`'dan bu deponun sürüm listesini istemesidir (yalnızca okuma; sizin ya da telefonunuzun hiçbir bilgisi gönderilmez; `OPENDEX_UPDATE_CHECK=0` kapatır). "adb kur" Google'ın platform-tools paketini yalnızca düğmeye bastığınızda indirir. Ayrıca bkz. [güvenlik modeli](docs/SECURITY_MODEL.md).
+
 ## Başlangıç
 
-1. Android **platform-tools** (`adb`) kurun, telefonda **USB hata ayıklamayı** açın.
-2. OpenDeX'i kurun, telefonu takın, istemi onaylayın.
+1. Telefonda **USB hata ayıklamayı** açın (*Ayarlar → Telefon hakkında*, *Yapı numarası*na yedi kez dokunun, sonra *Geliştirici seçenekleri*). Android 11 veya üstü.
+2. OpenDeX'i kurun, telefonu takın, telefondaki istemi onaylayın. Bilgisayarda `adb` yok mu? OpenDeX tek tıkla kurmayı önerir.
 3. OpenDeX'i açıp bir uygulama seçin. Kablo yok mu? Eşleştirme penceresi Wi-Fi üzerinden QR / kodla eşleştirir.
 
 Ayrıntılar: **[docs/INSTALL.md](docs/INSTALL.md)** (İngilizce). Kaynaktan çalıştırma: **[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)**.

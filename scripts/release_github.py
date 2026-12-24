@@ -38,7 +38,9 @@ API = "https://api.github.com"
 UPLOADS = "https://uploads.github.com"
 FALLBACK_REPO = "Lordof21/OpenDex"
 CONNECTION_ATTEMPTS = 4
-CONTENT_TYPES = {".zip": "application/zip", ".msi": "application/x-msi", ".txt": "text/plain"}
+CONTENT_TYPES = {".zip": "application/zip", ".exe": "application/vnd.microsoft.portable-executable", ".msi": "application/x-msi", ".txt": "text/plain", ".dmg": "application/x-apple-diskimage",
+                 ".deb": "application/vnd.debian.binary-package", ".rpm": "application/x-rpm", ".AppImage": "application/octet-stream"}
+PACKAGES = tuple(suffix for suffix in CONTENT_TYPES if suffix != ".txt")
 
 
 def parse_repo(remote_url: str) -> str:
@@ -126,10 +128,10 @@ def _sha256(path: pathlib.Path) -> str:
 
 
 def collect_assets(download_dir: pathlib.Path) -> list[pathlib.Path]:
-    """The files to upload. Refuses to ship when SHA256SUMS.txt does not describe exactly the zip/msi next to it (a stale or half-written
+    """The files to upload. Refuses to ship when SHA256SUMS.txt does not describe exactly the packages next to it (a stale or half-written
     download/ would publish files whose checksums do not match)."""
     sums_file = download_dir / "SHA256SUMS.txt"
-    shipped = sorted(p for p in download_dir.glob("*") if p.suffix in (".zip", ".msi")) if download_dir.is_dir() else []
+    shipped = sorted(p for p in download_dir.glob("*") if p.suffix in PACKAGES) if download_dir.is_dir() else []
     if not shipped or not sums_file.is_file():
         raise RuntimeError(f"{download_dir} içinde yüklenecek derleme yok — önce derle_tam.bat çalıştır.")
     listed = {}
@@ -176,7 +178,7 @@ def release(tag: str, assets: list[pathlib.Path], notes: str, draft: bool, repo:
 
 def default_notes(assets: list[pathlib.Path]) -> str:
     sums = next(p for p in assets if p.name == "SHA256SUMS.txt").read_text(encoding="utf-8").strip()
-    return "Windows (x64): installer (.msi) or portable (.zip). SHA-256 checksums:\n\n```\n" + sums + "\n```"
+    return "Windows (x64): the setup .exe (asks for its language), .msi (en / tr) or the portable .zip. macOS: .dmg. Linux: .deb, .rpm or .AppImage. SHA-256 checksums:\n\n```\n" + sums + "\n```"
 
 
 def main(argv: list[str] | None = None) -> int:

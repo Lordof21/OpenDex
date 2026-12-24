@@ -20,6 +20,7 @@ Intentions, not promises. Items marked ⚠ are known gaps that the documentation
 
 ## Features
 
+* **Native Rust video decoder & renderer for popped-out (PiP) windows**: replace the per-window WebView2 video pipeline in popped-out app windows with a native Rust Media Foundation (`DXVA`) + Direct3D 11 (`D3D11` / `DirectComposition`) surface, keeping the React/WebView2 UI for the main DeX desktop and settings while cutting ~80–150 MB of RAM per open popped-out window and lowering frame latency.
 * **Send PC links to OpenDeX / phone (post-0.9.5)**:
   * *Zero-setup (first)*: a global shortcut (e.g. `Ctrl+Alt+O`) to open the PC clipboard's `https://` link directly in a DeX window or on the phone from any browser/app, plus an optional quiet mini-prompt (5–6 s) when copying a link on the PC (`DeX'te aç | Telefonda aç`).
   * *Windows Share Target*: register OpenDeX as a Windows Share target so Edge/Chrome's Share menu and the Windows 11 share sheet can send URLs directly.
@@ -27,5 +28,5 @@ Intentions, not promises. Items marked ⚠ are known gaps that the documentation
 * **Game mode** for mirror windows — the product requirements are in [design/GAME_MODE.md](design/GAME_MODE.md). Phase 0 (no finger ever stays stuck after a focus loss or a dropped
   connection, the on-screen D-pad fix) is done; pointer capture, the game bar, key-map profiles and gamepad are not.
 * More candidates, by kind of user (clipboard sync, scenes, per-window recording, a first-run wizard…): [PRODUCT_IDEAS.md](PRODUCT_IDEAS.md).
-* Opus audio (the setting exists, the path does not).
+* Opus audio (a saved *Opus* setting falls back to raw sound; the path does not exist yet).
 * More than one phone at a time.

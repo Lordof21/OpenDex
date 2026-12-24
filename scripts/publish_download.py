@@ -4,8 +4,9 @@ download/ holds what a user downloads. It is a build output, NOT committed (.git
 GitHub Release (derle_tam.bat --release):
   * OpenDeX_<version>_windows-x64_portable.zip — the app folder as the installer ships it (the Tauri exe, its sidecar and vendor/),
     unzipped it runs as-is: the folder layout is the one `tauri build` leaves in frontend/src-tauri/target/release;
-  * OpenDeX_<version>_x64_<wix-language>.msi — the installer `tauri build` wrote for the language in tauri.conf.json;
-  * SHA256SUMS.txt — the checksums of both, in `sha256sum` format.
+  * OpenDeX_<version>_x64-setup.exe — the installer that asks for its language (when tauri.conf.json has "nsis" as a target);
+  * OpenDeX_<version>_x64_<wix-language>.msi — one per language in tauri.conf.json;
+  * SHA256SUMS.txt — the checksums of them all, in `sha256sum` format.
 
 Every file is taken from THIS build only: a file older than the build's start means the step it comes from did not run
 (e.g. --skip-backend keeps an old sidecar), and the publish stops instead of shipping it.
@@ -17,6 +18,7 @@ import json
 import os
 import pathlib
 import shutil
+import sys
 import tempfile
 import zipfile
 
@@ -35,9 +37,15 @@ def _tauri_conf() -> dict:
     return json.loads((TAURI_DIR / "tauri.conf.json").read_text(encoding="utf-8"))
 
 
-def _msi_name(conf: dict) -> str:
-    lang = conf.get("bundle", {}).get("windows", {}).get("wix", {}).get("language", "en-US")
-    return f"OpenDeX_{conf['version']}_x64_{lang}.msi"
+def _installers(conf: dict) -> list[pathlib.Path]:
+    """The Windows installers this configuration makes `tauri build` write."""
+    bundle = conf.get("bundle", {})
+    languages = bundle.get("windows", {}).get("wix", {}).get("language", "en-US")
+    languages = [languages] if isinstance(languages, str) else list(languages)
+    paths = [RELEASE_DIR / "bundle" / "msi" / f"OpenDeX_{conf['version']}_x64_{lang}.msi" for lang in languages]
+    if "nsis" in bundle.get("targets", ()):
+        paths.insert(0, RELEASE_DIR / "bundle" / "nsis" / f"OpenDeX_{conf['version']}_x64-setup.exe")
+    return paths
 
 
 def _portable_name(conf: dict) -> str:
@@ -100,17 +108,40 @@ def build_portable_zip(target: pathlib.Path, since: float, conf: dict) -> None:
             tmp.unlink()
 
 
+# What `tauri build` leaves under target/release/bundle on the other systems, one file each.
+POSIX_PACKAGES = {"darwin": ("dmg/*.dmg",), "linux": ("deb/*.deb", "rpm/*.rpm", "appimage/*.AppImage")}
+
+
+def publish_posix(since: float, platform: str = sys.platform) -> list[pathlib.Path]:
+    """macOS / Linux: the packages of this build into download/. The checksums are written once, over the files of every system, by the
+    release job."""
+    copied = []
+    for pattern in POSIX_PACKAGES["darwin" if platform == "darwin" else "linux"]:
+        found = [p for p in (RELEASE_DIR / "bundle").glob(pattern) if p.stat().st_mtime + CLOCK_SLACK_S >= since]
+        if len(found) != 1:
+            raise RuntimeError(f"bundle/{pattern}: bu derlemeden tek dosya beklenirken {len(found)} bulundu")
+        DOWNLOAD_DIR.mkdir(exist_ok=True)
+        copied.append(pathlib.Path(shutil.copy2(found[0], DOWNLOAD_DIR / found[0].name.replace(" ", "_"))))
+    return copied
+
+
 def publish(since: float) -> None:
-    """Writes the portable zip, the installer and SHA256SUMS.txt into download/. `since`: the build's start (time.time())."""
+    """Writes the portable zip, the installers and SHA256SUMS.txt into download/. `since`: the build's start (time.time())."""
+    if sys.platform != "win32":
+        for path in publish_posix(since):
+            print(f"[download]   {path.name}  {path.stat().st_size / 1e6:.1f} MB")
+        return
     conf = _tauri_conf()
-    msi_src = RELEASE_DIR / "bundle" / "msi" / _msi_name(conf)
-    _fresh(msi_src, since)
+    installers = _installers(conf)
+    for path in installers:
+        _fresh(path, since)
 
     DOWNLOAD_DIR.mkdir(exist_ok=True)
     build_portable_zip(DOWNLOAD_DIR / _portable_name(conf), since, conf)
-    shutil.copy2(msi_src, DOWNLOAD_DIR / msi_src.name)
+    for path in installers:
+        shutil.copy2(path, DOWNLOAD_DIR / path.name)
 
-    shipped = sorted(p for p in DOWNLOAD_DIR.iterdir() if p.suffix in (".zip", ".msi"))
+    shipped = sorted(p for p in DOWNLOAD_DIR.iterdir() if p.suffix in (".zip", ".msi", ".exe"))
     sums = "".join(f"{_sha256(p)}  {p.name}\n" for p in shipped)
     (DOWNLOAD_DIR / "SHA256SUMS.txt").write_text(sums, encoding="utf-8", newline="\n")
 

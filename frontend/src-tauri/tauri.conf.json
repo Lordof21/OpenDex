@@ -24,12 +24,12 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: http://127.0.0.1:8710; font-src 'self' data:; media-src 'self' blob: http://127.0.0.1:8710; worker-src 'self' blob:; connect-src 'self' http://127.0.0.1:8710 ws://127.0.0.1:8710 http://ipc.localhost http://*.localhost ws://*.localhost; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: http://127.0.0.1:8710; font-src 'self' data:; media-src 'self' blob: http://127.0.0.1:8710; worker-src 'self' blob:; connect-src 'self' ipc: http://127.0.0.1:8710 ws://127.0.0.1:8710 http://ipc.localhost http://*.localhost ws://*.localhost; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
     }
   },
   "bundle": {
     "active": true,
-    "targets": ["msi", "dmg"],
+    "targets": ["nsis", "msi", "dmg"],
     "externalBin": ["binaries/opendex-backend"],
     "icon": ["icons/icon.ico", "icons/icon.png"],
     "resources": {
@@ -39,8 +39,13 @@
       "../../LICENSES/": "LICENSES/"
     },
     "windows": {
+      "nsis": {
+        "installMode": "perMachine",
+        "displayLanguageSelector": true,
+        "languages": ["English", "Turkish", "German", "Spanish", "French", "Italian", "Japanese", "Korean", "Dutch", "PortugueseBR", "Russian", "Ukrainian", "Vietnamese", "SimpChinese", "TradChinese"]
+      },
       "wix": {
-        "language": "tr-TR"
+        "language": ["en-US", "tr-TR"]
       }
     }
   }

@@ -5,7 +5,30 @@ is in `git log` (mostly in Turkish).
 
 ## [Unreleased]
 
-## [0.9.5] - not published yet
+### Added
+
+- **Windows survive a dropped connection.** When the link to the phone breaks, the patched scrcpy server keeps each app's display alive for 20 seconds; the app is moved from the old display to the new one instead of being closed and started again. A restart of the phone's own adb service still ends the server, and an app can then rebuild its page.
+- **Pairing says where it is.** The QR code is good for five minutes and renews itself while it is on screen; *scanned, connecting*, *expired* and *failed* are shown, with a new code or the 6-digit code one click away. The 6-digit code finds the phone and connects in one step.
+- **A known phone connects by itself** when it appears on the Wi-Fi (*Settings › Connect to a phone I know by itself*). Not when several phones are paired, and not after you disconnected it yourself.
+- **"Allow USB debugging" is said in large letters** on the start screen and in *Connect a device* while the phone is waiting for it; after 20 seconds without any phone the three usual causes are listed.
+- **An app being opened shows it**: a ring at once, its name after a second, a hint about a lock or a permission after ten. A failure offers *Try again*.
+- **The X asks once** whether OpenDeX should keep running in the tray or quit, and remembers it. The tray menu tells *Release the phone and wait* from *Quit*.
+- **Ctrl+Tab switches windows**, last used first (Windows keeps Alt+Tab for itself). **F1** lists every shortcut. A system-wide key (*Ctrl+Alt+Shift+O*, can be changed) brings OpenDeX in front or hides it.
+- **Settings open on one page** with the twelve used most; *Advanced* shows the rest, and the search reaches all of it. The interface's language and size (100 / 115 / 130 %) are in *Settings › Appearance*.
+- **A Windows installer that asks for its language** (15 of them), and the .msi in English and Turkish.
+
+### Changed
+
+- The first connection is one screen: only what is wrong with the setup, two notes about the phone, and *Open your first app*. A new version and the 2.4 GHz hint wait for the next session.
+- The tray menu, start-up messages and the app lock's messages follow the interface's language; the backend sends reasons, not sentences.
+- Settings are named after what they do: *Dynamic DP* is *Fit content*, *Flex DP lock* is *Keep text size while resizing*, *Pre-landing* is *Resize before moving to the phone*.
+- Nothing but badges and chart figures is written smaller than 11 px.
+
+### Fixed
+
+- Battery, volume and Wi-Fi no longer show made-up values before the phone has answered.
+
+## [0.9.5] - 2026-12
 
 ### Added
 

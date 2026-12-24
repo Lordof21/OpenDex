@@ -12,7 +12,7 @@ OpenDeX is a **desktop app plus a helper on the phone**. Nothing is installed on
 |---|---|
 | **Computer** | Windows 10/11 is the supported desktop. The Tauri packaging also targets macOS (`.dmg`) but that build has not been verified. Linux can run the backend and tests but there is no packaged app. |
 | **adb** | Google's *Android platform-tools* (`adb`). OpenDeX does **not** bundle it, but it looks for one at every start (`PATH`, `OPENDEX_ADB_PATH`, the file you picked, the Android SDK) and, when the computer has none, the start-up screen offers **Otomatik kur**: Google's official package is downloaded, checked against the checksum in Google's own manifest and kept in `~/.opendex/platform-tools` — nothing else on the system changes ([CONFIGURATION.md](CONFIGURATION.md)). |
-| **Phone** | **Android 10 (API 29) or newer.** Developer options on, **USB debugging** on. For wireless: Android 11+ *Wireless debugging*. Full feature set — per-app audio — needs **Android 13+** (below). |
+| **Phone** | **Android 11 (API 30) or newer.** Developer options on, **USB debugging** on. For wireless: *Wireless debugging*. Full feature set — per-app audio — needs **Android 13+** (below). |
 | **Cable or Wi-Fi** | USB for the lowest latency; Wi-Fi (same network, not a hotspot hosted *by the phone*) works too. |
 | **WebView** | Windows: Microsoft Edge WebView2 (present on Windows 11 and current Windows 10). It must be able to decode H.264/HEVC (WebCodecs); OpenDeX tells you at start-up if it cannot. |
 
@@ -20,8 +20,7 @@ OpenDeX is a **desktop app plus a helper on the phone**. Nothing is installed on
 
 | Android | Mirror windows (virtual displays) | Audio | Notes |
 |---|---|---|---|
-| 10 (API 29) | ✔ | — | Minimum: launching an app on a virtual display needs API 29. |
-| 11–12 (30–32) | ✔ | one **session** stream (all phone sound, scrcpy's audio capture) | Wireless debugging and QR pairing start at 11. |
+| 11–12 (30–32) | ✔ | one **session** stream (all phone sound, scrcpy's audio capture) | Minimum. Wireless debugging and QR pairing start at 11 too. |
 | **13+ (33+)** | ✔ | **per-app audio**: route each app to *Phone* / *DeX* / *Both*, with the cross-device sync | The `AudioPolicy` playback capture used for it needs API 33. |
 
 Smaller differences: from Android 12 (API 31) OpenDeX can restart just an app's *process* in place after a density change; before it, the app is relaunched.
@@ -30,8 +29,7 @@ Smaller differences: from Android 12 (API 31) OpenDeX can restart just an app's 
 
 1. **adb** is optional at this point: if you already have it, nothing to do; if not, OpenDeX offers to install it the first time it starts (step 3).
 2. Download the installer from the repository's **Releases** page and run it.
-   *(No release has been published yet. Until then, build it yourself — [BUILD_AND_RELEASE.md](BUILD_AND_RELEASE.md) — or run
-   from source — [DEVELOPMENT.md](DEVELOPMENT.md).)*
+   *(To build it yourself: [BUILD_AND_RELEASE.md](BUILD_AND_RELEASE.md); to run it from source: [DEVELOPMENT.md](DEVELOPMENT.md).)*
 3. Start **OpenDeX**. Without adb on the computer the start-up screen says so and offers three ways on: **Otomatik kur** (one click, ≈ 8 MB), **Kurulu olanı seç…** (an adb you already have somewhere) or Google's official page; installing one yourself is noticed without a click. Nothing is installed unless you press the button.
 
 ## Prepare the phone
@@ -39,7 +37,8 @@ Smaller differences: from Android 12 (API 31) OpenDeX can restart just an app's 
 1. **Settings → About phone →** tap *Build number* seven times (Developer options appear).
 2. **Settings → System → Developer options →** turn on **USB debugging**. On some phones (Xiaomi/HyperOS and a few others) also
    turn on the *"USB debugging (Security settings)"* switch — without it, injected touch is refused.
-3. Optional, for cable-free use (Android 11+): turn on **Wireless debugging**.
+3. Optional, for cable-free use: turn on **Wireless debugging**. Pair once (*Connect a device › Wireless*); from then on OpenDeX connects
+   by itself when that phone appears on the network (*Settings › Power & device* turns this off).
 
 ## First run
 
@@ -86,7 +85,7 @@ Switch it off in *Updates → Settings*, or for the whole installation with `OPE
 
 ## Uninstall
 
-Uninstall the app from Windows' *Apps* list, delete `~/.opendex/`, and (optionally) remove the files listed above from the phone.
+First press **Hand all back to the phone** in *Settings › Phone settings* (it undoes what OpenDeX changed on the phone, below). Then uninstall the app from Windows' *Apps* list, delete `~/.opendex/`, and (optionally) remove the files listed above from the phone.
 
 **Heads-up:** to make freeform windows work, OpenDeX turns on a few Android *developer* multi-window settings on the phone
 (`enable_freeform_support`, `force_resizable_activities`, …). They **stay on** after you uninstall. They are harmless to most people but not
