@@ -10,6 +10,9 @@ export const BOOT_STEP_IDS = ['core', 'device', 'daemon', 'services'];
 
 const TRANSPORT_LABEL = { usb: 'USB', wireless: 'Wi‑Fi' };
 
+const PHONE_PENDING = new Set(['searching', 'unauthorized']);
+const NO_PHONE = new Set(['waiting', 'offline']);
+
 function deviceName(snapshot) {
   const transport = TRANSPORT_LABEL[snapshot.transport] ?? null;
   return [snapshot.model, transport].filter(Boolean).join(' · ') || t('common.telefon_2');
@@ -32,6 +35,9 @@ function deviceStep(snapshot) {
   if (adbMissing(snapshot)) return waitingForAdb();
   switch (snapshot.device) {
     case 'waiting': return { status: 'skipped', detail: t('startup.bagli_telefon_yok_eslestirme_ekrani') };
+    // Plugged in, but the phone has not said yes yet: the user has something to do, so the boot waits for it (BootSplash's limit).
+    case 'unauthorized': return { status: 'active', detail: t('pair.usb_allow') };
+    case 'offline': return { status: 'warn', detail: t('pair.usb_offline') };
     case 'binding':
       // The link is up once the daemon phase began (adb lists the phone, its identity was read): one step at a time.
       return snapshot.daemon === 'idle'
@@ -44,8 +50,8 @@ function deviceStep(snapshot) {
 
 function daemonStep(snapshot) {
   if (adbMissing(snapshot)) return waitingForAdb();
-  if (!snapshot || snapshot.device === 'searching') return { status: 'pending', detail: t('startup.telefon_bekleniyor') };
-  if (snapshot.device === 'waiting') return { status: 'skipped', detail: t('startup.telefon_baglaninca_baslar') };
+  if (!snapshot || PHONE_PENDING.has(snapshot.device)) return { status: 'pending', detail: t('startup.telefon_bekleniyor') };
+  if (NO_PHONE.has(snapshot.device)) return { status: 'skipped', detail: t('startup.telefon_baglaninca_baslar') };
   const of = snapshot.daemon_attempts || 3;
   switch (snapshot.daemon) {
     case 'checking':
@@ -67,8 +73,8 @@ function daemonStep(snapshot) {
 
 function servicesStep(snapshot) {
   if (adbMissing(snapshot)) return waitingForAdb();
-  if (!snapshot || snapshot.device === 'searching') return { status: 'pending', detail: t('startup.bekliyor') };
-  if (snapshot.device === 'waiting') return { status: 'skipped', detail: t('startup.telefon_baglaninca_baslar') };
+  if (!snapshot || PHONE_PENDING.has(snapshot.device)) return { status: 'pending', detail: t('startup.bekliyor') };
+  if (NO_PHONE.has(snapshot.device)) return { status: 'skipped', detail: t('startup.telefon_baglaninca_baslar') };
   if (snapshot.services === 'ready') return { status: 'done', detail: t('common.hazir') };
   if (snapshot.services === 'starting') return { status: 'active', detail: t('startup.baslatiliyor') };
   return { status: 'pending', detail: t('startup.daemon_bekleniyor') };
@@ -106,7 +112,7 @@ export function bootSteps(core, snapshot) {
   if (core === 'error') headline = t('startup.arka_uc_servisine_ulasilamadi');
   else if (core === 'untrusted') headline = parts.core.detail;
   else if (blocked) headline = t('startup.adb_gerekli');
-  else if (done) headline = parts.device.status === 'skipped' ? t('startup.masaustu_hazir_telefon_bekleniyor') : t('startup.masaustu_hazir');
+  else if (done) headline = NO_PHONE.has(snapshot.device) ? t('startup.masaustu_hazir_telefon_bekleniyor') : t('startup.masaustu_hazir');
   else headline = current ? `${current.label}: ${current.detail}` : t('startup.baslatiliyor');
 
   return { steps, progress: done ? 100 : progress, headline, done, blocked };

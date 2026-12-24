@@ -4,7 +4,10 @@ import { Grip } from 'lucide-react';
 
 import { TaskbarApp } from '../TaskbarApp.jsx';
 import { OverflowButton } from '../TaskbarOverflow.jsx';
-import { TASKBAR_GAP_PX, isWindowActive } from '../taskbarModel.js';
+import AppIcon from '../../ui/AppIcon.jsx';
+import { OpeningRing } from '../../window/OpeningRing.jsx';
+import { useWindowStore } from '../../window/windowStore.js';
+import { TASKBAR_GAP_PX, TASKBAR_ICON_PX, isWindowActive } from '../taskbarModel.js';
 import { t as tt } from '../../i18n/index.js';
 import { SETTINGS_TASK_ID } from './taskIds.js';
 import { TaskbarButton } from './trayParts.jsx';
@@ -15,6 +18,8 @@ export default function TaskbarStrip({
   settingsFocused, settingsMinimized, unreadByPackage, surface, appMenu, reorder, launchApp, openAppMenu, showPreview,
   schedulePreviewClose, toggleOverflow,
 }) {
+  const openingApps = useWindowStore((s) => s.openingApps);
+  const opening = Object.entries(openingApps).filter(([pkg]) => !allApps.some((app) => app.id === pkg || app.package === pkg));
   return (
     <div
       className="flex min-w-0 items-center justify-center"
@@ -70,6 +75,15 @@ export default function TaskbarStrip({
             />
           );
         })}
+        {/* Being opened: a button of its own until the window (and its real button) is there. */}
+        {opening.map(([pkg, { name }]) => (
+          <span key={pkg} role="status" aria-label={tt('open.opening', { name })} data-tooltip={tt('open.opening', { name })} data-taskbar-opening={pkg} className="grid size-[44px] shrink-0 place-items-center">
+            <span className="relative grid place-items-center opacity-80">
+              <AppIcon pkg={pkg} displayName={name} size={TASKBAR_ICON_PX} />
+              <OpeningRing pkg={pkg} />
+            </span>
+          </span>
+        ))}
         {hiddenApps.length > 0 && (
           <OverflowButton
             count={hiddenApps.length}

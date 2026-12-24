@@ -74,6 +74,9 @@ export function createLifecycleSlice(set, get) {
   return {
     windows: [],
     nextZ: 1,
+    // package → { at, name } while its open request is on the way. Only something to draw: the guard against a second request
+    // is openingInFlight above.
+    openingApps: {},
 
     /**
      * Dosyalar penceresi (yalnız ön yüz). Başlatıcıdan açılış var olanı öne getirir (`forceNew` ile yenisi);
@@ -303,8 +306,6 @@ export function createLifecycleSlice(set, get) {
                 appLockPending: Boolean(s.appLockMap[app.package]?.isPending),
                 appLockMessage: s.appLockMap[app.package]?.message || '',
                 appLockPhase: s.appLockMap[app.package]?.phase || 'waiting',
-                appLockSince: s.appLockMap[app.package]?.since || 0,
-                appLockDynamic: Boolean(s.appLockMap[app.package]?.dynamic),
                 handoffToPhone: Boolean(s.handoffMap[app.package]?.isHandoff || s.handoffMap[handle.window_id]?.isHandoff),
                 handoffMessage: s.handoffMap[app.package]?.message || s.handoffMap[handle.window_id]?.message || '',
                 stealthPhase: Boolean(handle.stealth_phase),
@@ -317,10 +318,15 @@ export function createLifecycleSlice(set, get) {
       })();
 
       openingInFlight.set(app.package, promise);
+      set((s) => ({ openingApps: { ...s.openingApps, [app.package]: { at: Date.now(), name: app.display_name || appTitleFor(app.package) } } }));
       try {
         return await promise;
       } finally {
         openingInFlight.delete(app.package);
+        set((s) => {
+          const { [app.package]: _done, ...rest } = s.openingApps;
+          return { openingApps: rest };
+        });
       }
     },
 
@@ -392,6 +398,8 @@ export function createLifecycleSlice(set, get) {
             }
           }
           const goneIds = new Set(gone.map((w) => w.id));
+          const appLockEnabled = { ...s.appLockEnabled };
+          for (const bw of backendWindows) if (bw.app_lock_enabled != null) appLockEnabled[bw.package] = bw.app_lock_enabled;
           const updated = currentWindows
             .filter((w) => {
               if (w.isEcoWorkspace || goneIds.has(w.id)) return false;
@@ -533,8 +541,6 @@ export function createLifecycleSlice(set, get) {
               appLockPending: Boolean(s.appLockMap[bw.package]?.isPending || s.appLockMap[bw.window_id]?.isPending),
               appLockMessage: s.appLockMap[bw.package]?.message || s.appLockMap[bw.window_id]?.message || '',
               appLockPhase: s.appLockMap[bw.package]?.phase || s.appLockMap[bw.window_id]?.phase || 'waiting',
-              appLockSince: s.appLockMap[bw.package]?.since || s.appLockMap[bw.window_id]?.since || 0,
-              appLockDynamic: Boolean(s.appLockMap[bw.package]?.dynamic || s.appLockMap[bw.window_id]?.dynamic),
               handoffToPhone: Boolean(bw.handoff_to_phone),
               seamlessHandoff: bw.seamless_handoff ?? null,
               handoffMessage: '',
@@ -543,6 +549,7 @@ export function createLifecycleSlice(set, get) {
           });
 
           return {
+            appLockEnabled,
             windows: finalContainer ? [...updated, ...reconstructed, finalContainer] : [...updated, ...reconstructed],
             nextZ: Math.max(s.nextZ, ...backendWindows.map((b) => b.z_index || 0)) + 1,
           };

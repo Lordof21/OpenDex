@@ -3,7 +3,6 @@ import { Sparkles } from 'lucide-react';
 
 import { useNotificationStore } from '../../state/notificationStore.js';
 
-import { INITIAL_NOTIFICATIONS } from '../ClockCalendar.jsx';
 import { formatRelativeTime } from '../../desktop/notifications/timeUtils.js';
 import { t as tt } from '../../i18n/index.js';
 
@@ -14,7 +13,7 @@ export function useTaskbarNotifications() {
   const clearAll = useNotificationStore((s) => s.clearAll);
   const fetchNotifications = useNotificationStore((s) => s.fetchNotifications);
 
-  const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS);
+  const [notifications, setNotifications] = useState([]);
 
   // Sync real notifications if present
   useEffect(() => {

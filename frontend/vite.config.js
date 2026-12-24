@@ -82,6 +82,8 @@ export default defineConfig(({ command, mode }) => {
       }),
     ].filter(Boolean),
     define: {
+      // The version the page shows: package.json's, held equal to the app's by backend/tests/test_version_sync.py.
+      __APP_VERSION__: JSON.stringify(JSON.parse(fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf8')).version),
       __OPENDEX_DEV_TOKEN__:
         command === 'serve' && mode !== 'test' && devApiToken() ? JSON.stringify(devApiToken()) : 'undefined',
     },

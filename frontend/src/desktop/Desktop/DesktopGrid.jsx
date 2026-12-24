@@ -3,6 +3,7 @@ import { AnimatePresence } from 'framer-motion';
 import { Folder } from 'lucide-react';
 
 import AppIcon from '../../ui/AppIcon.jsx';
+import { OpeningRing } from '../../window/OpeningRing.jsx';
 import DesktopLoadingSkeleton from '../DesktopLoadingSkeleton.jsx';
 import { cn } from '../../lib/utils.js';
 import { t } from '../../i18n/index.js';
@@ -81,6 +82,7 @@ export default function DesktopGrid({
                             size={44}
                             version={iconVersions[entry.app.package] || iconEpoch}
                           />
+                          <OpeningRing pkg={entry.app.package} />
                         </div>
                       ) : (
                         <span className="relative grid size-11 place-items-center rounded-[12px] border border-border/80 bg-muted/80 text-foreground/85 shadow-sm liquid-edge overflow-hidden">
@@ -96,7 +98,7 @@ export default function DesktopGrid({
                             <Folder className="size-6 text-app-files" strokeWidth={1.9} />
                           )}
                           {entry.appIds && entry.appIds.length > 0 && (
-                            <span className="absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-primary-foreground shadow-sm">
+                            <span className="absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-primary-foreground shadow-sm">
                               {entry.appIds.length}
                             </span>
                           )}
@@ -120,10 +122,10 @@ export default function DesktopGrid({
                         onBlur={() => handleSaveRename(id)}
                         onClick={(e) => e.stopPropagation()}
                         onDoubleClick={(e) => e.stopPropagation()}
-                        className="w-full text-center text-[10.5px] font-medium leading-[13px] bg-popover text-foreground rounded border border-primary px-1 py-0.5 outline-none shadow-sm z-20"
+                        className="w-full text-center text-[11px] font-medium leading-[13px] bg-popover text-foreground rounded border border-primary px-1 py-0.5 outline-none shadow-sm z-20"
                       />
                     ) : (
-                      <span className="desktop-ink w-full truncate px-1 text-[10.5px] font-medium leading-[13px] select-none">
+                      <span className="desktop-ink w-full truncate px-1 text-[11px] font-medium leading-[13px] select-none">
                         {entry.name}
                       </span>
                     )}

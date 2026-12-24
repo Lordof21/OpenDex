@@ -39,6 +39,7 @@ export const useSystemStore = create((set, get) => ({
   settingsMaximized: false,
   settingsFocused: true,
   launchpadOpen: false,
+  shortcutsOpen: false,   // F1 (window/ShortcutsDialog.jsx)
   // DeX hızlı ayar paneli: görev çubuğu düğmesinden VEYA Ctrl+Alt+D'den açılır; tam ekran pencere
   // görev çubuğunu gizlediğinde de erişilebilir olması için sahibi Taskbar değil bu store'dur.
   dexQuickOpen: false,
@@ -47,14 +48,15 @@ export const useSystemStore = create((set, get) => ({
   batteryInfo: null, // { level, is_charging, charge_type, temperature_c, voltage_mv, health }
   batteryHealth: null, // the Battery page's report (GET /api/device/battery/health): health, charger, ETA, temperatures …
   hardwareStates: {
-    wifi: false,
-    bluetooth: false,
+    wifi: null,          // null: the phone has not said yet — shown as unknown, never as on or off
+    bluetooth: null,
     torch: false,
     mute: false,
     mobile_data: false,
     airplane_mode: false,
     // Phone panel: true | false, or null = not read yet / unreadable. Never fabricated.
     screen_on: null,
+    phone_locked: false, // the phone's own lock screen is up (apps behind the phone's app lock ask again)
   },
   displayPowerPending: false,
   // Multi-Channel Audio Mixer streams: Media (3), Ring (2), Notification (5), Alarm (4)
@@ -285,7 +287,7 @@ export const useSystemStore = create((set, get) => ({
     const timer = setTimeout(() => {
       set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
     }, options.durationMs ?? 5200);
-    const entry = { id, message, tone: options.tone, title: options.title, timer, onClick: options.onClick };
+    const entry = { id, message, tone: options.tone, title: options.title, timer, onClick: options.onClick, actionLabel: options.actionLabel };
     set((s) => ({
       toasts: existing ? s.toasts.map((t) => (t.id === id ? entry : t)) : [...s.toasts, entry],
     }));

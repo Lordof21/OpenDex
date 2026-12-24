@@ -68,11 +68,11 @@ export default function TaskbarTray({
 
         <SystemTrayButton
           className={PILL_BUTTON}
-          label={isWifiOn ? tt('taskbar.wi_fi_bagli') : tt('taskbar.wi_fi_kapali')}
+          label={isWifiOn === null ? `${tt('taskbar.wi_fi')}: ${tt('taskbar.bilinmiyor')}` : isWifiOn ? tt('taskbar.wi_fi_bagli') : tt('taskbar.wi_fi_kapali')}
           active={surface === 'quick' && quickView === 'wifi'}
           onClick={() => openQuick('wifi')}
         >
-          {isWifiOn ? <Wifi /> : <WifiOff />}
+          {isWifiOn === false ? <WifiOff /> : <Wifi className={cn(isWifiOn === null && 'opacity-40')} />}
         </SystemTrayButton>
 
         <SystemTrayButton
@@ -84,23 +84,26 @@ export default function TaskbarTray({
           <Signal />
         </SystemTrayButton>
 
-        <SystemTrayButton
-          // Sabit genişlik: yüzde 99 → 100 olunca (ve rakam sayısı değişince) soldaki her şey kaymasın.
-          className={cn(PILL_BUTTON, 'w-10 gap-0.5 px-0')}
-          label={tt('taskbar.pil_yuzde_batterypercent_value', { batteryPercent, value: batteryInfo?.is_charging ? tt('taskbar.sarj_oluyor') : 'pilde' })}
-          active={surface === 'quick' && quickView === 'battery'}
-          onClick={() => openQuick('battery')}
-        >
-          <BatteryGlyph percent={batteryPercent} charging={Boolean(batteryInfo?.is_charging)} />
-          <span
-            className={cn(
-              'font-mono text-[10px] font-semibold tabular-nums',
-              !batteryInfo?.is_charging && batteryPercent <= 20 && 'text-destructive'
-            )}
+        {/* No phone, no figure: a battery is drawn only when the phone told its level. */}
+        {batteryPercent !== null && (
+          <SystemTrayButton
+            // Sabit genişlik: yüzde 99 → 100 olunca (ve rakam sayısı değişince) soldaki her şey kaymasın.
+            className={cn(PILL_BUTTON, 'w-10 gap-0.5 px-0')}
+            label={tt('taskbar.pil_yuzde_batterypercent_value', { batteryPercent, value: batteryInfo?.is_charging ? tt('taskbar.sarj_oluyor') : tt('taskbar.pilde') })}
+            active={surface === 'quick' && quickView === 'battery'}
+            onClick={() => openQuick('battery')}
           >
-            {batteryPercent}
-          </span>
-        </SystemTrayButton>
+            <BatteryGlyph percent={batteryPercent} charging={Boolean(batteryInfo?.is_charging)} />
+            <span
+              className={cn(
+                'font-mono text-[11px] font-semibold tabular-nums',
+                !batteryInfo?.is_charging && batteryPercent <= 20 && 'text-destructive'
+              )}
+            >
+              {batteryPercent}
+            </span>
+          </SystemTrayButton>
+        )}
       </div>
 
       <TrayDivider />

@@ -98,8 +98,8 @@ export default function Taskbar({ windowSize = { width: 1920, height: 1080 } }) 
   const menuOriginRef = useRef(null);
 
   // Hardware states and Volume integration
-  const isWifiOn = hardwareStates?.wifi !== false;
-  const isBtOn = hardwareStates?.bluetooth !== false;
+  const isWifiOn = hardwareStates?.wifi ?? null;
+  const isBtOn = hardwareStates?.bluetooth ?? null;
   // Oturumun uygulamasına git: açıksa öne getir / küçültülmüşse geri yükle (zaten ön plandaysa dokunma — `launchApp`
   // etkin pencereyi küçültür, burada istenen bu değil); kapalıysa aç. Panel kapanır.
   const handleOpenMediaApp = (pkg) => {
@@ -315,7 +315,7 @@ export default function Taskbar({ windowSize = { width: 1920, height: 1080 } }) 
     }
   };
 
-  const batteryPercent = batteryInfo?.level ?? 68;
+  const batteryPercent = batteryInfo?.level ?? null;
 
   const hasFullscreenWindow = windows.some((w) => w.fullscreen && !w.minimized);
 

@@ -4,13 +4,14 @@ import { Folder, Plus, Search, X } from 'lucide-react';
 import AppIcon from '../../ui/AppIcon.jsx';
 import Button from '../../ui/Button.jsx';
 import { Dialog } from '../../ui/Dialog.jsx';
+import { openApp } from '../../window/openApp.js';
 import { appTitleFor } from '../appRegistry.js';
 import { t } from '../../i18n/index.js';
 
 /** The open folder: its name, its apps, and the picker that adds apps to it. */
 export default function DesktopFolderDialog({
   activeFolder, setActiveFolder, renameFolder, showAddAppPicker, setShowAddAppPicker, folderAppSearch, setFolderAppSearch,
-  apps, addAppToFolder, removeAppFromFolder, openWindow,
+  apps, addAppToFolder, removeAppFromFolder,
 }) {
   return (
     <Dialog open={Boolean(activeFolder)} onClose={() => setActiveFolder(null)} label={t('common.klasor')} className="max-w-lg overflow-hidden rounded-[24px]">
@@ -119,7 +120,7 @@ export default function DesktopFolderDialog({
                             key={pkg}
                             className="group/folderapp relative flex flex-col items-center justify-center p-2 rounded-xl hover:bg-accent/50 transition-colors cursor-pointer"
                             onClick={() => {
-                              openWindow(app);
+                              openApp(app);
                               setActiveFolder(null);
                             }}
                           >

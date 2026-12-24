@@ -161,7 +161,7 @@ describe('BatteryDetail — nothing is invented', () => {
   it('an old phone helper is named as the reason the details are missing', () => {
     useSystemStore.setState({ batteryHealth: { ok: true, limited: true, level: 61, status: 'discharging', capacity: {}, charging: { source: null }, thermal: {}, diagnoses: [] } });
     render(<BatteryDetail />);
-    expect(screen.getByRole('status')).toHaveTextContent('py backend/java/build.py');
+    expect(screen.getByRole('status')).toHaveTextContent('Telefondaki yardımcı eski');
   });
 
   it('an unreadable phone is said plainly', () => {

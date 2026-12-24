@@ -11,9 +11,13 @@ import {
   Minus,
   RotateCw,
   Smartphone,
-  Sparkles,
 } from 'lucide-react';
 import { bootSteps } from './bootSteps.js';
+import Button from '../ui/Button.jsx';
+import { inTauri } from '../lib/isTauri.js';
+import { invokeShell } from '../lib/tauriShell.js';
+import { openExternal } from '../lib/openExternal.js';
+import { issueUrl } from '../setup/setupModel.js';
 import AdbSetupPanel from './AdbSetupPanel.jsx';
 import { t } from '../i18n/index.js';
 
@@ -226,8 +230,8 @@ export default function BootSplash({ onReady }) {
             <h1 className="text-[22px] font-black tracking-tight text-foreground">
               {t('startup.open')}<span className="text-primary">{t('startup.dex')}</span>
             </h1>
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-primary/12 text-primary border border-primary/20">
-              {t('startup.v0_1_0')}
+            <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-primary/12 text-primary border border-primary/20">
+              v{__APP_VERSION__}
             </span>
           </div>
           <p className="text-[11px] text-muted-foreground font-medium">
@@ -261,9 +265,20 @@ export default function BootSplash({ onReady }) {
           transition={{ duration: 0.15 }}
           className="w-full"
         >
+        {/* ── Telefon izin bekliyor: kullanıcının yapacağı tek iş, büyük yazıyla ── */}
+        {stage.snapshot?.device === 'unauthorized' && (
+          <div role="alert" className="mb-4 flex w-full items-start gap-3 rounded-2xl border border-warning/40 bg-warning/10 p-3 text-left">
+            <Smartphone className="mt-0.5 size-5 shrink-0 text-warning" strokeWidth={1.9} />
+            <div>
+              <p className="text-[15px] font-semibold leading-5 text-foreground">{t('pair.usb_allow')}</p>
+              <p className="mt-0.5 text-[12px] leading-[17px] text-muted-foreground">{t('pair.usb_allow_help')}</p>
+            </div>
+          </div>
+        )}
+
         {/* ── İlerleme Çubuğu ───────────────────────────────────────────────── */}
         <div className="w-full mb-5">
-          <div className="flex items-center justify-between text-[10.5px] font-semibold mb-1.5">
+          <div className="flex items-center justify-between text-[11px] font-semibold mb-1.5">
             <span className="text-muted-foreground flex min-w-0 items-center gap-1.5">
               <span className={`size-1.5 rounded-full ${failed ? 'bg-destructive' : 'bg-primary animate-ping'}`} />
               <span className="truncate" aria-live="polite">{headline}</span>
@@ -317,7 +332,7 @@ export default function BootSplash({ onReady }) {
                   </div>
                   <div className="min-w-0 text-left">
                     <p className="text-[12px] font-semibold truncate leading-tight">{step.label}</p>
-                    <p className="text-[10.5px] opacity-70 truncate" title={step.detail}>{step.detail}</p>
+                    <p className="text-[11px] opacity-70 truncate" title={step.detail}>{step.detail}</p>
                   </div>
                 </div>
 
@@ -357,7 +372,7 @@ export default function BootSplash({ onReady }) {
                 <AlertTriangle className="size-4 text-destructive shrink-0 mt-0.5" />
                 <div className="text-xs">
                   <p className="font-semibold text-foreground mb-0.5">{t('startup.baglanti_kurulamadi')}</p>
-                  <p className="text-[10.5px] text-muted-foreground leading-relaxed">
+                  <p className="text-[11px] text-muted-foreground leading-relaxed">
                     {untrusted ? t('startup.portu_baska_program_tutuyor') : t('startup.opendex_arka_uc_servisi_yanit')}
                   </p>
                 </div>
@@ -371,16 +386,15 @@ export default function BootSplash({ onReady }) {
                 <RotateCw className="size-3.5" />
                 <span>{t('startup.yeniden_dene')}</span>
               </button>
+              <div className="mt-2 flex justify-center gap-2">
+                {inTauri() && <Button variant="outline" size="lg" onClick={() => invokeShell('open_log_folder')}>{t('startup.open_log')}</Button>}
+                <Button variant="ghost" size="lg" onClick={() => openExternal(issueUrl({ report: { version: __APP_VERSION__ } }))}>{t('setup.report')}</Button>
+              </div>
             </motion.div>
           )}
         </AnimatePresence>
       </motion.div>
 
-      {/* ── Alt Etiket ──────────────────────────────────────────────────────── */}
-      <div className="absolute bottom-4 z-10 flex items-center gap-2 text-[10.5px] font-medium text-muted-foreground">
-        <Sparkles className="size-3 text-primary/50" />
-        <span>{t('startup.opendex_engine_localhost_ipc_gateway')}</span>
-      </div>
     </motion.div>
   );
 }

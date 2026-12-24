@@ -126,7 +126,7 @@ export default function AdbSetupPanel({ resolved = false, version: knownVersion 
               <div className="min-w-0">
                 <h2 id="adb-setup-title" className="text-[14px] font-bold leading-snug tracking-tight text-foreground">
                   {t('startup.adb_kuruluyor')}
-                  {install?.version && <span className="ml-1.5 font-mono text-[10.5px] font-medium text-muted-foreground">{install.version}</span>}
+                  {install?.version && <span className="ml-1.5 font-mono text-[11px] font-medium text-muted-foreground">{install.version}</span>}
                 </h2>
                 <p className="mt-0.5 text-[11px] text-muted-foreground" aria-live="polite">{phaseText(install?.phase)}</p>
               </div>
@@ -150,7 +150,7 @@ export default function AdbSetupPanel({ resolved = false, version: knownVersion 
                   <div className="absolute inset-0 animate-shimmer bg-gradient-to-r from-transparent via-primary-foreground/20 to-transparent" />
                 </motion.div>
               </div>
-              <div className="mt-1.5 flex items-center justify-between font-mono text-[10.5px] tabular-nums text-muted-foreground">
+              <div className="mt-1.5 flex items-center justify-between font-mono text-[11px] tabular-nums text-muted-foreground">
                 <span>
                   {downloading ? t('startup.adb_ilerleme_mb', { received: megabytes(install.received), total: megabytes(install.total) }) : ' '}
                 </span>
@@ -162,7 +162,7 @@ export default function AdbSetupPanel({ resolved = false, version: knownVersion 
               <button
                 type="button"
                 onClick={adb.cancel}
-                className="inline-flex h-7 cursor-pointer items-center rounded-full px-2.5 text-[10.5px] font-semibold text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                className="inline-flex h-7 cursor-pointer items-center rounded-full px-2.5 text-[11px] font-semibold text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {t('startup.adb_vazgec')}
               </button>
@@ -189,7 +189,7 @@ export default function AdbSetupPanel({ resolved = false, version: knownVersion 
                 </span>
                 <div className="min-w-0">
                   <p className="text-[12px] font-semibold leading-snug text-foreground">{problem.title}</p>
-                  <p className="mt-0.5 text-[10.5px] leading-relaxed text-muted-foreground">{problem.body}</p>
+                  <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">{problem.body}</p>
                 </div>
               </div>
             )}
@@ -210,10 +210,10 @@ export default function AdbSetupPanel({ resolved = false, version: knownVersion 
                     {adb.problem?.kind === 'install' ? t('startup.adb_tekrar_dene') : t('startup.adb_otomatik_kur')}
                   </span>
                   {snap?.approx_mb ? (
-                    <span className="font-mono text-[10.5px] tabular-nums opacity-75">{t('startup.adb_boyut', { mb: snap.approx_mb })}</span>
+                    <span className="font-mono text-[11px] tabular-nums opacity-75">{t('startup.adb_boyut', { mb: snap.approx_mb })}</span>
                   ) : null}
                 </button>
-                <p className="mt-2 flex items-start gap-1.5 text-[10.5px] leading-relaxed text-muted-foreground">
+                <p className="mt-2 flex items-start gap-1.5 text-[11px] leading-relaxed text-muted-foreground">
                   <ShieldCheck className="mt-px size-3 shrink-0 text-status-active/80" aria-hidden="true" />
                   <span>{t('startup.adb_guven_notu', { dir: snap?.install_dir || '~/.opendex/platform-tools' })}</span>
                 </p>
@@ -234,14 +234,14 @@ export default function AdbSetupPanel({ resolved = false, version: knownVersion 
             </div>
 
             <div className="mt-3.5 flex items-center justify-between gap-3 border-t border-border/50 pt-3">
-              <p className="min-w-0 text-[10.5px] leading-snug text-muted-foreground" aria-live="polite">
+              <p className="min-w-0 text-[11px] leading-snug text-muted-foreground" aria-live="polite">
                 {adb.pending === 'recheck' ? t('startup.adb_araniyor') : t('startup.adb_otomatik_algila')}
               </p>
               <button
                 type="button"
                 onClick={adb.recheck}
                 disabled={adb.pending === 'recheck'}
-                className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-2 text-[10.5px] font-semibold text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default"
+                className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-2 text-[11px] font-semibold text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default"
               >
                 <RotateCw className={cn('size-3', adb.pending === 'recheck' && 'animate-spin')} aria-hidden="true" />
                 {t('startup.adb_tekrar_ara')}

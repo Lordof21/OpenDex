@@ -11,6 +11,7 @@ import { useWallpaper } from '../wallpaper/useWallpaper.js';
 import { useWallpaperStore } from '../wallpaper/wallpaperStore.js';
 import { desktopStats } from '../manageIcons.js';
 import { useWindowStore } from '../../window/windowStore.js';
+import { openApp } from '../../window/openApp.js';
 import { useSystemStore } from '../../state/systemStore.js';
 import { useTheme } from '../../state/ThemeContext.jsx';
 import { openOpenDexSettings } from '../../settings/SettingsPanel.jsx';
@@ -82,7 +83,6 @@ export default function Desktop() {
   const { theme, toggleTheme } = useTheme();
 
   // Stores & APIs
-  const openWindow = useWindowStore((s) => s.openWindow);
   // The menu offers only what can be done now: what needs the phone (its icons, its screen) waits until it is connected.
   const phoneConnected = useSystemStore((s) => s.connectionState === 'connected');
   const deviceLabel = useSystemStore((s) => s.deviceLabel);
@@ -106,7 +106,7 @@ export default function Desktop() {
     // Check collision: if destination is occupied, snap back
     if (current[to]) {
       const occupant = resolve(current[to]);
-      pushToast(t('desktop.value_konumu_dolu_simge_eski_yerine', { value: occupant?.name || 'Hedef' }));
+      pushToast(t('desktop.value_konumu_dolu_simge_eski_yerine', { value: occupant?.name || t('common.uygulama') }));
       return;
     }
 
@@ -242,9 +242,7 @@ export default function Desktop() {
       openOpenDexSettings();
       return;
     }
-    openWindow(entry.app).catch((exc) => {
-      pushToast(exc.message || t('desktop.pencere_acilamadi'));
-    });
+    openApp(entry.app);
   };
 
   const handleLaunchMirror = () => {
@@ -329,7 +327,7 @@ export default function Desktop() {
       {/* Active Folder Window Modal */}
       <DesktopFolderDialog
         {...{ activeFolder, setActiveFolder, renameFolder, showAddAppPicker, setShowAddAppPicker, folderAppSearch, setFolderAppSearch,
-          apps, addAppToFolder, removeAppFromFolder, openWindow }}
+          apps, addAppToFolder, removeAppFromFolder }}
       />
     </main>
   );

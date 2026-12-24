@@ -35,7 +35,7 @@ describe('bootSteps — her satır bir olgu', () => {
     const r = bootSteps('ok', snap({ device: 'binding', transport: 'wireless', model: 'Galaxy S24', daemon: 'checking', daemon_attempt: 2, daemon_attempts: 3 }));
     expect(byId(r).device).toMatchObject({ status: 'done', detail: 'Galaxy S24 · Wi‑Fi' });
     expect(byId(r).daemon).toMatchObject({ status: 'active', detail: 'Sağlık kontrolü 2/3' });
-    expect(r.headline).toBe('Telefon yardımcısı (daemon): Sağlık kontrolü 2/3');
+    expect(r.headline).toBe('Telefon yardımcısı: Sağlık kontrolü 2/3');
     expect(r.steps.filter((s) => s.status === 'active')).toHaveLength(1);
     expect(r.done).toBe(false);
   });
@@ -56,6 +56,18 @@ describe('bootSteps — her satır bir olgu', () => {
   it('telefon yokken beklemez: cihaz/daemon/servis atlanır, masaüstü eşleştirmeyle açılır', () => {
     const r = bootSteps('ok', snap({ device: 'waiting' }));
     expect(['device', 'daemon', 'services'].map((id) => byId(r)[id].status)).toEqual(['skipped', 'skipped', 'skipped']);
+    expect(r).toMatchObject({ done: true, headline: 'Masaüstü hazır — telefon bekleniyor' });
+  });
+
+  it('takılı ama izin bekleyen telefon "yok" sayılmaz: açılış bekler ve ne yapılacağını söyler', () => {
+    const r = bootSteps('ok', snap({ device: 'unauthorized' }));
+    expect(byId(r).device).toMatchObject({ status: 'active', detail: 'Telefonuna bak: USB hata ayıklamaya izin ver' });
+    expect(r.done).toBe(false);
+  });
+
+  it('yanıt vermeyen telefon açılışı tutmaz ama söylenir', () => {
+    const r = bootSteps('ok', snap({ device: 'offline' }));
+    expect(byId(r).device.status).toBe('warn');
     expect(r).toMatchObject({ done: true, headline: 'Masaüstü hazır — telefon bekleniyor' });
   });
 

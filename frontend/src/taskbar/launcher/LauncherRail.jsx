@@ -48,7 +48,7 @@ export function LauncherRail({ view, counts, onSelect }) {
               </Kick>
               <span className="relative min-w-0 flex-1 truncate text-left">{viewLabel(id)}</span>
               <span className={cn(
-                'relative min-w-5 rounded-full px-1.5 text-center text-[10px] font-semibold leading-5 tabular-nums transition-colors duration-200',
+                'relative min-w-5 rounded-full px-1.5 text-center text-[11px] font-semibold leading-5 tabular-nums transition-colors duration-200',
                 active ? 'bg-primary-foreground/15' : 'bg-muted',
               )}>
                 {counts[id] ?? 0}

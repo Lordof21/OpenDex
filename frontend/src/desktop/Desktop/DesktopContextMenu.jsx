@@ -85,7 +85,7 @@ export default function DesktopContextMenu({
                       icon={<AppWindow className="size-3.5 text-muted-foreground" />}
                       label={t('desktop.paket_bilgisi')}
                       onClick={() => {
-                        pushToast(`Paket: ${menuItem.app.package}`);
+                        pushToast(t('desktop.paket', { package: menuItem.app.package }));
                         closeMenu();
                       }}
                     />

@@ -1,6 +1,7 @@
 import React from 'react';
 
 import { useWindowStore } from '../../window/windowStore.js';
+import { openApp } from '../../window/openApp.js';
 import { refreshAppList } from '../../desktop/appRegistry.js';
 
 import { openOpenDexSettings } from '../../settings/SettingsPanel.jsx';
@@ -11,7 +12,6 @@ import { SETTINGS_TASK_ID } from './taskIds.js';
 export function useTaskbarActions({
   windows, appsRegistry, setAppsRegistry, setSurface, setLaunchpadOpen, closePreview, system,
 }) {
-  const openWindow = useWindowStore((s) => s.openWindow);
   const focusWindow = useWindowStore((s) => s.focusWindow);
   const minimizeWindow = useWindowStore((s) => s.minimizeWindow);
   const restoreWindow = useWindowStore((s) => s.restoreWindow);
@@ -92,9 +92,9 @@ export function useTaskbarActions({
         package: appOrId,
         display_name: appOrId,
       };
-      await openWindow(regApp);
+      await openApp(regApp);
     } else {
-      await openWindow(appOrId);
+      await openApp(appOrId);
     }
   };
 

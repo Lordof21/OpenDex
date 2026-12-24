@@ -104,7 +104,7 @@ export function LauncherSections({
     return (
       <section aria-label={t('launcher.sonuc_sayisi', { count: results.length })}>
         {banner}
-        <Heading action={<span className="rounded-full bg-card px-2 text-[10px] font-semibold leading-5 text-muted-foreground shadow-xs ring-1 ring-border/70">{t('launcher.enter_ac')}</span>}>
+        <Heading action={<span className="rounded-full bg-card px-2 text-[11px] font-semibold leading-5 text-muted-foreground shadow-xs ring-1 ring-border/70">{t('launcher.enter_ac')}</span>}>
           {t('launcher.sonuc_sayisi', { count: results.length })}
         </Heading>
         <div className={cn('mt-1.5', gridClass)}>{results.map((app) => tile(app, 'res', query))}</div>
@@ -141,7 +141,7 @@ export function LauncherSections({
               <button
                 type="button"
                 onClick={onToggleFrequent}
-                className="h-6 cursor-pointer rounded-full px-2.5 text-[10.5px] font-semibold text-muted-foreground outline-none transition-colors hover:bg-card hover:text-foreground hover:shadow-xs focus-visible:ring-2 focus-visible:ring-ring"
+                className="h-6 cursor-pointer rounded-full px-2.5 text-[11px] font-semibold text-muted-foreground outline-none transition-colors hover:bg-card hover:text-foreground hover:shadow-xs focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {t('launcher.sik_gizle')}
               </button>
@@ -166,7 +166,7 @@ export function LauncherSections({
         <button
           type="button"
           onClick={onToggleFrequent}
-          className="h-6 cursor-pointer rounded-full px-2.5 text-[10.5px] font-semibold text-muted-foreground outline-none transition-colors hover:bg-card hover:text-foreground hover:shadow-xs focus-visible:ring-2 focus-visible:ring-ring"
+          className="h-6 cursor-pointer rounded-full px-2.5 text-[11px] font-semibold text-muted-foreground outline-none transition-colors hover:bg-card hover:text-foreground hover:shadow-xs focus-visible:ring-2 focus-visible:ring-ring"
         >
           {t('launcher.sik_goster')}
         </button>
@@ -187,7 +187,7 @@ export function LetterIndex({ groups, onJump }) {
           tabIndex={-1}
           aria-label={group.key}
           onClick={() => onJump(group.key)}
-          className="grid size-[18px] cursor-pointer place-items-center rounded-full text-[9.5px] font-semibold leading-none text-muted-foreground outline-none transition-[background-color,color,transform] duration-150 hover:scale-110 hover:bg-primary hover:text-primary-foreground"
+          className="grid size-[18px] cursor-pointer place-items-center rounded-full text-[10px] font-semibold leading-none text-muted-foreground outline-none transition-[background-color,color,transform] duration-150 hover:scale-110 hover:bg-primary hover:text-primary-foreground"
         >
           {group.key}
         </button>

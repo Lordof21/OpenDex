@@ -44,7 +44,7 @@ function Notice({ tone, children }) {
     <p
       role={warn ? 'alert' : 'status'}
       className={cn(
-        'mt-2 flex items-start gap-2 rounded-2xl border px-2.5 py-1.5 text-[10.5px] leading-snug',
+        'mt-2 flex items-start gap-2 rounded-2xl border px-2.5 py-1.5 text-[11px] leading-snug',
         warn ? 'border-warning/40 bg-warning/10 text-foreground' : 'border-border/60 bg-muted/40 text-muted-foreground',
       )}
     >
@@ -116,7 +116,7 @@ export default function BatteryDetail() {
           <span className={cn('font-semibold leading-none tabular-nums', compact ? 'text-[32px]' : 'font-mono text-[26px]')}>
             <Travel id="battery">{level != null ? `%${level}` : MISSING}</Travel>
           </span>
-          <span className={cn('ml-auto rounded-full px-2 py-1 text-[10px] font-semibold', chip)}>
+          <span className={cn('ml-auto rounded-full px-2 py-1 text-[11px] font-semibold', chip)}>
             {statusLabel(status)}
           </span>
         </div>
@@ -128,7 +128,7 @@ export default function BatteryDetail() {
             transition={{ type: 'spring', stiffness: 240, damping: 32 }}
           />
         </div>
-        <div className={cn('mt-2 flex items-baseline justify-between gap-2', compact ? 'text-[10.5px] text-primary-foreground/60' : 'text-[10.5px] text-muted-foreground')}>
+        <div className={cn('mt-2 flex items-baseline justify-between gap-2', compact ? 'text-[11px] text-primary-foreground/60' : 'text-[11px] text-muted-foreground')}>
           <span data-testid="battery-capacity">
             {Number.isFinite(capacity?.now_mah) ? `${formatMah(capacity.now_mah)}${Number.isFinite(capacity?.full_mah) ? ` / ${formatMah(capacity.full_mah)}` : ''} mAh` : MISSING}
           </span>
@@ -180,7 +180,7 @@ export default function BatteryDetail() {
 
       {report?.limited && (
         <Notice tone="info">
-          {t('taskbar.telefon_yardimcisi_guncel_degil')}{' '} <code>{t('taskbar.py_backend_java_build_py')}</code> {' '}{t('taskbar.ile_yenileyip_opendex_i_yeniden')}
+          {t('taskbar.yardimci_eski_guncelle')}
         </Notice>
       )}
       {report && report.ok === false && <Notice tone="info">{t('taskbar.pil_ayrintilari_su_an_okunamiyor')}</Notice>}

@@ -8,11 +8,14 @@ import { ArrowUpCircle, ShieldAlert } from 'lucide-react';
 import { Dialog } from '../ui/Dialog.jsx';
 import Button from '../ui/Button.jsx';
 import { DialogHead, DIALOG_CARD } from '../ui/DialogKit.jsx';
+import { useSetupStore } from '../setup/setupModel.js';
 import { useUpdatesStore } from './updatesStore.js';
 import { t } from '../i18n/index.js';
 
 export default function UpdateAvailableDialog() {
-  const announced = useUpdatesStore((s) => s.announced);
+  const firstSession = useSetupStore((s) => s.firstSession);   // the first evening is for the phone, not for a new version
+  const pending = useUpdatesStore((s) => s.announced);
+  const announced = firstSession ? null : pending;
   const current = useUpdatesStore((s) => s.snap?.current);
   const { remindLater, skipAnnounced, openDetails } = useUpdatesStore.getState();
   const title = announced

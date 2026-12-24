@@ -34,19 +34,19 @@ import MultiFocusChip from '../audioFocus/MultiFocusChip.jsx';
 import { cn } from '../lib/utils.js';
 import { t as tt } from '../i18n/index.js';
 
-// The phone's four sound streams (Android stream ids) and what they show until the phone has answered.
+// The phone's four sound streams (Android stream ids). Locked and empty until the phone has said how loud they are.
 const PHONE_SOUNDS = [
-  { id: 'media', stream: 3, icon: Music4, label: 'taskbar.medya_sesi', value: 18, max: 30 },
-  { id: 'ring', stream: 2, icon: Phone, label: 'taskbar.zil_sesi', value: 10, max: 15 },
-  { id: 'notification', stream: 5, icon: Bell, label: 'taskbar.bildirim_sesi', value: 8, max: 15 },
-  { id: 'alarm', stream: 4, icon: AlarmClock, label: 'taskbar.alarm_sesi', value: 12, max: 15 },
+  { id: 'media', stream: 3, icon: Music4, label: 'taskbar.medya_sesi' },
+  { id: 'ring', stream: 2, icon: Phone, label: 'taskbar.zil_sesi' },
+  { id: 'notification', stream: 5, icon: Bell, label: 'taskbar.bildirim_sesi' },
+  { id: 'alarm', stream: 4, icon: AlarmClock, label: 'taskbar.alarm_sesi' },
 ];
 
 export const QuickSettings = forwardRef(function QuickSettings({
   view = 'main',
   onView,
-  wifi = true,
-  bluetooth = true,
+  wifi = null,
+  bluetooth = null,
   onWifi,
   onBluetooth,
   onDex,
@@ -63,8 +63,8 @@ export const QuickSettings = forwardRef(function QuickSettings({
   const systemStore = useSystemStore.getState();
 
   // The detail pages' own switches.
-  const wifiOn = hardwareStates.wifi !== false && wifi;
-  const btOn = hardwareStates.bluetooth !== false && bluetooth;
+  const wifiOn = hardwareStates.wifi ?? wifi;       // null: not known yet
+  const btOn = hardwareStates.bluetooth ?? bluetooth;
   const toggleWifi = onWifi || (() => systemStore?.toggleHardwareState?.('wifi'));
   const toggleBluetooth = onBluetooth || (() => systemStore?.toggleHardwareState?.('bluetooth'));
   // The icons of what is on play when the panel opens (the first paint never moves; the next value replays them).
@@ -110,7 +110,7 @@ export const QuickSettings = forwardRef(function QuickSettings({
 
   const sounds = Object.fromEntries(PHONE_SOUNDS.map((sound) => {
     const live = volumeStreams.find((v) => v.id === sound.stream);
-    return [sound.id, { stream: sound.stream, value: live?.current ?? sound.value, max: live?.max ?? sound.max }];
+    return [sound.id, { stream: sound.stream, value: live?.current ?? 0, max: live?.max ?? 1, known: Boolean(live) }];
   }));
 
   const handleStreamChange = (streamId, val) => {
@@ -168,6 +168,7 @@ export const QuickSettings = forwardRef(function QuickSettings({
                     label={tt(label)}
                     value={sounds[id].value}
                     max={sounds[id].max}
+                    disabled={!sounds[id].known}
                     onChange={(val) => handleStreamChange(sounds[id].stream, val)}
                     className="border-b-0 py-0.5"
                   />
@@ -202,6 +203,7 @@ export const QuickSettings = forwardRef(function QuickSettings({
                     label={tt(label)}
                     value={sounds[id].value}
                     max={sounds[id].max}
+                    disabled={!sounds[id].known}
                     onChange={(val) => handleStreamChange(sounds[id].stream, val)}
                     className={rowClass}
                   />
@@ -224,7 +226,7 @@ export const QuickSettings = forwardRef(function QuickSettings({
               title={<Travel id="wifi">{tt('taskbar.wi_fi')}</Travel>}
               onBack={() => setView('main')}
               action={
-                <Switch size="lg" checked={wifiOn} label={tt('taskbar.wi_fi_ac_kapat')} onChange={() => toggleFromDetail('wifi')} />
+                <Switch size="lg" checked={wifiOn === true} label={tt('taskbar.wi_fi_ac_kapat')} onChange={() => toggleFromDetail('wifi')} />
               }
             />
             <div className="dex-scroll min-h-0 flex-1 overflow-y-auto">
@@ -245,7 +247,7 @@ export const QuickSettings = forwardRef(function QuickSettings({
               action={
                 <Switch
                   size="lg"
-                  checked={btOn}
+                  checked={btOn === true}
                   label={tt('taskbar.bluetooth_ac_kapat')}
                   onChange={() => toggleFromDetail('bluetooth')}
                 />
@@ -295,7 +297,7 @@ function AppAudioSection({ mode }) {
 
   if (mode === 'legacy') {
     return (
-      <p className="mt-2 rounded-2xl border border-border/60 bg-muted/35 px-3 py-2 text-[10.5px] text-muted-foreground">
+      <p className="mt-2 rounded-2xl border border-border/60 bg-muted/35 px-3 py-2 text-[11px] text-muted-foreground">
        {tt('taskbar.uygulama_basina_ses_android_13')}
       </p>
     );
@@ -317,13 +319,13 @@ function AppAudioSection({ mode }) {
       {rows.length ? (
         rows.map((app) => <AppMixerRow key={app.package} app={app} label={titleFor(app.package) || appNameOf(app.package)} />)
       ) : (
-        <p className="py-2.5 text-[10.5px] text-muted-foreground">
+        <p className="py-2.5 text-[11px] text-muted-foreground">
          {tt('taskbar.acik_uygulama_penceresi_yok_pencerede')}
         </p>
       )}
       {rows.some((a) => a.live_route === 'both') && <SyncFineTune className="border-t border-border/55" />}
       {rows.length > 1 && (
-        <button type="button" role="switch" aria-checked={duckOthers} onClick={() => setDuckOthers(!duckOthers)} className="flex w-full cursor-pointer items-center gap-2 border-t border-border/55 py-1.5 text-left text-[10.5px] text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <button type="button" role="switch" aria-checked={duckOthers} onClick={() => setDuckOthers(!duckOthers)} className="flex w-full cursor-pointer items-center gap-2 border-t border-border/55 py-1.5 text-left text-[11px] text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <span className="min-w-0 flex-1">{tt('taskbar.odaktaki_pencere_disindakilerin')}</span>
           <SwitchThumb checked={duckOthers} />
         </button>

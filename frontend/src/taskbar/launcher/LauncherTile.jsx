@@ -3,6 +3,7 @@
 
 import React, { memo } from 'react';
 import { Smartphone, Star } from 'lucide-react';
+import { OpeningRing } from '../../window/OpeningRing.jsx';
 import AppIcon from '../../ui/AppIcon.jsx';
 import { Highlight, Chip } from '../../settings/controls.jsx';
 import { useLongPress } from '../../ui/useLongPress.js';
@@ -43,11 +44,12 @@ export const LauncherTile = memo(function LauncherTile({ app, section, letter, l
       >
         <span className="relative shrink-0 transition-transform duration-200 group-hover/tile:scale-105">
           <AppIcon app={app} size={30} />
+          <OpeningRing pkg={appId(app)} />
           {isOpen && <span className="absolute -bottom-0.5 -right-0.5 size-2 rounded-full bg-status-active ring-2 ring-popover" aria-hidden="true" />}
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[12.5px] font-medium leading-4 text-foreground"><Highlight text={name} query={query} /></span>
-          <span className="block truncate font-mono text-[10px] leading-4 text-muted-foreground">{appId(app)}</span>
+          <span className="block truncate font-mono text-[11px] leading-4 text-muted-foreground">{appId(app)}</span>
         </span>
         {onPhone && <Chip tone="primary"><Smartphone className="size-2.5" aria-hidden="true" />{t('launcher.telefonda')}</Chip>}
         {favorite && <Star className="size-3.5 shrink-0 fill-current text-warning" aria-hidden="true" />}
@@ -65,6 +67,7 @@ export const LauncherTile = memo(function LauncherTile({ app, section, letter, l
     >
       <span className="relative transition-transform duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] group-hover/tile:-translate-y-1 group-hover/tile:scale-[1.04] group-active/tile:scale-95">
         <AppIcon app={app} size="launcher" />
+        <OpeningRing pkg={appId(app)} />
         {favorite && (
           <span className="absolute -right-1.5 -top-1.5 grid size-4 place-items-center rounded-full bg-popover text-warning shadow-sm ring-1 ring-border" aria-hidden="true">
             <Star className="size-2.5 fill-current" />
