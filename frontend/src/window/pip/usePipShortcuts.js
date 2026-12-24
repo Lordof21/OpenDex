@@ -75,7 +75,8 @@ export function usePipShortcuts({ win, os, onClose, onSendToWorkspace }) {
         case WM_ACTIONS.workspaceArrow:
           if (event.key === 'ArrowDown') sendToWorkspace();
           break;
-        case WM_ACTIONS.altTab:
+        case WM_ACTIONS.switchWindow:
+        case WM_ACTIONS.help:
         case WM_ACTIONS.snapArrow:
         case WM_ACTIONS.dexQuickPanel:
         case WM_ACTIONS.showDesktop:

@@ -1,4 +1,4 @@
-// Window-manager shortcut layer — Alt+Tab, Ctrl+W, Ctrl+M, Ctrl+Shift+F, Ctrl+Alt+Ok,
+// Window-manager shortcut layer — Ctrl+Tab, F1, Ctrl+W, Ctrl+M, Ctrl+Shift+F, Ctrl+Alt+Ok,
 // Ctrl+Alt+D (DeX hızlı ayarları), Win+D. Tanıma tablosu wmShortcuts.js'dedir (enjeksiyon katmanıyla ORTAK);
 // tanınan tuşlar burada uygulanır ve telefona hiçbir zaman iletilmez.
 
@@ -10,8 +10,47 @@ import { WM_ACTIONS, matchWmShortcut } from '../wmShortcuts.js';
 import { hasLayout, isGameMode, toggleLayoutFor } from '../../keymapper/keymapStore.js';
 import { t } from '../../i18n/index.js';
 
+/** Everything the switcher can go to, the one in use first: windows by when they were last in front, minimised ones after them. */
+function switchable(windows) {
+  const byUse = [...windows].sort((a, b) => Number(a.minimized) - Number(b.minimized) || b.zIndex - a.zIndex);
+  const items = byUse.map((w) => ({ id: w.id, window: w }));
+  const { settingsOpen, settingsMinimized, settingsFocused } = useSystemStore.getState();
+  if (!settingsOpen) return items;
+  const settings = { id: 'opendex', settings: true };
+  if (settingsFocused && !settingsMinimized) return [settings, ...items];
+  return [...items.slice(0, 1), settings, ...items.slice(1)];
+}
+
 export function createShortcutsSlice(set, get) {
   return {
+    /** The window switcher while its key is held (AltTabSwitcher.jsx draws it): { items, index, heldKey } or null. */
+    switcher: null,
+
+    stepSwitcher(step, heldKey) {
+      set((s) => {
+        const items = s.switcher?.items ?? switchable(s.windows);
+        if (items.length < 2 && !s.switcher) return {};
+        const index = ((s.switcher?.index ?? 0) + step + items.length) % items.length;
+        return { switcher: { items, index, heldKey: s.switcher?.heldKey ?? heldKey } };
+      });
+    },
+
+    /** `go`: to the picked one. False: the switcher closes and nothing moves. */
+    endSwitcher(go) {
+      const picked = get().switcher;
+      set({ switcher: null });
+      const item = go && picked?.items[picked.index];
+      if (!item) return;
+      if (item.settings) {
+        useSystemStore.getState().restoreSettings();
+        return;
+      }
+      const win = get().windows.find((w) => w.id === item.id);   // closed meanwhile: nothing to go to
+      if (!win) return;
+      if (win.minimized) get().restoreWindow(win.id);
+      get().focusWindow(win.id);
+    },
+
     /**
      * Returns true when the event was consumed — callers MUST stop
      * propagation so the key never reaches keyboardInject.
@@ -30,16 +69,15 @@ export function createShortcutsSlice(set, get) {
       const layout = Boolean(gameTarget) && hasLayout(gameTarget.windowId, gameTarget.package);
 
       switch (matchWmShortcut(domEvent, { game, layout })) {
-        case WM_ACTIONS.altTab: {
-          // Alt+Tab / Alt+Shift+Tab → cycle focus through non-minimized windows.
+        case WM_ACTIONS.switchWindow:
           domEvent.preventDefault();
-          const visible = windows.filter((w) => !w.minimized).sort((a, b) => b.zIndex - a.zIndex);
-          if (visible.length > 1) {
-            const targetIdx = domEvent.shiftKey ? visible.length - 1 : 1;
-            get().focusWindow(visible[targetIdx].id);
-          }
+          get().stepSwitcher(domEvent.shiftKey ? -1 : 1, domEvent.altKey ? 'Alt' : domEvent.metaKey ? 'Meta' : 'Control');
           return true;
-        }
+
+        case WM_ACTIONS.help:
+          domEvent.preventDefault();
+          useSystemStore.setState((s) => ({ shortcutsOpen: !s.shortcutsOpen }));
+          return true;
 
         case WM_ACTIONS.toggleKeymap: {
           // Ctrl+G → tuş düzeni aç ↔ kapat (kapalıyken normal dokunma/tıklama; açınca fare yeniden yakalanır).

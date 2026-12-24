@@ -197,7 +197,7 @@ describe('pencere başlıkları gerçek uygulama ikonunu gösterir (baş harf de
     ]);
     const { container } = render(<AltTabSwitcher />);
     await act(async () => {
-      fireEvent.keyDown(window, { key: 'Tab', altKey: true });
+      useWindowStore.getState().stepSwitcher(1, 'Alt');
     });
     const dialog = screen.getByRole('dialog', { name: 'Pencere değiştirici' });
     expect(within(dialog).getAllByText(/YouTube|Çalışma Alanı/).length).toBeGreaterThanOrEqual(2);

@@ -1,104 +1,71 @@
-import { useShallow } from 'zustand/react/shallow';
-import React, { useState, useEffect, useRef } from 'react';
+// The window switcher (Ctrl+Tab): the cards, in the order the windows were last used. Which one is picked is the store's
+// (store/shortcutsSlice.js `switcher`), stepped by the shortcut; letting go of the held key goes there.
+import React, { useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { useWindowStore } from './windowStore.js';
-import { useSystemStore } from '../state/systemStore.js';
 import AppIcon from '../ui/AppIcon.jsx';
 import { iconPackageOf } from './workspacePackage.js';
 import { t } from '../i18n/index.js';
 
+function cardOf(item) {
+  if (item.settings) return { name: t('common.opendex_ayarlari'), detail: t('window.sistem_ayarlari'), iconPackage: 'opendex' };
+  const w = item.window;
+  return { name: w.title || w.display_name || w.package || t('common.pencere_2'), detail: w.package || t('common.uygulama'), iconPackage: iconPackageOf(w) };
+}
+
 export default function AltTabSwitcher() {
-  const windows = useWindowStore((s) => s.windows);
-  const focusWindow = useWindowStore((s) => s.focusWindow);
-  const restoreWindow = useWindowStore((s) => s.restoreWindow);
-  const { settingsOpen, restoreSettings, focusSettings } = useSystemStore(useShallow((s) => ({ settingsOpen: s.settingsOpen, restoreSettings: s.restoreSettings, focusSettings: s.focusSettings })));
-
-  const [index, setIndex] = useState(null);
-  const indexRef = useRef(0);
-
-  // Collect all switchable items
-  const items = [
-    ...(settingsOpen
-      ? [{ id: 'opendex', name: t('common.opendex_ayarlari'), detail: t('window.sistem_ayarlari'), isSettings: true, iconPackage: 'opendex' }]
-      : []),
-    ...windows.map((w) => ({
-      id: w.id,
-      name: w.title || w.display_name || w.package || t('common.pencere_2'),
-      detail: w.package || t('common.uygulama'),
-      iconPackage: iconPackageOf(w),
-      window: w,
-    })),
-  ];
+  const switcher = useWindowStore((s) => s.switcher);
+  const open = Boolean(switcher);
 
   useEffect(() => {
-    const onKeyDown = (event) => {
-      if (!event.altKey || event.key !== 'Tab') return;
-      if (items.length === 0) return;
-      event.preventDefault();
-      const step = event.shiftKey ? -1 : 1;
-      indexRef.current =
-        (indexRef.current + step + items.length) % items.length;
-      setIndex(indexRef.current);
-    };
-
+    if (!open) return undefined;
     const onKeyUp = (event) => {
-      if (event.key !== 'Alt') return;
-      setIndex((current) => {
-        if (current === null) return null;
-        const picked = items[current];
-        if (picked) {
-          if (picked.isSettings) {
-            restoreSettings();
-            focusSettings();
-          } else if (picked.window) {
-            if (picked.window.minimized) restoreWindow(picked.window.id);
-            focusWindow(picked.window.id);
-          }
-        }
-        return null;
-      });
-      indexRef.current = 0;
+      if (event.key === useWindowStore.getState().switcher?.heldKey) useWindowStore.getState().endSwitcher(true);
     };
-
-    window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('keyup', onKeyUp);
+    const onKeyDown = (event) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      useWindowStore.getState().endSwitcher(false);
+    };
+    const onBlur = () => useWindowStore.getState().endSwitcher(false);   // the key's release will never be seen
+    window.addEventListener('keyup', onKeyUp, true);
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('blur', onBlur);
     return () => {
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('keyup', onKeyUp, true);
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('blur', onBlur);
     };
-  }, [items, focusWindow, restoreWindow, restoreSettings, focusSettings]);
+  }, [open]);
 
-  if (index === null || items.length === 0) return null;
+  if (!open) return null;
 
   return (
-    <div
-      className="pointer-events-none fixed inset-0 z-[95] grid place-items-center select-none"
-      role="dialog"
-      aria-label={t('window.pencere_degistirici')}
-    >
+    <div className="pointer-events-none fixed inset-0 z-[95] grid place-items-center select-none" role="dialog" aria-label={t('window.pencere_degistirici')}>
       <motion.div
         initial={{ opacity: 0, scale: 0.96 }}
         animate={{ opacity: 1, scale: 1 }}
-        exit={{ opacity: 0, scale: 0.96 }}
         transition={{ duration: 0.12 }}
-        className="flex gap-3 rounded-[24px] border border-border bg-popover/95 p-3 shadow-window liquid-edge"
+        className="flex max-w-[calc(100vw-48px)] flex-wrap justify-center gap-3 rounded-[24px] border border-border bg-popover/95 p-3 shadow-window liquid-edge"
       >
-        {items.map((item, itemIndex) => (
-          <div
-            key={item.id}
-            className={`w-36 rounded-2xl border p-3 text-center transition-colors ${
-              itemIndex === index
-                ? 'border-transparent bg-primary text-primary-foreground'
-                : 'border-border/70 bg-card text-foreground shadow-xs'
-            }`}
-          >
-            <div className="mx-auto mb-2 grid size-10 place-items-center">
-              <AppIcon pkg={item.iconPackage} displayName={item.name} size={40} />
+        {switcher.items.map((item, index) => {
+          const card = cardOf(item);
+          const picked = index === switcher.index;
+          return (
+            <div
+              key={item.id}
+              aria-current={picked ? 'true' : undefined}
+              className={`w-36 rounded-2xl border p-3 text-center transition-colors ${picked ? 'border-transparent bg-primary text-primary-foreground' : 'border-border/70 bg-card text-foreground shadow-xs'}`}
+            >
+              <div className="mx-auto mb-2 grid size-10 place-items-center">
+                <AppIcon pkg={card.iconPackage} displayName={card.name} size={40} />
+              </div>
+              <p className="truncate text-[12px] font-semibold">{card.name}</p>
+              <p className={`truncate text-[11px] ${picked ? 'text-primary-foreground/70' : 'text-muted-foreground'}`}>{card.detail}</p>
             </div>
-            <p className="truncate text-[11.5px] font-semibold">{item.name}</p>
-            <p className={`truncate text-[10px] ${itemIndex === index ? 'text-primary-foreground/70' : 'text-muted-foreground'}`}>{item.detail}</p>
-          </div>
-        ))}
+          );
+        })}
       </motion.div>
     </div>
   );

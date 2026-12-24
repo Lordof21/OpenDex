@@ -6,10 +6,14 @@
 // Eskiden enjeksiyon katmanı yalnız Alt+Tab ve Ctrl+W'yi biliyordu; Ctrl+M / Ctrl+Shift+F / Ctrl+Alt+Ok /
 // Win+D hem uygulanıyor hem de telefona "Ctrl+M" olarak gönderiliyordu.
 
+import { pcKeys } from '../input/macKeys.js';
+import { t } from '../i18n/index.js';
+
 const ARROWS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
 
 export const WM_ACTIONS = Object.freeze({
-  altTab: 'alt-tab',
+  switchWindow: 'switch-window',
+  help: 'help',
   closeWindow: 'close-window',
   minimizeWindow: 'minimize-window',
   fullscreen: 'fullscreen',
@@ -34,12 +38,15 @@ export const WM_ACTIONS = Object.freeze({
  * `layout`: odaktaki pencerenin/görevin KAYITLI bir tuş düzeni var (açık ya da kapalı). Ctrl+G ancak o zaman düzeni açıp kapatır; düzeni
  * olmayan pencerede Ctrl+G uygulamanındır (Chrome'da "sonrakini bul").
  */
-export function matchWmShortcut(e, { game = false, layout = false } = {}) {
+export function matchWmShortcut(event, { game = false, layout = false } = {}) {
+  const e = pcKeys(event);
   if (!e || typeof e.key !== 'string') return null;
   const key = e.key.toLowerCase();
 
-  // Alt+Tab / Alt+Shift+Tab → pencereler arası geçiş
-  if (e.altKey && e.key === 'Tab') return WM_ACTIONS.altTab;
+  // Ctrl+Tab / Ctrl+Shift+Tab → pencereler arası geçiş. Alt+Tab da tanınır, ama Windows onu uygulamaya iletmez.
+  if (e.key === 'Tab' && !e.metaKey && (e.altKey || (!game && e.ctrlKey))) return WM_ACTIONS.switchWindow;
+  // F1 → kısayol listesi
+  if (!game && e.key === 'F1' && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey) return WM_ACTIONS.help;
   // Ctrl+W → odaktaki paneli kapat
   if (!game && e.ctrlKey && !e.altKey && !e.shiftKey && key === 'w') return WM_ACTIONS.closeWindow;
   // Ctrl+M → odaktaki paneli küçült
@@ -75,3 +82,32 @@ export function matchWmShortcut(e, { game = false, layout = false } = {}) {
 
   return null;
 }
+
+/**
+ * The list F1 shows (ShortcutsDialog) and the tooltips quote. One row per thing a person would look up; every row's keys are
+ * recognised above (wmShortcuts.test.js presses each of them).
+ */
+export const SHORTCUTS = [
+  { group: 'windows', action: WM_ACTIONS.switchWindow, keys: ['Ctrl', 'Tab'], label: () => t('keys.switch') },
+  { group: 'windows', action: WM_ACTIONS.closeWindow, keys: ['Ctrl', 'W'], label: () => t('keys.close') },
+  { group: 'windows', action: WM_ACTIONS.minimizeWindow, keys: ['Ctrl', 'M'], label: () => t('keys.minimize') },
+  { group: 'windows', action: WM_ACTIONS.fullscreen, keys: ['Ctrl', 'Shift', 'F'], label: () => t('keys.fullscreen') },
+  { group: 'windows', action: WM_ACTIONS.snapArrow, keys: ['Alt', 'Shift', '←'], label: () => t('keys.snap') },
+  { group: 'windows', action: WM_ACTIONS.workspaceArrow, keys: ['Ctrl', 'Alt', '↓'], label: () => t('keys.to_workspace') },
+  { group: 'windows', action: WM_ACTIONS.workspaceArrow, keys: ['Ctrl', 'Alt', '↑'], label: () => t('keys.from_workspace') },
+  { group: 'windows', action: WM_ACTIONS.showDesktop, keys: ['Ctrl', 'Shift', 'D'], label: () => t('keys.desktop') },
+  { group: 'go', action: null, keys: ['Ctrl', 'K'], label: () => t('keys.apps') },   // App.jsx: the settings window has a search of its own on it
+  { group: 'go', action: WM_ACTIONS.dexQuickPanel, keys: ['Ctrl', 'Alt', 'D'], label: () => t('keys.quick') },
+  { group: 'go', action: WM_ACTIONS.openFiles, keys: ['Ctrl', 'Shift', 'E'], label: () => t('keys.files') },
+  { group: 'go', action: WM_ACTIONS.toggleKeymap, keys: ['Ctrl', 'G'], label: () => t('keys.keymap') },
+  { group: 'go', action: WM_ACTIONS.help, keys: ['F1'], label: () => t('keys.help') },
+  { group: 'capture', action: WM_ACTIONS.screenshot, keys: ['Ctrl', 'Shift', 'S'], label: () => t('keys.screenshot') },
+  { group: 'capture', action: WM_ACTIONS.area, keys: ['Ctrl', 'Shift', 'A'], label: () => t('keys.area') },
+  { group: 'capture', action: WM_ACTIONS.record, keys: ['Ctrl', 'Alt', 'R'], label: () => t('keys.record') },
+];
+
+/** "Kapat · Ctrl+W": a button's tooltip with the key that does the same. */
+export const withShortcut = (label, action) => {
+  const row = SHORTCUTS.find((s) => s.action === action);
+  return row ? `${label} · ${row.keys.join('+')}` : label;
+};

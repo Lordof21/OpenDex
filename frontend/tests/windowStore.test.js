@@ -1131,6 +1131,7 @@ describe('window-manager shortcuts never reach the backend', () => {
 
     expect(consumed).toBe(true);
     expect(ev.preventDefault).toHaveBeenCalled();
+    useWindowStore.getState().endSwitcher(true);
     expect(useWindowStore.getState().windows[0].focused).toBe(true); // cycled back to A
     const inputCalls = api.post.mock.calls.filter(([p]) => p.startsWith('/api/input/'));
     expect(inputCalls).toHaveLength(0);
@@ -1537,7 +1538,7 @@ describe('oyun kipinde Ctrl+W / Ctrl+M kapalıdır, normal pencerede çalışır
     expect(matchWmShortcut(ev({ ctrlKey: true, key: 'W' }), { game: true })).toBeNull();
     expect(matchWmShortcut(ev({ ctrlKey: true, key: 'm' }))).toBe(WM_ACTIONS.minimizeWindow);
     expect(matchWmShortcut(ev({ ctrlKey: true, key: 'm' }), { game: true })).toBeNull();
-    expect(matchWmShortcut(ev({ altKey: true, key: 'Tab' }), { game: true })).toBe(WM_ACTIONS.altTab);
+    expect(matchWmShortcut(ev({ altKey: true, key: 'Tab' }), { game: true })).toBe(WM_ACTIONS.switchWindow);
     expect(matchWmShortcut(ev({ ctrlKey: true, shiftKey: true, key: 'f' }), { game: true })).toBe(WM_ACTIONS.fullscreen);
     expect(matchWmShortcut(ev({ ctrlKey: true, altKey: true, key: 'd' }), { game: true })).toBe(WM_ACTIONS.dexQuickPanel);
   });

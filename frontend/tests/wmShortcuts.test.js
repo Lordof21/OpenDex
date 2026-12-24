@@ -27,8 +27,11 @@ const ev = (props) => ({
 
 describe('matchWmShortcut', () => {
   it.each([
-    [{ altKey: true, key: 'Tab' }, WM_ACTIONS.altTab],
-    [{ altKey: true, shiftKey: true, key: 'Tab' }, WM_ACTIONS.altTab],
+    [{ altKey: true, key: 'Tab' }, WM_ACTIONS.switchWindow],
+    [{ ctrlKey: true, key: 'Tab' }, WM_ACTIONS.switchWindow],
+    [{ ctrlKey: true, shiftKey: true, key: 'Tab' }, WM_ACTIONS.switchWindow],
+    [{ key: 'F1' }, WM_ACTIONS.help],
+    [{ altKey: true, shiftKey: true, key: 'Tab' }, WM_ACTIONS.switchWindow],
     [{ ctrlKey: true, key: 'w' }, WM_ACTIONS.closeWindow],
     [{ ctrlKey: true, key: 'W' }, WM_ACTIONS.closeWindow],
     [{ ctrlKey: true, key: 'm' }, WM_ACTIONS.minimizeWindow],

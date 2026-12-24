@@ -24,6 +24,7 @@ import { isMirrorPackage } from './mirrorPackage.js';
 import HandoffMenu from './titlebar/HandoffMenu.jsx';
 import { useLongPress } from '../ui/useLongPress.js';
 import { WindowControl } from '../ui/IconButton.jsx';
+import { WM_ACTIONS, withShortcut } from './wmShortcuts.js';
 import { isFilesWindow } from './filesWindow.js';
 import { isUpdatesWindow } from './updatesWindow.js';
 import { iconPackageOf } from './workspacePackage.js';
@@ -171,7 +172,7 @@ export default function TitleBar({
             AppIcon kendi harf yedeğine düşer. */}
         <AppIcon pkg={iconPackageOf(win)} displayName={win.title} size={16} />
         <span className="truncate text-[11.5px] font-semibold tracking-[-0.01em] text-foreground/80" title={win.title || win.package}>
-          {win.title || win.package || 'lovable.motion'}
+          {win.title || win.package || t('common.uygulama')}
         </span>
       </div>
 
@@ -264,7 +265,7 @@ export default function TitleBar({
         <span className="mx-1 h-4 w-px bg-frame-border" aria-hidden="true" />
 
         {/* Minimize */}
-        <WindowControl label={t('common.simge_durumuna_kucult')} onClick={handleMinimize}>
+        <WindowControl label={t('common.simge_durumuna_kucult')} tooltip={withShortcut(t('common.simge_durumuna_kucult'), WM_ACTIONS.minimizeWindow)} onClick={handleMinimize}>
           <Minus className="size-4" />
         </WindowControl>
 
@@ -305,7 +306,7 @@ export default function TitleBar({
         </div>
 
         {/* Close Button (Destructive Hover) */}
-        <WindowControl label={t('common.kapat')} destructive onClick={handleClose}>
+        <WindowControl label={t('common.kapat')} tooltip={withShortcut(t('common.kapat'), WM_ACTIONS.closeWindow)} destructive onClick={handleClose}>
           <X className="size-4" />
         </WindowControl>
       </div>

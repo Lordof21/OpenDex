@@ -32,7 +32,7 @@ export const IconButton = forwardRef(function IconButton(
     shape = 'full',
     danger, // 'destructive' | 'close'
     active = false,
-    tooltip = true,
+    tooltip = true, // false: none; a string: more than the name (a shortcut)
     tooltipPosition, // 'bottom' | undefined (üst)
     tooltipAlign, // 'end' | undefined
     stopPropagation = false, // pencere başlıklarında sürüklemeyi/odak değişimini tetiklememek için
@@ -50,7 +50,7 @@ export const IconButton = forwardRef(function IconButton(
       ref={ref}
       type={type}
       aria-label={label}
-      data-tooltip={tooltip ? label : undefined}
+      data-tooltip={typeof tooltip === 'string' ? tooltip : tooltip ? label : undefined}
       data-tooltip-position={tooltip ? tooltipPosition : undefined}
       data-tooltip-align={tooltip ? tooltipAlign : undefined}
       onPointerDown={(e) => {
