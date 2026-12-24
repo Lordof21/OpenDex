@@ -50,6 +50,13 @@ Geliştirirken buraya satır ekle; çeviri turundan sonra sil. (`npm run i18n:to
 
 | Anahtar(lar) | Nerede (dosya / ekran) | Not |
 |---|---|---|
+| `devices.status_no_permission`, `devices.hint_no_permission` | Cihaz bağla (`devices/deviceText.js`) | 2026-12-23. Linux'ta adb "no permissions" durumu. Paket adı `android-sdk-platform-tools-common` çevrilmez. |
+| `links.*@other` (4), `presence.lock_desc@other`, `settings.*@other` (3), `wintoast.*@other` (7) | Ayarlar › Güç ve cihaz ve kısayol menüleri | 2026-12-23. macOS ve Linux'ta, aynı adlı "Windows" metninin yerine okunur; çeviride "Windows" geçmemeli. |
+| `overlay.sifreyi_telefonda_gir`, `overlay.telefon_kilitli_baslik`, `overlay.telefon_kilitli_aciklama` | Pencere katmanları (`canvas-overlays/`) | 2026-12-23. Uygulama kilidi ve telefonun ekran kilidi. |
+| `hub.*` (20) | Pencere Hub'ı (`window/titlebar/HubPanel.jsx`) | 2026-12-23. Simgelerin altındaki KISA adlar: en çok ~10 harf, tam ad ipucunda. `hub.ne_*`: ayarın ne işe yaradığı, tek satır (~50 harf). |
+| `capture.canli`, `capture.dondur` | Alan seçimi çubuğu (`window/CaptureLayer.jsx`) | 2026-12-24. Görüntü kipinde donmuş kare ile canlı arasında geçiş; sondaki tuş adı Boşluk. |
+| `pair.*`, `settings.auto_connect*` (56) | Cihaz bağla penceresi (`wireless/QrPairing.jsx`), açılış ekranı, Ayarlar › Güç ve cihaz | 2026-12-24. Telefondaki menü adları (Geliştirici seçenekleri › Kablosuz hata ayıklama) o dilin Android'indeki gibi yazılmalı. |
+| `closing.*`, `shell.*`, `keys.*`, `open.*`, `setup.all_good`, `setup.wireless*`, `setup.first_app`, `settings.language*`, `settings.interface_size*`, `settings.advanced*`, `settings.basic_*` ve tekler (71) | Çarpı sorusu, tepsi menüsü, F1 listesi, ilk bağlantı ekranı, Temel ayarlar | 2026-12-24. `shell.*` sistem menüsünde görünür: kısa. |
 
 ## Metni değişenler (çeviri eskidi, otomatik bulunamaz)
 
@@ -57,6 +64,8 @@ Var olan anahtarın **Türkçe metni değiştiğinde** ekle; çeviri turunda o a
 
 | Anahtar | Eski → yeni (özet) | Tarih |
 |---|---|---|
+| `settings.ozel_dpi_icerik_yogunlugu`, `settings.ekrandaki_metin_ikon_ve_icerik`, `settings.mantiksal_dp_alan_pazarligi_target_dp`, `settings.android_e_iletilen_mantiksal_calisma`, `settings.fiziksel_1_1_subpixel_esleme_pixel`, `common.varsayilan_flex_dp_kilidi`, `taskbar.flex_dp_kilidi`, `settings.stealth_dp_telefonda_acik_uygulamayi`, `settings.telefona_aktarirken_on_inis`, `taskbar.dinamik_dp_kapali`, `taskbar.dinamik_dp_ac`, `taskbar.dinamik_dp_taslak_sabit`, `window.dinamik_dp`, `state.py_backend_java_build_py_ile`, `taskbar.telefon_yardimcisi_guncel_degil_ikisi` | Ayar adları mekanizma yerine sonucu söylüyor (Dinamik DP → İçeriği sığdır, Flex DP kilidi → yazı boyutu kilidi …); `build.py` metinleri → "OpenDeX'i en son sürüme güncelle" | 2026-12-24 |
+| `setup.title`, `setup.lead` | "Kurulum ve tanı" → "Kuruluma bakış" | 2026-12-24 |
 
 ## Son çeviri turları
 
