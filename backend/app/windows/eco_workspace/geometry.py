@@ -76,6 +76,7 @@ def android_density(density: int, scale: float = 1.0) -> int:
 
 
 _SCALE_EPSILON = 0.02
+UNSCALED_FROM = 0.98             # a scale from here up means "the system does not shrink this task"
 _MIN_SCALE = 0.3
 _MAX_SCALE = 1.05
 
@@ -85,11 +86,13 @@ def next_freeform_scale(known: float | None, measured: float, pending: float | N
 
     The device's value is the scale a task gets when it fits the display (HyperOS 0.70, AOSP 1.0). A task whose box is too big
     for the display is shrunk further (measured: 0.57), so one lower reading must not become the device's value: a HIGHER
-    reading is taken at once (the old value was a shortfall — or the ROM changed), a LOWER one only when the next measurement
-    confirms it. `scale` None = keep the stored value."""
+    reading is taken at once (the old value was a shortfall), a LOWER one only when the next measurement confirms it — and so is
+    "not shrunk at all" on a device that shrinks: a maximised window or a resize animation says it too. `scale` None = keep the
+    stored value."""
     if not (_MIN_SCALE < measured <= _MAX_SCALE):
         return None, pending
-    if known is None or measured >= known - _SCALE_EPSILON:
+    stops_shrinking = known is not None and known < UNSCALED_FROM - _SCALE_EPSILON and measured >= UNSCALED_FROM
+    if known is None or (measured >= known - _SCALE_EPSILON and not stops_shrinking):
         return (measured if known is None or abs(measured - known) > _SCALE_EPSILON else None), None
     if pending is not None and abs(measured - pending) <= _SCALE_EPSILON:
         return measured, None

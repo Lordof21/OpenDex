@@ -390,7 +390,7 @@ class _LaunchingDaemon(_WindowingDaemon):
         self.mode, self.box = 5, tuple(bounds)
         return True
 
-    async def move_task_wct(self, task_id, display_id, mode=1, clear_bounds=False, bounds=None):
+    async def move_task_wct(self, task_id, display_id, mode=1, clear_bounds=False, bounds=None, density=0):
         self.moves.append((str(task_id), str(display_id), mode, tuple(bounds) if bounds else None))
         self.mode = mode
         if bounds:

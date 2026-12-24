@@ -17,6 +17,7 @@ TaskTeleporter's own contract:
 from __future__ import annotations
 
 import asyncio
+import contextlib
 
 import pytest
 
@@ -425,3 +426,24 @@ async def test_the_dedicated_server_writes_its_first_density_through_the_daemon(
     session = await teleporter.popout_to_desktop("t1")
 
     assert session.server.daemon is daemon
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fails", [False, True])
+async def test_a_window_is_marked_as_moving_for_as_long_as_the_dock_runs(fails):
+    """AppPresence leaves it alone meanwhile (field log 2026-12-24 00:19:18) — and only meanwhile, also when the dock fails."""
+    session = _make_independent_session("w1", "com.app.b", _FakeOldDedicatedServer())
+    workspace = _FakeWorkspace()
+    attach, seen = workspace.attach_existing_task, []
+
+    async def watched(*args, **kwargs):
+        seen.append(session.teleporting)
+        if fails:
+            raise RuntimeError("refused")
+        return await attach(*args, **kwargs)
+
+    workspace.attach_existing_task = watched
+    teleporter = _make_teleporter({"w1": session}, workspace, _PumpTracker())
+    with contextlib.suppress(RuntimeError):
+        await teleporter.dock_to_workspace("w1")
+    assert seen == [True] and session.teleporting is False

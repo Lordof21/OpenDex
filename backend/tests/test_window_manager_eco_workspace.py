@@ -1054,7 +1054,7 @@ async def test_workspace_to_phone_last_resort_relaunches_when_freeform_residue_p
     assert calls.count("WCT windowing task-com.app.a 1") >= 3
     assert any(c.startswith("am start --display 0") and "--windowingMode 1" in c for c in calls)  # 2. denemeden itibaren yeniden yerleşim
     handoff = next(e for e in await _drain(q) if e.type == "app_handoff_to_phone")
-    assert "yeniden başlatıldı" in handoff.payload["message"]  # kullanıcı bilgilendirilir
+    assert handoff.payload["relaunched"] is True  # kullanıcı bilgilendirilir
     assert manager.get_session(a.window_id).state.locus == "phone"  # yine de park edildi
 
 

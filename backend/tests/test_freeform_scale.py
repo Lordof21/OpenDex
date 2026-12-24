@@ -14,6 +14,7 @@ from app.storage import settings_db
 from app.windows import eco_workspace
 from app.windows.eco_workspace import EcoWorkspaceManager
 from app.windows.eco_workspace.geometry import next_freeform_scale
+from app.device import android_shell
 from app.windows import surfaceflinger_probe
 from app.windows.surfaceflinger_probe import TaskGeometry, parse_task_geometry
 from app.windows.task_windowing import settle_task_windowing
@@ -30,8 +31,12 @@ def test_an_equal_measurement_changes_nothing():
 
 
 def test_a_higher_measurement_replaces_a_stored_shortfall_at_once():
-    assert next_freeform_scale(0.70, 1.0, None) == (1.0, None), "ROM update: the system stopped scaling freeform windows"
     assert next_freeform_scale(0.57, 0.70, 0.57) == (0.70, None), "an outlier that was stored heals on the next normal task"
+
+
+def test_not_shrunk_at_all_needs_a_second_one_to_agree_on_a_device_that_shrinks():
+    assert next_freeform_scale(0.70, 1.0, None) == (None, 1.0), "a maximised window, or the animation of a resize"
+    assert next_freeform_scale(0.70, 1.0, 1.0) == (1.0, None), "ROM update: the system stopped scaling freeform windows"
 
 
 def test_a_lower_measurement_needs_a_second_one_to_agree():
@@ -92,6 +97,8 @@ async def test_a_measurement_is_stored_and_a_lone_outlier_is_not(monkeypatch):
     assert mgr._scale_pending is None
 
     await mgr._remember_measured_scale(1.0)
+    assert profile.freeform_scale == 0.70, "one unshrunk task (maximised) says nothing about the others"
+    await mgr._remember_measured_scale(1.0)
     assert profile.freeform_scale == 1.0, "the system stopped scaling"
 
 
@@ -129,6 +136,60 @@ async def test_a_surface_that_has_not_caught_up_with_a_resize_does_not_win_over_
     assert bounds == (209, 75, 1649, 975)
     assert scale == (0.7, 0.7)
     assert probe.await_count == 1 + mgr.SF_CATCHUP_TRIES
+
+
+def _drawn(scale, box=(644, 3, 1917, 1286)):
+    """The task as SurfaceFlinger draws it: its Android box at `scale`, cut off by the 1920×1080 display."""
+    left, top, right, bottom = box
+    seen = (left, top, min(1920, round(left + (right - left) * scale)), min(1080, round(top + (bottom - top) * scale)))
+    return TaskGeometry(render_bounds=seen, logical_bounds=box, scale_x=scale, scale_y=scale, scale_measured=True)
+
+
+@pytest.mark.parametrize("stored", [0.70, 1.0])      # 1.0: what an earlier version remembered from such an animation
+async def test_the_animation_of_a_resize_is_not_the_scale_of_the_task(monkeypatch, stored):
+    """Measured on HyperOS 2026-12-24 (log 00:09:55): 170–600 ms after a resize the task is drawn at about 1:1, then at 0.70. The
+    frame in the UI took the 1.00 and stood far bigger than the app."""
+    monkeypatch.setattr(settings_db, "save_device_profile", AsyncMock())
+    monkeypatch.setattr(android_shell, "is_miui_or_hyperos", AsyncMock(return_value=True))
+    profile = _Profile()
+    profile.freeform_scale = stored
+    mgr, _ = manager(profile)
+    mgr.SF_CATCHUP_STEP_S = 0.01      # SCALE_STILL_S stays as it is: a shorter one fails when the machine stalls between two readings
+    frames = [_drawn(s) for s in (0.9865, 0.9936, 0.9969, 0.9986, 0.9995, 0.9999)]
+    probe = AsyncMock(side_effect=lambda *_a: frames.pop(0) if frames else _drawn(0.70))
+    monkeypatch.setattr(surfaceflinger_probe, "probe_omni_geometry", probe)
+    monkeypatch.setattr(mgr, "_get_task_actual_bounds", AsyncMock(return_value=(644, 3, 1535, 901)))
+
+    bounds, scale = await mgr._get_task_effective_bounds("SER", "5", (644, 3, 1535, 901))
+
+    assert bounds == (644, 3, 1535, 901) and scale == (0.70, 0.70)
+    assert profile.freeform_scale == stored, "the animation is never remembered; a stored 1.0 is corrected by a second reading"
+
+
+async def test_a_task_that_stays_unshrunk_is_believed_after_it_stood_still(monkeypatch):
+    monkeypatch.setattr(settings_db, "save_device_profile", AsyncMock())
+    monkeypatch.setattr(android_shell, "is_miui_or_hyperos", AsyncMock(return_value=True))
+    profile = _Profile()
+    profile.freeform_scale = 0.70
+    mgr, _ = manager(profile)
+    mgr.SF_CATCHUP_STEP_S, mgr.SCALE_STILL_S = 0.005, 0.03
+    monkeypatch.setattr(surfaceflinger_probe, "probe_omni_geometry", AsyncMock(return_value=_drawn(1.0, (0, 0, 1920, 1080))))
+    monkeypatch.setattr(mgr, "_get_task_actual_bounds", AsyncMock(return_value=(0, 0, 1344, 756)))
+    assert await mgr._get_task_effective_bounds("SER", "5", (0, 0, 1920, 1080)) == ((0, 0, 1920, 1080), (1.0, 1.0))
+    assert profile.freeform_scale == 0.70
+
+
+async def test_where_nothing_shrinks_windows_there_is_nothing_to_wait_for(monkeypatch):
+    monkeypatch.setattr(settings_db, "save_device_profile", AsyncMock())
+    monkeypatch.setattr(android_shell, "is_miui_or_hyperos", AsyncMock(return_value=False))
+    profile = _Profile()
+    profile.freeform_scale = 1.0
+    mgr, _ = manager(profile)
+    probe = AsyncMock(return_value=_drawn(1.0, (0, 0, 800, 600)))
+    monkeypatch.setattr(surfaceflinger_probe, "probe_omni_geometry", probe)
+    monkeypatch.setattr(mgr, "_get_task_actual_bounds", AsyncMock(return_value=(0, 0, 800, 600)))
+    await mgr._get_task_effective_bounds("SER", "5", (0, 0, 800, 600))
+    assert probe.await_count == 1
 
 
 async def test_a_mini_window_preserves_ledger_bounds_and_device_profile(monkeypatch):

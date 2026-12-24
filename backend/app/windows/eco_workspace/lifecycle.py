@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 
 from .geometry import (
     DENSITY_MODES, TaskBounds, WorkspaceTask,
-    _SCALE_EPSILON, _same_box, freeform_start_command, visible_to_android_bounds,
+    _SCALE_EPSILON, _same_box, android_density, freeform_start_command, visible_to_android_bounds,
 )
 
 
@@ -240,7 +240,12 @@ class LifecycleMixin:
             # Freeform at its box in the SAME transaction as the move: moved as fullscreen (the old mode=1), the task was
             # visible fullscreen on this freeform display for a moment, and HyperOS writes exactly that into the app's
             # remembered launch mode — every later start of the app then came up fullscreen (see `_start_freeform`).
-            await move_task_to_display(self._adb, task_id, self._display_id, serial=serial, mode=5, bounds=android_target)
+            # Its density rides along: written after the move, the app laid itself out twice, and a chat scrolled back
+            # lost its place in the passing layout (Claude, 2026-12-24).
+            await move_task_to_display(
+                self._adb, task_id, self._display_id, serial=serial, mode=5, bounds=android_target,
+                density=android_density(density, freeform_scale),
+            )
             wlog.info("🏠 [ECO WORKSPACE:MOVE_STACK_OK] task=%s display=%s üzerine taşındı", task_id, self._display_id)
         except Exception as exc:
             wlog.warning("⚠️ [ECO WORKSPACE:MOVE_STACK_WARN] move_task_to_display uyarısı: %s", exc)

@@ -50,6 +50,7 @@ class _ToPhoneRun:
     changed_at: float | None = None
     rebuilt_by_move: bool = False
     launch_mode: int | None = None
+    opened: bool = False  # the move itself opened it as a freeform window in its final box: nothing left to bring forward
 
 
 class ToPhoneMixin:
@@ -290,8 +291,9 @@ class ToPhoneMixin:
                 await asyncio.gather(quiet, self._site_before_move(run.phone_watcher, run.pkg) if run.phone_watcher else asyncio.sleep(0))
             else:
                 await quiet
-            if run.prelanded:
+            if run.prelanded and rebuilt:
                 run.density_before, run.changed_at = None, None  # nothing left for the move to answer
+            # An app with media was left as it is on the way (KEPT_PLAYING): the settle after the move looks at it again.
         if not run.prelanded and run.density_before is None:
             # Süreç kimliği + cihaz saati, yoğunluğu değiştiren adımdan (taşıma) HEMEN önce (density_reconciler.py).
             run.density_before, run.changed_at = await self._density_bracket_open(
@@ -303,7 +305,10 @@ class ToPhoneMixin:
         # Telefonun şu an ön planındaki uygulama (taşıma onu örter): hedefin arkasında görünür kalsın diye ŞİMDİ okunur.
         behind_task = await self._phone_foreground_task(run.pkg, run.task_id) if run.task_id else None
         try:
-            if run.task_id:
+            run.opened = await self._open_freeform_on_phone(run)
+            if run.opened:
+                log.info("🪟 [HANDOFF] Task %s telefonda serbest pencere olarak açıldı (tek adım)", run.task_id)
+            elif run.task_id:
                 log.info("🚚 [HANDOFF: GÖREV TAŞIMA] Task %s Display %s'den Display 0'a taşınıyor", run.task_id, run.disp_id)
                 await deps.move_task_to_display(
                     self._adb, run.task_id, "0", serial=run.serial, timeout_s=2.0, daemon=self._daemon_client_getter(),
@@ -327,20 +332,42 @@ class ToPhoneMixin:
             run.phone_watcher = self._start_phone_watcher(run.serial, run.browser_socket, run.pkg, run.phys_dpi, run.saved_scroll)
         return behind_task
 
+    # The opening is booked in WindowManager this soon; read earlier, the task still looks parked.
+    _OPENED_SETTLE_S = 0.3
+
+    async def _phone_target(self, run: _ToPhoneRun) -> str:
+        """How this handoff lands: the choice made for it, else the user's setting, else full screen."""
+        if run.windowing is not None:
+            return run.windowing
+        with contextlib.suppress(Exception):
+            from app.storage import settings_db
+            return (await settings_db.get_project_settings()).phone_handoff_windowing
+        return "fullscreen"
+
+    async def _open_freeform_on_phone(self, run: _ToPhoneRun) -> bool:
+        """A freeform landing in one step (task_windowing.land_opened): the window appears at its place and scale. Moved first and made
+        freeform afterwards, it was full screen for a moment, then a small box, then grew. False: the step-by-step way."""
+        if run.source != "pc" or not run.task_id or await self._phone_target(run) != "freeform":
+            return False
+        box = await deps.phone_freeform_box(self._adb, run.serial)
+        if box is None or not await deps.land_opened(self._daemon_client_getter(), run.task_id, "0", box):
+            return False
+        await asyncio.sleep(self._OPENED_SETTLE_S)
+        return True
+
     async def _to_phone_bring_forward(self, run: _ToPhoneRun, behind_task: int | None) -> None:
         """Step 2: the app to the front on the phone (HyperOS gesture unlock included); a freeform landing gets its box at once."""
+        if run.opened:
+            run.launch_mode = 5
+            await self._settle_phone_windowing(run.pkg, run.task_id, run.serial, phone_size=run.phone_size, windowing="freeform")
+            return
         # 2. Android'in tam ekran yığınına oturmasını sağla & HyperOS Jest Kilidini Çöz
         run.launch_mode = None
         try:
             daemon = self._daemon_client_getter() if callable(self._daemon_client_getter) else None
             top_component = await self._task_top_component(run.task_id)
 
-            target_windowing = run.windowing or "fullscreen"
-            if run.windowing is None:
-                with contextlib.suppress(Exception):
-                    from app.storage import settings_db
-                    target_windowing = (await settings_db.get_project_settings()).phone_handoff_windowing
-            run.launch_mode = 5 if target_windowing == "freeform" else None
+            run.launch_mode = 5 if await self._phone_target(run) == "freeform" else None
 
             out_start = ""
             # HyperOS/MIUI: görev WCT ile taşındıysa Home'a gerçek bir ön-plan geçişi verilmeli, yoksa kenar geri jesti
@@ -507,7 +534,6 @@ class ToPhoneMixin:
                 window_id=window_id,
                 package=pkg,
                 display_id="0",
-                message=f"{pkg} telefonunuza aktarıldı.",
             )
             return True
         finally:

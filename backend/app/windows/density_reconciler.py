@@ -62,8 +62,12 @@ Media is never cut (2026-10-13, widened 2026-10-16)
 A process restart kills the app's playback service with it: opening YouTube Music on a window while it was playing on the
 phone ended the music, because the process that carried the density change was reborn. An AUTOMATIC process restart is
 therefore refused for an app that holds a media session — playing OR paused (``holds_media``, asked live from the daemon).
-A paused session is protected too: its video, its position and its queue live in the process, and a restart loses them
-("I closed the window of a paused video and opened it again: the video was gone"). The app is left as it is
+A PAUSED session is protected too, unless it demonstrably comes back (2026-12-24): protecting every paused app left YouTube and
+YouTube Music half drawn at the phone's density in a window (the cover at phone size, black around it). A music app — Android's
+APP_MUSIC category — keeps its queue and second over a restart (measured: 281.4 s before, 280.5 s after), and an app that tells the
+address of its video gets it reopened there by playback_continuity. Any other paused video lives only in the process. A PLAYING
+video gives up its process in one case: a move just began while its page address was known, so it goes on there at its second (YouTube
+in a small window otherwise plays under giant phone-sized buttons). Playing music, and a video without an address, is never cut. The app is left as it is
 (``kept_playing``) — a stale layout is a cosmetic problem the user can fix with "Uygulamayı yeniden başlat" (``force``), a lost
 video or cut music is not. ``force`` is the user's explicit request and is never second-guessed; "unknown" (no daemon,
 unreadable sessions) keeps the old behaviour — the guard needs a positive answer.
@@ -273,6 +277,9 @@ class DensityReconciler:
         self._api_level_getter = api_level_getter or (lambda: None)
         self._pkg_locks: dict[str, asyncio.Lock] = {}
         self._last_restart: dict[str, float] = {}
+        self._music_apps: dict[str, bool] = {}
+        # playback_continuity.PlaybackContinuity, set by the window manager: reopens a paused video its process restart lost
+        self.page_keeper: Any = None
         # window key -> its debounce worker / pending slot (see schedule_settle)
         self._workers: dict[str, _Worker] = {}
         # (serial, device clock − host clock, host monotonic when measured): lets mark() stamp a density change on the
@@ -601,9 +608,44 @@ class DensityReconciler:
         if api is not None and api < PROCESS_RESTART_MIN_API:
             log.info("[DENSITY] %s (%s): Android %d'de durum korumalı süreç yeniden başlatma yolu yok", package, reason, api)
             return RefreshOutcome(UNSUPPORTED, package, task_id=tid, detail=f"android_api={api}")
-        if not force and await self.media_protected(package):
-            return self._keep_media(package, reason, after, tid)
-        return await self._restart_process(package, reason, after, tid, declares, daemon if connected else None)
+        # These callers look after the page themselves (they saw it before the move); everywhere else it is seen here.
+        captured = reason.startswith(("open", "to_phone", "reclaim"))
+        page = playing = None
+        if reason == "pre_landing" and await self.holds_media(package):
+            return self._keep_media(package, reason, after, tid)   # it moves in a moment: restarted there, once, not here
+        protected = not force and await self.media_protected(package)
+        if protected and reason == "phone_open_after_close":
+            playing, protected = await self._page_on_phone(package)
+        if protected:
+            if captured and self.page_keeper is not None:
+                playing = self.page_keeper.playing_page(package)
+            if playing is None:
+                return self._keep_media(package, reason, after, tid)
+            log.info("[DENSITY] %s (%s): video oynuyor ve sayfası biliniyor — süreç yenilenip video kaldığı saniyeden açılacak", package, reason)
+        elif not force and self.page_keeper is not None and not captured:
+            with contextlib.suppress(Exception):
+                page = await self.page_keeper.capture_page(package)
+        outcome = await self._restart_process(package, reason, after, tid, declares, daemon if connected else None)
+        shown = display() if callable(display) else display
+        if playing is not None and outcome.restarted:
+            await self.page_keeper.reopen_after_restart(playing, shown)
+        if page is not None and outcome.restarted:
+            spawn_background(self.page_keeper.repair_page(page, shown), name=f"repair-page-{package}")
+        return outcome
+
+    _PAGE_LOOKS, _PAGE_LOOK_S = 5, 0.4
+
+    async def _page_on_phone(self, package: str) -> tuple[Any, bool]:
+        """An app left on the phone by its closed window was just opened there: nobody saw its page before. (The page of its playing
+        video or None, still protected?). Looked at a few times: a player brought to the front is loading for a moment."""
+        for _ in range(self._PAGE_LOOKS):
+            with contextlib.suppress(Exception):
+                if self.page_keeper is not None and await self.page_keeper.capture(package) is not None:
+                    return self.page_keeper.playing_page(package), True
+            await asyncio.sleep(self._PAGE_LOOK_S)
+            if not await self.media_protected(package):
+                return None, False
+        return None, True
 
     async def media_protected(self, package: str) -> bool:
         """The guard before a process restart: True when the app holds a media session OR the phone could not say whether it does.
@@ -620,10 +662,40 @@ class DensityReconciler:
         except Exception as exc:  # noqa: BLE001 — a probe hiccup must not turn into a kill
             log.info("[DENSITY] %s: medya oturumu okunamadı (%s) — süreç korunuyor", package, exc)
             return True
+        if answer is True and await self._paused_media_returns(package, daemon):
+            return False
         if answer is None:
             log.info("[DENSITY] %s: medya oturumu bilinmiyor (telefon yanıt vermedi) — süreç korunuyor", package)
             return True
         return answer is True
+
+    async def _paused_media_returns(self, package: str, daemon: Any) -> bool:
+        """PAUSED media that survives a process restart: a music app (it declares Android's APP_MUSIC category) keeps its queue and
+        its second itself, and an app that tells the address of its video gets it reopened (see "Media is never cut")."""
+        paused = getattr(daemon, "media_paused", None)
+        if self.page_keeper is not None and self.page_keeper.paused_page_seen(package):
+            return True                                   # seen before the move: surer than what the player reports after it
+        try:
+            if not callable(paused) or (await paused(package)) is not True:
+                return False
+            if await self._is_music_app(package):
+                return True
+            return self.page_keeper is not None and (await self.page_keeper.tells_address(package)) is True
+        except Exception as exc:  # noqa: BLE001 — not proven recoverable: protected
+            log.debug("[DENSITY] %s: duraklatılmış medya sorgulanamadı: %s", package, exc)
+            return False
+
+    async def _is_music_app(self, package: str) -> bool:
+        serial = self._serial_getter()
+        if not serial or not is_package_name(package):
+            return False
+        if package not in self._music_apps:
+            raw = await self._adb.shell(
+                f"cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.APP_MUSIC {package}",
+                serial=serial, timeout_s=2.0,
+            )
+            self._music_apps[package] = isinstance(raw, str) and f"{package}/" in raw
+        return self._music_apps[package]
 
     async def holds_media(self, package: str) -> bool:
         """True only on a POSITIVE answer from the phone that ``package`` holds a media session — playing or paused — and is

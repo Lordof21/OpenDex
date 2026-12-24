@@ -307,20 +307,64 @@ async def _render_transform_state(
     return "stale", last
 
 
+_ASIDE_S = 0.15          # behind the task below it for this long before it is opened again
+_OPENED_S = 0.6          # the opening animation
+
+
+async def phone_freeform_box(adb: Any, serial: str) -> Rect | None:
+    """Where a window sent to the phone as freeform stands: HyperOS's own size and place; None on other makers (the system picks)."""
+    if not await android_shell.is_miui_or_hyperos(adb, serial):
+        return None
+    return freeform_box_for(await read_display_size(adb, serial, "0"))
+
+
+def can_open_task(daemon: Any) -> bool:
+    supports = getattr(daemon, "supports", None)
+    return callable(supports) and supports("open_task") is True
+
+
+async def land_opened(daemon: Any, task_id: str | int, display_id: str | int, box: Rect | None = None) -> bool:
+    """Moves a task onto another display and OPENS it there: it arrives below what is there, so nothing half-done is shown, and appears
+    fullscreen or as a freeform window at ``box``, in one step. False: not done — the caller moves it the old way (a task that did
+    arrive is just moved again)."""
+    if not can_open_task(daemon):
+        return False
+    try:
+        parked = await daemon.park_task(task_id, display_id)
+        return bool(parked and parked.get("ok")) and await (daemon.open_task(task_id) if box is None else daemon.open_task(task_id, box))
+    except Exception as exc:  # noqa: BLE001 — the old way takes over
+        log.debug("[TRANSFER] task=%s açılış geçişiyle indirilemedi: %s", task_id, exc)
+        return False
+
+
+async def _reopen(daemon: Any, task_id: str | int, sleep: Callable[[float], Awaitable[Any]]) -> bool:
+    with contextlib.suppress(Exception):
+        if await daemon.reorder_task(task_id, front=False):
+            await sleep(_ASIDE_S)
+            if await daemon.open_task(task_id):
+                await sleep(_OPENED_S)
+                return True
+            await daemon.reorder_task(task_id, front=True)      # never leave it behind
+    return False
+
+
 async def repair_stale_render_transform(
     adb: Any,
     serial: str,
     package: str,
     display_id: str | int,
     *,
+    task_id: str | int | None = None,
+    daemon: Any = None,
     wlog: logging.Logger | None = None,
     sleep: Callable[[float], Awaitable[Any]] = asyncio.sleep,
     cycles: int = 2,
 ) -> str:
     """A task moved out of a HyperOS freeform window into a fullscreen one keeps the freeform decorator's transform on the
     app's window layer: the right windowing mode and bounds in WindowManager, the app drawn at 70 % in a corner on the
-    screen (and touchable only there). Measured on the phone: re-launching the task with `--windowingMode 5` and then `1`
-    clears it (cmd activity task resize, a plain `am start` and a second WCT did not).
+    screen (and touchable only there). With a daemon that has `open_task`: the task steps behind for a moment and is opened
+    again. Otherwise: re-launching it with `--windowingMode 5` and then `1` clears it — but not for an app HyperOS does not allow in a
+    freeform window (Settings, 2026-12-24: "stale" after every try).
     Returns "clean" (nothing to do), "repaired", "stale" (still scaled after `cycles` tries) or "unknown" (dump unreadable).
     Never raises."""
     wlog = wlog or log
@@ -328,6 +372,11 @@ async def repair_stale_render_transform(
         state, transform = await _render_transform_state(adb, serial, package, sleep)
         if state != "stale":
             return state
+        if task_id is not None and can_open_task(daemon) and await _reopen(daemon, task_id, sleep):
+            state, _ = await _render_transform_state(adb, serial, package, sleep)
+            wlog.info("🩹 [TRANSFER] %s eski serbest pencere ölçeğiyle çiziliyordu (%.2f) → yeniden açıldı: %s", package, transform[0], state)
+            if state != "stale":
+                return "repaired" if state == "clean" else state
         for cycle in range(1, max(1, cycles) + 1):
             wlog.info(
                 "🩹 [TRANSFER] %s tam ekranda ama pencere katmanı eski serbest pencere dönüşümünü taşıyor (ölçek=%.2f kayma=(%.0f,%.0f)) "
@@ -404,7 +453,12 @@ async def settle_task_windowing(
     want_size = freeform_size_for(display_size) if own_box else None
 
     if skip_if_ok and verify_windowing(before, target, display_size, want_size) == "ok":
-        report_line(wlog, package, task_id, "after", before, f"target={target} verdict=ok attempts=0 method=none (zaten hedefte)")
+        # The mode says nothing about how the task is DRAWN: checked here too (one SurfaceFlinger read when all is well).
+        render = ""
+        if target == "fullscreen" and str(display_id) == "0":
+            render = " render_fix=" + await repair_stale_render_transform(
+                adb, serial, package, display_id, task_id=task_id, daemon=daemon, wlog=wlog, sleep=sleep)
+        report_line(wlog, package, task_id, "after", before, f"target={target} verdict=ok attempts=0 method=none (zaten hedefte){render}")
         return WindowingReport(
             task_id=str(task_id), target=target, verdict="ok", attempts=0, method="none", relayout=False,
             before=before, after=before,
@@ -453,7 +507,8 @@ async def settle_task_windowing(
     # the phone's own screen only, and only when the task was not already fullscreen there (nothing stale to inherit).
     render = ""
     if target == "fullscreen" and verdict != "bad" and str(display_id) == "0":
-        render = " render_fix=" + await repair_stale_render_transform(adb, serial, package, display_id, wlog=wlog, sleep=sleep)
+        render = " render_fix=" + await repair_stale_render_transform(
+            adb, serial, package, display_id, task_id=task_id, daemon=daemon, wlog=wlog, sleep=sleep)
     sf = await _sf_summary(adb, serial, task_id)
     report_line(wlog, package, task_id, "after", after, f"target={target} verdict={verdict} attempts={used} method={method} relayout={relayout} {sf}{render}")
     return WindowingReport(

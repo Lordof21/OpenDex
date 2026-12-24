@@ -10,5 +10,5 @@ from ..cdp_refresh import (
     start_window_watcher,
 )
 from ..task_movement import move_task_to_display
-from ..task_windowing import land_fullscreen, read_task_windowing
+from ..task_windowing import land_fullscreen, land_opened, phone_freeform_box, read_task_windowing
 from ..web_inspector import inspect_app_runtime

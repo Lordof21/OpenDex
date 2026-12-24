@@ -53,6 +53,7 @@ class PlaybackSnapshot:
     title: str | None = None   # çalan parçanın adı: taşıma sırasında parça kendiliğinden değişmişse eski konuma SARILMAZ (başka parçanın saniyesi)
 
 
+_PAGE_SEEN_S = 30.0   # how long a paused page seen before a move answers for the app after it
 _VOLATILE_QUERY = {"t", "start", "time_continue", "si", "feature", "pp"}   # the same page whatever second / share tag it carries
 
 
@@ -150,6 +151,9 @@ class PlaybackContinuity:
         self._wait_s = wait_s              # durmuş oturumu devam ettirmek için toplam üst sınır
         self._poll_s = poll_s
         self._tolerance = seek_tolerance_ms
+        self._playing_page: dict[str, PlaybackSnapshot] = {}   # package → the page `capture` saw its video playing on
+        self._reopening: dict[str, float] = {}        # package → when `reopen_after_restart` took its page over
+        self._paused_page_at: dict[str, float] = {}   # package → when `capture_page` last saw its paused page (tells_address)
         self._skip_until: dict[str, float] = {}   # package → monotonic time before which it is not asked for its page
         self._safe_wait_s = safe_wait_s            # `wait_stable`: the longest the audio route is held for a steady playback point
         self._safe_after_ms = safe_after_ms        # … a track must have played this long
@@ -176,7 +180,37 @@ class PlaybackContinuity:
         url = await self._page_url(package)
         log.info("▶ [PlaybackContinuity] %s oynuyor (konum %.1f sn)%s — taşıma sonrası kaldığı yerden devam ettirilecek",
                  package, position / 1000, f", sayfa {url}" if url else "")
-        return PlaybackSnapshot(package=package, position_ms=position, taken_at=time.monotonic(), url=url, title=_title(session))
+        snapshot = PlaybackSnapshot(package=package, position_ms=position, taken_at=time.monotonic(), url=url, title=_title(session))
+        self._playing_page.pop(package, None)
+        self._paused_page_at.pop(package, None)
+        if url is not None:
+            self._playing_page[package] = snapshot
+        return snapshot
+
+    def playing_page(self, package: str) -> PlaybackSnapshot | None:
+        """The page of a video that was PLAYING when its move began a moment ago — enough to open it again if its process is
+        restarted (density_reconciler). None: nothing to reopen, so its process must not be touched."""
+        snapshot = self._playing_page.get(package)
+        return snapshot if snapshot is not None and time.monotonic() - snapshot.taken_at < _PAGE_SEEN_S else None
+
+    async def reopen_after_restart(self, snapshot: PlaybackSnapshot, display_id: int | str | None) -> bool:
+        """The app's process was just restarted for the new density while its video played: the video goes on on the same page, at
+        the second it had reached. The move's own `restore` / `repair_page` stand back (`_reopening`)."""
+        package = snapshot.package
+        self._playing_page.pop(package, None)
+        self._reopening[package] = time.monotonic()
+        daemon = self._daemon_getter()
+        if daemon is None:
+            return False
+        reached = snapshot.position_ms + int((time.monotonic() - snapshot.taken_at) * 1000)
+        try:
+            return await self._reopen_page(daemon, snapshot, reached, display_id)
+        except Exception as exc:  # noqa: BLE001 — a nicety, never an error
+            log.info("▶ [PlaybackContinuity] %s yeniden başlatmadan sonra açılamadı: %s", package, exc)
+            return False
+
+    def _reopened(self, package: str) -> bool:
+        return time.monotonic() - self._reopening.get(package, float("-inf")) < _PAGE_SEEN_S
 
     async def wait_stable(self, package: str | None) -> str:
         """The moment to take the app's AUDIO ROUTE apart (the phone's capture of it ends, its AudioTrack dies and the app must
@@ -203,6 +237,14 @@ class PlaybackContinuity:
                          package, position / 1000)
                 return "timeout"
             await asyncio.sleep(self._poll_s)
+
+    async def note_playing(self, package: str | None) -> bool:
+        """Its window is about to be closed: remembers that the app PLAYS, so that `resume_after_route_change` can watch it. (The audio
+        teardown does this by itself; a window whose sound was on the phone all along has none, and nobody looked after it.)"""
+        snapshot = await self.capture(package)
+        if snapshot is not None:
+            self._playing_before_route[snapshot.package] = snapshot
+        return snapshot is not None
 
     async def resume_after_route_change(self, package: str | None, *, watch_s: float = 9.0, pause_confirm_s: float = 1.0,
                                         steady_s: float = 2.5, max_plays: int = 3) -> str:
@@ -261,6 +303,25 @@ class PlaybackContinuity:
                 return "gave_up" if plays else "kept"
             await asyncio.sleep(self._poll_s)
 
+    def paused_page_seen(self, package: str) -> bool:
+        """Was the app on a PAUSED video page when its move began a moment ago (`capture_page`)?"""
+        return time.monotonic() - self._paused_page_at.get(package, float("-inf")) < _PAGE_SEEN_S
+
+    async def tells_address(self, package: str) -> bool:
+        """Does the app say WHAT it is showing (a web address of its media, full page or mini player)? Then a paused video is not
+        lost with its process: it can be opened again at its second (`repair_page`), and the app itself offers it back."""
+        daemon = self._daemon_getter()
+        if not self._enabled or daemon is None:
+            return False
+        if self.paused_page_seen(package):
+            return True                                   # it said so just before the move; right after one it may not answer
+        with contextlib.suppress(Exception):
+            task = ((await daemon.find_task(package)) or {}).get("task_id")
+            reply = await daemon.assist_content(task) if task else None
+            url = reply.get("web_uri") if isinstance(reply, dict) and reply.get("ok") else None
+            return isinstance(url, str) and _URL_RE.fullmatch(url) is not None and "@isPlayerVisible" in _structured(reply)
+        return False
+
     async def capture_page(self, package: str | None) -> PlaybackSnapshot | None:
         """The page an app is on BEFORE it crosses displays, whether its video plays or is paused (`capture` takes only a
         playing one): for an app that was left on the phone and is now opened in a window — the move rebuilds it, and a paused
@@ -273,6 +334,8 @@ class PlaybackContinuity:
             return None
         session = _session_of(await self._media(), package)
         playing = _is_playing(session)
+        if not playing:
+            self._paused_page_at[package] = time.monotonic()
         position = int(session.get("position") or 0) if session else 0
         log.info("▶ [PlaybackContinuity] %s %s (konum %.1f sn), sayfa %s — taşıma sonrası sayfada mı diye bakılacak",
                  package, "oynuyor" if playing else "duraklatılmış", position / 1000, url)
@@ -290,6 +353,8 @@ class PlaybackContinuity:
         package = snapshot.package
         try:
             await asyncio.sleep(self._settle_s)   # the rebuild after a move is still under way for a moment
+            if self._reopened(package):
+                return "reopened"
             current = await self._page_url(package, remember=False)
             session = _session_of(await self._media(), package)
             # The app may simply not answer yet (None) while its player is alive at the second it was left: that is the page.
@@ -354,6 +419,8 @@ class PlaybackContinuity:
         started = time.monotonic()
         missing_since: float | None = None
         while time.monotonic() - started < self._wait_s:
+            if self._reopened(package):
+                return "reopened"
             session = _session_of(await self._media(), package)
             if session is None:
                 # A session that is GONE (not merely stopped): when the app's player is torn down the session turns inactive and

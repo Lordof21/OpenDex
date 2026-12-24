@@ -25,12 +25,26 @@ from .eco_workspace import EcoWorkspaceManager, TaskBounds
 from .scrcpy_launcher import ScrcpyServer
 from .spawn_profile import bring_up_server, user_stream_quality
 from .task_movement import move_task_to_display
-from .task_windowing import cold_relaunch, settle_task_windowing
+from .task_windowing import cold_relaunch, land_opened, phone_freeform_box, settle_task_windowing
 
 if TYPE_CHECKING:
     from .window_manager import WindowSession
 
 log = logging.getLogger(__name__)
+
+
+@contextlib.contextmanager
+def _teleporting(session: "WindowSession | None"):
+    """While the task changes displays the session still names the one it left. A slow move (4 s) was long enough for AppPresence to miss
+    the app there three times and close the window as "closed on the phone" (field log 2026-12-24 00:19:18)."""
+    if session is None:
+        yield
+        return
+    session.teleporting = True
+    try:
+        yield
+    finally:
+        session.teleporting = False
 
 
 class TaskTeleporter:
@@ -60,6 +74,10 @@ class TaskTeleporter:
         self._daemon_client_getter = daemon_client_getter or (lambda: None)
 
     async def popout_to_desktop(self, window_id: str) -> "WindowSession":
+        with _teleporting(self._sessions.get(window_id)):
+            return await self._popout(window_id)
+
+    async def _popout(self, window_id: str) -> "WindowSession":
         """Eco Workspace üyesini bağımsız bir masaüstü penceresine çıkarır:
         yeni bir dedicated VD açar, task'ı oraya taşır, workspace
         defterinden düşürür. WindowManager, dönen session'ı NORMAL (bağımsız)
@@ -161,6 +179,10 @@ class TaskTeleporter:
         return session
 
     async def dock_to_workspace(self, window_id: str, bounds: TaskBounds | None = None) -> None:
+        with _teleporting(self._sessions.get(window_id)):
+            await self._dock(window_id, bounds)
+
+    async def _dock(self, window_id: str, bounds: TaskBounds | None = None) -> None:
         """Bağımsız bir pencereyi Eco Workspace'e geri gönderir (Dock). Task,
         dedicated VD'sinden paylaşımlı VD'ye taşınır; dedicated VD (artık
         boş) imha edilir, encoder sisteme iade edilir.
@@ -352,6 +374,9 @@ class TaskTeleporter:
                 await asyncio.sleep(0.25)  # uygulamanın telefon DPI'ında yeniden düzen yapması için
         return phys_dpi if changed else 0
 
+    # The opening is booked in WindowManager this soon; read earlier, the task still looks parked.
+    _OPENED_SETTLE_S = 0.3
+
     # Uygulamanın telefonda yeniden başlatılıp yerleşmesi için (son çare yolunda) bekleme.
     _RELAUNCH_WAIT_S = 0.8
 
@@ -369,13 +394,15 @@ class TaskTeleporter:
 
     async def _settle_on_phone(
         self, task_id: str, pkg: str, serial: str, daemon: Any, wlog: logging.Logger, windowing: str | None = None,
+        *, attempts: int = 3,
     ) -> tuple[str, bool]:
         """Görev telefona TAŞINDIKTAN SONRA hedef kipe (tam ekran | serbest) oturtulur ve doğrulanır.
         Tam ekranda pozitif olarak doğrulanamazsa (kalıntı tüm denemelerde sürdü) SON ÇARE: uygulama telefonda sıfırdan
         başlatılır. Döner: (görevin GÜNCEL kimliği, yeniden başlatıldı mı)."""
         target = await self._phone_windowing_target(windowing)
         report = await settle_task_windowing(
-            self._adb, serial, task_id, pkg, target=target, display_id="0", daemon=daemon, wlog=wlog,
+            self._adb, serial, task_id, pkg, target=target, display_id="0", daemon=daemon, wlog=wlog, skip_if_ok=True,
+            attempts=attempts if target == "freeform" else 3,   # opened as freeform but refused: HyperOS allows this app no window
         )
         if report.verdict != "bad":
             return task_id, False
@@ -440,11 +467,22 @@ class TaskTeleporter:
         if already_on_phone:
             task_id = (await find_task_id_for_package(self._adb, pkg, display_id="0", serial=serial)) or task_id
 
+        opened = False
         density_before, changed_at = await self._density_snapshot_if_changing(pkg, serial, task.density)
         density_overridden = await self._phone_stealth_prepare(task_id, serial, daemon)
         if not already_on_phone:
+            # It arrives behind the phone's app and OPENS there in its final place: the Workspace's freeform scale does not come along
+            # (full screen), and a freeform window is not first drawn too large. The screen is woken first — a dark phone plays no
+            # transition.
+            await android_shell.wake_and_unlock(self._adb, serial)
+            target = await self._phone_windowing_target(windowing)
+            box = await phone_freeform_box(self._adb, serial) if target == "freeform" else None
+            opened = (target == "fullscreen" or box is not None) and await land_opened(daemon, task_id, "0", box)
+            if opened:
+                await asyncio.sleep(self._OPENED_SETTLE_S)
             try:
-                await move_task_to_display(self._adb, task_id, "0", serial=serial, timeout_s=2.0, daemon=daemon)
+                if not opened:
+                    await move_task_to_display(self._adb, task_id, "0", serial=serial, timeout_s=2.0, daemon=daemon)
             except Exception:
                 # Task hâlâ paylaşımlı VD'de: telefon DPI'ını geri al — yoksa Workspace'teki görev bozuk kalırdı.
                 # (Pencereleme kipine taşımadan ÖNCE dokunulmadığı için geri alınacak bir şey yok.)
@@ -453,13 +491,13 @@ class TaskTeleporter:
                         await daemon.set_task_density(task_id, task.density or self._settings.ECO_WORKSPACE_DPI)
                 raise
             # Android'in tam ekran yığınına oturmasını sağla + telefonu uyandır
-            with contextlib.suppress(Exception):
-                await android_shell.bring_task_to_front(self._adb, serial, pkg, "0", task_id=task_id, daemon=daemon)
-            await android_shell.wake_and_unlock(self._adb, serial)
+            if not opened:
+                with contextlib.suppress(Exception):
+                    await android_shell.bring_task_to_front(self._adb, serial, pkg, "0", task_id=task_id, daemon=daemon)
 
         # Taşımadan SONRA: Workspace'ten kalan freeform/override bounds temizlenir ve doğrulanır,
         # seçilen aktarma kipi uygulanır.
-        task_id, relaunched = await self._settle_on_phone(task_id, pkg, serial, daemon, wlog, windowing)
+        task_id, relaunched = await self._settle_on_phone(task_id, pkg, serial, daemon, wlog, windowing, attempts=1 if opened else 3)
         if density_overridden:
             # The pin only existed to keep the move itself density-neutral; from here the app follows the phone.
             density_before, changed_at = await self._release_phone_density_pin(
@@ -473,17 +511,13 @@ class TaskTeleporter:
                 changed_at=changed_at,
             )
 
-        message = f"{pkg} telefonunuza aktarıldı."
-        if relaunched:
-            message = f"{pkg} telefonunuza aktarıldı (pencere düzeni düzeltilemediği için uygulama yeniden başlatıldı)."
-
         await self._workspace.park_task(window_id, task_id)
         session.state.handoff_to_phone = True
         session.state.display_id = "0"
         await self._events.emit(
             "app_handoff_to_phone",
             window_id=window_id, package=pkg, display_id="0",
-            message=message,
+            relaunched=bool(relaunched),
         )
         wlog.info("📱 [WORKSPACE→PHONE] %s telefonda; Workspace'teki yeri korunuyor.", pkg)
         return True
@@ -539,7 +573,9 @@ class TaskTeleporter:
             session.state.render_scale = list(fresh.render_scale)
             session.state.task_density = fresh.density
 
-        if outcome == "moved" and self._density is not None and density_before is not None:
+        # A silent return (`announce=False`: the link dropped, or the transport was switched) brings the app back at the density it
+        # was laid out for a moment ago: nothing to refresh, and a refresh restarts the process it just survived in.
+        if announce and outcome == "moved" and self._density is not None and density_before is not None:
             self._density.schedule_settle(
                 window_id, pkg, density_before, display=lambda: self._workspace.display_id,
                 reason="phone_to_workspace", quiet_s=0.3, changed_at=changed_at,

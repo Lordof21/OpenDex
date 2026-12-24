@@ -25,6 +25,7 @@ async def move_task_to_display(
     mode: int | None = None,
     clear_bounds: bool = False,
     bounds: tuple[int, int, int, int] | None = None,
+    density: int = 0,
 ) -> None:
     """Zaten çalışan bir task'ı başka bir display'e taşır. Task'ın önceden var
     olması gerekir (bkz. deep_navigator.find_task_id_for_package) — bu
@@ -49,7 +50,8 @@ async def move_task_to_display(
         if hasattr(daemon_client, "move_task_wct"):
             try:
                 ok = await daemon_client.move_task_wct(
-                    task_id, target_display_id, mode=effective_mode, clear_bounds=clear_bounds, bounds=bounds
+                    task_id, target_display_id, mode=effective_mode, clear_bounds=clear_bounds, bounds=bounds,
+                    **({"density": density} if density else {}),
                 )
                 if ok:
                     log.info(

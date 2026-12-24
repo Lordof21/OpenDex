@@ -7,6 +7,7 @@ import logging
 import re
 from typing import TYPE_CHECKING, Any
 
+from ...device import android_shell
 from ...storage import settings_db
 from ..task_windowing import task_block
 from .. import surfaceflinger_probe
@@ -16,7 +17,7 @@ if TYPE_CHECKING:
 
 from .common import log
 from .geometry import (
-    TaskBounds, _SCALE_EPSILON, _same_box, android_to_visible_bounds, is_mini_scale, next_freeform_scale, parse_mini_task_info,
+    TaskBounds, UNSCALED_FROM, _SCALE_EPSILON, _same_box, android_to_visible_bounds, is_mini_scale, next_freeform_scale, parse_mini_task_info,
 )
 
 
@@ -228,13 +229,45 @@ class BoundsMixin:
             rescaled = g.scale_measured and abs(g.scale_x - freeform_scale) > _SCALE_EPSILON
             return not rescaled
 
+        # The third case: the resize is still being ANIMATED (SCALE_STILL_S). The frame in the UI took the animation's 1.00 for the task's
+        # scale, stood 1/0.7 too big around the app, and the 1.00 was remembered as the device's (log 2026-12-24 00:09:55). On HyperOS
+        # "no scaling" is therefore doubted even when 1.0 is what is stored: that is how a device looks after such a reading.
+        shrinks = await android_shell.is_miui_or_hyperos(self._adb, serial)
+
+        def doubtful(g: Any) -> bool:
+            if not (g and g.render_bounds):
+                return False
+            if not g.scale_measured:
+                return shrinks                                  # no scale in the transform: drawn 1:1 at this moment
+            if is_mini_scale(g.scale_x, freeform_scale):
+                return False
+            return abs(g.scale_x - freeform_scale) > _SCALE_EPSILON or (shrinks and g.scale_x >= UNSCALED_FROM)
+
+        loop = asyncio.get_running_loop()
+        started = still_since = loop.time()
+        still_at: float | None = None
+        behind = 0
         geom = await surfaceflinger_probe.probe_omni_geometry(self._adb, serial, task_id)
-        for _ in range(self.SF_CATCHUP_TRIES):
-            if not lagging(geom):
+        while True:
+            if doubtful(geom):
+                now = loop.time()
+                if still_at is None or abs(geom.scale_x - still_at) > _SCALE_EPSILON:
+                    still_at, still_since = geom.scale_x, now
+                elif now - still_since >= self.SCALE_STILL_S:
+                    break
+                if now - started > self.SCALE_WAIT_MAX_S:
+                    if wm_bounds is None:
+                        break
+                    if wlog:
+                        wlog.info("⏳ [OMNI-ADAPTER] task=%s ölçek durulmadı (%.2f): WM kutusu kullanılıyor: %s", task_id, geom.scale_x, wm_bounds)
+                    return wm_bounds, (freeform_scale, freeform_scale)
+            elif lagging(geom) and behind < self.SF_CATCHUP_TRIES:
+                behind += 1
+            else:
                 break
             await asyncio.sleep(self.SF_CATCHUP_STEP_S)
             geom = await surfaceflinger_probe.probe_omni_geometry(self._adb, serial, task_id)
-        if lagging(geom):
+        if not doubtful(geom) and lagging(geom):
             if wlog:
                 wlog.info(
                     "⏳ [OMNI-ADAPTER] task=%s SF yüzeyi WM'ye yetişmedi (SF=%s, WM=%s): WM kutusu kullanılıyor",

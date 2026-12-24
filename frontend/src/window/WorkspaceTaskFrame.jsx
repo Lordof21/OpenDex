@@ -55,6 +55,7 @@ export default function WorkspaceTaskFrame({
   frameH,
   isFocused,
   onFocus,
+  onResizeCommit,
   occluders,
 }) {
   const frameRef = useRef(null);
@@ -154,7 +155,8 @@ export default function WorkspaceTaskFrame({
     right >= (effVdW || 1920) - 10 &&
     bottom >= (effVdH || 1080) - 10;
 
-  const commitBounds = (nextBoundsDevicePx) => {
+  // `from`: the box the app is drawn in now (the frame has already followed the pointer).
+  const commitBounds = (nextBoundsDevicePx, from) => {
     // Park halinde slot YALNIZCA yerelde tutulur (backend resize komutu Display 0'daki
     // tam ekran telefon uygulamasını bozardı); geri alınırken reclaim isteğiyle gönderilir.
     if (task.handoffToPhone) return;
@@ -180,9 +182,10 @@ export default function WorkspaceTaskFrame({
       'color: #ec4899; font-weight: bold;',
       'color: inherit;'
     );
-    useWindowStore
+    const settled = useWindowStore
       .getState()
       .commitWorkspaceTaskBounds(task.windowId, nextBoundsDevicePx, { density: targetDpi, densityMode });
+    onResizeCommit?.(task.windowId, from, nextBoundsDevicePx, settled);
   };
 
   // 1. Android Back Action
@@ -303,7 +306,7 @@ export default function WorkspaceTaskFrame({
         .getState()
         .windows.find((w) => w.isEcoWorkspace)
         ?.tasks.find((t) => t.windowId === task.windowId);
-      if (current) commitBounds(current.bounds);
+      if (current) commitBounds(current.bounds, [l0, t0, r0, b0]);
     };
 
     window.addEventListener('pointermove', onMove);
@@ -319,7 +322,7 @@ export default function WorkspaceTaskFrame({
       const restored = prevBoundsRef.current;
       prevBoundsRef.current = null;
       useWindowStore.getState().setWorkspaceTaskBounds(task.windowId, restored);
-      commitBounds(restored);
+      commitBounds(restored, task.bounds);
     } else {
       prevBoundsRef.current = [...task.bounds];
       const maxBounds = [
@@ -329,7 +332,7 @@ export default function WorkspaceTaskFrame({
         effVdH || 1080,
       ];
       useWindowStore.getState().setWorkspaceTaskBounds(task.windowId, maxBounds);
-      commitBounds(maxBounds);
+      commitBounds(maxBounds, task.bounds);
     }
   };
 
@@ -498,7 +501,7 @@ export default function WorkspaceTaskFrame({
             <span className="text-primary font-medium">
              {tt('window.livewdp_livehdp_dp', { liveWDp, liveHDp })}
             </span>
-            <span className="text-muted-foreground text-[10.5px]">
+            <span className="text-muted-foreground text-[11px]">
              {tt('window.livedpi_dpi_value', { liveDpi, value: isManual ? '🔒' : '⚡' })}
             </span>
           </div>

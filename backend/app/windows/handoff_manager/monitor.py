@@ -16,6 +16,15 @@ if TYPE_CHECKING:
 from .common import log
 
 
+def _lock_being_answered(s: "WindowSession") -> bool:
+    """The window's app lock is being answered (window_lifecycle_coordinator.wait_for_app_lock_unlock). "Kilidi telefonda aç" puts the
+    lock's page on the phone's screen, so the unlocked app shows up THERE for a moment and the waiter brings it to the window. Taken
+    for a handoff, that moment sent the app back to the phone right behind the waiter's move (field log 2026-12-24 00:05:03.859:
+    moved to display 315 at 03.973, back to display 0 at 04.159)."""
+    waiters = getattr(s, "applock_waiters", 0)
+    return isinstance(waiters, int) and waiters > 0
+
+
 class MonitorMixin:
     def _watched_sessions(self) -> list["WindowSession"]:
         """Windows whose app can wander to the phone: real apps (not our pseudo-windows, not a launcher), streaming.
@@ -40,7 +49,12 @@ class MonitorMixin:
         """ONE observation of where `s`'s app is showing — from a focus event (`source="display0"`) or the dumpsys
         watchdog (`source="watchdog"`). Both paths used to carry their own copy of this decision."""
         pkg = s.state.package
+        if on_phone and not on_vd and _lock_being_answered(s):
+            log.debug("🛡️ [HANDOFF IGNORED] %s kilidi açılıyor; uygulamayı pencereye bekleyici alacak (kaynak=%s)", pkg, source)
+            return
         if s.state.workspace_id == "eco":
+            if self.is_package_held(pkg):
+                return      # a drop being healed, a transport switch, a move of our own: not the user's doing
             if on_phone and not on_vd and not s.state.handoff_to_phone and self._on_eco_member_on_phone is not None:
                 self._on_eco_member_on_phone(s.state.window_id)
             return
@@ -61,7 +75,6 @@ class MonitorMixin:
                 window_id=s.state.window_id,
                 package=pkg,
                 display_id="0",
-                message=f"{pkg} telefonunuzda açıldı. Görüntü telefon ekranınıza devredildi.",
             )
         elif on_vd and s.state.handoff_to_phone:
             if self.is_package_held(pkg) or s.state.window_id in self._active_transitions:
@@ -110,6 +123,7 @@ class MonitorMixin:
             or s.state.minimized
             or s.state.workspace_id == "eco"
             or s.state.handoff_to_phone
+            or _lock_being_answered(s)
         ):
             return
         if s.server.is_alive:
@@ -128,7 +142,6 @@ class MonitorMixin:
             window_id=s.state.window_id,
             package=s.state.package,
             display_id="0",
-            message="Uygulama telefonunuzda açıldı. Görüntü telefona aktarıldı.",
         )
 
     async def _on_device_task_focused(self, display_id: int = 0, package: str = "", **kwargs: Any) -> None:

@@ -37,6 +37,8 @@ class ResizeMixin:
         serial = self._serial_getter()
         if task is None or task.parked or not serial or not self._display_id:
             return MemberCheck("absent")
+        if self.server is not None and not self.server.is_alive:
+            return MemberCheck("absent")      # its display is gone with the link: the heal's work, not a collapse to repair
         wlog = window_logger(__name__, window_id)
         try:
             freeform_scale = await self._get_freeform_scale(serial)

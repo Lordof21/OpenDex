@@ -5,6 +5,7 @@ import asyncio
 import contextlib
 
 from ...device import android_shell
+from ...events import spawn_background
 from ...logging_config import window_logger
 from ..density_reconciler import Snapshot
 from ..display_ids import is_virtual_display_id, known_display_id
@@ -115,6 +116,11 @@ class ParkingMixin:
             # it lowers from here AT ONCE — straight after the move returns, before anything else is asked of the phone — and
             # only then checks. Lowering puts back whatever the user was using there; Home (the fallback of a jar without
             # `task_reorder`) would send that app to the background and show the launcher.
+            playback = getattr(self._handoff, "playback", None)
+            playing = False
+            if playback is not None:
+                with contextlib.suppress(Exception):
+                    playing = (await playback.note_playing(pkg)) is True
             task_id, lowered = await self._park_on_phone_quietly(session)
             if not task_id:
                 wlog.info("[WindowManager:CLOSE] %s için taşınacak görev bulunamadı — ekranıyla birlikte kapanıyor", pkg)
@@ -140,6 +146,8 @@ class ParkingMixin:
             wlog.info("📥 [WindowManager:CLOSE] %s (görev %s) telefonun arka planına alındı — sonraki açılış kaldığı yerden devam eder",
                       pkg, task_id)
             self._parked_apps.park(pkg, task_id, *bracket)
+            if playing:   # it goes on playing behind the phone's app; a player the move stopped is started again
+                spawn_background(playback.resume_after_route_change(pkg), name=f"closed-playback-{pkg}")
             return True
         except Exception as exc:  # noqa: BLE001 — the close itself must go through
             wlog.warning("[WindowManager:CLOSE] %s telefona alınamadı (%s) — ekranıyla birlikte kapanıyor", pkg, exc)

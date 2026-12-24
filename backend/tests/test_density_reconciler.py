@@ -1169,3 +1169,113 @@ async def test_the_hard_refresh_policy_still_restarts_a_browser_window(tasks, mo
     outcome = await rec.settle("com.android.chrome", before=before, display="9", reason="resize")
 
     assert outcome.action == RESTARTED
+
+
+# --- paused media that comes back after a restart (device 2026-12-24: YT Music kept half its screen at the phone's density) ---
+
+class _PageKeeper:
+    def __init__(self, address=False, page=None):
+        self.address, self.page, self.repaired = address, page, []
+
+    playing = None
+
+    def paused_page_seen(self, package):
+        return False
+
+    def playing_page(self, package):
+        return self.playing
+
+    async def capture(self, package):
+        return self.playing
+
+    async def reopen_after_restart(self, snapshot, display):
+        self.repaired.append((snapshot, display))
+        return True
+
+    async def tells_address(self, package):
+        return self.address
+
+    async def capture_page(self, package):
+        return self.page
+
+    async def repair_page(self, page, display):
+        self.repaired.append((page, display))
+
+
+def _paused(phone, *, paused=True):
+    daemon = FakeDaemon(phone, media=True)
+
+    async def media_paused(package):
+        return paused
+
+    daemon.media_paused = media_paused
+    return daemon
+
+
+@pytest.mark.parametrize("music, address, paused, expected", [
+    (True, False, True, RESTARTED),        # a music app keeps its queue and second itself
+    (False, True, True, RESTARTED),        # the video's address is known: it can be reopened
+    (False, False, True, KEPT_PLAYING),    # lives only in the process
+    (True, True, False, KEPT_PLAYING),     # it plays: never cut
+])
+async def test_only_paused_media_that_comes_back_gives_up_its_process(tasks, monkeypatch, music, address, paused, expected):
+    phone = FakePhone()
+    daemon = _paused(phone, paused=paused)
+    rec = make(phone, daemon)
+    rec.page_keeper = _PageKeeper(address)
+
+    async def is_music(package):
+        return music
+
+    monkeypatch.setattr(rec, "_is_music_app", is_music)
+    before = await rec.snapshot(PKG)
+    assert (await rec.settle(PKG, before=before, display="9", reason="open")).action == expected
+
+
+@pytest.mark.parametrize("reason, repaired", [("resize", [("page", "9")]), ("open", [])])
+async def test_the_page_of_a_restarted_paused_video_is_reopened_once(tasks, reason, repaired):
+    """`open`, `to_phone` and `reclaim` repair the page they saw before the move; two repairs would open it twice."""
+    phone = FakePhone()
+    rec = make(phone, _paused(phone))
+    rec.page_keeper = keeper = _PageKeeper(True, "page")
+    before = await rec.snapshot(PKG)
+    assert (await rec.settle(PKG, before=before, display="9", reason=reason)).action == RESTARTED
+    await asyncio.sleep(0)
+    await asyncio.sleep(0)
+    assert keeper.repaired == repaired
+
+
+@pytest.mark.parametrize("reason, page, expected", [
+    ("open", "video", RESTARTED), ("to_phone:pc", "video", RESTARTED), ("open", None, KEPT_PLAYING), ("resize", "video", KEPT_PLAYING),
+])
+async def test_a_playing_video_is_restarted_only_when_its_page_can_be_opened_again(tasks, reason, page, expected):
+    phone = FakePhone()
+    rec = make(phone, _paused(phone, paused=False))
+    rec.page_keeper = keeper = _PageKeeper()
+    keeper.playing = page
+    before = await rec.snapshot(PKG)
+    assert (await rec.settle(PKG, before=before, display="9", reason=reason)).action == expected
+    assert keeper.repaired == ([(page, "9")] if expected == RESTARTED else [])
+
+
+@pytest.mark.parametrize("page, pauses_after, expected", [
+    ("video", None, RESTARTED),        # it plays: its page is seen now, nobody saw it before
+    (None, 2, RESTARTED),              # it was only loading for a moment
+    (None, None, KEPT_PLAYING),        # playing music: never cut
+])
+async def test_an_app_opened_on_the_phone_after_its_window_closed_gets_the_phones_layout(tasks, monkeypatch, page, pauses_after, expected):
+    phone = FakePhone()
+    daemon = _paused(phone, paused=False)
+    asked = []
+
+    async def media_paused(package):
+        asked.append(package)
+        return pauses_after is not None and len(asked) >= pauses_after
+
+    daemon.media_paused = media_paused
+    rec = make(phone, daemon)
+    monkeypatch.setattr(rec, "_PAGE_LOOK_S", 0)
+    rec.page_keeper = keeper = _PageKeeper(address=True)
+    keeper.playing = page
+    before = await rec.snapshot(PKG)
+    assert (await rec.settle(PKG, before=before, display="9", reason="phone_open_after_close")).action == expected

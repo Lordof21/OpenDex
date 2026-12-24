@@ -609,3 +609,31 @@ async def test_a_play_that_lands_while_the_output_is_still_muted_is_sent_again()
 
 def _track_list(state: str, position: int) -> list[dict]:
     return [_track(state, position, "A")]
+
+
+async def test_a_closed_window_remembers_only_an_app_that_plays():
+    """X on a window whose sound was on the phone: no audio teardown, so nobody watched the player (user report 2026-12-24)."""
+    pc = _pc(_Daemon([[_session("PLAYING", 9_000)]]))
+    assert await pc.note_playing(PKG) is True and PKG in pc._playing_before_route
+    pc = _pc(_Daemon([[_session("PAUSED", 9_000)]]))
+    assert await pc.note_playing(PKG) is False and pc._playing_before_route == {}
+
+
+async def test_a_paused_page_seen_before_the_move_answers_for_the_app_after_it():
+    daemon = _PageDaemon([[_session("PAUSED", 14_900)]], _assist())
+    pc = _pc(daemon)
+    assert await pc.capture_page(PKG) is not None
+    daemon.assist = None                                  # right after the move the app does not answer
+    assert await pc.tells_address(PKG) is True
+    assert await pc.tells_address("other.app") is False
+
+
+async def test_a_page_the_density_restart_reopened_is_not_opened_a_second_time():
+    daemon = _PageDaemon([[_session("PLAYING", 9_000)]], _assist())
+    pc = _pc(daemon)
+    snapshot = await pc.capture(PKG)
+    assert pc.playing_page(PKG) is snapshot
+    assert await pc.reopen_after_restart(snapshot, "9") is True
+    assert pc.playing_page(PKG) is None
+    assert await pc.restore(snapshot, "9") == "reopened"          # the move's own follow-up stands back
+    assert len(daemon.shell_commands) == 1

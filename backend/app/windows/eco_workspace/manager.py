@@ -55,6 +55,10 @@ class EcoWorkspaceManager(BoundsMixin, LifecycleMixin, ResizeMixin):
     SETTLE_NEAR_PX = 24      # "where we asked": the same slack the launch-bounds probe allows for system insets
     SF_CATCHUP_TRIES = 3     # SurfaceFlinger still drawing the old surface after a resize: re-read it this often…
     SF_CATCHUP_STEP_S = 0.08  # …this far apart, then trust WindowManager's box
+    # HyperOS animates every freeform resize at about 1:1 (measured 2026-12-24: 1.08 → 1.00 from 170 to 600 ms after it, nearly still for
+    # the last 250 ms) and then snaps to its own 0.70. A scale that is not the device's is believed once it has stood still this long…
+    SCALE_STILL_S = 0.6
+    SCALE_WAIT_MAX_S = 2.0   # …and when it never does, WindowManager's box at the device's scale is used
 
     def __init__(
         self,

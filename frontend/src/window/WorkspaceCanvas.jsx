@@ -16,6 +16,7 @@ import { useMouseLook } from '../keymapper/useMouseLook.js';
 import MouseLookBadge from '../keymapper/MouseLookBadge.jsx';
 import { workspaceTaskAt, workspaceTasksAbove } from './windowMath/index.js';
 import WorkspaceTaskFrame from './WorkspaceTaskFrame.jsx';
+import { ResizeHold, useResizeHolds } from './workspaceResizeHold.jsx';
 import { logger } from '../lib/logger.js';
 import { useFreeCanvasesOnUnmount, usePhoneGesture, usePhoneKeyboard, useWindowThumbnail } from './phoneInput.js';
 import { useWindowSeen } from './windowSeen.js';
@@ -58,6 +59,7 @@ export default function WorkspaceCanvas({ win }) {
   // Odaktaki görevin tuş düzeni (aşağıda doldurulur): klavye işleyicisi pencere yeniden bağlanmadan en güncel değeri okur.
   const keymapRef = useRef({ taskId: null, nodes: [], editing: false, getFrame: () => null });
   const [hasFrame, setHasFrame] = useState(false);
+  const { holds, hold } = useResizeHolds(canvasRef);
   const [containerSize, setContainerSize] = useState(() => {
     if (typeof window !== 'undefined' && win?.maximized) {
       return {
@@ -355,6 +357,14 @@ export default function WorkspaceCanvas({ win }) {
         onPointerDown={onPointerDown}
         {...gesture.handlers}
       />
+      {holds.map((h) => (
+        <ResizeHold
+          key={h.taskId}
+          hold={h}
+          viewport={viewport}
+          above={workspaceTasksAbove(win.tasks, win.focusedTaskId, h.taskId).map((t) => t.bounds).filter(Array.isArray)}
+        />
+      ))}
       <MouseLookBadge status={mouseLook.status} />
       {!hasLiveTasks && <div className="absolute inset-0 bg-video-backdrop" />}
       {!hasFrame && (
@@ -377,6 +387,7 @@ export default function WorkspaceCanvas({ win }) {
             frameW={containerSize.w}
             frameH={containerSize.h}
             isFocused={isFocused}
+            onResizeCommit={hold}
             onFocus={(tid) => {
               const store = useWindowStore.getState();
               store.focusWorkspaceTask(tid);

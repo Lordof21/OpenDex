@@ -6,7 +6,7 @@ from __future__ import annotations
 import pytest
 
 from app.windows import surfaceflinger_probe
-from app.windows.task_windowing import repair_stale_render_transform
+from app.windows.task_windowing import land_opened, repair_stale_render_transform
 
 PKG = "com.android.vending"
 
@@ -114,3 +114,58 @@ async def test_a_transform_that_does_not_clear_is_reported_after_two_cycles():
     phone = _Phone(fixable=False)
     assert await _repair(phone, cycles=2) == "stale"
     assert phone.starts == [5, 1, 5, 1]
+
+
+class _OpeningDaemon:
+    """A daemon with `open_task`; `phone` stops being stale when the task is opened from behind."""
+
+    def __init__(self, phone=None, *, opens=True, parks=True):
+        self.phone, self.opens, self.parks, self.calls = phone, opens, parks, []
+
+    def supports(self, capability):
+        return capability == "open_task"
+
+    async def reorder_task(self, task_id, *, front):
+        self.calls.append(("front" if front else "back", task_id))
+        return True
+
+    async def park_task(self, task_id, display_id=0):
+        self.calls.append(("park", task_id, display_id))
+        return {"ok": self.parks}
+
+    async def open_task(self, task_id, bounds=None):
+        self.calls.append(("open", task_id, bounds))
+        if self.opens and self.phone is not None:
+            self.phone.stale = False
+        return self.opens
+
+
+@pytest.mark.asyncio
+async def test_a_stale_window_is_reopened_without_starting_the_app():
+    """Settings (HyperOS allows it no freeform window) stayed at 70 % after every `am start` cycle; opening the task clears it."""
+    phone = _Phone(fixable=False)
+    daemon = _OpeningDaemon(phone)
+    assert await _repair(phone, task_id="7", daemon=daemon) == "repaired"
+    assert daemon.calls == [("back", "7"), ("open", "7", None)]
+    assert phone.starts == []
+
+
+@pytest.mark.asyncio
+async def test_a_refused_opening_never_leaves_the_task_behind():
+    phone = _Phone()
+    daemon = _OpeningDaemon(phone, opens=False)
+    assert await _repair(phone, task_id="7", daemon=daemon) == "repaired"
+    assert daemon.calls[-1] == ("front", "7")
+    assert phone.starts == [5, 1]                    # the old cycle took over
+
+
+@pytest.mark.asyncio
+async def test_land_opened_parks_first_and_opens_in_the_final_box():
+    box = (183, 673, 1403, 2625)
+    daemon = _OpeningDaemon()
+    assert await land_opened(daemon, "7", "0", box) is True
+    assert daemon.calls == [("park", "7", "0"), ("open", "7", box)]
+    refused = _OpeningDaemon(parks=False)
+    assert await land_opened(refused, "7", "0") is False
+    assert refused.calls == [("park", "7", "0")]
+    assert await land_opened(None, "7", "0") is False

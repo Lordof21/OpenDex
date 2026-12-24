@@ -1195,3 +1195,29 @@ async def test_the_handoff_request_carries_the_windows_choice_to_the_handoff():
     manager.handoff_window_to_phone.reset_mock()
     await handoff_window(HandoffWindowRequest(window_id="w"), ctx)
     manager.handoff_window_to_phone.assert_awaited_once_with("w", windowing=None, prelanding=None)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("workspace", [None, "eco"])
+async def test_an_app_unlocked_on_the_phone_for_its_window_is_not_a_handoff(mock_adb, events, settings, workspace):
+    """"Kilidi telefonda aç" (field log 2026-12-24 00:05:03): the unlocked app shows on the phone for a moment and the lock's waiter takes
+    it to the window; the handoff detector sent it straight back to the phone."""
+    session = MagicMock()
+    session.state = WindowState(window_id="win-1", package="com.android.chrome", width=1280, height=720, workspace_id=workspace)
+    session.server.display_id = "10"
+    session.closing = False
+    session.applock_waiters = 1
+    on_eco = MagicMock()
+    handoff = HandoffManager(
+        mock_adb, settings, events, {"win-1": session}, serial_getter=lambda: "S",
+        daemon_client_getter=lambda: None, unfreeze_locked=AsyncMock(), on_eco_member_on_phone=on_eco,
+    )
+    handoff._execute_to_phone = AsyncMock()
+    await handoff._on_device_task_focused(display_id=0, package="com.android.chrome", task_id="5812")
+    assert session.state.handoff_to_phone is False
+    on_eco.assert_not_called()
+
+    session.applock_waiters = 0                      # answered: from now on it is a handoff like any other
+    await handoff._on_device_task_focused(display_id=0, package="com.android.chrome", task_id="5812")
+    await asyncio.sleep(0)
+    assert on_eco.called if workspace else session.state.handoff_to_phone is True
