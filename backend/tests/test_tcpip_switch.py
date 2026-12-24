@@ -44,7 +44,7 @@ def _ctx(*, tcp_port="-1", verified=True, other_phone=False):
     # __init__ is skipped: the device-state publisher it wires up (serial / transport_switching changes → devices_changed)
     # is not what these tests are about.
     ctx._serial, ctx._transport_switching = None, False
-    ctx._schedule_device_state = lambda: None
+    ctx.device_state_changed = lambda: None
     ctx.serial, ctx.android_id, ctx.transport_switching = "USB", "AID", False
     order: list[str] = []
     ctx.order = order

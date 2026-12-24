@@ -3,9 +3,8 @@
 // file).
 //
 // The picture is copied onto a canvas of a fixed size (the encoder cannot follow a resize of the window): a window that changes
-// shape during the recording is fitted inside it. `region`: only a part of the picture, kept as fractions of it so it stays on the same
-// content when the picture's size changes; when the picture turns from portrait to landscape the part means nothing, and the
-// recording ends there (what was recorded is saved).
+// shape during the recording is fitted inside it. `region`: only a part of the picture, kept as fractions of it, so it grows and shrinks
+// with the picture whatever shape the window takes (the frame on the window shows where it is); a resize never ends a recording.
 import { create } from 'zustand';
 import { inTauri } from '../lib/isTauri.js';
 import { logger } from '../lib/logger.js';
@@ -13,7 +12,7 @@ import { useSystemStore } from '../state/systemStore.js';
 import { appAudioMixer } from '../media/appAudioMixer.js';
 import { pictureOf, screenshotName } from './screenshot.js';
 import { areaRecording, closeArea, showShelf } from './captureStore.js';
-import { evenSize, fromFraction, toFraction, turned } from './captureRegion.js';
+import { evenSize, fromFraction, toFraction } from './captureRegion.js';
 import { t } from '../i18n/index.js';
 
 export const FPS = 30;
@@ -91,7 +90,6 @@ export async function startRecording(winId, title, region = null) {
     const context = canvas.getContext('2d', { alpha: false });
     let source = first;
     let lostAt = null;
-    let turnedAway = false;
     const draw = () => {
       if (!source.isConnected) source = pictureOf(winId) || source;
       if (!source.isConnected) {
@@ -101,12 +99,6 @@ export async function startRecording(winId, title, region = null) {
       }
       lostAt = null;
       const size = { w: source.width, h: source.height };
-      if (fraction && turned(start, size) && !turnedAway) {
-        turnedAway = true;
-        toast(t('record.area_turned'), 'warning');
-        stopRecording(winId);
-        return;
-      }
       const part = fraction ? fromFraction(fraction, size) : { x: 0, y: 0, w: size.w, h: size.h };
       const scale = Math.min(canvas.width / part.w, canvas.height / part.h);
       const [w, h] = [part.w * scale, part.h * scale];

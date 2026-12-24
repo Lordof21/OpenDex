@@ -42,7 +42,6 @@ class FakeRecorder {
 }
 
 const names = () => calls.map(([command]) => command);
-const toasts = () => useSystemStore.getState().toasts.map((x) => x.message ?? x.text).join(' ');
 const tracks = [];
 const drawn = [];
 
@@ -128,15 +127,17 @@ describe('recording a part of the window', () => {
     expect(last[3]).toBeCloseTo(200, -1);
   });
 
-  it('ends (and keeps what it has) when the picture turns from portrait to landscape', async () => {
+  it('goes on, on the same share of the picture, when the window turns from portrait to landscape', async () => {
     vi.spyOn(appAudioMixer, 'tap').mockReturnValue(null);
     await startRecording('w1', 'x', region);
     const canvas = document.querySelector('canvas');
     canvas.width = 2400;
     canvas.height = 1081;
-    await vi.waitFor(() => expect(useRecordingStore.getState().since.w1).toBeUndefined());
-    expect(toasts()).toContain('yönü değişti');
-    await vi.waitFor(() => expect(useCaptureStore.getState().shelf?.kind).toBe('video'));
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(useRecordingStore.getState().since.w1).toBeGreaterThan(0);
+    const last = drawn[drawn.length - 1];
+    expect(last[1]).toBe(Math.round((100 / 1081) * 2400));
+    expect(last[4]).toBe(Math.round((600 / 2400) * 1081));
   });
 
   it('a whole-window recording still copies the whole picture', async () => {

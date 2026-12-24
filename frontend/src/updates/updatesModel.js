@@ -40,7 +40,7 @@ export function clockTime(epochSeconds) {
 }
 
 export const installKindLabel = (kind) =>
-  ({ msi: t('updates.kind_msi'), portable: t('updates.kind_portable'), dev: t('updates.kind_dev') })[kind] || '';
+  ({ dmg: 'macOS (.dmg)', appimage: 'AppImage', deb: '.deb', rpm: '.rpm', msi: t('updates.kind_msi'), portable: t('updates.kind_portable'), dev: t('updates.kind_dev') })[kind] || '';
 
 // ── hata metinleri (arka uç github.py'deki kodlar) ───────────────────────────────────────────────────────────────────────
 

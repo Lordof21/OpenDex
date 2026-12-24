@@ -11,17 +11,38 @@ use std::sync::Mutex;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "macos")]
+mod mac;
+#[cfg(target_os = "linux")]
+use linux as system;
+#[cfg(target_os = "linux")]
+pub use linux::{ensure_identity, entry_id, exec_line};
+#[cfg(target_os = "macos")]
+use mac as system;
+#[cfg(windows)]
+use lnk as system;
+
+use system::{delete, search_file, send_to_paths, start_folder, write_shortcut, SHORTCUT};
+
+/// The id the desktop knows OpenDeX by (its portal asks for a desktop entry of this name).
+#[cfg(target_os = "linux")]
+pub const DESKTOP_ID: &str = "com.opendex.desktop";
+
 const ID_PREFIX: &str = "OpenDeX.App.";
 
 /// OpenDeX's own identity: the bundle identifier, which is also what the installer's shortcut carries. Without one, a run
 /// started from a phone app's shortcut takes that shortcut's identity, and the DeX window wears the app's icon on the
-/// taskbar. App windows still set their own (identify_app_window).
+/// taskbar. App windows still set their own (identify_app_window). A development build is another program: under the installed one's
+/// identity its button would show that one's shortcut icon.
 pub fn claim_shell_identity() {
     #[cfg(windows)]
     unsafe {
         use windows::core::w;
         use windows::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID;
-        let _ = SetCurrentProcessExplicitAppUserModelID(w!("com.opendex.desktop"));
+        let id = if cfg!(debug_assertions) { w!("com.opendex.desktop.dev") } else { w!("com.opendex.desktop") };
+        let _ = SetCurrentProcessExplicitAppUserModelID(id);
     }
 }
 /// The AppUserModelID limit.
@@ -34,6 +55,7 @@ const REGISTRY: &str = "shortcuts.json";
 pub struct AppWindows(Mutex<HashMap<String, PathBuf>>);
 
 impl AppWindows {
+    #[cfg(windows)]
     pub fn icon_of(&self, label: &str) -> Option<PathBuf> {
         self.0.lock().unwrap().get(label).cloned()
     }
@@ -135,13 +157,19 @@ struct Written {
     /// added it by hand.
     #[serde(default)]
     auto: bool,
+    /// The name shown where the file's own name is not (Linux).
+    #[serde(default)]
+    title: String,
 }
 
+#[cfg_attr(not(windows), allow(dead_code))] // each system reads what it has a place for
 pub struct Shortcut<'a> {
     pub target: &'a Path,
     pub arguments: &'a str,
     pub icon: Option<&'a Path>,
     pub app_id: Option<&'a str>,
+    #[cfg_attr(windows, allow(dead_code))] // macOS and Linux entries carry their own name; a .lnk is named by its file
+    pub title: &'a str,
 }
 
 fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
@@ -169,7 +197,7 @@ fn save_registry(app: &AppHandle, list: &[Written]) {
 }
 
 fn write_and_register(app: &AppHandle, entry: Written) -> Result<(), String> {
-    let target = std::env::current_exe().map_err(|e| e.to_string())?;
+    let target = crate::platform::program().map_err(|e| e.to_string())?;
     if let Some(parent) = entry.path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
@@ -180,6 +208,7 @@ fn write_and_register(app: &AppHandle, entry: Written) -> Result<(), String> {
             arguments: &entry.arguments,
             icon: entry.icon.as_deref(),
             app_id: entry.app_id.as_deref(),
+            title: &entry.title,
         },
     )?;
     let mut list = load_registry(app);
@@ -195,7 +224,7 @@ pub fn refresh_shortcuts(app: &AppHandle) {
     if list.is_empty() {
         return;
     }
-    let kept: Vec<Written> = list.into_iter().filter(|w| w.path.is_file()).collect();
+    let kept: Vec<Written> = list.into_iter().filter(|w| w.path.exists()).collect(); // a Mac app is a folder
     save_registry(app, &kept);
     for entry in kept {
         if let Err(err) = write_and_register(app, entry) {
@@ -233,9 +262,12 @@ pub fn create_app_shortcut(app: AppHandle, package: String, name: String, title:
     }
     let folder = match place {
         Place::Desktop => app.path().desktop_dir().map_err(|e| e.to_string())?,
-        Place::Start => app.path().data_dir().map_err(|e| e.to_string())?.join("Microsoft/Windows/Start Menu/Programs/OpenDeX"),
+        Place::Start => start_folder(&app)?,
     };
-    let path = folder.join(format!("{}.lnk", file_stem(&title, &package)));
+    let path = match place {
+        Place::Desktop => folder.join(format!("{}.{SHORTCUT}", file_stem(&title, &package))),
+        Place::Start => search_file(&folder, &file_stem(&title, &package), &package),
+    };
     let icon = icon_path(&app, &package)?;
     write_and_register(
         &app,
@@ -245,6 +277,7 @@ pub fn create_app_shortcut(app: AppHandle, package: String, name: String, title:
             icon: icon.is_file().then_some(icon),
             app_id: Some(app_id(&package)),
             auto: false,
+            title,
         },
     )?;
     Ok(path.to_string_lossy().into_owned())
@@ -268,9 +301,9 @@ fn search_targets<'a>(folder: &Path, apps: &'a [SearchApp]) -> Vec<(PathBuf, &'a
     let mut taken = std::collections::HashSet::new();
     let mut out = Vec::new();
     for entry in apps.iter().filter(|a| is_package(&a.package)) {
-        let mut path = folder.join(format!("{}.lnk", file_stem(&entry.title, &entry.package)));
+        let mut path = search_file(folder, &file_stem(&entry.title, &entry.package), &entry.package);
         if taken.contains(&path_key(&path)) {
-            path = folder.join(format!("{}.lnk", file_stem(&format!("{} {}", entry.title, entry.package), &entry.package)));
+            path = search_file(folder, &file_stem(&format!("{} {}", entry.title, entry.package), &entry.package), &entry.package);
         }
         if taken.insert(path_key(&path)) {
             out.push((path, entry));
@@ -285,8 +318,8 @@ fn search_targets<'a>(folder: &Path, apps: &'a [SearchApp]) -> Vec<(PathBuf, &'a
 /// `async`: a first run writes a file per app, which must not hold the main thread.
 #[tauri::command(async)]
 pub fn sync_app_search(app: AppHandle, apps: Vec<SearchApp>) -> Result<usize, String> {
-    let folder = app.path().data_dir().map_err(|e| e.to_string())?.join("Microsoft/Windows/Start Menu/Programs/OpenDeX");
-    let target = std::env::current_exe().map_err(|e| e.to_string())?;
+    let folder = start_folder(&app)?;
+    let target = crate::platform::program().map_err(|e| e.to_string())?;
     let (old, mut kept): (Vec<Written>, Vec<Written>) = load_registry(&app).into_iter().partition(|w| w.auto);
     let targets = search_targets(&folder, &apps);
     let wanted: std::collections::HashSet<String> = targets.iter().map(|(path, _)| path_key(path)).collect();
@@ -295,7 +328,7 @@ pub fn sync_app_search(app: AppHandle, apps: Vec<SearchApp>) -> Result<usize, St
         if wanted.contains(&path_key(&entry.path)) {
             ours.insert(path_key(&entry.path), entry);
         } else {
-            let _ = std::fs::remove_file(&entry.path);
+            delete(&entry.path);
         }
     }
     let mut in_place = 0;
@@ -311,19 +344,20 @@ pub fn sync_app_search(app: AppHandle, apps: Vec<SearchApp>) -> Result<usize, St
             icon: icon_file(&app, &entry.package),
             app_id: Some(app_id(&entry.package)),
             auto: true,
+            title: entry.title.clone(),
         };
         match ours.get(&key) {
-            Some(before) if path.is_file() && before.arguments == written.arguments && before.icon == written.icon => {
+            Some(before) if path.exists() && before.arguments == written.arguments && before.icon == written.icon => {
                 kept.push(written);
                 in_place += 1;
                 continue;
             }
-            None if path.exists() => continue, // somebody else's file of that name
+            None if path.exists() && !replaceable(&path) => continue, // somebody else's file of that name
             _ => {}
         }
         let _ = std::fs::create_dir_all(&folder);
         let shortcut =
-            Shortcut { target: &target, arguments: &written.arguments, icon: written.icon.as_deref(), app_id: written.app_id.as_deref() };
+            Shortcut { target: &target, arguments: &written.arguments, icon: written.icon.as_deref(), app_id: written.app_id.as_deref(), title: &written.title };
         match write_shortcut(&path, &shortcut) {
             Ok(()) => {
                 kept.push(written);
@@ -333,8 +367,14 @@ pub fn sync_app_search(app: AppHandle, apps: Vec<SearchApp>) -> Result<usize, St
         }
     }
     save_registry(&app, &kept);
+    #[cfg(not(target_os = "linux"))] // there it is the desktop's own folder
     let _ = std::fs::remove_dir(&folder); // only succeeds once it is empty
     Ok(in_place)
+}
+
+/// On Linux the entry may be there already, hidden, for the app's notifications (ensure_identity): that one is ours.
+fn replaceable(_path: &Path) -> bool {
+    cfg!(target_os = "linux")
 }
 
 /// Explorer's "Send to" entry for the phone: there while `title` is given (a phone is connected), gone otherwise.
@@ -344,17 +384,11 @@ pub fn set_send_to(app: AppHandle, title: Option<String>) -> Result<(), String> 
     let Some(title) = title else {
         return Ok(());
     };
-    let folder = app.path().data_dir().map_err(|e| e.to_string())?.join("Microsoft/Windows/SendTo");
-    write_and_register(
-        &app,
-        Written {
-            path: folder.join(format!("{}.lnk", file_stem(&title, "OpenDeX"))),
-            arguments: crate::launch::SEND_FLAG.to_string(),
-            icon: None,
-            app_id: None,
-            auto: false,
-        },
-    )
+    for path in send_to_paths(&app, &file_stem(&title, "OpenDeX")) {
+        let arguments = crate::launch::SEND_FLAG.to_string();
+        write_and_register(&app, Written { path, arguments, icon: None, app_id: None, auto: false, title: title.clone() })?;
+    }
+    Ok(())
 }
 
 /// Our "Send to" entries (never anyone else's: only what the registry lists).
@@ -365,7 +399,7 @@ pub fn remove_send_to(app: &AppHandle) {
         return;
     }
     for entry in ours {
-        let _ = std::fs::remove_file(entry.path);
+        delete(&entry.path);
     }
     save_registry(app, &kept);
 }
@@ -397,6 +431,17 @@ pub fn identify_app_window(app: AppHandle, label: String, package: String, name:
             app.state::<AppWindows>().0.lock().unwrap().insert(label, icon);
         }
     }
+    #[cfg(target_os = "linux")]
+    {
+        ensure_identity(&app, &package, &name);
+        let window = app.get_webview_window(&label).ok_or("no window")?;
+        linux::identify(&window, &package)?;
+        if let Some(icon) = icon_file(&app, &package).and_then(|i| tauri::image::Image::from_path(i.with_extension("png")).ok()) {
+            window.set_icon(icon).map_err(|e| e.to_string())?;
+        }
+    }
+    #[cfg(target_os = "macos")] // one program, one icon in the Dock: the window's title says which app it is
+    let _ = (app, name);
     Ok(())
 }
 
@@ -424,14 +469,34 @@ pub fn release_window(window: &tauri::Window) {
     }
 }
 
+/// Where Windows keeps its shortcuts.
 #[cfg(windows)]
-fn write_shortcut(path: &Path, shortcut: &Shortcut) -> Result<(), String> {
-    com::write_shortcut(path, shortcut).map_err(|e| e.to_string())
-}
+mod lnk {
+    use std::path::{Path, PathBuf};
 
-#[cfg(not(windows))]
-fn write_shortcut(_path: &Path, _shortcut: &Shortcut) -> Result<(), String> {
-    Err("unsupported".into())
+    use tauri::{AppHandle, Manager};
+
+    pub const SHORTCUT: &str = "lnk";
+
+    pub fn start_folder(app: &AppHandle) -> Result<PathBuf, String> {
+        Ok(app.path().data_dir().map_err(|e| e.to_string())?.join("Microsoft/Windows/Start Menu/Programs/OpenDeX"))
+    }
+
+    pub fn search_file(folder: &Path, stem: &str, _package: &str) -> PathBuf {
+        folder.join(format!("{stem}.{SHORTCUT}"))
+    }
+
+    pub fn send_to_paths(app: &AppHandle, title: &str) -> Vec<PathBuf> {
+        app.path().data_dir().map(|dir| dir.join("Microsoft/Windows/SendTo").join(format!("{title}.{SHORTCUT}"))).into_iter().collect()
+    }
+
+    pub fn delete(path: &Path) {
+        let _ = std::fs::remove_file(path);
+    }
+
+    pub fn write_shortcut(path: &Path, shortcut: &super::Shortcut) -> Result<(), String> {
+        super::com::write_shortcut(path, shortcut).map_err(|e| e.to_string())
+    }
 }
 
 #[cfg(windows)]
@@ -611,6 +676,7 @@ mod tests {
         assert_eq!(file_stem("Com5.x", "com.x"), "com.x");
     }
 
+    #[cfg(not(target_os = "linux"))] // there the file is named after the package
     #[test]
     fn every_phone_app_gets_its_own_search_entry() {
         let app = |package: &str, title: &str| SearchApp { package: package.into(), name: title.into(), title: title.into() };
@@ -624,7 +690,8 @@ mod tests {
             .into_iter()
             .map(|(path, _)| path.file_name().unwrap().to_string_lossy().into_owned())
             .collect();
-        assert_eq!(names, ["YouTube (Telefon).lnk", "Notlar (Telefon).lnk", "Notlar (Telefon) com.miui.notes.lnk"]);
+        let wanted = ["YouTube (Telefon)", "Notlar (Telefon)", "Notlar (Telefon) com.miui.notes"].map(|n| format!("{n}.{SHORTCUT}"));
+        assert_eq!(names, wanted);
     }
 
     #[test]
@@ -655,7 +722,7 @@ mod tests {
         let path = dir.join("App (Telefon).lnk");
         let target = std::env::current_exe().unwrap();
         let arguments = crate::launch::open_app_arguments("com.whatsapp", "WhatsApp");
-        write_shortcut(&path, &Shortcut { target: &target, arguments: &arguments, icon: None, app_id: Some("OpenDeX.App.com.whatsapp") }).unwrap();
+        write_shortcut(&path, &Shortcut { target: &target, arguments: &arguments, icon: None, app_id: Some("OpenDeX.App.com.whatsapp"), title: "" }).unwrap();
         let (read_target, read_arguments, id) = com::probe::shortcut(&path).unwrap();
         assert_eq!(read_target.to_lowercase(), target.to_string_lossy().to_lowercase());
         assert_eq!(read_arguments, arguments);

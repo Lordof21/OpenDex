@@ -2,8 +2,16 @@
 // badge of an app window's button. The page says what to show; nothing here decides.
 
 use serde::Deserialize;
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
+#[cfg(not(target_os = "linux"))]
+use tauri::Manager;
 
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "macos")]
+mod mac;
+
+#[cfg(windows)]
 const BADGE_SIDE: u32 = 32;
 const RECENT_MAX: usize = 6;
 
@@ -16,6 +24,7 @@ pub struct RecentApp {
 /// The menu's words, in the interface's language.
 #[derive(Deserialize, Clone)]
 pub struct JumpLabels {
+    #[cfg_attr(not(windows), allow(dead_code))] // only a Jump List has a heading
     recent: String,
     dex: String,
     panel: String,
@@ -63,14 +72,19 @@ pub fn set_jump_list(app: AppHandle, labels: JumpLabels, recent: Vec<RecentApp>)
     }
     #[cfg(not(windows))]
     {
-        let _ = (app, labels, recent);
+        let entries: Vec<Entry> = recent_entries(&recent).into_iter().chain(tasks(&labels)).collect();
+        #[cfg(target_os = "macos")]
+        mac::set_menu(&app, entries);
+        #[cfg(target_os = "linux")]
+        linux::set_menu(&app, &entries)?;
         Ok(())
     }
 }
 
-/// The unread count on an app window's taskbar button, drawn by the page (32×32 RGBA); None takes it away.
-#[tauri::command]
-pub fn set_window_badge(app: AppHandle, label: String, rgba: Option<Vec<u8>>) -> Result<(), String> {
+/// The unread count on an app window's taskbar button; none or 0 takes it away. Windows shows the page's own drawing (32×32 RGBA),
+/// a Linux dock the number on that app's icon, macOS the sum of all windows on the one icon OpenDeX has in the Dock.
+#[tauri::command(async)]
+pub fn set_window_badge(app: AppHandle, label: String, package: String, count: u32, rgba: Option<Vec<u8>>) -> Result<(), String> {
     if !label.starts_with("os-window-") {
         return Err("invalid window".into());
     }
@@ -85,6 +99,28 @@ pub fn set_window_badge(app: AppHandle, label: String, rgba: Option<Vec<u8>>) ->
         };
         let window = app.get_webview_window(&label).ok_or("no window")?;
         window.set_overlay_icon(image).map_err(|e| e.to_string())?;
+        let _ = (package, count);
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let _ = (app, rgba);
+        if crate::app_links::is_package(&package) {
+            linux::set_badge(&package, count)?;
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        static COUNTS: std::sync::Mutex<std::collections::BTreeMap<String, u32>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+        let _ = (package, rgba);
+        let total: u32 = {
+            let mut counts = COUNTS.lock().unwrap();
+            counts.insert(label, count);
+            counts.retain(|label, _| app.get_webview_window(label).is_some());
+            counts.values().sum()
+        };
+        if let Some(main) = app.get_webview_window("main") {
+            main.set_badge_count((total > 0).then_some(i64::from(total))).map_err(|e| e.to_string())?;
+        }
     }
     Ok(())
 }

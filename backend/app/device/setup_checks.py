@@ -42,7 +42,7 @@ async def run(ctx) -> dict:
         states = []
         with contextlib.suppress(Exception):
             states = [str(getattr(d.state, "value", d.state)) for d in await ctx.device_manager.list_devices()]
-        waiting = next((s for s in states if s in ("unauthorized", "offline")), None)
+        waiting = next((s for s in states if s in ("no permissions", "unauthorized", "offline")), None)
         checks.append(_check("phone", "fail", waiting or "none"))
         link, phone = None, None
     else:

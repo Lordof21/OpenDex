@@ -23,6 +23,22 @@ export function screenshotName(title, now = new Date(), area = false) {
   return area ? `${stamp} ${t('screenshot.area_suffix')}` : stamp;
 }
 
+/** A copy of the window's picture at this moment (area selection holds it still, as Windows does); null when there is none. */
+export function holdPicture(winId) {
+  const picture = pictureOf(winId);
+  if (!picture) return null;
+  const copy = Object.assign(document.createElement('canvas'), { width: picture.width, height: picture.height });
+  try {
+    const context = copy.getContext('2d', { alpha: false });
+    if (!context) return null;
+    context.drawImage(picture, 0, 0);
+    return copy;
+  } catch (err) {
+    logger.warn('screenshot', 'kare tutulamadı', err);              // the selection then runs over the live picture
+    return null;
+  }
+}
+
 /** The part of a picture, as a PNG. `region` null: all of it. */
 async function pngOf(canvas, region) {
   let source = canvas;
@@ -84,8 +100,9 @@ async function save(name, blob) {
   return `${name}.png`;
 }
 
-export async function takeScreenshot(winId, title, region = null) {
-  const canvas = pictureOf(winId);
+/** `held`: a picture from holdPicture to cut from, instead of what the window shows now. */
+export async function takeScreenshot(winId, title, region = null, held = null) {
+  const canvas = held || pictureOf(winId);
   if (!canvas) {
     toast(t('screenshot.no_picture'), 'warning');
     return false;

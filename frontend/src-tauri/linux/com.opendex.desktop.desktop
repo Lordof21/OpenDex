@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=OpenDeX
+Exec=opendex
+Icon=opendex
+Terminal=false
+NoDisplay=true

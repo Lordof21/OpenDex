@@ -12,7 +12,7 @@ tauri-build = { version = "2", features = [] }
 # "devtools" is ON: it keeps the WebView inspector (right-click → Inspect, F12) available in RELEASE builds too, which
 # Tauri otherwise disables. OpenDeX is open source, so anyone auditing or debugging a shipped build should be able to
 # look inside it.
-tauri = { version = "2", features = ["tray-icon", "devtools"] }
+tauri = { version = "2", features = ["tray-icon", "devtools", "image-png"] }
 tauri-plugin-shell = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-log = "2"
@@ -51,6 +51,28 @@ windows = { version = "0.62", features = [
   "Win32_UI_Shell_PropertiesSystem",
   "Win32_UI_WindowsAndMessaging",
 ] }
+
+# The global shortcuts off Windows (src/hotkeys.rs).
+[target.'cfg(not(windows))'.dependencies]
+tauri-plugin-global-shortcut = "2"
+
+# macOS: the versions Tauri already resolves in Cargo.lock.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+block2 = "0.6"
+objc2-foundation = "0.3"
+objc2-app-kit = "0.3"
+objc2-user-notifications = "0.3"
+objc2-quartz-core = "0.3"
+objc2-core-graphics = "0.3"
+objc2-core-foundation = "0.3"
+
+# Linux: the same, except x11-dl's use here (it comes with tao).
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.18"
+gdkx11 = "0.18"
+x11-dl = "2"
+zbus = "5"
 
 [profile.release]
 codegen-units = 1

@@ -46,7 +46,7 @@ export default function StandbyPanel() {
           </span>
           <span className="flex-1 text-[12.5px] font-semibold">{starting ? t('standby.starting') : t('standby.start')}</span>
         </button>
-        <div className="flex items-center justify-between gap-2 px-1 text-[10.5px] text-muted-foreground">
+        <div className="flex items-center justify-between gap-2 px-1 text-[11px] text-muted-foreground">
           <span>{hotkey ? t('standby.hotkey', { key: hotkey }) : ''}</span>
           <button type="button" className="flex h-7 cursor-pointer items-center gap-1 rounded-full px-2 outline-none transition-colors hover:bg-muted hover:text-destructive focus-visible:ring-2 focus-visible:ring-ring" onClick={() => invokeShell('standby_exit')}>
             <Power className="size-3" />

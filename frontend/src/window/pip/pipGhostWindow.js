@@ -1,4 +1,4 @@
-// The dashed resize ghost of a PiP. Uses the shell's single native Win32 layered window (`src-tauri/src/pip_ghost.rs`):
+// The dashed resize ghost of a PiP. Uses the shell's single native window (`src-tauri/src/pip_ghost.rs`; a layered Win32 one on Windows):
 // zero WebView2 instances (< 2 MB instead of 60–110 MB per hovered PiP), zero focus stealing, and 0 ms open latency.
 
 import { isTauriHost } from './pipBridge.js';

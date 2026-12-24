@@ -1,5 +1,5 @@
-"""This PC's clipboard (Windows): text and pictures, and whether the owner asked that it not be monitored (password managers
-mark their content so). Every call opens and closes the clipboard itself; elsewhere than Windows it reports "unsupported"."""
+"""This PC's clipboard: text and pictures, and whether the owner asked that it not be monitored (password managers
+mark their content so). Every call opens and closes the clipboard itself. Off Windows the desktop shell is asked (shell_pc.py)."""
 from __future__ import annotations
 
 import ctypes
@@ -9,7 +9,9 @@ import time
 from ctypes import wintypes
 from dataclasses import dataclass
 
-SUPPORTED = sys.platform == "win32"
+from . import shell_pc
+
+_WINDOWS = sys.platform == "win32"
 CF_UNICODETEXT = 13
 CF_DIB = 8
 GMEM_MOVEABLE = 0x0002
@@ -78,8 +80,8 @@ class _Open:
 
 def sequence() -> int:
     """Changes whenever anything is put on the clipboard; reading it opens nothing."""
-    if not SUPPORTED:
-        return 0
+    if not _WINDOWS:
+        return shell_pc.sequence()
     return int(_api()[0].GetClipboardSequenceNumber())
 
 
@@ -107,8 +109,8 @@ def _picture_from_dib(dib: bytes) -> bytes:
 
 
 def read() -> Content:
-    if not SUPPORTED:
-        return Content("none")
+    if not _WINDOWS:
+        return shell_pc.read()
     user32, kernel32 = _api()
     with _Open(user32):
         private = any(user32.IsClipboardFormatAvailable(user32.RegisterClipboardFormatW(n)) for n in _PRIVATE_FORMATS)
@@ -144,6 +146,8 @@ def _put(user32, kernel32, fmt: int, data: bytes) -> None:
 
 
 def write_text(text: str) -> None:
+    if not _WINDOWS:
+        return shell_pc.write_text(text)
     user32, kernel32 = _api()
     with _Open(user32, owner=True):
         user32.EmptyClipboard()
@@ -151,6 +155,8 @@ def write_text(text: str) -> None:
 
 
 def write_image(png: bytes) -> None:
+    if not _WINDOWS:
+        return shell_pc.write_image(png)
     from PIL import Image
 
     bitmap = io.BytesIO()

@@ -14,8 +14,20 @@ use std::time::Duration;
 use serde::Deserialize;
 use tauri::{AppHandle, Manager};
 
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "macos")]
+mod mac;
+#[cfg(target_os = "linux")]
+use linux as system;
+#[cfg(target_os = "macos")]
+use mac as system;
+#[cfg(windows)]
+use win as system;
+
 /// Told to the main window: `{ id, action }`, action = "open" | "dismissed" | a button's id.
 const EVENT: &str = "opendex://toast";
+#[cfg(windows)]
 const GROUP: &str = "opendex";
 const COPY: &str = "copy";
 const OPEN: &str = "open";
@@ -226,6 +238,7 @@ impl Tracker {
         self.map.remove(id)
     }
 
+    #[cfg(not(target_os = "linux"))]
     fn aumids(&self) -> HashSet<String> {
         self.map.values().map(|t| t.aumid.clone()).collect()
     }
@@ -278,7 +291,13 @@ enum Msg {
     Clear(Sender<()>),
     /// Locked, asleep or panic (true) / back (false).
     Hush(bool),
+    #[cfg(not(target_os = "linux"))]
     Activated { id: String, generation: u64, argument: String },
+    /// The Linux server's answers name its own number for the card.
+    #[cfg(target_os = "linux")]
+    Pressed { server_id: u32, key: String },
+    #[cfg(target_os = "linux")]
+    Closed { server_id: u32, reason: u32 },
 }
 
 static WORKER: OnceLock<Mutex<Sender<Msg>>> = OnceLock::new();
@@ -293,22 +312,10 @@ pub fn init(app: &AppHandle) {
     if WORKER.set(Mutex::new(tx.clone())).is_err() {
         return;
     }
+    #[cfg(target_os = "macos")]
+    mac::attach();
     let app = app.clone();
-    std::thread::spawn(move || {
-        #[cfg(windows)]
-        win::run(app, tx, rx);
-        #[cfg(not(windows))]
-        {
-            let _ = (app, tx);
-            for message in rx {
-                match message {
-                    Msg::Show(_, reply) => drop(reply.send(Ok(false))),
-                    Msg::Clear(done) => drop(done.send(())),
-                    _ => {}
-                }
-            }
-        }
-    });
+    std::thread::spawn(move || system::run(app, tx, rx));
 }
 
 /// The session was locked, the PC went to sleep or the panic key was pressed (true): nothing is shown and what is up goes.
@@ -360,19 +367,15 @@ pub fn win_toast_clear() {
     clear_now();
 }
 
-/// False when the user has Windows notifications switched off altogether.
-#[tauri::command]
+/// False when the user has the system's notifications switched off altogether. `async`: macOS and Linux are asked and answer later.
+#[tauri::command(async)]
 pub fn win_toasts_enabled() -> bool {
-    #[cfg(windows)]
-    return win::enabled_globally();
-    #[cfg(not(windows))]
-    false
+    system::enabled_globally()
 }
 
 #[tauri::command]
 pub fn win_toasts_open_settings() {
-    #[cfg(windows)]
-    win::open_settings();
+    system::open_settings();
 }
 
 #[cfg(windows)]

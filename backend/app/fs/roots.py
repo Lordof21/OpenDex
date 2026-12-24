@@ -21,6 +21,7 @@ so deleting a link removes the link, never its target.
 from __future__ import annotations
 
 import os
+import re
 import sys
 import threading
 import time
@@ -196,12 +197,31 @@ def list_drives() -> list[str]:
 def default_known_folders() -> dict[str, Path]:
     home = Path.home()
     folders: dict[str, Path] = {}
+    translated = _xdg_folders(home) if sys.platform.startswith("linux") else {}
     for kind, leaf in KNOWN_FOLDERS:
-        found = _windows_known_folder(kind) if _IS_WINDOWS else None
+        found = _windows_known_folder(kind) if _IS_WINDOWS else translated.get(kind)
         path = found or home / leaf
         if path.is_dir():
             folders[kind] = path
     return folders
+
+
+def _xdg_folders(home: Path) -> dict[str, Path]:
+    """Linux names these folders in the user's language ("Masaüstü", "İndirilenler") and lists them in user-dirs.dirs."""
+    config = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config") / "user-dirs.dirs"
+    names = {"DESKTOP": "desktop", "DOCUMENTS": "documents", "DOWNLOAD": "downloads", "PICTURES": "pictures", "MUSIC": "music", "VIDEOS": "videos"}
+    found: dict[str, Path] = {}
+    try:
+        lines = config.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError):
+        return found
+    for line in lines:
+        match = re.match(r'\s*XDG_([A-Z]+)_DIR="(.*)"\s*$', line)
+        if match and match.group(1) in names:
+            path = Path(match.group(2).replace("$HOME", str(home), 1))
+            if path.is_absolute() and path != home:              # a folder the user has switched off points at the home folder itself
+                found[names[match.group(1)]] = path
+    return found
 
 
 # SHGetKnownFolderPath: the one right answer on Windows (OneDrive-redirected Desktop/Documents/Pictures are NOT under

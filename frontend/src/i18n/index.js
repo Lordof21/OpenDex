@@ -15,6 +15,7 @@ import i18n from 'i18next';
 import localeMeta from 'virtual:locale-meta';
 
 import source from '../locales/tr.json';
+import { isWindows } from '../lib/platform.js';
 
 export const SOURCE_LANGUAGE = 'tr';
 const STORAGE_KEY = 'opendex.language';
@@ -146,8 +147,16 @@ export function activeLocale() {
   return localeCache;
 }
 
+/** A text that names Windows has a second wording, `<key>@other`, for macOS and Linux — in the languages that have it; the others keep the first. */
+const wordingOf = (key) => {
+  if (isWindows()) return key;
+  const other = `${key}@other`;
+  return i18n.getResource(currentLanguage(), 'translation', other) === undefined ? key : other;
+};
+
 /** Metin: `t('anahtar')`, `t('anahtar', { ad })` (metinde `{{ad}}`). Anahtar yoksa Türkçe kaynağa, o da yoksa anahtara düşer. */
-export function t(key, options) {
+export function t(name, options) {
+  const key = wordingOf(name);
   if (options) return i18n.t(key, options);
   let text = plain.get(key);
   if (text === undefined) {

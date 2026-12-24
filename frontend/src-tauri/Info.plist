@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>OpenDeX connects to your phone over your own network.</string>
+  <key>NSBonjourServices</key>
+  <array>
+    <string>_adb-tls-pairing._tcp</string>
+    <string>_adb-tls-connect._tcp</string>
+    <string>_adb._tcp</string>
+  </array>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Used only while you measure the sound delay between the phone and this computer.</string>
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key>
+      <string>com.opendex.desktop</string>
+      <key>CFBundleURLSchemes</key>
+      <array><string>opendex</string></array>
+    </dict>
+  </array>
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>File to send to the phone</string>
+      <key>CFBundleTypeRole</key>
+      <string>Viewer</string>
+      <key>LSHandlerRank</key>
+      <string>None</string>
+      <key>LSItemContentTypes</key>
+      <array><string>public.data</string></array>
+    </dict>
+  </array>
+</dict>
+</plist>

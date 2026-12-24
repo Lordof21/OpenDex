@@ -1,0 +1,24 @@
+[Desktop Entry]
+Type=Application
+Name={{name}}
+{{#if comment}}
+Comment={{comment}}
+{{/if}}
+Exec={{exec}}
+Icon={{icon}}
+StartupWMClass={{exec}}
+Terminal=false
+Categories={{categories}}
+Actions=dex;panel;screenshot;
+
+[Desktop Action dex]
+Name=DeX
+Exec={{exec}} --dex
+
+[Desktop Action panel]
+Name=Panel
+Exec={{exec}} --panel
+
+[Desktop Action screenshot]
+Name=Screenshot
+Exec={{exec}} --screenshot

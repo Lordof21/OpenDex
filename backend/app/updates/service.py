@@ -21,6 +21,7 @@ import contextlib
 import json
 import logging
 import os
+import platform
 import random
 import re
 import time
@@ -161,9 +162,12 @@ class UpdateService:
         return rows
 
     def _size_of(self, release: dict[str, Any]) -> int | None:
-        suffix = "_portable.zip" if self._install.kind == "portable" else ".msi"
+        suffix = {"portable": "_portable.zip", "dmg": ".dmg", "appimage": ".appimage", "deb": ".deb", "rpm": ".rpm"}.get(self._install.kind, ".msi")
+        # Two .dmg files are published, one per processor.
+        arch = {"arm64": ("aarch64", "arm64"), "x86_64": ("x64", "x86_64")}.get(platform.machine(), ()) if suffix == ".dmg" else ()
         for asset in release.get("assets", []):
-            if str(asset.get("name", "")).lower().endswith(suffix) and asset.get("size"):
+            name = str(asset.get("name", "")).lower()
+            if name.endswith(suffix) and asset.get("size") and (not arch or any(a in name for a in arch)):
                 return int(asset["size"])
         return None
 

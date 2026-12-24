@@ -119,7 +119,7 @@ TRACE_CATEGORIES: dict[str, tuple[str, ...]] = {
         "app.windows.window_manager", "app.windows.session_reconfigure", "app.windows.budget_reallocator",
         "app.windows.transition_gate",
         "app.windows.session_table", "app.windows.encoder_stress_test", "app.windows.display_ids",
-        "app.windows.display_limits",
+        "app.windows.display_limits", "app.windows.codec_choice",
     ),
     "density": ("app.windows.density_reconciler", "app.windows.app_restart", "app.windows.parked_apps"),
     "continuity": ("app.windows.app_presence",),

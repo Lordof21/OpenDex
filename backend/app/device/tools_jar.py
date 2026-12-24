@@ -15,13 +15,13 @@ import hashlib
 import logging
 from typing import Any
 
-from ..config import BACKEND_ROOT
+from ..config import VENDOR_DIR
 
 log = logging.getLogger(__name__)
 
-# BACKEND_ROOT, not a __file__-relative path: in the Nuitka onefile sidecar __file__ points into the temp extraction
+# VENDOR_DIR, not a __file__-relative path: in the Nuitka onefile sidecar __file__ points into the temp extraction
 # dir, where vendor/ does not exist ("opendex-tools.jar bulunamadı" in the packaged app); vendor/ ships beside the exe.
-LOCAL_TOOLS_JAR = BACKEND_ROOT / "vendor" / "opendex-tools.jar"
+LOCAL_TOOLS_JAR = VENDOR_DIR / "opendex-tools.jar"
 DEVICE_TOOLS_JAR = "/data/local/tmp/opendex-tools.jar"
 
 # Copies left on devices by older builds; removed once per device and process after verification.

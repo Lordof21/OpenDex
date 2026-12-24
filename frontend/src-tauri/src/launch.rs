@@ -61,6 +61,65 @@ pub fn parse(args: &[String]) -> Option<Launch> {
     None
 }
 
+/// The arguments of a line written by `open_app_arguments`: words, and "…" as one word.
+#[cfg(not(windows))]
+pub fn split(line: &str) -> Vec<String> {
+    line.split('"')
+        .enumerate()
+        .flat_map(|(i, part)| match i % 2 {
+            0 => part.split_whitespace().map(str::to_string).collect::<Vec<_>>(),
+            _ => vec![part.to_string()],
+        })
+        .collect()
+}
+
+/// `opendex://open-app/com.whatsapp?name=WhatsApp`: how an app shortcut on macOS asks.
+#[cfg(any(target_os = "macos", test))]
+pub fn app_url(package: &str, name: &str) -> String {
+    let name: String = name
+        .bytes()
+        .map(|b| if b.is_ascii_alphanumeric() { (b as char).to_string() } else { format!("%{b:02X}") })
+        .collect();
+    format!("opendex://open-app/{package}?name={name}")
+}
+
+/// What the system hands over as addresses (macOS): our own, which any program may open and which therefore can do no more than
+/// open an app on the phone, and files dropped on the icon or opened with OpenDeX.
+#[cfg(any(target_os = "macos", test))]
+pub fn from_urls(urls: &[tauri::Url]) -> Vec<Launch> {
+    let mut out = Vec::new();
+    let mut paths = Vec::new();
+    for url in urls {
+        if url.scheme() == "file" {
+            paths.extend(url.to_file_path().ok().filter(|p| p.exists()).map(|p| p.to_string_lossy().into_owned()));
+        } else if url.scheme() == "opendex" && url.host_str() == Some("open-app") {
+            let package = url.path().trim_start_matches('/').to_string();
+            let name = url.query_pairs().find(|(k, _)| k == "name").map(|(_, v)| v.chars().filter(|c| !c.is_control()).take(80).collect());
+            if crate::app_links::is_package(&package) {
+                out.push(Launch::OpenApp { package, name: name.unwrap_or_default() });
+            }
+        }
+    }
+    if !paths.is_empty() {
+        out.push(Launch::Send { paths });
+    }
+    out
+}
+
+/// Addresses the system opened OpenDeX with. While it is off they start it first.
+#[cfg(target_os = "macos")]
+pub fn receive_urls(app: &AppHandle, urls: &[tauri::Url]) {
+    let launches = from_urls(urls);
+    if launches.is_empty() {
+        return;
+    }
+    app.state::<LaunchQueue>().0.lock().unwrap().extend(launches);
+    if crate::standby::active() {
+        crate::standby::wake(app, Vec::new());
+    }
+    let _ = app.emit_to("main", LAUNCH_EVENT, ());
+}
+
 /// Queues what a command line asks for and tells the page. False when it asks for nothing.
 pub fn receive(app: &AppHandle, args: &[String]) -> bool {
     let Some(launch) = parse(args) else {
@@ -143,6 +202,23 @@ mod tests {
         assert_eq!(parse(&args(&["--dex"])), Some(Launch::Dex));
         assert_eq!(parse(&args(&["--panel"])), Some(Launch::Panel));
         assert_eq!(parse(&args(&["--screenshot"])), Some(Launch::Screenshot));
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn a_written_line_splits_back_into_its_arguments() {
+        let line = open_app_arguments("com.x", "My App");
+        assert_eq!(parse(&split(&line)), Some(Launch::OpenApp { package: "com.x".into(), name: "My App".into() }));
+    }
+
+    #[test]
+    fn an_address_opens_an_app_and_nothing_else() {
+        let url = |text: &str| tauri::Url::parse(text).unwrap();
+        assert_eq!(
+            from_urls(&[url(&app_url("com.x_y", "Ç & \"b\""))]),
+            [Launch::OpenApp { package: "com.x_y".into(), name: "Ç & \"b\"".into() }]
+        );
+        assert!(from_urls(&[url("opendex://open-app/x;rm"), url("opendex://quit/com.x"), url("https://open-app/com.x")]).is_empty());
     }
 
     #[test]

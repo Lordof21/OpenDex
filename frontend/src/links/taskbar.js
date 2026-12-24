@@ -2,6 +2,7 @@
 // unread badge on an app window's button, and the progress of file transfers on the desktop's. Runs in the main window.
 import { invokeShell } from '../lib/tauriShell.js';
 import { logger } from '../lib/logger.js';
+import { isWindows } from '../lib/platform.js';
 import { appTitleFor } from '../desktop/appRegistry.js';
 import { decayedScore } from '../taskbar/launcher/launcherModel.js';
 import { useLauncherStore } from '../taskbar/launcher/launcherStore.js';
@@ -79,6 +80,7 @@ async function popOutLabels() {
 /** Keeps the taskbar current. Returns the stop function. */
 export function connectTaskbar() {
   const badges = new Map(); // window id → count shown
+  const packages = new Map(); // window id → its app
 
   const writeBadges = debounce(async () => {
     const labels = await popOutLabels();
@@ -90,9 +92,17 @@ export function connectTaskbar() {
       const count = unread[win.package] || 0;
       if ((badges.get(win.id) || 0) === count) continue;
       badges.set(win.id, count);
-      await invokeShell('set_window_badge', { label: `os-window-${win.id}`, rgba: count ? badgePixels(count) : null });
+      packages.set(win.id, win.package);
+      await invokeShell('set_window_badge', { label: `os-window-${win.id}`, package: win.package, count, rgba: count ? badgePixels(count) : null });
     }
-    for (const id of badges.keys()) if (!shown.has(id)) badges.delete(id);
+    for (const id of [...badges.keys()]) {
+      if (shown.has(id)) continue;
+      // Windows' badge goes with its button; a dock keeps the number of an app whose window closed.
+      const last = badges.get(id);
+      badges.delete(id);
+      if (last && !isWindows()) await invokeShell('set_window_badge', { label: `os-window-${id}`, package: packages.get(id) || '', count: 0, rgba: null });
+      packages.delete(id);
+    }
   });
 
   const writeMenu = debounce(() => invokeShell('set_jump_list', {

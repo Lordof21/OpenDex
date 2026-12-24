@@ -13,6 +13,7 @@ import hashlib
 import os
 import shutil
 import stat as stat_mod
+import subprocess
 import sys
 import time
 from collections import deque
@@ -35,6 +36,7 @@ PAGE = 1000
 RISKY_EXTENSIONS = frozenset({
     ".exe", ".msi", ".bat", ".cmd", ".com", ".scr", ".ps1", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".hta", ".lnk",
     ".jar", ".reg", ".cpl", ".msc", ".dll",
+    ".app", ".command", ".dmg", ".pkg", ".workflow", ".desktop", ".appimage", ".deb", ".rpm", ".run", ".sh",
 })
 
 
@@ -48,6 +50,11 @@ def _verbatim(path: str) -> str:
 def _zone_identifier(path: str) -> None:  # pragma: no cover - Windows only (alternate data stream)
     with open(path + ":Zone.Identifier", "w", encoding="ascii") as stream:
         stream.write("[ZoneTransfer]\r\nZoneId=3\r\n")
+
+
+def _quarantine(path: str) -> None:  # pragma: no cover - macOS only
+    """The same mark on macOS: Gatekeeper then asks before the first run."""
+    subprocess.run(["/usr/bin/xattr", "-w", "com.apple.quarantine", f"0083;{int(time.time()):08x};OpenDeX;", path], capture_output=True, check=False)
 
 
 class LocalReader:
@@ -111,7 +118,7 @@ class LocalWriter:
             if not self._overwrite and os.path.lexists(_verbatim(self._final)):
                 raise FileExistsError(errno.EEXIST, "target appeared during the transfer", self._final)
             os.replace(_verbatim(self._temp), _verbatim(self._final))
-            if self._windows and split_extension(os.path.basename(self._final))[1].lower() in RISKY_EXTENSIONS:
+            if (self._windows or sys.platform == "darwin") and split_extension(os.path.basename(self._final))[1].lower() in RISKY_EXTENSIONS:
                 with contextlib.suppress(OSError):
                     self._zone_marker(_verbatim(self._final))
 
@@ -204,7 +211,8 @@ def _entry_of(dirent: os.DirEntry[str]) -> Entry:
 class LocalProvider:
     name = "pc"
 
-    def __init__(self, roots: RootRegistry, *, windows: bool = _IS_WINDOWS, zone_marker: Callable[[str], None] = _zone_identifier):
+    def __init__(self, roots: RootRegistry, *, windows: bool = _IS_WINDOWS,
+                 zone_marker: Callable[[str], None] = _quarantine if sys.platform == "darwin" else _zone_identifier):
         self._roots = roots
         self.windows = windows
         self.casefold = windows or sys.platform == "darwin"

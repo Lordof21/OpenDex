@@ -11,7 +11,7 @@ Logo olarak seçilen Gemini görseli kullanılıyor. Dosyalar:
 | Kaynak görsel | [`opendex-logo-source.jpg`](opendex-logo-source.jpg) |
 | Vektör iz (işaret) | `frontend/public/brand/logo-mark.svg` — açılış ekranı bunu maske olarak `--primary` rengiyle kullanır |
 | Favicon | `frontend/public/favicon.svg` |
-| Uygulama ikonu | `frontend/src-tauri/icons/icon.png`, `icon.ico` (şeffaf zemin, mürekkep rengi) |
+| Uygulama ikonu | `frontend/src-tauri/icons/icon.png`, `icon.ico` (şeffaf zemin, krem) · `icon-ink.ico/png` (mürekkep: açık görev çubuğunda çalışan pencere ve tepsi) |
 
 Windows ikonu: `icon.ico` içinde 16–256 px arası 15 boyut var (görev çubuğu 24/30/36/48…, başlık/tepsi 16/20/24/32…); ≤40 px karelerde çizgi 1,7 px'e kalınlaştırılır. Pencere/görev çubuğu ikonunu `frontend/src-tauri/src/window_icon.rs` eklentisi tam boyutlu kareyle kurar (Tauri varsayılan olarak ICO'nun ilk girişini tek bitmap verip Windows'a ölçeklettirir → bulanıklık). İkonu yeniden üretmek için `scripts/make_app_icon.py`; `build.rs` ikon değişince yeniden çalışır; canlı HWND ikonunu üretimden sonra gözle doğrula.
 

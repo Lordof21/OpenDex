@@ -7,6 +7,7 @@
 
 import { api } from '../lib/api.js';
 import { matchWmShortcut } from '../window/wmShortcuts.js';
+import { pcKeys } from './macKeys.js';
 
 export const NAMED_KEYS = new Set([
   'Enter', 'Backspace', 'Delete', 'Escape', 'Tab',
@@ -27,7 +28,8 @@ export function isWindowManagerShortcut(domEvent, options) {
 /** AltGr arrives as Ctrl+Alt on Windows: "@", "€", "{" are typed with it — characters, not shortcuts. */
 const isAltGr = (e) => Boolean(e.getModifierState?.('AltGraph')) || (e.ctrlKey && e.altKey && !/^[a-z0-9]$/i.test(e.key));
 
-export function resolveKeyEvent(domEvent) {
+export function resolveKeyEvent(event) {
+  const domEvent = pcKeys(event);
   const altGr = domEvent.key.length === 1 && isAltGr(domEvent);
   const held = altGr ? [] : [['ctrl', domEvent.ctrlKey], ['shift', domEvent.shiftKey], ['alt', domEvent.altKey]]
     .filter(([, on]) => on)

@@ -25,13 +25,15 @@ from typing import Any, Awaitable, Callable, Literal, Sequence
 
 from pydantic import BaseModel, Field
 
+from . import host_net
+
 log = logging.getLogger(__name__)
 
 Level = Literal["safe", "caution", "danger"]
 Host = Literal["phone", "pc", "router", "unknown"]
 
-# The address Windows gives itself when it hosts a Mobile Hotspot / Internet Connection Sharing network.
-PC_HOTSPOT_IP = "192.168.137.1"
+# The address this computer has when it hosts the network: Windows' Mobile Hotspot, macOS' Internet Sharing, NetworkManager's hotspot.
+PC_HOTSPOT_IPS = frozenset({"192.168.137.1", "192.168.2.1", "10.42.0.1"})
 # Other devices on the network at which it counts as crowded (a home has a handful, a café or a school dozens).
 CROWDED_AT = 12
 # Seconds the UDP "pokes" are given to make the OS resolve its neighbours before `arp -a` is read.
@@ -120,7 +122,7 @@ def host_kind(iface: Iface | None, phone_ips: Sequence[str]) -> Host:
         return "unknown"   # without the phone's own addresses nobody can say whose network this is
     if iface.gateway and iface.gateway in phone_ips:
         return "phone"
-    if iface.ip == PC_HOTSPOT_IP and any(_inside(iface.network, p) for p in phone_ips):
+    if iface.ip in PC_HOTSPOT_IPS and not iface.gateway and any(_inside(iface.network, p) for p in phone_ips):
         return "pc"
     return "router" if iface.gateway else "unknown"
 
@@ -240,21 +242,21 @@ def _run_tool(args: list[str], timeout_s: float) -> str:
     return out.decode("utf-8", "replace")
 
 
-async def _exec(*args: str, timeout_s: float) -> str:
-    """A fixed Windows tool (never adb) run off the event loop; a timeout raises and the caller degrades to `unmeasured`."""
+async def run_system_tool(*args: str, timeout_s: float) -> str:
+    """A fixed system tool (never adb) run off the event loop; a timeout raises and the caller degrades to `unmeasured`."""
     return await asyncio.to_thread(_run_tool, list(args), timeout_s)
 
 
 async def _route_print() -> str:
-    return await _exec("route", "print", "-4", timeout_s=4.0)
+    return await run_system_tool("route", "print", "-4", timeout_s=4.0)
 
 
 async def _arp() -> str:
-    return await _exec("arp", "-a", timeout_s=4.0)
+    return await run_system_tool("arp", "-a", timeout_s=4.0)
 
 
 async def _netsh_wlan() -> str:
-    return await _exec("netsh", "wlan", "show", "interfaces", timeout_s=4.0)
+    return await run_system_tool("netsh", "wlan", "show", "interfaces", timeout_s=4.0)
 
 
 _PROFILES_SCRIPT = (
@@ -265,7 +267,7 @@ _PROFILES_SCRIPT = (
 
 
 async def _profiles() -> str:
-    return await _exec("powershell", "-NoProfile", "-NonInteractive", "-Command", _PROFILES_SCRIPT, timeout_s=5.0)
+    return await run_system_tool("powershell", "-NoProfile", "-NonInteractive", "-Command", _PROFILES_SCRIPT, timeout_s=5.0)
 
 
 def poke_subnet(network: ipaddress.IPv4Network, own_ip: str) -> None:
@@ -295,6 +297,15 @@ class Probes:
     sleep: Callable[[float], Awaitable[Any]] = asyncio.sleep
 
 
+async def _nothing() -> str:
+    return ""
+
+
+def default_probes() -> Probes:
+    """Off Windows there is no "public network" label; the rest is asked of the system's own tools (host_net.py)."""
+    return Probes() if sys.platform == "win32" else Probes(**host_net.readers(run_system_tool), profiles=_nothing)
+
+
 def _profile_category(raw: str, ssid: str | None) -> int | None:
     """Windows' own label (0 Public · 1 Private · 2 Domain) of the profile that belongs to the connected Wi-Fi. Windows names a
     repeated network "<ssid> 2", "<ssid> 3" …"""
@@ -316,10 +327,8 @@ async def assess_network(
 ) -> NetworkAssessment:
     """The verdict for the network the PC and the phone are on. Never raises: what cannot be read is an honest `unmeasured`."""
     pairing = None if android_api is None else android_api >= 30
-    if probes is None and sys.platform != "win32":
-        return unmeasured(pairing)
     try:
-        return await asyncio.wait_for(_assess(list(phone_ips or ()), pairing, probes or Probes()), timeout=timeout_s)
+        return await asyncio.wait_for(_assess(list(phone_ips or ()), pairing, probes or default_probes()), timeout=timeout_s)
     except Exception as exc:  # noqa: BLE001 — the interface shows "could not look" instead of an error
         log.warning("[NetworkAssessment] could not assess the network: %s", exc)
         return unmeasured(pairing)

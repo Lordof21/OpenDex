@@ -27,6 +27,8 @@ ENTRY_POINT = BACKEND_DIR / "opendex_backend.py"  # NOT app/main.py: its relativ
 VENDOR_DIR = BACKEND_DIR / "vendor"
 SIDECAR_BINARIES_DIR = PROJECT_ROOT / "frontend" / "src-tauri" / "binaries"
 SIDECAR_NAME = "opendex-backend"
+# Tauri looks for the sidecar with ".exe" on Windows and without any suffix elsewhere.
+EXE = ".exe" if sys.platform == "win32" else ""
 
 # A handful of distinctive, multi-word phrases lifted verbatim from docstrings/comments in the real source. None of
 # these are meant to survive compilation — `--python-flag=no_docstrings` strips module/function/class docstrings,
@@ -71,7 +73,7 @@ def nuitka_args(*, onefile: bool) -> list[str]:
         "--enable-plugin=anti-bloat",
         "--assume-yes-for-downloads",
         f"--output-dir={DIST_DIR}",
-        "--output-filename=opendex-backend.exe",
+        f"--output-filename={SIDECAR_NAME}{EXE}",
         "--remove-output",
         "--lto=yes",  # whole-program link-time optimization: also inlines/erases more of the original function shape
         # Strips docstrings AND `assert` statements from the compiled output (-O); together with --lto this is the
@@ -101,7 +103,7 @@ def build_nuitka(*, onefile: bool) -> pathlib.Path:
     if res.returncode != 0:
         raise BuildError(f"Nuitka compilation failed with code: {res.returncode}")
 
-    exe_name = "opendex-backend.exe" if sys.platform == "win32" or onefile else "opendex-backend"
+    exe_name = f"{SIDECAR_NAME}{EXE}"
     exe_path = DIST_DIR / exe_name if onefile else DIST_DIR / "main.dist" / exe_name
     if not exe_path.exists():
         raise BuildError(f"Nuitka reported success but the expected output is missing: {exe_path}")
@@ -149,8 +151,9 @@ def package_sidecar(exe_path: pathlib.Path) -> pathlib.Path:
     one that shipped)."""
     verify_no_source_leak(exe_path)
     SIDECAR_BINARIES_DIR.mkdir(parents=True, exist_ok=True)
-    dest = SIDECAR_BINARIES_DIR / f"{SIDECAR_NAME}-{host_triple()}.exe"
+    dest = SIDECAR_BINARIES_DIR / f"{SIDECAR_NAME}-{host_triple()}{EXE}"
     dest.write_bytes(exe_path.read_bytes())
+    dest.chmod(0o755)
     print(f"[OK] Sidecar ready: {dest} ({dest.stat().st_size} bytes)")
     print("     vendor/ ships separately as a Tauri bundle resource (tauri.conf.json → bundle.resources) — nothing more to copy here.")
     return dest

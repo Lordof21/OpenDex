@@ -14,7 +14,7 @@ from .device_tracker import DeviceTracker
 
 log = logging.getLogger(__name__)
 
-_DEVICE_LINE = re.compile(r"^(?P<serial>\S+)\s+(?P<state>\S+)(?P<rest>.*)$")
+_DEVICE_LINE = re.compile(r"^(?P<serial>\S+)\s+(?P<state>no permissions|\S+)(?P<rest>.*)$")
 # `ip -f inet addr show` / `ip route` on the phone: only Wi-Fi client and hotspot interfaces (Samsung: swlanN,
 # some OEMs: softapN) — rmnet/ccmni mobile-data addresses are unreachable from the PC.
 _WIFI_IFACE = r"(?:s?wlan|softap|ap)\d+"
@@ -61,6 +61,13 @@ class DeviceManager:
         every push is a change listeners hear about at once."""
         self._tracker = tracker
         tracker.on_change(lambda: self._observe(tracker.snapshot() or []))
+        doubt = getattr(self._adb, "doubt_server", None)
+        if callable(doubt):
+            tracker.on_server_lost = doubt
+            doubt()      # nobody has checked yet whether a server runs at all
+
+    async def restart_adb_server(self) -> None:
+        await self._adb.restart_server()
 
     def adb_server_epoch(self) -> int | None:
         """How many times the adb server went away since the tracker started (DeviceTracker.epoch); None without a tracker.
@@ -235,6 +242,8 @@ class DeviceManager:
             raise DeviceUnauthorizedError(
                 "Cihaz yetkisiz: telefonda görünen RSA anahtar onayını kabul edin."
             )
+        if last_state == DeviceState.NO_PERMISSION:
+            raise DeviceUnauthorizedError("Bu kullanıcının telefona USB'den erişim izni yok: udev kuralı eksik.")
         if last_state == DeviceState.OFFLINE:
             raise DeviceOfflineError(
                 "Cihaz offline: `adb kill-server` çalıştırıp tekrar deneyin."

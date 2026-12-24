@@ -9,7 +9,7 @@ from app.windows.scrcpy_launcher import ScrcpyServer
 
 @pytest.fixture
 def vendor(tmp_path, monkeypatch):
-    monkeypatch.setattr(config_module, "BACKEND_ROOT", tmp_path)
+    monkeypatch.setattr(config_module, "VENDOR_DIR", tmp_path / "vendor")
     (tmp_path / "vendor").mkdir()
     (tmp_path / "vendor" / "scrcpy-server-v4.1").write_bytes(b"upstream")
     return tmp_path / "vendor"

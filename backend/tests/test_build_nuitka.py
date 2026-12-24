@@ -109,3 +109,13 @@ def test_cli_is_not_invoked_as_a_subprocess(tmp_path):
     `ensure_nuitka()`/`ensure_vendor_jar()`/the real compile only run from main(), never at import time."""
     res = subprocess.run([sys.executable, "-c", f"import sys; sys.path.insert(0, {str(bn.BACKEND_DIR)!r}); import build_nuitka"], capture_output=True, text=True)
     assert res.returncode == 0, res.stderr
+
+
+@pytest.mark.parametrize("suffix, triple", [("", "aarch64-apple-darwin"), (".exe", "x86_64-pc-windows-msvc")])
+def test_the_sidecar_has_a_suffix_on_windows_only(tmp_path, monkeypatch, suffix, triple):
+    built = tmp_path / f"opendex-backend{suffix}"
+    built.write_bytes(b"clean")
+    monkeypatch.setattr(bn, "SIDECAR_BINARIES_DIR", tmp_path / "binaries")
+    monkeypatch.setattr(bn, "host_triple", lambda: triple)
+    monkeypatch.setattr(bn, "EXE", suffix)
+    assert bn.package_sidecar(built).name == f"opendex-backend-{triple}{suffix}"

@@ -1,0 +1,120 @@
+name: macOS and Linux packages
+
+# Builds the .dmg (Apple silicon, Intel) and the .deb / .rpm / .AppImage, installs each the way a user does, starts the APP (not the
+# backend by itself) and waits for its backend: that proves the sidecar's name, its place, vendor/ and the log folder in one go.
+#
+# Signing for macOS needs the secrets below (an Apple Developer account). Without them the app is signed ad hoc: it runs after the user
+# allows it in System Settings > Privacy & Security.
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  PYTHONIOENCODING: utf-8
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macos-arm64, os: macos-15 }
+          - { name: macos-x64, os: macos-15-intel }
+          # The oldest Ubuntu with webkit2gtk-4.1: a package runs on systems whose glibc is at least as new as the builder's.
+          - { name: linux-x64, os: ubuntu-22.04 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Linux libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf file \
+            gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav gstreamer1.0-plugins-base xvfb dbus-x11
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - run: python -m pip install -e "backend[dev]"
+
+      - working-directory: frontend
+        run: npm ci
+
+      - name: The backend's tests on this system
+        working-directory: backend
+        run: python -m pytest -q
+
+      - name: Build
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY || '-' }}
+        run: |
+          # An empty certificate is not "no certificate" to Tauri.
+          [ -n "$APPLE_CERTIFICATE" ] || unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
+          python -u scripts/build_release.py --skip-java
+
+      # After the build: tauri-build wants the sidecar to be there.
+      - name: The shell's tests on this system
+        working-directory: frontend/src-tauri
+        run: cargo test
+
+      - name: Install it (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          hdiutil attach download/*.dmg -mountpoint /tmp/dmg -nobrowse
+          cp -R /tmp/dmg/OpenDeX.app /Applications/
+          hdiutil detach /tmp/dmg
+          codesign --verify --deep --strict /Applications/OpenDeX.app
+          test -f /Applications/OpenDeX.app/Contents/Resources/vendor/opendex-tools.jar
+          open /Applications/OpenDeX.app
+
+      - name: Install it (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y ./download/*.deb
+          test -f /usr/lib/OpenDeX/vendor/opendex-tools.jar
+          desktop-file-validate /usr/share/applications/OpenDeX.desktop || true
+          nohup xvfb-run -a dbus-run-session -- opendex > app.log 2>&1 &
+
+      - name: The app's backend answers
+        run: |
+          for i in $(seq 60); do
+            if curl -fsS http://127.0.0.1:8710/api/health; then ok=1; break; fi
+            sleep 2
+          done
+          cat app.log 2>/dev/null || true
+          find "$HOME/Library/Logs/com.opendex.desktop" "$HOME/.local/share/com.opendex.desktop/logs" -name 'opendex-2*.log' 2>/dev/null | tee logs.txt
+          test -n "$ok"
+          test -s logs.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: opendex-posix-${{ matrix.name }}
+          path: |
+            download/*.dmg
+            download/*.deb
+            download/*.rpm
+            download/*.AppImage
+          if-no-files-found: error
+          retention-days: 14

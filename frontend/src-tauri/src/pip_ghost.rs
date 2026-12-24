@@ -2,6 +2,27 @@
 // WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOPMOST window — zero WebView2 instances (< 2 MB
 // instead of 60–110 MB per hovered PiP), zero focus stealing, zero (-32000, -32000) parking workaround, and 0 ms open.
 
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "macos")]
+mod mac;
+#[cfg(target_os = "linux")]
+use linux as system;
+#[cfg(target_os = "macos")]
+use mac as system;
+
+/// The box to show, in the page's own (logical) pixels of the screen.
+#[cfg(not(windows))]
+pub struct Ghost {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+    pub text: String,
+    pub waiting: bool,
+    pub accent: [u8; 3],
+}
+
 #[cfg(windows)]
 mod win32 {
     use std::ffi::c_void;
@@ -388,7 +409,9 @@ mod win32 {
 
 /// Shows or updates the native PiP resize ghost at logical CSS screen coordinates `(x, y, w, h)`.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub fn pip_ghost_show(
+    app: tauri::AppHandle,
     x: f64,
     y: f64,
     w: f64,
@@ -400,6 +423,7 @@ pub fn pip_ghost_show(
 ) {
     #[cfg(windows)]
     {
+        let _ = app;
         let scale = if dpr.is_finite() && dpr > 0.0 { dpr.clamp(1.0, 4.0) } else { 1.0 };
         win32::show(win32::GhostSpec {
             x: (x * scale).round() as i32,
@@ -414,19 +438,25 @@ pub fn pip_ghost_show(
     }
     #[cfg(not(windows))]
     {
-        let _ = (x, y, w, h, dpr, text, waiting, accent_rgb);
+        let _ = dpr; // both draw in logical pixels
+        system::show(&app, Ghost { x, y, w, h, text, waiting, accent: accent_rgb.unwrap_or([59, 130, 246]) });
     }
 }
 
 /// Hides the native PiP resize ghost immediately.
 #[tauri::command]
-pub fn pip_ghost_hide() {
-    hide_now();
+pub fn pip_ghost_hide(app: tauri::AppHandle) {
+    hide_now(&app);
 }
 
-pub fn hide_now() {
+pub fn hide_now(app: &tauri::AppHandle) {
     #[cfg(windows)]
-    win32::hide();
+    {
+        let _ = app;
+        win32::hide();
+    }
+    #[cfg(not(windows))]
+    system::hide(app);
 }
 
 #[cfg(all(test, windows))]

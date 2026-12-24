@@ -21,9 +21,11 @@ const AUTO: &str = "auto";
 const HIGH_PERFORMANCE: &str = "high_performance";
 const SOFTWARE: &str = "software";
 
-#[cfg(windows)]
+#[cfg(not(target_os = "macos"))]
 const IDENTIFIER: &str = "com.opendex.desktop";
+#[cfg(windows)]
 const ENV_ARGS: &str = "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS";
+#[cfg(windows)]
 /// Disable unused Edge browser features inside the desktop shell (~15–35 MB saved; never disables native occlusion).
 const SHELL_LEAN_ARGS: &str =
     "--disable-features=Translate,MediaRouter,OptimizationHints,msEdgeSidebar --disable-background-networking";
@@ -42,6 +44,7 @@ fn normalize(raw: &str) -> &'static str {
 
 /// The Chromium switch of a mode. `--force_high_performance_gpu` is honoured by WebView2 runtime 145+ (measured on 155: the
 /// ANGLE renderer changes from the integrated Radeon to the RTX); `--disable-gpu` is the long-standing software fallback.
+#[cfg(any(windows, test))]
 fn switch_of(mode: &str) -> Option<&'static str> {
     match mode {
         HIGH_PERFORMANCE => Some("--force_high_performance_gpu"),
@@ -51,6 +54,7 @@ fn switch_of(mode: &str) -> Option<&'static str> {
 }
 
 /// Our switch added to whatever the environment already carries (a developer may have set the variable for a test).
+#[cfg(any(windows, test))]
 fn merged_args(existing: Option<&str>, switch: &str) -> String {
     match existing.map(str::trim) {
         Some(args) if !args.is_empty() => format!("{args} {switch}"),
@@ -63,9 +67,14 @@ fn preference_file() -> Option<PathBuf> {
     {
         std::env::var_os("APPDATA").map(|dir| PathBuf::from(dir).join(IDENTIFIER).join("gpu_preference"))
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
     {
-        None // WebKit on the other platforms has no such switch
+        let config = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".config")))?;
+        Some(config.join(IDENTIFIER).join("gpu_preference"))
+    }
+    #[cfg(target_os = "macos")]
+    {
+        None // macOS moves a program to the right card by itself
     }
 }
 
@@ -80,6 +89,28 @@ fn saved_mode() -> &'static str {
 pub fn apply_saved_preference() {
     let mode = saved_mode();
     let _ = ACTIVE.set(mode);
+    #[cfg(target_os = "linux")]
+    for (name, value) in environment_of(mode) {
+        if std::env::var_os(name).is_none() {
+            std::env::set_var(name, value);
+        }
+    }
+    #[cfg(windows)]
+    apply_switches(mode);
+}
+
+/// Mesa's and NVIDIA's way to pick the second card, and WebKitGTK's to draw without one.
+#[cfg(target_os = "linux")]
+fn environment_of(mode: &str) -> &'static [(&'static str, &'static str)] {
+    match mode {
+        HIGH_PERFORMANCE => &[("DRI_PRIME", "1"), ("__NV_PRIME_RENDER_OFFLOAD", "1"), ("__GLX_VENDOR_LIBRARY_NAME", "nvidia")],
+        SOFTWARE => &[("WEBKIT_DISABLE_DMABUF_RENDERER", "1"), ("LIBGL_ALWAYS_SOFTWARE", "1")],
+        _ => &[],
+    }
+}
+
+#[cfg(windows)]
+fn apply_switches(mode: &str) {
     let mut combined = merged_args(std::env::var(ENV_ARGS).ok().as_deref(), SHELL_LEAN_ARGS);
     if let Some(switch) = switch_of(mode) {
         combined = merged_args(Some(&combined), switch);
@@ -89,7 +120,7 @@ pub fn apply_saved_preference() {
 
 #[derive(Serialize)]
 pub struct GpuPreference {
-    /// False where the choice does not exist (not Windows): the Settings page hides it.
+    /// False where the choice does not exist (macOS): the Settings page hides it.
     supported: bool,
     /// What the file says now (applies at the next start).
     saved: &'static str,
@@ -99,7 +130,7 @@ pub struct GpuPreference {
 
 #[tauri::command]
 pub fn gpu_preference() -> GpuPreference {
-    GpuPreference { supported: cfg!(windows), saved: saved_mode(), active: ACTIVE.get().copied().unwrap_or(AUTO) }
+    GpuPreference { supported: !cfg!(target_os = "macos"), saved: saved_mode(), active: ACTIVE.get().copied().unwrap_or(AUTO) }
 }
 
 #[tauri::command]

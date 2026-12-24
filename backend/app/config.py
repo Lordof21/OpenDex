@@ -4,6 +4,7 @@ Nothing here is hardcoded at call sites; modules receive values through this obj
 """
 from __future__ import annotations
 
+import os
 import sys
 from functools import lru_cache
 from pathlib import Path
@@ -48,6 +49,10 @@ BACKEND_ROOT = resolve_backend_root(
     meipass=getattr(sys, "_MEIPASS", None),
     file=__file__,
 )
+
+# vendor/ lies next to the backend on Windows and in the source tree. In a macOS bundle (Contents/Resources) and a Linux package
+# (/usr/lib/<app>) it does not: the desktop shell, which knows its bundle, says where (src-tauri/src/sidecar.rs).
+VENDOR_DIR = Path(os.environ.get("OPENDEX_VENDOR_DIR") or BACKEND_ROOT / "vendor")
 
 # True in a shipped build (Nuitka / PyInstaller), False when run from the source tree. The developer-only update overrides
 # (UPDATE_API_BASE, UPDATE_FAKE_CURRENT) are ignored in a shipped build.
@@ -372,7 +377,7 @@ class Settings(BaseSettings):
     def _resolve_scrcpy_server(self) -> "Settings":
         """``auto`` → the patched build when it is there (and no explicit path names another binary), else upstream;
         no explicit path → the flavor's binary under vendor/."""
-        vendor = BACKEND_ROOT / "vendor"
+        vendor = VENDOR_DIR
         patched = vendor / f"scrcpy-server-v{self.SCRCPY_CLIENT_VERSION}-opendex"
         if self.SCRCPY_SERVER_FLAVOR == "auto":
             self.SCRCPY_SERVER_FLAVOR = (

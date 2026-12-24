@@ -5,6 +5,7 @@
 
 import { useEffect, useRef } from 'react';
 import { injectDomKeyEvent, isWindowManagerShortcut } from '../input/keyboardInject.js';
+import { isSystemKey } from '../input/macKeys.js';
 import { setWindowThumbnail, thumbnailWanted } from '../state/windowThumbnailCache.js';
 
 /** The app's own text fields keep their keys and paste. */
@@ -135,6 +136,7 @@ export function usePhoneKeyboard({ canvasRef, touchRef, targetId, enabled = true
     const onKeyDown = (e) => {
       if (!accepts(e)) return;
       if (isWindowManagerShortcut(e, latest.current.game())) return;
+      if (isSystemKey(e)) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') return;
       if (latest.current.keymap?.(e, true)) return;
       e.preventDefault();
