@@ -1,11 +1,14 @@
 """The backend process itself (app/lifecycle.py)."""
 from __future__ import annotations
 
+from typing import Literal
+
 from fastapi import APIRouter
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app import lifecycle
 from app.api.deps import ApiProblem, AppContextDep
+from app.windows import codec_choice
 
 router = APIRouter(prefix="/system", tags=["system"])
 
@@ -21,6 +24,20 @@ async def set_away(ctx: AppContextDep, body: AwayState):
     if ctx.window_manager is not None:
         await ctx.window_manager.set_away(body.away)
     return {"ok": True}
+
+
+class Decodable(BaseModel):
+    codecs: list[Literal["h265", "h264", "av1"]] = Field(min_length=1, max_length=3)
+
+
+@router.post("/decodable")
+async def set_decodable(ctx: AppContextDep, body: Decodable):
+    """The video codecs the interface can really decode on this computer, best first. Open windows whose codec is no longer among them
+    start again with the best one that is."""
+    changed = codec_choice.set_decodable(body.codecs)
+    if changed and ctx.window_manager is not None:
+        await ctx.window_manager.apply_quality_settings()
+    return {"ok": True, "auto": codec_choice.resolve("auto")}
 
 
 @router.post("/shutdown", status_code=202)

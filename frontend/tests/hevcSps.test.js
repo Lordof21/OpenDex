@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { findHevcSps, parseHevcSpsSize, hevcSizeFromAnnexB } from '../src/media/hevcSps.js';
+import { findHevcSps, parseHevcSpsSize, hevcSizeFromAnnexB, labelHevcAsSrgb } from '../src/media/hevcSps.js';
 
 // Bit yazıcı: gerçek bir SPS'i (H.265 §7.3.2.2) kurar; ayrıştırıcı bunu geri okumalı.
 class BitWriter {
@@ -110,5 +110,34 @@ describe('HEVC SPS boyutu', () => {
   it('SPS yoksa / bozuksa null', () => {
     expect(hevcSizeFromAnnexB(Uint8Array.from([...START, 0x26, 0x01, 0xaf, 0x08]))).toBeNull();
     expect(parseHevcSpsSize(Uint8Array.from([0x42, 0x01, 0x01]))).toBeNull();
+  });
+});
+
+describe('labelHevcAsSrgb', () => {
+  const hex = (text) => Uint8Array.from(text.trim().split(/\s+/).map((b) => parseInt(b, 16)));
+  // The config packet of the phone's own encoder (c2.mtk.hevc.encoder, 960x1024): VPS + SPS (BT.709) + PPS.
+  const PHONE = hex(`00 00 00 01 40 01 0c 01 ff ff 01 60 00 00 03 00 b0 00 00 03 00 00 03 00 78 ac 09
+    00 00 00 01 42 01 01 01 60 00 00 03 00 b0 00 00 03 00 00 03 00 78 a0 07 82 00 40 1f e5 ad 24 94 af 00 6a 02 02 02 01
+    00 00 00 01 44 01 c1 73 c0 ec 21`);
+
+  it("changes only the transfer label of the phone's stream (1 → 13)", () => {
+    const out = labelHevcAsSrgb(PHONE);
+    expect(out).toHaveLength(PHONE.length);
+    const changed = [...out].map((b, i) => [i, PHONE[i] ^ b]).filter(([, x]) => x);
+    expect(changed).toHaveLength(1);           // 0000 0001 → 0000 1101: two bits, in one byte
+    expect(changed[0][1].toString(2).replace(/0/g, '')).toBe('11');
+    expect(hevcSizeFromAnnexB(out)).toEqual({ width: 960, height: 1024 });
+  });
+
+  it('leaves a stream that is already sRGB alone', () => {
+    const once = labelHevcAsSrgb(PHONE);
+    expect(labelHevcAsSrgb(once)).toBe(once);
+  });
+
+  it('returns what it cannot read untouched', () => {
+    const h264 = Uint8Array.from([...START, 0x67, 0x64, 0x00, 0x2a, 0xac]);
+    const cut = PHONE.slice(0, 50);
+    expect(labelHevcAsSrgb(h264)).toBe(h264);
+    expect(labelHevcAsSrgb(cut)).toBe(cut);
   });
 });

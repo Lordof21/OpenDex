@@ -18,8 +18,11 @@ import { wsUrl } from '../lib/api.js';
 import { closeSocket, openSocket } from '../lib/socketLife.js';
 import { FramePacer } from './framePacer.js';
 import { StreamStatsAccumulator } from './streamStats.js';
-import { hevcSizeFromAnnexB } from './hevcSps.js';
-import { AV1_CODEC, isAnnexB } from './av1.js';
+import { hevcSizeFromAnnexB, labelHevcAsSrgb } from './hevcSps.js';
+import { labelAvcAsSrgb } from './avcSps.js';
+import { AV1_CODEC, isAnnexB, labelAv1AsSrgb } from './av1.js';
+import { avcConfig, hevcConfig, toLengthPrefixed } from './annexB.js';
+import { platform } from '../lib/platform.js';
 
 const HEADER_SIZE = 12;
 
@@ -28,6 +31,8 @@ const HEADER_SIZE = 12;
 // hundred ms. The backend rate-limits per window too — this throttle only keeps a dropping stream from spamming it.
 export const KEYFRAME_REQUEST = 'keyframe';
 export const KEYFRAME_REQUEST_MIN_INTERVAL_MS = 1000;
+// Decoder errors in a row, without one picture in between, after which this engine is taken to be unable to decode the codec.
+export const GIVE_UP_AFTER_ERRORS = 3;
 
 export function parseFrameHeader(buffer) {
   const view = new DataView(buffer);
@@ -40,6 +45,13 @@ export function parseFrameHeader(buffer) {
     // Zero-copy view over incoming WS ArrayBuffer (EncodedVideoChunk copies internally per WebCodecs spec).
     nalData: new Uint8Array(buffer, HEADER_SIZE),
   };
+}
+
+const CODEC_NAMES = { hvc1: 'h265', avc1: 'h264', av01: 'av1' };
+
+/** The engine gives up on a codec: the phone is asked for another one (media/decodable.js). Loaded only when it happens. */
+function reportUndecodable(fourcc) {
+  import('./decodable.js').then((m) => m.dropCodec(CODEC_NAMES[fourcc])).catch(() => {});
 }
 
 /** WebCodecs codec dizesi: yapılandırma paketinden (Annex B: HEVC VPS/SPS ya da H.264 SPS) ya da AV1 bayrağından. */
@@ -89,7 +101,7 @@ function describeStream(spsNalData, isAv1) {
 }
 
 export class WindowVideoDecoder {
-  constructor(canvas, { onFirstFrame, onFrameResolutionChanged, onBeforeResolutionChange, onFrameRendered, getCropRect } = {}) {
+  constructor(canvas, { onFirstFrame, onFrameResolutionChanged, onBeforeResolutionChange, onFrameRendered, getCropRect, onCannotDecode = reportUndecodable } = {}) {
     this.canvas = canvas;
     this.ctx2d = canvas.getContext('2d', { alpha: false, desynchronized: true });
     this.ws = null;
@@ -102,6 +114,10 @@ export class WindowVideoDecoder {
     // Workspace Sub-PiP: (frameW, frameH) => {sx, sy, sw, sh}. Verilirse canvas KAYNAK
     // karenin değil kırpılan bölgenin boyutunda tutulur ve yalnızca o bölge çizilir.
     this.getCropRect = getCropRect;
+    this.onCannotDecode = onCannotDecode;
+    this._errors = 0;             // decoder errors since the last picture
+    // WebKitGTK takes H.264 / HEVC only in the MP4 form (annexB.js); AV1 is the same everywhere.
+    this._repack = platform().engine === 'WebKitGTK';
     this.currentFrameWidth = 0;
     this.currentFrameHeight = 0;
     this.firstFrameSeen = false;
@@ -203,15 +219,22 @@ export class WindowVideoDecoder {
   _ensureDecoder(spsNalData) {
     if (this.decoder && this.decoder.state !== 'closed') return;
 
-    const { codec: codecString, size, key } = describeStream(spsNalData, this._isAv1);
+    const { codec: named, size, key } = describeStream(spsNalData, this._isAv1);
     this._streamKey = key;
+    const packed = this._packedConfig(spsNalData, named);
+    const codecString = packed?.codec ?? named;
 
     try {
       const decoder = new VideoDecoder({
-        output: (frame) => this._renderWithSync(frame),
+        output: (frame) => {
+          this._errors = 0;
+          this._renderWithSync(frame);
+        },
         error: (e) => {
           if (this.decoder !== decoder) return;     // zaten değiştirilmiş/kapatılmış çözücünün gecikmiş hatası
           this._warnThrottled('decoder-error', '[VideoDecoder] Hardware decode error, resetting:', e);
+          this._errors += 1;
+          if (this._errors === GIVE_UP_AFTER_ERRORS) this.onCannotDecode?.(codecString.slice(0, 4));
           this._resyncDecoder('decoder-error');
         },
       });
@@ -224,24 +247,23 @@ export class WindowVideoDecoder {
         codec: codecString,
         optimizeForLatency: true,
         ...(size && { codedWidth: size.width, codedHeight: size.height }),
+        ...(packed && { description: packed.description }),
       });
     } catch (e) {
       console.error('[VideoDecoder] Decoder configuration failed for codec ' + codecString + ':', e);
-      // If HEVC failed, attempt fallback to AVC
-      if (codecString.startsWith('hvc1') || codecString.startsWith('hev1')) {
-        try {
-          this.decoder?.configure({
-            codec: 'avc1.64002a',
-            optimizeForLatency: true,
-          });
-        } catch (fallbackErr) {
-          try { this.decoder?.close(); } catch {}
-          this.decoder = null;
-        }
-      } else {
-        try { this.decoder?.close(); } catch {}
-        this.decoder = null;
-      }
+      try { this.decoder?.close(); } catch {}
+      this.decoder = null;
+      this.onCannotDecode?.(codecString.slice(0, 4)); // another codec has to come from the phone; this stream stays what it is
+    }
+  }
+
+  /** { codec, description } where the engine wants the parameter sets apart; null where Annex B goes in as it is. */
+  _packedConfig(config, codec) {
+    if (!this._repack || this._isAv1 || !config) return null;
+    try {
+      return codec.startsWith('hvc1') ? hevcConfig(config) : avcConfig(config);
+    } catch {
+      return null; // unreadable parameter sets: the decoder says so itself
     }
   }
 
@@ -383,9 +405,11 @@ export class WindowVideoDecoder {
       this.configData = nalData instanceof Uint8Array
         ? nalData.slice()
         : new Uint8Array(nalData.slice(0));
+      if (!this._isAv1) this.configData = labelAvcAsSrgb(labelHevcAsSrgb(this.configData)); // WebView2 would draw dark tones too dark
       // Akış kimliği değiştiyse (bkz. describeStream) temiz çözücü + yeni keyframe; eskiden ancak ilk 'Decoding error'dan sonra.
       // Keyframe istenmez: yeni akışınki bu paketin hemen arkasından gelir (gelmezse ilk delta ister). Tekrar oynatma da sürer.
-      if (this.decoder && describeStream(this.configData, this._isAv1).key !== this._streamKey) {
+      // With the parameter sets apart, new ones only take effect in a new decoder.
+      if (this.decoder && (this._repack || describeStream(this.configData, this._isAv1).key !== this._streamKey)) {
         this._dropDecoder();
       }
       this._ensureDecoder(this.configData);
@@ -426,15 +450,18 @@ export class WindowVideoDecoder {
     if (isKeyFrame) {
       this.hasReceivedKeyFrame = true;
       // AV1 yapılandırması (av1C/OBU) Annex B değildir: ham önek olarak EKLENEMEZ; keyframe kendi dizi başlığını taşır.
-      if (this.configData && !this._isAv1) {
+      if (this.configData && !this._isAv1 && !this._repack) {
         const cfg = this.configData instanceof Uint8Array ? this.configData : new Uint8Array(this.configData);
         const nal = nalData instanceof Uint8Array ? nalData : new Uint8Array(nalData);
         const merged = new Uint8Array(cfg.byteLength + nal.byteLength);
         merged.set(cfg, 0);
         merged.set(nal, cfg.byteLength);
         data = merged;
+      } else if (this._isAv1) {
+        data = labelAv1AsSrgb(nalData);
       }
     }
+    if (this._repack && !this._isAv1) data = toLengthPrefixed(data);
 
     // A keyframe starts a fresh chain: whatever still waits behind it is older and no longer needed — the burst of a reconnect's GOP
     // replay, or a live stream we lag behind, catches up here instead of decoding every stale delta.

@@ -1,4 +1,4 @@
-import { t } from '../i18n/index.js';
+import { BitReader, findNal, labelNalAsSrgb, unescape, vuiTransferPosition } from './codecBits.js';
 // HEVC (H.265) SPS'ten kodlanmış görüntü boyutunu okur (Annex B baytlarından).
 //
 // Neden: WebView2'nin HEVC çözücüsü, VideoDecoderConfig'te codedWidth/codedHeight verilmeyince ve akış içinde SPS
@@ -9,78 +9,7 @@ import { t } from '../i18n/index.js';
 const NAL_SPS = 33;
 
 /** Annex B akışındaki ilk HEVC SPS NAL'ının (başlık dahil) baytlarını döner; yoksa null. */
-export function findHevcSps(data) {
-  const u8 = data instanceof Uint8Array ? data : new Uint8Array(data);
-  const n = u8.length;
-  for (let i = 0; i + 4 < n; i++) {
-    if (u8[i] !== 0 || u8[i + 1] !== 0) continue;
-    let start = -1;
-    if (u8[i + 2] === 1) start = i + 3;
-    else if (u8[i + 2] === 0 && u8[i + 3] === 1) start = i + 4;
-    if (start < 0 || start + 2 >= n) continue;
-    if (((u8[start] >> 1) & 0x3f) !== NAL_SPS) continue;
-    let end = n;
-    for (let j = start + 2; j + 2 < n; j++) {
-      if (u8[j] === 0 && u8[j + 1] === 0 && (u8[j + 2] === 1 || (u8[j + 2] === 0 && j + 3 < n && u8[j + 3] === 1))) {
-        end = j;
-        break;
-      }
-    }
-    return u8.subarray(start, end);
-  }
-  return null;
-}
-
-/** NAL yükünden emülasyon önleme baytlarını (00 00 03 → 00 00) çıkarır. */
-function unescape(nal) {
-  const out = new Uint8Array(nal.length);
-  let o = 0;
-  let zeros = 0;
-  for (let i = 0; i < nal.length; i++) {
-    const b = nal[i];
-    if (zeros >= 2 && b === 3) {
-      zeros = 0;
-      continue;
-    }
-    out[o++] = b;
-    zeros = b === 0 ? zeros + 1 : 0;
-  }
-  return out.subarray(0, o);
-}
-
-class BitReader {
-  constructor(bytes) {
-    this.b = bytes;
-    this.pos = 0;
-  }
-
-  bit() {
-    const byte = this.b[this.pos >> 3];
-    if (byte === undefined) throw new RangeError('SPS bitleri bitti');
-    const v = (byte >> (7 - (this.pos & 7))) & 1;
-    this.pos += 1;
-    return v;
-  }
-
-  bits(n) {
-    let v = 0;
-    for (let i = 0; i < n; i++) v = v * 2 + this.bit();
-    return v;
-  }
-
-  skip(n) {
-    this.pos += n;
-  }
-
-  ue() {
-    let zeros = 0;
-    while (this.bit() === 0) {
-      zeros += 1;
-      if (zeros > 31) throw new RangeError(t('media.gecersiz_ue_v'));
-    }
-    return (2 ** zeros) - 1 + this.bits(zeros);
-  }
-}
+export const findHevcSps = (data) => findNal(data, (first) => ((first >> 1) & 0x3f) === NAL_SPS);
 
 /** profile_tier_level(1, maxSubLayersMinus1) — yalnız atlanır. */
 function skipProfileTierLevel(r, maxSubLayersMinus1) {
@@ -99,42 +28,106 @@ function skipProfileTierLevel(r, maxSubLayersMinus1) {
   }
 }
 
+/** SPS'in başından kırpma penceresinin sonuna kadar okur; okuyucu hemen ardında (bit_depth_luma) kalır. */
+function readSpsHead(r) {
+  r.skip(16); // NAL başlığı
+  r.skip(4); // sps_video_parameter_set_id
+  const maxSubLayersMinus1 = r.bits(3);
+  r.skip(1); // sps_temporal_id_nesting_flag
+  skipProfileTierLevel(r, maxSubLayersMinus1);
+  r.ue(); // sps_seq_parameter_set_id
+  const chroma = r.ue();
+  if (chroma === 3) r.skip(1); // separate_colour_plane_flag
+  const picW = r.ue();
+  const picH = r.ue();
+  let width = picW;
+  let height = picH;
+  if (r.bit()) {
+    const subW = chroma === 1 || chroma === 2 ? 2 : 1;
+    const subH = chroma === 1 ? 2 : 1;
+    const left = r.ue();
+    const right = r.ue();
+    const top = r.ue();
+    const bottom = r.ue();
+    width = picW - subW * (left + right);
+    height = picH - subH * (top + bottom);
+  }
+  return { maxSubLayersMinus1, width, height };
+}
+
 /**
  * Bir HEVC SPS NAL'ından (2 baytlık NAL başlığı dahil) görüntü boyutu: { width, height } (kırpma penceresi uygulanmış),
  * ayrıştırılamazsa null.
  */
 export function parseHevcSpsSize(nal) {
   try {
-    const rbsp = unescape(nal);
-    const r = new BitReader(rbsp);
-    r.skip(16); // NAL başlığı
-    r.skip(4); // sps_video_parameter_set_id
-    const maxSubLayersMinus1 = r.bits(3);
-    r.skip(1); // sps_temporal_id_nesting_flag
-    skipProfileTierLevel(r, maxSubLayersMinus1);
-    r.ue(); // sps_seq_parameter_set_id
-    const chroma = r.ue();
-    if (chroma === 3) r.skip(1); // separate_colour_plane_flag
-    const picW = r.ue();
-    const picH = r.ue();
-    let width = picW;
-    let height = picH;
-    if (r.bit()) {
-      const subW = chroma === 1 || chroma === 2 ? 2 : 1;
-      const subH = chroma === 1 ? 2 : 1;
-      const left = r.ue();
-      const right = r.ue();
-      const top = r.ue();
-      const bottom = r.ue();
-      width = picW - subW * (left + right);
-      height = picH - subH * (top + bottom);
-    }
+    const { width, height } = readSpsHead(new BitReader(unescape(nal)));
     if (!(width > 0) || !(height > 0) || width > 16384 || height > 16384) return null;
     return { width, height };
   } catch {
     return null;
   }
 }
+
+/** scaling_list_data() — skipped only. se(v) takes as many bits as ue(v). */
+function skipScalingLists(r) {
+  for (let sizeId = 0; sizeId < 4; sizeId++) {
+    for (let matrixId = 0; matrixId < 6; matrixId += sizeId === 3 ? 3 : 1) {
+      if (!r.bit()) {
+        r.ue();
+        continue;
+      }
+      if (sizeId > 1) r.ue();
+      for (let i = Math.min(64, 1 << (4 + (sizeId << 1))); i > 0; i--) r.ue();
+    }
+  }
+}
+
+/** st_ref_pic_set(index): the set's POC deltas, nearest past first, then nearest future (a later set may be coded from them). */
+function readRefPicSet(r, index, previous) {
+  if (index > 0 && r.bit()) {
+    const negative = r.bit();
+    const delta = (r.ue() + 1) * (negative ? -1 : 1);
+    const kept = [];
+    for (const from of [...previous, 0]) {
+      const used = r.bit();
+      if ((used || r.bit()) && from + delta !== 0) kept.push(from + delta);
+    }
+    return [...kept.filter((d) => d < 0).sort((x, y) => y - x), ...kept.filter((d) => d > 0).sort((x, y) => x - y)];
+  }
+  const counts = [r.ue(), r.ue()];
+  const deltas = [];
+  counts.forEach((count, side) => {
+    let poc = 0;
+    for (let i = 0; i < count; i++) {
+      poc += (r.ue() + 1) * (side === 0 ? -1 : 1);
+      r.skip(1); // used_by_curr_pic
+      deltas.push(poc);
+    }
+  });
+  return deltas;
+}
+
+/** Bit position of transfer_characteristics, read from the start of an unescaped SPS; -1 when the stream carries no colour description. */
+function transferBitPosition(r) {
+  const { maxSubLayersMinus1 } = readSpsHead(r);
+  r.ue(); r.ue(); // bit depths
+  const pocBits = r.ue() + 4;
+  for (let i = r.bit() ? 0 : maxSubLayersMinus1; i <= maxSubLayersMinus1; i++) { r.ue(); r.ue(); r.ue(); }
+  for (let i = 0; i < 6; i++) r.ue(); // block sizes and transform depths
+  if (r.bit() && r.bit()) skipScalingLists(r);
+  r.skip(2); // amp, sample_adaptive_offset
+  if (r.bit()) { r.skip(8); r.ue(); r.ue(); r.skip(1); } // pcm
+  const sets = r.ue();
+  if (sets > 64) return -1;
+  for (let i = 0, previous = []; i < sets; i++) previous = readRefPicSet(r, i, previous);
+  if (r.bit()) for (let i = r.ue(); i > 0; i--) r.skip(pocBits + 1); // long-term pictures
+  r.skip(2); // temporal_mvp, strong_intra_smoothing
+  return vuiTransferPosition(r);
+}
+
+/** Config packet (Annex B) with its BT.709 / BT.601 transfer label changed to sRGB (why: codecBits.js); anything else comes back as it is. */
+export const labelHevcAsSrgb = (data) => labelNalAsSrgb(data, findHevcSps(data), transferBitPosition);
 
 /** Annex B verisindeki (varsa) ilk SPS'in boyutu. */
 export function hevcSizeFromAnnexB(data) {
