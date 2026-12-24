@@ -71,6 +71,8 @@ class WorkspaceMixin:
                 session = self._sessions.get(window_id)
                 if session is None or session.state.workspace_id != "eco" or session.state.handoff_to_phone:
                     return  # bu arada kapandı / açık istek zaten park etti (idempotent)
+                if self._handoff.is_package_held(session.state.package) or self._workspace_dead():
+                    return  # the shared display died (link drop) while this waited for the lock: the heal brings the app back
                 await self._teleporter.workspace_to_phone(window_id, already_on_phone=True)
         except Exception:
             window_logger(__name__, window_id).exception("[Handoff] eco üyesi telefonda tespit edildi ama park edilemedi")

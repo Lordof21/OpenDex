@@ -39,19 +39,22 @@ from ..streams.video_stream import (
     find_sps_profile,
     read_video_socket,
 )
-from .display_ids import known_display_id
+from .display_ids import is_virtual_display_id, known_display_id
 from .dpi_policy import negotiate_dpi
 from .eco_workspace import ANCHOR_MARKER
 from .mirror_packages import is_mirror_package
 from .display_limits import cap_display_size
 from .scrcpy_launcher import (
     ScrcpyServer,
+    ScrcpySockets,
     flex_constrained_size,
     serialize_opendex_resize,
     serialize_opendex_request_keyframe,
     serialize_reset_video,
     serialize_resize_display,
+    serialize_start_app,
 )
+from .task_movement import move_task_to_display
 from .spawn_profile import bring_up_server, flex_display_enabled, resolution_aware_bitrate, spawn_window_server
 
 if TYPE_CHECKING:
@@ -410,10 +413,10 @@ class SessionReconfigurer:
         """Restart the encoder from scratch — new SPS/PPS/IDR is unavoidable
         (an accepted cost).
 
-        The stopped server's display took its apps' tasks with it (scrcpy's default
-        vd_destroy_content; nothing here evacuates them), so the relaunched server's
-        fresh display gets the app started again (start_app) — an app that
-        restores its own state shows it, the process may even be cached.
+        The app outlived the stopped server's display (vd_destroy_content=false: its
+        task landed on the phone): the very same task moves onto the fresh display,
+        its screen and state intact. Only an app that is gone is started anew
+        (_put_app_back).
 
         Reuses ``session.dpi`` (NOT the global default): this runs on every
         minimize/restore and budget reallocation, not just explicit resizes —
@@ -442,7 +445,7 @@ class SessionReconfigurer:
             # back — its ADB round-trip gives the device extra release time. Keep it until verified on more devices.
             project = project or await settings_db.get_project_settings()
             sockets = await bring_up_server(
-                server, lambda: self._respawn(server, session, project), start_app=self._start_app_for(session),
+                server, lambda: self._respawn(server, session, project),
             )
         except Exception:
             # session.server/state.frozen are only updated AFTER this whole sequence succeeds (bring_up_server has
@@ -462,6 +465,7 @@ class SessionReconfigurer:
         session.state.frozen = False
         session.state.fps = session.max_fps
         self.start_video_pump(session)
+        await self._put_app_back(session, sockets, serial)   # before the event below: the page holds the last frame until then
         window_logger(__name__, window_id).info(
             "window unfrozen: target_display=%dx%d, max_size=%d, stream_output=%dx%d",
             session.target_display_w, session.target_display_h, session.max_size, session.stream_w, session.stream_h
@@ -491,10 +495,35 @@ class SessionReconfigurer:
             max_fps=session.max_fps,
         )
 
-    @staticmethod
-    def _start_app_for(session: WindowSession) -> str | None:
-        """A re-created window relaunches its app on the new display; the phone mirror has none to start."""
-        return None if is_mirror_package(session.state.package) else session.state.package
+    async def _put_app_back(self, session: WindowSession, sockets: ScrcpySockets, serial: str) -> None:
+        """A re-created window gets its app again: the task that is still alive somewhere (on the phone, where its old display
+        left it, or on that old display when it is not gone yet) is MOVED, by its id and without an intent — same page, same
+        scroll, same half-written text. Started anew only when there is no such task. The phone mirror has no app. Never raises."""
+        package, wlog = session.state.package, window_logger(__name__, session.state.window_id)
+        display = None
+        with contextlib.suppress(Exception):
+            display = await session.server.wait_for_display_id()
+        if display:
+            session.state.display_id = str(display)
+        if is_mirror_package(package):
+            return
+        if is_virtual_display_id(display):
+            from ..device.deep_navigator import find_task_id_for_package
+
+            daemon = self._daemon_client_getter()
+            try:
+                task_id = await find_task_id_for_package(self._adb, package, display_id=None, serial=serial)
+                if task_id:
+                    await move_task_to_display(self._adb, task_id, display, serial=serial, daemon=daemon)
+                    if await find_task_id_for_package(self._adb, package, display_id=str(display), serial=serial):
+                        await android_shell.bring_task_to_front(self._adb, serial, package, display, task_id=task_id, daemon=daemon)
+                        wlog.info("[LINK] %s aynı göreviyle (%s) yeni ekrana (%s) döndü — durumu korundu", package, task_id, display)
+                        return
+            except Exception as exc:  # noqa: BLE001 — the start below still brings the app
+                wlog.warning("[LINK] %s görevi yeni ekrana taşınamadı (%s) — uygulama başlatılıyor", package, exc)
+        wlog.info("[LINK] %s için yaşayan görev yok — yeni ekranda başlatılıyor", package)
+        with contextlib.suppress(Exception):
+            await sockets.control.send(serialize_start_app(package))
 
     def flex_display_ok(self, profile: DeviceProfile, project: ProjectSettings | None = None) -> bool:
         if not flex_display_enabled(project, self._settings):
@@ -924,7 +953,7 @@ class SessionReconfigurer:
             except Exception:
                 project = None
             sockets = await bring_up_server(
-                new_server, lambda: self._respawn(new_server, session, project), start_app=self._start_app_for(session),
+                new_server, lambda: self._respawn(new_server, session, project),
             )
 
             if sockets.video_meta:
@@ -934,6 +963,7 @@ class SessionReconfigurer:
             # 6. Oturumu yeni sunucuya bağla ve video pompasını mevcut Broadcaster ile başlat
             session.server = new_server
             self.start_video_pump(session)
+            await self._put_app_back(session, sockets, new_serial)
 
             wlog.info("✅ [SEAMLESS MIGRATION TAMAMLANDI] %s penceresi %s taşıyıcısına aktarıldı!", window_id, new_serial)
             return True

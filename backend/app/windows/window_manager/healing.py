@@ -7,6 +7,7 @@ import contextlib
 from ...device import daemon_registry
 from ...events import cancel_and_wait
 from ...logging_config import window_logger
+from ..scrcpy_launcher import end_lingering_servers
 from ..display_ids import is_virtual_display_id, known_display_id
 from .common import log
 from .session import WindowSession
@@ -46,12 +47,33 @@ class HealingMixin:
         eco = self._eco_workspace
         return bool(eco.live_task_ids()) and (eco.server is None or not eco.server.is_alive)
 
+    def _unreturned_members(self) -> list[str]:
+        """Workspace members a heal parked and has not brought back yet (its return failed, or the link went again half way).
+        They used to be forgotten there: parked on the phone, the heal reported as done. A member the user closed or handed to
+        the phone is no longer waited for."""
+        def waiting(wid: str) -> bool:
+            session, task = self._sessions.get(wid), self._eco_workspace.get_task(wid)
+            return bool(session is not None and task is not None and task.parked
+                        and not session.closing and not session.state.handoff_to_phone)
+
+        return [wid for wid in self._heal_members if waiting(wid)]
+
+    async def _heal_workspace(self) -> None:
+        if self._workspace_dead():
+            live = self._eco_workspace.live_task_ids()
+            self._heal_members = self._unreturned_members() + [w for w in live if w not in self._heal_members]
+            for wid in live:      # booked as parked only: the tasks stay where the drop left them and move straight to the new display
+                await self._eco_workspace.park_task(wid)
+        waiting = self._unreturned_members()
+        if waiting:
+            await self._return_workspace(waiting)
+
     async def heal_links(self) -> int:
         """The adb link to the phone came back after a drop (ConnectionSupervisor saw its transport cycle). A scrcpy
-        server lives exactly as long as its adb session, so every server died with the old link — and a display that
-        dies with its server destroys its apps' tasks (scrcpy's default vd_destroy_content; see
-        quiesce_for_transport_switch). Rebuild what died IN PLACE — same window ids, same geometry, the frontend keeps
-        the last frame meanwhile; the apps are started again on the fresh display:
+        server serves exactly as long as its adb session, so every one ended with the old link; the apps did not: the
+        patched server keeps their display for a while (display_linger), and when adbd itself restarted they landed on
+        the phone's screen (vd_destroy_content=false). Rebuild what died IN PLACE — same window ids,
+        same geometry, the frontend keeps the last frame meanwhile; each app's own task moves onto the fresh display:
           * a standalone window: frozen, then unfrozen (as on a taskbar restore);
           * the Workspace: its members parked and returned onto a fresh shared display (the transport-switch path:
             a task that is gone is started anew in its remembered slot);
@@ -59,13 +81,15 @@ class HealingMixin:
         Idempotent: a healthy window is left exactly as it is (every scrcpy start also wakes the phone). Returns how many
         are STILL dead — the supervisor retries while that is not 0."""
         async with self._heal_lock:
-            async with self._lock:
-                serial = self._serial
-                if serial is None or self._switch_windows is not None:
-                    return 0
-                self._handoff.hold("heal")
-                dead_windows = [s for s in self._sessions.values() if self._needs_heal(s)]
+            # Before the wait for the lock: the phone reports the apps its dead displays dropped on it as soon as it is back, and a
+            # Workspace member seen there meanwhile was taken for one the user had moved to the phone (device 2026-12-24 18:53).
+            self._handoff.hold("heal")
             try:
+                async with self._lock:
+                    serial = self._serial
+                    if serial is None or self._switch_windows is not None:
+                        return 0
+                    dead_windows = [s for s in self._sessions.values() if self._needs_heal(s)]
                 # ONE window per lock hold: a rebuild that hangs on a dead link used to keep the device lock for every
                 # window in turn (and the Workspace and the audio after them) — a close or an open of any window
                 # waited behind all of it. Between windows the lock is free for whoever queued.
@@ -80,15 +104,17 @@ class HealingMixin:
                         await self._heal_window(session)
                 async with self._lock:
                     if self._switch_windows is None:
-                        if self._workspace_dead():
-                            await self._return_workspace(await self._park_workspace_on_phone())
+                        await self._heal_workspace()
                         if not self._session_audio.running:
                             with contextlib.suppress(Exception):
                                 await self._session_audio.migrate_transport(serial)
             finally:
                 self._handoff.release("heal")
             dead = sum(self._needs_heal(s) for s in self._sessions.values()) + int(self._workspace_dead())
+            dead += len(self._unreturned_members())
             if dead == 0:
+                self._heal_members = []
+                await end_lingering_servers(self._adb, serial)
                 self._handoff.release("link_drop")
             return dead
 

@@ -36,6 +36,7 @@ from ..config import Settings
 from ..device import android_shell
 from ..device.adb import Adb
 from ..streams import video_stream
+from . import codec_choice
 from .display_ids import display_event_log, is_virtual_display_id
 from .display_limits import cap_display_size, cap_display_spec
 
@@ -102,6 +103,25 @@ _TYPE_RESET_VIDEO = 17
 _TYPE_OPENDEX_RESIZE = 200
 # Never sent unless the server announced "keyframe_request" (patch 0004).
 _TYPE_OPENDEX_REQUEST_KEYFRAME = 201
+# "This end is meant" (patch 0005, feature "display_linger"): without it a server whose sockets close keeps its virtual display for
+# DISPLAY_LINGER_MS — the link dropped, and the apps wait there, untouched, for the next display.
+_TYPE_OPENDEX_GOODBYE = 202
+# Just longer than the slowest recovery seen (17 s: the adb server restarted under it), and no more: until then an app opened on the
+# phone itself stays on the display nobody sees (device 2026-12-24). After it the apps go to the phone's background.
+DISPLAY_LINGER_MS = 20_000
+
+# scids of servers that got no goodbye: they may be holding a display on the phone still (end_lingering_servers).
+_LINGERING: set[str] = set()
+
+
+async def end_lingering_servers(adb: Adb, serial: str) -> None:
+    """The apps are on their new displays: the servers that kept the old ones are ended now instead of at their time. Never raises."""
+    gone = [_LINGERING.pop() for _ in range(len(_LINGERING))]
+    if gone:
+        # [x]: the pattern must not match the shell that runs it
+        kills = "; ".join(f"pkill -f 'scid=[{scid[0]}]{scid[1:]}'" for scid in gone)
+        with contextlib.suppress(Exception):
+            await adb.shell(f"{kills}; true", serial=serial, timeout_s=3.0)
 
 
 # Canlı (spawn edilmiş, henüz stop edilmemiş) sunucuların izi. WindowManager.reap_orphan_servers()
@@ -325,9 +345,7 @@ class ScrcpyServer:
             "cleanup=true",
         ]
         if video:
-            effective_codec = video_codec or self._settings.DEFAULT_VIDEO_CODEC
-            if effective_codec == "auto":
-                effective_codec = "h265"
+            effective_codec = codec_choice.resolve(video_codec or self._settings.DEFAULT_VIDEO_CODEC)
             opts += [
                 f"video_codec={effective_codec}",
                 f"video_bit_rate={video_bit_rate}",
@@ -359,6 +377,12 @@ class ScrcpyServer:
             # Strips SystemUI navigation/gesture bars exclusively from the virtual display.
             # Display 0 (phone screen) is completely unaffected; gestures remain 100% functional.
             opts.append("vd_system_decorations=false")
+            # The apps outlive their display. By default Android destroys a removed display's tasks, and a display is removed
+            # whenever its server dies — so every one-second drop of the adb link killed the app in every window (device
+            # 2026-12-24: new task ids after `adb reconnect`, YouTube's window left with no app at all). With this off they land
+            # on the phone's own screen, alive, and the heal moves them back (session_reconfigure._put_app_back). A close
+            # that means to end the app removes its task itself (window_manager/closing.py).
+            opts.append("vd_destroy_content=false")
             flex_on = flex_display if flex_display is not None else self._settings.ENABLE_FLEX_DISPLAY
             if flex_on:
                 # Field-verified regression (real device, POCO 2412DPC0AG):
@@ -380,8 +404,13 @@ class ScrcpyServer:
                     # Patched server only (an upstream one would just warn "Unknown server option"): its leading-edge
                     # resize debouncer's least interval between two resizes.
                     opts.append(f"resize_min_interval_ms={self._settings.SCRCPY_RESIZE_MIN_INTERVAL_MS}")
+        # adbd sends the command SIGHUP when the link goes: the server has to outlive that to keep its display.
+        keep = new_display and self._settings.SCRCPY_SERVER_FLAVOR == "opendex"
+        if keep:
+            opts.append(f"linger_ms={DISPLAY_LINGER_MS}")
+        hold = "trap '' HUP; " if keep else ""
         return (
-            f"CLASSPATH={self._settings.SCRCPY_DEVICE_SERVER_PATH} "
+            f"{hold}CLASSPATH={self._settings.SCRCPY_DEVICE_SERVER_PATH} "
             f"app_process / com.genymobile.scrcpy.Server "
             f"{self._settings.SCRCPY_CLIENT_VERSION} " + " ".join(opts)
         )
@@ -617,6 +646,18 @@ class ScrcpyServer:
     def sockets(self) -> ScrcpySockets | None:
         return self._sockets
 
+    async def _say_goodbye(self) -> bool:
+        """Tells the server that this end is meant. False: it could not be told — the link is gone."""
+        control = self._sockets.control if self._sockets else None
+        if control is None or not self.is_alive:
+            return False
+        try:
+            await asyncio.wait_for(control.send(bytes([_TYPE_OPENDEX_GOODBYE])), 1.0)
+            await asyncio.sleep(0.03)     # read before the other sockets close
+            return True
+        except Exception:  # noqa: BLE001 — a broken pipe or a stalled link
+            return False
+
     async def stop(self, *, evacuate: tuple[str, str] | None = None) -> None:
         """Close sockets FIRST, then let the on-device process exit on its own.
 
@@ -651,6 +692,9 @@ class ScrcpyServer:
                 await move_task_to_display(self._adb, task_id, target_disp, serial=self._serial, daemon=self.daemon)
                 await asyncio.sleep(0.15)  # Let AOSP settle the stack on target display before teardown
 
+        lingers = self.supports("display_linger") and not await self._say_goodbye()
+        if lingers:
+            _LINGERING.add(self.scid)
         if self._sockets:
             for pair in (self._sockets.video, self._sockets.audio):
                 if pair is not None:
@@ -680,6 +724,7 @@ class ScrcpyServer:
             # outlive it — a reused display id, or a rebooted phone, would otherwise have its first ('initial') write
             # skipped as "superseded" by a value that belongs to a display that no longer exists.
             android_shell.forget_display_density(self.display_id)
-            with contextlib.suppress(Exception):
-                await self._adb.shell(f"wm display destroy {self.display_id}", serial=self._serial, timeout_s=3.0)
+            if not lingers:      # else the apps are still on it
+                with contextlib.suppress(Exception):
+                    await self._adb.shell(f"wm display destroy {self.display_id}", serial=self._serial, timeout_s=3.0)
             self.display_id = None

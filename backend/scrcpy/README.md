@@ -1,7 +1,7 @@
 # OpenDeX scrcpy-server (patched v4.1)
 
-OpenDeX uses Genymobile's scrcpy-server **v4.1** with four small patches. The first three make resizing a virtual display (VD) faster and simpler; the fourth hands out a key frame without
-restarting the encoder. The upstream protocol is not touched. The unpatched server (`vendor/scrcpy-server-v4.1`) keeps working at all times.
+OpenDeX uses Genymobile's scrcpy-server **v4.1** with five small patches. The first three make resizing a virtual display (VD) faster and simpler; the fourth hands out a key frame without
+restarting the encoder, the fifth lets a virtual display outlive a dropped link. The upstream protocol is not touched. The unpatched server (`vendor/scrcpy-server-v4.1`) keeps working at all times.
 scrcpy is Apache-2.0 — see [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md).
 
 | Patch | What it does |
@@ -10,14 +10,15 @@ scrcpy is Apache-2.0 — see [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.
 | `0002-opendex-resize-message` | A new control message `OPENDEX_RESIZE` (type 200): `u8 type, u16 width, u16 height, u16 dpi, u32 bitRate`. Size and density are applied in **one** `VirtualDisplay.resize` call. A field that is 0 is kept as it is. |
 | `0003-bitrate-on-reset` | The bit rate in that message is applied during the encoder reset the resize triggers. |
 | `0004-opendex-keyframe-request` | A new control message `OPENDEX_REQUEST_KEYFRAME` (type 201, no payload): asks the *running* encoder for a key frame with `PARAMETER_KEY_REQUEST_SYNC_FRAME`. The encoder is not restarted and the decoder is not reconfigured (upstream's `RESET_VIDEO` rebuilds the encoder from scratch). The periodic key-frame interval goes from 10 s to 60 s. Announced as `keyframe_request`. The backend falls back to `RESET_VIDEO` if no key frame arrives within 1 s. |
+| `0005-display-linger` | New option `linger_ms` (default 0: upstream's behaviour) and control message `OPENDEX_GOODBYE` (type 202, no payload). When the sockets close without a goodbye the link dropped: the process keeps the display (drawing into an `ImageReader`) for `linger_ms`, so the backend moves the apps straight to their next display — same size, same density, no `onDestroy`. When nobody comes, they go to the phone's background. Needs `trap '' HUP` in the start command; a restart of `adbd` itself still ends the process (same cgroup). Announced as `display_linger`. |
 
 ## Rules (keeping the maintenance cost low)
 
-- About 185 lines of Java in total. Only additions and the smallest necessary edits; upstream code is not reorganised.
+- About 335 lines of Java in total. Only additions and the smallest necessary edits; upstream code is not reorganised.
 - Upstream message types (0–22) and the handshake do not change. `VERSION_NAME` stays "4.1".
 - The backend learns what the server can do from its **announcement** (`ScrcpyServer.supports()`), not from a setting. An unpatched binary, whatever its file name, simply falls back to
   today's behaviour. Type 200 is never sent to a server that has not announced it.
-- The patches are a unit: `0001`'s announcement carries the first three features, `0004` adds the fourth (`keyframe_request`).
+- The patches are a unit: `0001`'s announcement carries the first three features, `0004` adds `keyframe_request`, `0005` adds `display_linger`.
 
 ## Building
 
@@ -50,7 +51,7 @@ Other versions can be built with `ANDROID_PLATFORM` and `ANDROID_BUILD_TOOLS`, a
 - `upstream`: for **rolling back** — behaves exactly as an unpatched server would.
 
 The backend logs the choice at start (`[scrcpy] sunucu: opendex (…)`); when a window opens, the server's announcement is logged too:
-`OpenDex sunucusu: bitrate_on_reset, keyframe_request, leading_resize, opendex_resize`.
+`OpenDex sunucusu: bitrate_on_reset, display_linger, keyframe_request, leading_resize, opendex_resize`.
 
 ## Checking on a phone
 
@@ -67,6 +68,6 @@ More on-phone checks: [DEVICE_CHECKLIST.md](../../docs/DEVICE_CHECKLIST.md) (§ 
    (`scripts/fetch-scrcpy-server.ps1`).
 2. Run `python backend/scrcpy/build.py --apply-only`.
 3. If there is a conflict, resolve it in `backend/scrcpy/build/scrcpy`, then regenerate the patches: commit each one separately and export with
-   `git format-patch --zero-commit --no-signature -4`. Keep the file names.
+   `git format-patch --zero-commit --no-signature -5`. Keep the file names.
 4. Check that the new tag's `ControlMessage` types do not reach 200 and that the `RESIZE_DISPLAY` / `DisplayResizeDebouncer` flow has not changed.
 5. Build, verify on a phone, and commit the binary together with its `.sha256`.

@@ -24,16 +24,26 @@ from typing import TYPE_CHECKING, Awaitable, Callable
 from ..config import Settings
 from ..events import EventBus, cancel_and_wait, spawn_background
 from ..schemas import DeviceInfo, DeviceState
+from .adb import is_wireless
 from .device_manager import DeviceManager
+from .usb_presence import phone_on_usb
 
 if TYPE_CHECKING:
     from ..windows.window_manager import WindowManager
 
 log = logging.getLogger(__name__)
 
-# A heal that cannot finish (the link keeps flapping, the phone is not ready) is retried this often; after that the
-# windows that could not be rebuilt stay frozen with their last frame — restoring one from the taskbar retries it.
+# A heal that cannot finish (the phone is not ready) is retried this many times at the back-off's pace, then slowly: the
+# windows keep their last frame and still come back by themselves. Every new drop starts the count again. The slow tries end
+# too — each one wakes the phone.
 MAX_HEAL_ATTEMPTS = 5
+SLOW_HEAL_ATTEMPTS = 10
+SLOW_HEAL_EVERY_S = 30.0
+# The phone is lost to adb while its cable is in (the PC itself lists it): the adb server is what is stuck, and it is restarted
+# this long after the loss. A phone that is really gone is only waited for.
+ADB_REPAIR_AFTER_S = (2.0, 20.0, 60.0)
+# How often the link is looked at while a heal runs (a pushed device-list change is seen at once).
+HEAL_WATCH_S = 1.0
 
 # Stalled-link detection. Video silent this long → ask the phone something small (a static screen sends no frames, so
 # silence alone proves nothing). While it answers but the video stays silent the question repeats rarely; while it does
@@ -65,6 +75,8 @@ class ConnectionSupervisor:
         self._android_id: str | None = None
         self._connected = False
         self._unreachable_since: float | None = None
+        self._lost_at = 0.0
+        self._repairs = 0                 # adb server restarts since the phone was lost
         # adb's id of the link the windows were built over; a different one means the link cycled since.
         self._transport_id: int | None = None
         # How many times the adb SERVER had gone away when the windows were built over it (DeviceTracker.epoch). A new server
@@ -216,6 +228,24 @@ class ConnectionSupervisor:
         elif alive:
             self._unreachable_since = None
             await self._try_reidentify()
+        else:
+            await self._repair_adb(info, now)
+
+    async def _repair_adb(self, info: DeviceInfo | None, now: float) -> None:
+        """The phone stays lost. If the PC still sees it on USB, adb is the one that lost it: its server is restarted, a few
+        times at most. Not when the phone waits for the user's permission, and not when adb serves another phone well."""
+        if self._repairs >= len(ADB_REPAIR_AFTER_S) or now - self._lost_at < ADB_REPAIR_AFTER_S[self._repairs]:
+            return
+        if self._serial is None or is_wireless(self._serial) or (info is not None and info.state != DeviceState.OFFLINE):
+            return
+        if any(d.state == DeviceState.DEVICE for d in self._devices.current()):
+            return
+        if await asyncio.to_thread(phone_on_usb, self._serial) is not True:
+            return
+        self._repairs += 1
+        log.warning("[SUPERVISOR] telefon USB'de takılı ama adb görmüyor — adb sunucusu temiz başlatılıyor (%d. kez)", self._repairs)
+        await self._devices.restart_adb_server()
+        self._wake.set()
 
     async def _on_link_up(self, info: DeviceInfo, now: float) -> None:
         """The device answers. If the link cycled meanwhile — seen as an unreachable spell or as a new transport id —
@@ -237,8 +267,8 @@ class ConnectionSupervisor:
             cycled = True
         if info.transport_id is not None:
             self._transport_id = info.transport_id
-        if cycled and not self._heal_pending:
-            self._arm_heal()
+        if cycled:
+            self._arm_heal()   # also while one is pending: a new drop killed what it had rebuilt, and gets its full count
         if self._heal_pending:
             await self._heal(now)
         else:
@@ -301,13 +331,20 @@ class ConnectionSupervisor:
             return
         self._heal_attempts += 1
         try:
-            dead = await self._window_manager.heal_links() if self._window_manager is not None else 0
+            dead = await self._heal_watching_link() if self._window_manager is not None else 0
         except Exception:
             log.exception("[SUPERVISOR] pencere onarımı başarısız oldu (deneme %d)", self._heal_attempts)
             dead = -1
-        if dead == 0:
+        if dead is None:
+            self._heal_attempts -= 1       # not a failure of the heal: the next look at the link decides
+            self._wake.set()
+        elif dead == 0:
             self._heal_pending = False
             log.info("[SUPERVISOR] bağlantı sonrası pencereler yerinde yeniden kuruldu (deneme %d)", self._heal_attempts)
+        elif MAX_HEAL_ATTEMPTS <= self._heal_attempts < MAX_HEAL_ATTEMPTS + SLOW_HEAL_ATTEMPTS:
+            self._next_heal_at = now + SLOW_HEAL_EVERY_S
+            log.warning("[SUPERVISOR] %d denemede kurulamayan pencere var — %.0f sn'de bir denenecek",
+                        self._heal_attempts, SLOW_HEAL_EVERY_S)
         elif self._heal_attempts >= MAX_HEAL_ATTEMPTS:
             self._heal_pending = False
             log.warning(
@@ -318,10 +355,34 @@ class ConnectionSupervisor:
             backoff = self._settings.RECONNECT_BACKOFF_MS
             self._next_heal_at = now + backoff[min(self._heal_attempts - 1, len(backoff) - 1)] / 1000
 
+    async def _heal_watching_link(self) -> int | None:
+        """One heal, given up the moment the link goes again. The heal runs inside the watch loop, so nobody looked at the
+        link meanwhile: a second drop left the rebuild waiting on a dead connection until its timeout (field log 2026-12-19
+        23:29-23:31: twice 60 s, the windows dead for two minutes). None: given up."""
+        heal = asyncio.create_task(self._window_manager.heal_links(), name="heal-links")
+        try:
+            while True:
+                woken = asyncio.create_task(self._wake.wait())
+                try:
+                    await asyncio.wait({heal, woken}, timeout=HEAL_WATCH_S, return_when=asyncio.FIRST_COMPLETED)
+                finally:
+                    woken.cancel()
+                if heal.done():
+                    return heal.result()
+                self._wake.clear()
+                info = await self._probe()
+                if not self._usable(info) or self._cycled(info) or self._server_restarted():
+                    log.warning("[SUPERVISOR] onarım sürerken bağlantı yine koptu — bırakılıyor, bağlantı gelince baştan")
+                    return None
+        finally:
+            if not heal.done():
+                await cancel_and_wait(heal)
+
     # ------------------------------------------------------------------ loss beyond the grace period
 
     async def on_connection_lost(self) -> None:
         self._connected = False
+        self._lost_at, self._repairs = asyncio.get_event_loop().time(), 0
         log.warning("[SUPERVISOR] device %s lost — windows preserved, streams frozen", self._serial)
         await self._set_weak(False)  # the "reconnecting" notice takes over
         await self._events.emit("device_lost", reason="transport")

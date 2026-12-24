@@ -52,7 +52,7 @@ Kullanıcı sorusu üç parçalı: (A) Yapıştırılan "scrcpy resize → telef
 
 * Doğru olan: scrcpy VD'yi `VIRTUAL_DISPLAY_FLAG_DESTROY_CONTENT_ON_REMOVAL` ile açar (`NewDisplayCapture.startNew`); `--no-vd-destroy-content` v3.1'de eklendi (changelog #5615) ve kapanışta uygulamaların **ana ekrana taşınmasını** sağlar (Liliputing v3.1 özeti + #5534).
 * **Resize'a uygulanmaz:** `--flex-display` (v4.0) ile `triggerResize()` doğrudan `virtualDisplay.resize(w, h, dpi)` çağırır (kodda okundu); VD yıkılmaz.
-* Bizde: `scrcpy_launcher.py` `flex_display=true` verir; `vd_destroy_content` **varsayılan (true)** kalır, yani bir VD kapanırsa görevler **yok edilir, Display 0'a taşınmaz** (`unfreeze` docstring'i bunu açıkça yazıyor). Yıkıp‑kurma yalnızca **legacy yol**: sürümlü log:
+* Bizde: `scrcpy_launcher.py` `flex_display=true` verir; `vd_destroy_content` **varsayılan (true)** kalırdı (2026-12-24'ten beri `false`: kapanan ekrandaki uygulamalar yok edilmez), yani o gün bir VD kapanırsa görevler **yok edilir, Display 0'a taşınmaz** (`unfreeze` docstring'i bunu açıkça yazıyor). Yıkıp‑kurma yalnızca **legacy yol**: sürümlü log:
 
 | Gün | resize isteği | yerinde (FLEX_OK) | FLEX_FAIL | ACK_IGNORED | freeze |
 |---|---|---|---|---|---|
@@ -95,7 +95,7 @@ Doğrudan kaynak **yok**. Android 12+'ta geçiş animasyonlarını Shell'in çiz
 * **Display 0'a bilerek gittiğimiz yerler** (log: `TASK MOVE:WCT … → display=0`; 13 Ekim: 5, 14 Ekim: 13 olay):
   1. *Telefona aktar* (handoff) ve *geri al* (reclaim),
   2. **Taşıyıcı geçişi** (USB↔Wi‑Fi): 14 Ekim 11:14:53 görevler Display 0'a alındı, `FREEZE reason=transport`, 11:14:58–59 `UNFREEZE` (~5 sn). Bu sırada telefon ekranında görev **görünür** — tasarım gereği.
-* Sunucu seçenekleri: `flex_display=true`, `display_ime_policy=local`, `vd_system_decorations=false`; `vd_destroy_content` varsayılan.
+* Sunucu seçenekleri: `flex_display=true`, `display_ime_policy=local`, `vd_system_decorations=false`; `vd_destroy_content=false` (2026-12-24'ten beri; önce varsayılandı).
 * **Handoff'ta süreç sürekliliği** ([HANDOFF_SEAMLESS_TRANSITION.md](HANDOFF_SEAMLESS_TRANSITION.md)'deki P0 kısmen uygulanmış): `restart_task_activity` artık yalnızca `not prelanded or is_web_rendered_app` iken çalışıyor. Log: Chrome `pre_landing/reclaim → adapted … pid 12454 → 12454` (pid sabit). `open` sırasında Chrome'da `restarted | pid 30758 → 7121` hâlâ görülüyor (web‑render uygulamasına özel yol).
 
 ---

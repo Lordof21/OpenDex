@@ -47,6 +47,7 @@ class DeviceTracker:
         self._retry_min_s, self._retry_max_s = retry_min_s, retry_max_s
         self._devices: list[DeviceInfo] | None = None
         self._listeners: list[Callable[[], None]] = []
+        self.on_server_lost: Callable[[], None] | None = None   # called at once when the adb server goes away (sync)
         self._task: asyncio.Task | None = None
         self._unsupported = False
         self._epoch = 0
@@ -98,7 +99,9 @@ class DeviceTracker:
             except (OSError, asyncio.TimeoutError, asyncio.IncompleteReadError, ValueError) as exc:
                 log.debug("[DeviceTracker] adb sunucusuna bağlanılamadı (%s: %s) — %.1f sn sonra", type(exc).__name__, exc, delay)
             finally:
-                self._set(None)
+                if self._devices is not None:
+                    delay = self._retry_min_s      # it WAS up: a server that went away is back in a moment (the wait used to double
+                self._set(None)                    # with every restart: 1, 2, 4 s without a device list)
             if self._unsupported:
                 break
             await asyncio.sleep(delay)
@@ -129,6 +132,8 @@ class DeviceTracker:
         if devices is None and not self._stopping:
             self._epoch += 1
             log.warning("[DeviceTracker] adb sunucusuyla bağlantı koptu (sunucu kapandı ya da yeniden başlıyor) — sayaç=%d", self._epoch)
+            if self.on_server_lost is not None:
+                self.on_server_lost()
         self._devices = devices
         if devices is None:
             return

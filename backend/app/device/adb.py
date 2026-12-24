@@ -138,6 +138,45 @@ class Adb:
         self._shell_transport: ShellTransport | None = None
         self._routes = {"daemon": 0, "adb": 0}
         self._gone_until: dict[str, float] = {}  # serial -> time.monotonic() until which it is not asked again
+        self._server_doubt = False
+        self._server_lock = asyncio.Lock()
+
+    def doubt_server(self) -> None:
+        """The adb server went away (DeviceTracker), or nobody has checked it yet: the next command starts it, alone."""
+        self._server_doubt = True
+
+    async def _ensure_server(self) -> None:
+        """One starter for the adb server. Every adb command starts a missing server by itself, so a burst of them after the
+        server died started two: both opened the phone's USB interface, the one that lost the port died holding it, and the
+        other never saw the phone again — "no phone" for good with the cable in (device 2026-12-24 18:39, adb 37)."""
+        if not self._server_doubt:
+            return
+        async with self._server_lock:
+            if self._server_doubt:
+                await self._server_command("start-server")
+                self._server_doubt = False
+
+    async def restart_server(self) -> None:
+        """Ends the adb server and starts one clean one. The last resort for a phone the PC sees and adb does not
+        (ConnectionSupervisor): every adb session of every program on this PC goes with it."""
+        async with self._server_lock:
+            self._server_doubt = True           # commands of the others wait at the lock above meanwhile
+            await self._server_command("kill-server")
+            await asyncio.sleep(0.5)
+            await self._server_command("start-server")
+            self._server_doubt = False
+
+    async def _server_command(self, command: str) -> None:
+        with contextlib.suppress(OSError, asyncio.TimeoutError):
+            proc = await asyncio.create_subprocess_exec(
+                self._adb, command, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
+            )
+            try:
+                await asyncio.wait_for(proc.wait(), 10.0)
+            except (asyncio.TimeoutError, asyncio.CancelledError):
+                with contextlib.suppress(ProcessLookupError):
+                    proc.kill()
+                raise
 
     def clear_device_gone(self, serial: str | None = None) -> None:
         """Forget the "phone is offline" verdict (all phones, or one): the device list just changed."""
@@ -177,6 +216,7 @@ class Adb:
                 if time.monotonic() < until:
                     raise AdbError(args, 1, "adb.exe: device offline (not asked again: adb said so a moment ago)")
                 del self._gone_until[target]
+        await self._ensure_server()
         cmd = self._build(args, serial)
         log.debug("exec: %s", mask_user_paths(" ".join(shlex.quote(a) for a in _redacted(cmd))))
         try:
@@ -323,6 +363,7 @@ class Adb:
         scrcpy server lives exactly as long as this adb session, and its stdout is streamed back line by line. A
         request/response shell cannot carry that (it would need a streaming protocol, and the "dies with the session"
         guarantee would have to be rebuilt). Only the scrcpy launcher may call this (tests/test_shell_routing_guard.py)."""
+        await self._ensure_server()
         cmd = self._build(["shell", command], serial)
         return await asyncio.create_subprocess_exec(
             *cmd,
@@ -391,6 +432,7 @@ class Adb:
     async def spawn_logcat(self, *args: str, serial: str | None = None) -> asyncio.subprocess.Process:
         """`adb logcat` stream. adb's own streaming service, not a shell command; like spawn_shell it is a long-lived
         stream rather than a request/response, so it stays on adb."""
+        await self._ensure_server()
         cmd = self._build(["logcat"] + list(args), serial)
         return await asyncio.create_subprocess_exec(
             *cmd,

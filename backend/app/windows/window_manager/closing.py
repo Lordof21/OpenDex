@@ -33,7 +33,7 @@ class CloseMixin:
     # collects what it left — so a wedged adb can never hold the device lock for ever.
     TEARDOWN_STEP_TIMEOUT_S = 10.0
     # One window's in-place rebuild after a link drop.
-    HEAL_WINDOW_TIMEOUT_S = 60.0
+    HEAL_WINDOW_TIMEOUT_S = 20.0   # a rebuild takes 1-2 s; 60 kept the windows dead for a minute when the link flapped
 
     async def close_window(self, window_id: str) -> None:
         """The user closed the window. Two phases, because the device lock can be held for a long time by someone else (a
@@ -163,6 +163,8 @@ class CloseMixin:
                     owner=self._browser_landings,
                 )
 
+        if not keep and not session.state.handoff_to_phone:
+            await self._end_app(session)
         # Stop the session cleanly (the task, if kept, is on Display 0 already: evacuate=None)
         try:
             await asyncio.wait_for(session.server.stop(evacuate=None), self.TEARDOWN_STEP_TIMEOUT_S)
@@ -172,7 +174,7 @@ class CloseMixin:
                 self.TEARDOWN_STEP_TIMEOUT_S,
             )
         window_logger(__name__, window_id).info("🚪 [WindowManager:CLOSED ✅] Pencere tamamen kapatıldı (%s)", session.state.package)
-        # The display (and, with vd_destroy_content, the app's tasks) is gone but the app's PROCESS can linger cached,
+        # The display is gone (and, unless kept, the app's task) but the app's PROCESS can linger cached,
         # born under this window's density. Whatever opens the app next — the phone's launcher, Recents, another
         # window — would inherit that stale process (phone showing a 200 dpi UI: the "close it in Recents and reopen
         # it" ritual). `am kill` only ever removes processes that are safe to kill; skipped when any task remains.
@@ -269,6 +271,20 @@ class CloseMixin:
                 break
             except Exception as exc:
                 log.debug("orphan reaper error: %s", exc)
+
+    async def _end_app(self, session: WindowSession) -> None:
+        """The user's X means "close the app" (window_close_action): its task is removed here, because the display no longer takes
+        it along (scrcpy_launcher: vd_destroy_content=false). A task its dead display left on the phone counts too. Never raises."""
+        pkg = session.state.package
+        if is_internal_package(pkg) or is_mirror_package(pkg) or not (self._adb and self._serial):
+            return
+        from ...device.deep_navigator import find_task_id_for_package
+
+        with contextlib.suppress(Exception):
+            display = known_display_id(session) if session.server.is_alive else None
+            task_id = await find_task_id_for_package(self._adb, pkg, display_id=display, serial=self._serial)
+            if task_id and str(task_id).isdigit():
+                await self._adb.shell(f"am stack remove {task_id}", serial=self._serial, timeout_s=2.0)
 
     async def _discard_cached_process_later(self, package: str) -> None:
         await asyncio.sleep(1.2)  # let the display teardown finish and the task list settle

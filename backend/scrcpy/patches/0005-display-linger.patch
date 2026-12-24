@@ -1,0 +1,303 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: OpenDex <opendex@local>
+Date: Thu, 24 Dec 2026 12:00:00 +0000
+Subject: [PATCH 5/5] OpenDex: a virtual display outlives a dropped link
+
+New option linger_ms (default 0: upstream's behaviour) and control message type
+202 OPENDEX_GOODBYE (u8 type, no payload). A client that ends the session says
+goodbye first. When the sockets close without it the link dropped: the process
+keeps the display for linger_ms, drawing into an ImageReader, so that the client
+can move the apps straight to its next display - same size, same density, no
+activity relaunch. When nobody comes, the apps go to the phone's background.
+
+The client has to start the server with SIGHUP ignored: adbd sends it to the
+shell command when the connection goes. A restart of adbd itself still ends the
+process.
+
+Announced as "display_linger"; type 202 is never sent to a server without it.
+---
+diff --git a/server/src/main/java/com/genymobile/scrcpy/Options.java b/server/src/main/java/com/genymobile/scrcpy/Options.java
+index cb119c9..09c0141 100644
+--- a/server/src/main/java/com/genymobile/scrcpy/Options.java
++++ b/server/src/main/java/com/genymobile/scrcpy/Options.java
+@@ -68,6 +68,7 @@ public class Options {
+     private boolean vdDestroyContent = true;
+     private boolean vdSystemDecorations = true;
+     private boolean flexDisplay;
++    private int lingerMs; // OpenDex: how long a virtual display outlives a dropped link (0: not at all)
+     private int resizeMinIntervalMs = 300; // OpenDex: least time between two flex display resizes
+ 
+     private boolean keepActive;
+@@ -276,6 +277,10 @@ public class Options {
+         return flexDisplay;
+     }
+ 
++    public int getLingerMs() {
++        return lingerMs;
++    }
++
+     public int getResizeMinIntervalMs() {
+         return resizeMinIntervalMs;
+     }
+@@ -538,6 +543,9 @@ public class Options {
+                 case "flex_display":
+                     options.flexDisplay = Boolean.parseBoolean(value);
+                     break;
++                case "linger_ms":
++                    options.lingerMs = Integer.parseInt(value);
++                    break;
+                 case "resize_min_interval_ms":
+                     options.resizeMinIntervalMs = Integer.parseInt(value);
+                     break;
+diff --git a/server/src/main/java/com/genymobile/scrcpy/Server.java b/server/src/main/java/com/genymobile/scrcpy/Server.java
+index b98ccbc..72d2bf3 100644
+--- a/server/src/main/java/com/genymobile/scrcpy/Server.java
++++ b/server/src/main/java/com/genymobile/scrcpy/Server.java
+@@ -23,6 +23,7 @@ import com.genymobile.scrcpy.video.ScreenCapture;
+ import com.genymobile.scrcpy.video.SurfaceCapture;
+ import com.genymobile.scrcpy.video.SurfaceEncoder;
+ import com.genymobile.scrcpy.video.VideoSource;
++import com.genymobile.scrcpy.video.DisplayLinger;
+ 
+ import android.annotation.SuppressLint;
+ import android.os.Build;
+@@ -69,7 +70,7 @@ public final class Server {
+     }
+ 
+     private static void scrcpy(Options options) throws IOException, ConfigurationException {
+-        Ln.i("OpenDex: features=leading_resize,opendex_resize,bitrate_on_reset,keyframe_request");
++        Ln.i("OpenDex: features=leading_resize,opendex_resize,bitrate_on_reset,keyframe_request,display_linger");
+ 
+         if (Build.VERSION.SDK_INT < AndroidVersions.API_31_ANDROID_12 && options.getVideoSource() == VideoSource.CAMERA) {
+             Ln.e("Camera mirroring is not supported before Android 12");
+@@ -87,6 +88,8 @@ public final class Server {
+             }
+         }
+ 
++        DisplayLinger.configure(options.getLingerMs());
++
+         CleanUp cleanUp = null;
+ 
+         if (options.getCleanup()) {
+@@ -193,6 +196,7 @@ public final class Server {
+             }
+ 
+             connection.close();
++            DisplayLinger.finish(); // OpenDex: waits here when the link dropped
+         }
+     }
+ 
+diff --git a/server/src/main/java/com/genymobile/scrcpy/control/ControlMessage.java b/server/src/main/java/com/genymobile/scrcpy/control/ControlMessage.java
+index f1175c6..2323a76 100644
+--- a/server/src/main/java/com/genymobile/scrcpy/control/ControlMessage.java
++++ b/server/src/main/java/com/genymobile/scrcpy/control/ControlMessage.java
+@@ -34,6 +34,7 @@ public final class ControlMessage {
+     // OpenDex: size + density (+ bit rate) of a flex display in one resize; far from upstream's numbering on purpose
+     public static final int TYPE_OPENDEX_RESIZE = 200;
+     public static final int TYPE_OPENDEX_REQUEST_KEYFRAME = 201;
++    public static final int TYPE_OPENDEX_GOODBYE = 202;
+ 
+     public static final long SEQUENCE_INVALID = 0;
+ 
+diff --git a/server/src/main/java/com/genymobile/scrcpy/control/ControlMessageReader.java b/server/src/main/java/com/genymobile/scrcpy/control/ControlMessageReader.java
+index ea4ff82..db66084 100644
+--- a/server/src/main/java/com/genymobile/scrcpy/control/ControlMessageReader.java
++++ b/server/src/main/java/com/genymobile/scrcpy/control/ControlMessageReader.java
+@@ -48,6 +48,7 @@ public class ControlMessageReader {
+             case ControlMessage.TYPE_OPEN_HARD_KEYBOARD_SETTINGS:
+             case ControlMessage.TYPE_RESET_VIDEO:
+             case ControlMessage.TYPE_OPENDEX_REQUEST_KEYFRAME:
++            case ControlMessage.TYPE_OPENDEX_GOODBYE:
+             case ControlMessage.TYPE_CAMERA_ZOOM_IN:
+             case ControlMessage.TYPE_CAMERA_ZOOM_OUT:
+                 return ControlMessage.createEmpty(type);
+diff --git a/server/src/main/java/com/genymobile/scrcpy/control/Controller.java b/server/src/main/java/com/genymobile/scrcpy/control/Controller.java
+index 33c62c0..c7c0367 100644
+--- a/server/src/main/java/com/genymobile/scrcpy/control/Controller.java
++++ b/server/src/main/java/com/genymobile/scrcpy/control/Controller.java
+@@ -12,6 +12,7 @@ import com.genymobile.scrcpy.model.Position;
+ import com.genymobile.scrcpy.model.Size;
+ import com.genymobile.scrcpy.util.Ln;
+ import com.genymobile.scrcpy.util.LogUtils;
++import com.genymobile.scrcpy.video.DisplayLinger;
+ import com.genymobile.scrcpy.video.CameraCapture;
+ import com.genymobile.scrcpy.video.CaptureControl;
+ import com.genymobile.scrcpy.video.NewDisplayCapture;
+@@ -327,6 +328,7 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
+             return false;
+         } catch (IOException e) {
+             // this is expected on close
++            DisplayLinger.clientGone();
+             return false;
+         }
+ 
+@@ -340,6 +342,9 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
+             case ControlMessage.TYPE_OPENDEX_REQUEST_KEYFRAME:
+                 requestKeyFrame();
+                 return true;
++            case ControlMessage.TYPE_OPENDEX_GOODBYE:
++                DisplayLinger.sayGoodbye();
++                return true;
+             default:
+                 // fall through
+         }
+diff --git a/server/src/main/java/com/genymobile/scrcpy/video/DisplayLinger.java b/server/src/main/java/com/genymobile/scrcpy/video/DisplayLinger.java
+new file mode 100644
+index 0000000..11dd83e
+--- /dev/null
++++ b/server/src/main/java/com/genymobile/scrcpy/video/DisplayLinger.java
+@@ -0,0 +1,126 @@
++package com.genymobile.scrcpy.video;
++
++import com.genymobile.scrcpy.util.Ln;
++
++import android.graphics.PixelFormat;
++import android.hardware.display.VirtualDisplay;
++import android.media.Image;
++import android.media.ImageReader;
++import android.os.Handler;
++import android.os.HandlerThread;
++import android.os.SystemClock;
++
++import java.lang.reflect.Method;
++import java.util.List;
++
++/**
++ * OpenDex: a virtual display outlives a dropped link for a while.
++ * <p>
++ * The display used to be released the moment the client's sockets closed, whatever closed them. After a one-second drop of the adb link its
++ * apps had been thrown onto the phone's screen (another size and density) and back onto the client's next display: two activity relaunches,
++ * onDestroy() included. A client that means to end the session says so first (TYPE_OPENDEX_GOODBYE). Sockets that close without it are a
++ * drop: the display stays, drawing into a reader that throws its frames away, until the client has moved the apps to its next display (and
++ * ends this process) or the time is over. Then the apps go to the background of the phone, not onto its screen.
++ */
++public final class DisplayLinger {
++
++    private static final int STEP_MS = 200;
++
++    private static volatile int lingerMs;
++    private static volatile boolean goodbye;
++    private static volatile boolean clientGone;
++
++    private static VirtualDisplay display;
++
++    private DisplayLinger() {
++        // not instantiable
++    }
++
++    public static void configure(int ms) {
++        lingerMs = ms;
++    }
++
++    public static void sayGoodbye() {
++        goodbye = true;
++    }
++
++    /**
++     * A socket was closed by the other side (as opposed to an error of our own, after which the display must not stay).
++     */
++    public static void clientGone() {
++        clientGone = true;
++    }
++
++    /**
++     * Takes the display over from its capture. False: the caller releases it, as ever.
++     */
++    static synchronized boolean keep(VirtualDisplay vd, int width, int height) {
++        if (lingerMs <= 0 || goodbye) {
++            return false;
++        }
++        try {
++            HandlerThread thread = new HandlerThread("display-linger");
++            thread.setDaemon(true);
++            thread.start();
++            ImageReader reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 3);
++            reader.setOnImageAvailableListener(r -> {
++                try (Image image = r.acquireLatestImage()) {
++                    // thrown away: the apps go on drawing, nobody looks
++                }
++            }, new Handler(thread.getLooper()));
++            vd.setSurface(reader.getSurface());
++        } catch (Throwable t) {
++            Ln.w("OpenDex: display not kept: " + t);
++            return false;
++        }
++        display = vd;
++        return true;
++    }
++
++    /**
++     * The last thing the server does. Returns at once after a goodbye or an error of our own.
++     */
++    public static void finish() {
++        VirtualDisplay vd;
++        synchronized (DisplayLinger.class) {
++            vd = display;
++            display = null;
++        }
++        if (vd == null) {
++            return;
++        }
++        int displayId = vd.getDisplay().getDisplayId();
++        if (clientGone && !goodbye) {
++            Ln.i("OpenDex: link dropped, display " + displayId + " kept for " + lingerMs + " ms");
++            long end = SystemClock.uptimeMillis() + lingerMs;
++            while (SystemClock.uptimeMillis() < end) {
++                SystemClock.sleep(STEP_MS);
++            }
++            park(displayId);
++        }
++        vd.release();
++    }
++
++    @SuppressWarnings("unchecked")
++    private static void park(int displayId) {
++        try {
++            Object atm = Class.forName("android.app.ActivityTaskManager").getMethod("getService").invoke(null);
++            Method infos = atm.getClass().getMethod("getAllRootTaskInfosOnDisplay", int.class);
++            Object organizer = atm.getClass().getMethod("getWindowOrganizerController").invoke(atm);
++            Class<?> wctClass = Class.forName("android.window.WindowContainerTransaction");
++            Class<?> tokenClass = Class.forName("android.window.WindowContainerToken");
++            for (Object info : (List<Object>) infos.invoke(atm, displayId)) {
++                int taskId = info.getClass().getField("taskId").getInt(info);
++                Object token = info.getClass().getField("token").get(info);
++                atm.getClass().getMethod("moveRootTaskToDisplay", int.class, int.class).invoke(atm, taskId, 0);
++                Object wct = wctClass.getDeclaredConstructor().newInstance();
++                wctClass.getMethod("setWindowingMode", tokenClass, int.class).invoke(wct, token, 1);
++                wctClass.getMethod("setDensityDpi", tokenClass, int.class).invoke(wct, token, 0);
++                wctClass.getMethod("reorder", tokenClass, boolean.class).invoke(wct, token, false);
++                organizer.getClass().getMethod("applyTransaction", wctClass).invoke(organizer, wct);
++            }
++        } catch (Throwable t) {
++            Ln.w("OpenDex: apps of display " + displayId + " not parked: " + t); // they land on the phone's screen instead
++        }
++    }
++}
+diff --git a/server/src/main/java/com/genymobile/scrcpy/video/NewDisplayCapture.java b/server/src/main/java/com/genymobile/scrcpy/video/NewDisplayCapture.java
+index 0e3869a..7967f85 100644
+--- a/server/src/main/java/com/genymobile/scrcpy/video/NewDisplayCapture.java
++++ b/server/src/main/java/com/genymobile/scrcpy/video/NewDisplayCapture.java
+@@ -305,7 +305,9 @@ public class NewDisplayCapture extends SurfaceCapture {
+         if (virtualDisplay != null) {
+             // synchronized with triggerResize()
+             synchronized (this) {
+-                virtualDisplay.release();
++                if (!DisplayLinger.keep(virtualDisplay, physicalSize.getWidth(), physicalSize.getHeight())) {
++                    virtualDisplay.release();
++                }
+                 setCurrentVirtualDisplay(null);
+             }
+         }
+diff --git a/server/src/main/java/com/genymobile/scrcpy/video/SurfaceEncoder.java b/server/src/main/java/com/genymobile/scrcpy/video/SurfaceEncoder.java
+index e613d91..d213bbc 100644
+--- a/server/src/main/java/com/genymobile/scrcpy/video/SurfaceEncoder.java
++++ b/server/src/main/java/com/genymobile/scrcpy/video/SurfaceEncoder.java
+@@ -371,6 +371,8 @@ public class SurfaceEncoder implements AsyncProcessor {
+                 // Broken pipe is expected on close, because the socket is closed by the client
+                 if (!IO.isBrokenPipe(e)) {
+                     Ln.e("Video encoding error", e);
++                } else {
++                    DisplayLinger.clientGone();
+                 }
+             } finally {
+                 Ln.d("Screen streaming stopped");
