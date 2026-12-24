@@ -11,6 +11,7 @@ from ..device.adb import is_wireless
 from ..device.device_daemon_client import HEALTH_CHECK_ATTEMPTS, HEALTH_CHECK_INTERVAL_S
 from ..events import spawn_background
 from ..schemas import (
+    DeviceInfo,
     DeviceState,
     KnownDevice,
 )
@@ -61,8 +62,7 @@ class SessionMixin:
         # that listener is now pointless (this method is the only thing it
         # was waiting to trigger) and would otherwise sit idle for its full
         # timeout before printing a harmless-but-alarming-looking traceback.
-        if self.pairing_listener_task and not self.pairing_listener_task.done():
-            self.pairing_listener_task.cancel()
+        self.end_pairing_listener()
 
         self.serial = serial
         try:
@@ -332,6 +332,14 @@ class SessionMixin:
             _delayed_bootstrap(), name="device-bootstrap"
         )
 
+    def _why_no_phone(self, devices: list[DeviceInfo]) -> str:
+        """A plugged-in phone that cannot be used yet is not "no phone": the user has something to do on it."""
+        plugged = [] if self._auto_connect_paused else [d for d in devices if not is_wireless(d.serial)]
+        for state in (DeviceState.UNAUTHORIZED, DeviceState.OFFLINE):
+            if any(d.state == state for d in plugged):
+                return state.value
+        return "waiting"
+
     async def device_bootstrap(self) -> None:
         """Waits for the first usable device, then binds. Keeps polling quietly if none is attached — the UI meanwhile
         offers QR pairing. A bind that fails (bind_device undid it) is retried with a growing pause: 4 s, 8 s, 15 s."""
@@ -358,7 +366,7 @@ class SessionMixin:
                 except Exception:  # noqa: BLE001 — bind_device already logged why and undid its work
                     failures += 1
             if self.serial is None and not failures:
-                await self.startup.update(device="waiting")  # nothing to bind: the UI offers pairing meanwhile
+                await self.startup.update(device=self._why_no_phone(devices))  # nothing to bind: the UI says why
             pause = self.settings.DEVICE_POLL_INTERVAL_S * (2 ** min(failures, 3)) if failures else self.settings.DEVICE_POLL_INTERVAL_S
             # Woken the moment adb's list changes (a phone plugged in / paired); the interval is only the fallback for
             # an adb without device tracking, where this loop's own list_devices is what notices it.

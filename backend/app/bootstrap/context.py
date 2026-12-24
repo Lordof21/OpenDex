@@ -50,6 +50,7 @@ from ..windows.display_ids import display_event_log
 from ..windows.page_links import PageLinkReader, devtools_page_url
 from ..windows.thermal_monitor import ThermalMonitor
 from ..windows.window_manager import WindowManager
+from ..wireless.auto_connect import WirelessAutoConnect
 from ..wireless.mdns_discovery import MdnsDiscovery
 from ..wireless.qr_pairing import PairingListener, QrPayload
 from .common import _log_startup, _transport_of
@@ -136,6 +137,8 @@ class AppContext(SessionMixin, TransportMixin):
         for changed in ("device_packages_changed", "device_daemon_connected"):
             self.event_bus.on(changed, self._on_packages_changed)
         self.pairing = PairingListener(self.adb, self.mdns, self.device_manager)
+        self.auto_wireless = WirelessAutoConnect(self)
+        self.mdns.on_change = self.auto_wireless.wake
         from ..device.device_daemon_client import DeviceDaemonClient
         from ..device.notification_service import NotificationSupervisor
         self.notifications = NotificationSupervisor(
@@ -259,8 +262,9 @@ class AppContext(SessionMixin, TransportMixin):
         self.event_bus.on("device_display_removed", display_event_log.on_removed)
         # An OEM app lock asked AGAIN while a window is open (the app was recreated, the phone slept): the overlay follows the
         # daemon's pushed focus events — no polling (windows/applock_watcher.py).
-        self.applock_watcher = AppLockWatcher(self.event_bus, self.window_manager._sessions)
+        self.applock_watcher = AppLockWatcher(self.event_bus, self.window_manager._sessions, lambda: self.daemon_client)
         self.applock_watcher.start()
+        self.window_manager.subscribe_sessions(self.applock_watcher.on_sessions_changed)
         self.android_id: str | None = None
         self.bootstrap_task: asyncio.Task | None = None
         self.pairing_listener_task: asyncio.Task | None = None
@@ -299,7 +303,7 @@ class AppContext(SessionMixin, TransportMixin):
     def serial(self, value: str | None) -> None:
         if value != self._serial:
             self._serial = value
-            self._schedule_device_state()
+            self.device_state_changed()
 
     @property
     def transport_switching(self) -> bool:
@@ -309,7 +313,7 @@ class AppContext(SessionMixin, TransportMixin):
     def transport_switching(self, value: bool) -> None:
         if value != self._transport_switching:
             self._transport_switching = value
-            self._schedule_device_state()
+            self.device_state_changed()
 
     @property
     def auto_connect_paused(self) -> bool:
@@ -320,7 +324,7 @@ class AppContext(SessionMixin, TransportMixin):
         if value != self._auto_connect_paused:
             self._auto_connect_paused = value
             log.info("[SESSION] otomatik bağlanma %s", "duraklatıldı (kullanıcı bağlantıyı kesti)" if value else "yeniden etkin")
-            self._schedule_device_state()
+            self.device_state_changed()
 
     def with_active(self, devices: list[DeviceInfo]) -> list[DeviceInfo]:
         """adb's list as the UI shows it: the bound phone marked active — and kept in the list when adb momentarily does
@@ -350,16 +354,18 @@ class AppContext(SessionMixin, TransportMixin):
             "devices": [d.model_dump(mode="json") for d in devices],
             "active_serial": self._serial,
             "active_android_id": self.android_id if self._serial else None,
-            "session": self._session_phase(),
+            "session": self.session_phase(),
             # The user disconnected: no phone is bound by itself until they pick one (the UI lists their devices).
             "auto_connect_paused": self._auto_connect_paused,
             # USB → Wi-Fi in progress (adbd restarting, windows parked): the UI shows it as one ongoing step.
             "switching": self._transport_switching,
+            # The paired phone OpenDeX is waiting for on the network (wireless/auto_connect.py), or None.
+            "looking_for": self.auto_wireless.looking_for,
             # Numbered when computed: the UI's read on (re)connect can arrive after a newer event — it must not undo it.
             "seq": self._device_state_seq,
         }
 
-    def _session_phase(self) -> str | None:
+    def session_phase(self) -> str | None:
         """None: no phone bound · "binding": being brought up · "ready" · "lost": bound, link down (the supervisor is
         reconnecting; windows stay with their last frame)."""
         if self._serial is None:
@@ -374,19 +380,20 @@ class AppContext(SessionMixin, TransportMixin):
 
     async def _on_startup_step(self, **snapshot) -> None:
         _log_startup(**snapshot)
-        self._schedule_device_state()  # "binding" → "ready" is a session phase the UI follows
+        self.device_state_changed()  # "binding" → "ready" is a session phase the UI follows
 
     def _on_session_event(self, **_payload) -> None:
-        self._schedule_device_state()  # the session phase changed with it
+        self.device_state_changed()  # the session phase changed with it
 
     def _on_device_list_changed(self) -> None:
         self.adb.clear_device_gone()  # a phone that was offline may be back: ask it again at once
         self._device_list_changed.set()
-        self._schedule_device_state()
+        self.device_state_changed()
 
-    def _schedule_device_state(self) -> None:
+    def device_state_changed(self) -> None:
         """Publishes device_state() once the current burst of changes is over (a cable re-seat is several pushes)."""
         self._device_state_dirty = True
+        self.auto_wireless.wake()
         try:
             asyncio.get_running_loop()
         except RuntimeError:
@@ -491,9 +498,15 @@ class AppContext(SessionMixin, TransportMixin):
         if level not in (ThermalLevel.NONE, ThermalLevel.LIGHT):
             await self.window_manager.reallocate()
 
+    def end_pairing_listener(self) -> None:
+        """A listener from an earlier QR code has nothing left to wait for. Except when it is the one asking: the phone it
+        paired is bound from inside it, and cancelling itself there would undo that very session."""
+        task = self.pairing_listener_task
+        if task and not task.done() and task is not asyncio.current_task():
+            task.cancel()
+
     def spawn_pairing_listener(self, payload: QrPayload) -> asyncio.Task:
-        if self.pairing_listener_task and not self.pairing_listener_task.done():
-            self.pairing_listener_task.cancel()
+        self.end_pairing_listener()
 
         async def _on_paired(device) -> None:
             # QR pairing == TLS wireless-debugging pairing by definition — link
@@ -505,8 +518,11 @@ class AppContext(SessionMixin, TransportMixin):
                 await self.bind_device(device.serial)
             self.auto_connect_paused = False  # the user scanned the code: their choice (see connect_device)
 
+        async def _on_state(state: str, **detail) -> None:
+            await self.event_bus.emit("pairing_state", state=state, service_name=payload.service_name, **detail)
+
         return asyncio.create_task(
-            self.pairing.start_pairing_listener(payload, _on_paired),
+            self.pairing.start_pairing_listener(payload, _on_paired, _on_state),
             name="pairing-listener",
         )
 

@@ -83,8 +83,7 @@ class TransportMixin:
         # QR/pairing screen is now pointless once we're switching to a
         # concrete serial, and would otherwise idle out with an
         # alarming-looking (but harmless) traceback.
-        if self.pairing_listener_task and not self.pairing_listener_task.done():
-            self.pairing_listener_task.cancel()
+        self.end_pairing_listener()
 
         log.info("Seamlessly switching transport from %s to %s", old_serial, new_serial)
         self.serial = new_serial

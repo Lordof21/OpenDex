@@ -34,6 +34,7 @@ class MdnsDiscovery:
     def __init__(self) -> None:
         self._live_connect_endpoints: dict[str, PairingEndpoint] = {}
         self._persistent_task: asyncio.Task | None = None
+        self.on_change: Callable[[], None] | None = None   # told when a connect advert appears, moves or goes
 
     def get_live_connect_endpoints(self) -> list[PairingEndpoint]:
         """Currently-visible `_adb-tls-connect._tcp` adverts (Cihaz Geçiş Planı
@@ -41,6 +42,19 @@ class MdnsDiscovery:
         being broadcast on the network. Never triggers an `adb connect`; the
         actual connection is always a separate, explicit, user-triggered call."""
         return list(self._live_connect_endpoints.values())
+
+    def _changed(self) -> None:
+        if self.on_change is not None:
+            self.on_change()
+
+    async def wait_for_endpoint(self, matches: Callable[[PairingEndpoint], bool], timeout_s: float) -> PairingEndpoint | None:
+        """The live connect advert `matches` accepts, waiting for it to appear; None when it does not."""
+        deadline = asyncio.get_running_loop().time() + timeout_s
+        while True:
+            found = next((ep for ep in self.get_live_connect_endpoints() if matches(ep)), None)
+            if found is not None or asyncio.get_running_loop().time() >= deadline:
+                return found
+            await asyncio.sleep(0.2)
 
     async def start_persistent_connect_listener(self) -> None:
         """Runs for the application's lifetime, tracking which devices are
@@ -75,6 +89,7 @@ class MdnsDiscovery:
         ) -> None:
             if state_change is ServiceStateChange.Removed:
                 self._live_connect_endpoints.pop(name, None)
+                loop.call_soon_threadsafe(self._changed)
                 return
             asyncio.run_coroutine_threadsafe(_resolve_and_store(name), loop)
 
@@ -88,6 +103,7 @@ class MdnsDiscovery:
             self._live_connect_endpoints[name] = PairingEndpoint(
                 name=name, ip=addresses[0], port=info.port
             )
+            self._changed()
 
         browser = AsyncServiceBrowser(aiozc.zeroconf, service_type, handlers=[_on_change])
         try:

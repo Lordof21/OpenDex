@@ -94,3 +94,9 @@ def test_the_default_resolution_asks_for_the_real_resolution_and_fits_the_video_
     defaults = ProjectSettings()
     assert defaults.dynamic_resolution_enabled is True
     assert defaults.resolution_mode == "dynamic_fix"
+
+
+def test_a_saved_opus_choice_is_read_as_raw():
+    """The option was offered once and never worked; a database that holds it must still load."""
+    from app.schemas import ProjectSettings
+    assert ProjectSettings.model_validate({"audio_codec": "opus"}).audio_codec == "raw"

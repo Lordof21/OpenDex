@@ -11,6 +11,8 @@ class DeviceState(StrEnum):
     DEVICE = "device"
     UNAUTHORIZED = "unauthorized"
     OFFLINE = "offline"
+    # Linux: the phone is plugged in and this user may not open it (no udev rule).
+    NO_PERMISSION = "no permissions"
     UNKNOWN = "unknown"
 
 

@@ -14,6 +14,7 @@ from app.schemas import DeviceInfo, DeviceProfile, EncoderStressTestResult, Know
 from app.storage import settings_db
 from app.windows import display_limits
 from app.windows.encoder_stress_test import StressTestBusyError
+from app.wireless.auto_connect import sole_endpoint, sole_paired
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -100,6 +101,14 @@ async def disconnect_device(ctx: AppContextDep):
     return {"ok": True, "tcpip_closed": bool(ctx.tcpip_closed_on_unbind)}
 
 
+@router.post("/device/auto-connect/pause")
+async def pause_auto_connect(ctx: AppContextDep):
+    """"Stop" next to "looking for <phone>": nothing is connected by itself until the user picks a phone (the same pause a
+    disconnect puts on)."""
+    ctx.auto_connect_paused = True
+    return {"ok": True}
+
+
 @router.get("/device/tcpip/exit-question")
 async def tcpip_exit_question(ctx: AppContextDep):
     """Asked before "Bağlantıyı kes" and before quitting: must the user decide about the open 5555 port?"""
@@ -164,19 +173,16 @@ async def get_known_devices(ctx: AppContextDep):
     """Remembered devices for one-click reconnect (Cihaz Geçiş Planı §3), most
     recently seen first. ``discovered`` is computed fresh on every call from the
     passive mDNS listener — never a live probe, and never attributed unless
-    there is exactly one paired candidate and at least one live advert (an
+    there is exactly one paired candidate and one live advert (an
     mDNS advert does not carry android_id, so a real match can't be proven
-    without connecting — see mdns_discovery.py and §3.2)."""
+    without connecting — see wireless/auto_connect.py and §3.2)."""
     known = await settings_db.get_known_devices()
-    live_endpoints = ctx.mdns.get_live_connect_endpoints()
-    paired = [d for d in known if d.wireless_debugging_paired]
-    attribute_to = paired[0].android_id if (len(paired) == 1 and live_endpoints) else None
+    seen, ep = sole_paired(known), sole_endpoint(ctx.mdns.get_live_connect_endpoints())
 
     result: list[KnownDeviceInfo] = []
     for device in known:
         info = KnownDeviceInfo(**device.model_dump())
-        if attribute_to == device.android_id:
-            ep = live_endpoints[0]
+        if ep and seen and seen.android_id == device.android_id:
             info.discovered = True
             info.discovered_ip = ep.ip
             info.discovered_port = ep.port
@@ -187,8 +193,7 @@ async def get_known_devices(ctx: AppContextDep):
 @router.post("/devices/known/{android_id}/connect", response_model=DeviceInfo)
 async def connect_known_device(android_id: str, ctx: AppContextDep):
     """Explicit, user-clicked reconnect to a remembered device (Cihaz Geçiş
-    Planı §7.1 — this endpoint is the ONLY place a known device's `adb connect`
-    ever happens; nothing calls it automatically)."""
+    Planı §7.1). The other place a known device is connected is wireless/auto_connect.py: a paired phone, over TLS only."""
     known = await settings_db.get_known_device(android_id)
     if not known:
         raise ApiProblem(404, "known_device_not_found", "Kayıtlı cihaz bulunamadı.")
@@ -197,13 +202,12 @@ async def connect_known_device(android_id: str, ctx: AppContextDep):
 
     ip, port = known.last_known_ip, known.last_known_port
     if known.wireless_debugging_paired:
-        live_endpoints = ctx.mdns.get_live_connect_endpoints()
-        paired = [d for d in await settings_db.get_known_devices() if d.wireless_debugging_paired]
-        if len(paired) == 1 and len(live_endpoints) == 1:
+        ep = sole_endpoint(ctx.mdns.get_live_connect_endpoints())
+        if ep and sole_paired(await settings_db.get_known_devices()):
             # Prefer the just-resolved live port — Wireless Debugging's connect
             # port changes on every toggle cycle (§3.1-B), so a cached one may
             # already be stale even though the device is right here.
-            ip, port = live_endpoints[0].ip, live_endpoints[0].port
+            ip, port = ep.ip, ep.port
 
     if not ip or not port:
         raise ApiProblem(409, "no_ip_port", "IP/port bilgisi yok — Manuel IP sekmesinden bağlanın.")

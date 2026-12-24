@@ -4,6 +4,7 @@ from __future__ import annotations
 import contextlib
 import logging
 import time
+from typing import Literal
 
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
@@ -88,12 +89,20 @@ async def get_network_assessment(ctx: AppContextDep):
     return await assess_network(phone_ips, getattr(profile, "android_api", None))
 
 
-@router.post("/pairing/pair-code")
+class PairCodeResult(BaseModel):
+    ok: bool = True
+    # "connected": the session is up · "needs_port": paired, but the phone's connect port could not be seen on the network
+    # (mDNS blocked) or did not answer; POST /pairing/manual with the port the phone shows finishes it.
+    status: Literal["connected", "needs_port"]
+
+
+@router.post("/pairing/pair-code", response_model=PairCodeResult)
 async def pair_with_code(body: ManualPairCodeRequest, ctx: AppContextDep):
     """mDNS bağımsız eşleştirme — QR akışı `_adb-tls-pairing._tcp` yayınını hiç
-    almadığında (güvenlik duvarı/VPN/hotspot multicast engeli) kullanılan yedek."""
+    almadığında (güvenlik duvarı/VPN/hotspot multicast engeli) kullanılan yedek. Eşleşince aynı telefonun bağlantı portu
+    ağdaki yayınından okunur ve bağlanılır; yayın görülmezse portu kullanıcı yazar (`needs_port`)."""
     try:
-        await ctx.pairing.pair_with_code(body.ip, body.port, body.pairing_code)
+        answer = await ctx.pairing.pair_with_code(body.ip, body.port, body.pairing_code)
         # adb pair succeeding IS the TLS wireless-debugging handshake — link it
         # to whatever connects to this ip next (pair_manual, seconds later in
         # the UI flow) so _remember_device can mark wireless_debugging_paired.
@@ -104,4 +113,13 @@ async def pair_with_code(body: ManualPairCodeRequest, ctx: AppContextDep):
             body.ip, body.port, exc,
         )
         raise ApiProblem(502, "pair_failed", f"Eşleştirme başarısız: {exc}", reason=str(exc)) from exc
-    return {"ok": True}
+    endpoint = await ctx.pairing.connect_port_of(body.ip, answer)
+    if endpoint is None:
+        return PairCodeResult(status="needs_port")
+    ctx._last_wireless_pairing = (endpoint.ip, time.time())
+    try:
+        await ctx.connect_and_activate(endpoint.ip, endpoint.port)
+    except Exception as exc:
+        log.warning("[Wireless Pairing] eşleşti ama %s:%d bağlanmadı: %s", endpoint.ip, endpoint.port, exc)
+        return PairCodeResult(status="needs_port")
+    return PairCodeResult(status="connected")

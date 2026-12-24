@@ -3,7 +3,8 @@ user sees during startup is what is actually happening, step by step. (The boot 
 connects once the desktop is up.)
 
     adb:      checking → ok | missing (no adb on this computer: the boot screen offers to install one and waits)
-    device:   searching → waiting (no phone: the UI offers pairing) | binding → bound
+    device:   searching → waiting (no phone: the UI offers pairing) | unauthorized (plugged in, the phone asks for
+              permission) | offline (plugged in, not answering) | binding → bound
     daemon:   idle → checking (attempt n of N, Docker-style health check) → healthy | unavailable (adb fallback)
     services: idle → starting → ready
 
@@ -15,7 +16,7 @@ from dataclasses import asdict, dataclass, field, replace
 from typing import Any, Awaitable, Callable, Literal
 
 AdbPhase = Literal["checking", "ok", "missing"]
-DevicePhase = Literal["searching", "waiting", "binding", "bound"]
+DevicePhase = Literal["searching", "waiting", "unauthorized", "offline", "binding", "bound"]
 DaemonPhase = Literal["idle", "checking", "healthy", "unavailable"]
 ServicesPhase = Literal["idle", "starting", "ready"]
 

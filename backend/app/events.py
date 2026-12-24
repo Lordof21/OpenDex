@@ -67,11 +67,12 @@ EventType = Literal[
     "notification_received", # {id, package, title, text, post_time, app_name}
     "notification_updated",  # {id, package, title, text, post_time, app_name} (silent in-place state update)
     "notification_cleared",  # {id}
-    "app_lock_pending",      # {package, display_id, message, window_id?, dynamic?} — dynamic: asked again while the window is open (no timeout)
-    "app_lock_resolved",     # {package, display_id, window_id?, dynamic?}
+    "app_lock_pending",      # {package, display_id, window_id?, dynamic?} — dynamic: asked again while the window is open
+    "app_lock_resolved",     # {package, display_id, window_id?, dynamic?} — dynamic: the app opened in the window itself, nothing is moved
+    "window_app_lock",       # {window_id, package, enabled} — is this window's app one the user keeps behind the phone's app lock?
     "app_lock_timeout",      # {package, display_id, message}
     "app_lock_cancelled",    # {package, window_id, display_id, message} — the user cancelled the lock (gesture / home)
-    "app_handoff_to_phone",  # {window_id, package, display_id, message}
+    "app_handoff_to_phone",  # {window_id, package, display_id, relaunched?} — relaunched: its layout could only be repaired by starting it again
     "app_handoff_resolved",  # {window_id, package}
     "app_reclaim_result",    # {window_id, package, outcome: "moved"|"relaunched"} — the result of taking an app back from the phone
     "vd_phase",              # {window_id, package, phase: "stealth"|"live", target_dpi?, physical_dpi?, deadline_ms?}
@@ -87,7 +88,7 @@ EventType = Literal[
     "device_task_focused",           # {display_id, package, activity, task_id}
     "device_media_update",           # {active, title, artist, album, duration_ms, position_ms, is_playing, ...}
     "device_volumes_update",         # {streams: [{id, name, label, current, max, min, muted}]}
-    "device_states_update",          # {states: {wifi, bluetooth, torch, mute, ...}}
+    "device_states_update",          # {states: {wifi, bluetooth, torch, mute, phone_locked, ...}}
     "device_battery_update",         # {level, is_charging, charging_type, temperature_c, voltage_mv, health, ...}
     "device_daemon_connected",       # {version, capabilities, screen_blanked} — every (re)connect to the daemon
     "device_tasks_update",           # {ok, push, tasks: [{id, display, visible, package?}]} — task snapshot
@@ -97,6 +98,7 @@ EventType = Literal[
     "device_packages_changed",       # {packages: [name, ...]}: an app was installed, removed or updated on the phone (daemon capability package_events)
     "device_profile_changed",        # {profile} — the phone's own screen changed (display size / smallest width) while bound
     "devices_changed",               # {devices: [DeviceInfo], active_serial, active_android_id, session, auto_connect_paused, switching, seq} — adb's list / the bound phone changed
+    "pairing_state",                 # {state: "waiting"|"scanned"|"connected"|"expired"|"failed", service_name, reason?} — the QR code on screen (never its password)
     "device_bind_failed",            # {serial, reason, attempt} — bringing a session up failed and was undone; retries follow
     "window_app_closed",             # {window_id, package, action: "close"|"badge"} — app closed ON THE PHONE
     "window_app_restored",           # {window_id, package} — a badged window's app is running again

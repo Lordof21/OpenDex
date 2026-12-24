@@ -32,7 +32,7 @@ class ProjectSettings(BaseModel):
     custom_dpi: int = Field(0, ge=0, le=1200)           # 0 = auto
     target_dp: int = Field(0, ge=0, le=4000)            # 0 = auto
     ambient_backdrop: bool = True
-    audio_codec: Literal["raw", "opus"] = "raw"
+    audio_codec: Literal["raw"] = "raw"                 # "opus" was offered once and never worked: read as raw
     custom_encoder_limit: int = Field(0, ge=0, le=64)   # 0 = probed value
     header_hover_mode: bool = False
     dp_lock_enabled: bool = False
@@ -86,6 +86,9 @@ class ProjectSettings(BaseModel):
     # Telefonun USB işlevini "veri yok"ta tutar. Kablo takılı değilken bile ekran kilidi aç/kapa USB işlevini değiştirir, bu da
     # adbd'yi yeniden başlatır ve daemon + ekran akışlarını öldürür (bkz. device/usb_stability.py). Kapalıysa telefona dokunulmaz.
     usb_stability_guard: bool = True
+    # Kablosuz hata ayıklama ile eşleştirilmiş TEK telefon ağda görününce kendiliğinden bağlan (wireless/auto_connect.py).
+    # Şifresiz 5555 kapısına hiçbir zaman kendiliğinden bağlanılmaz; kullanıcı bağlantıyı kestiyse de denenmez.
+    auto_connect_wireless: bool = True
     # OpenDeX'in telefonda değiştirdiği genel ayarlar (device/phone_footprint.py): iz kimliği → "auto" (OpenDeX yönetsin,
     # varsayılan) | "system" (dokunma; OpenDeX'in yazdığı değer silinir, telefon kendi varsayılanına döner). Eksik kimlik "auto".
     phone_footprint: dict[str, Literal["auto", "system"]] = Field(default_factory=dict)
@@ -103,6 +106,8 @@ class ProjectSettings(BaseModel):
     windows_notifications_hide_content: bool = False
     # Panik tuşu (her yerden): OpenDeX pencerelerini gizler, sesi susturur, görüntüyü durdurur; yeniden basınca geri getirir.
     panic_hotkey: Literal["off", "ctrl_alt_shift_h", "ctrl_shift_f12"] = "ctrl_alt_shift_h"
+    # OpenDeX'i her yerden öne getiren / gizleyen tuş.
+    show_hotkey: Literal["off", "ctrl_alt_shift_o", "ctrl_shift_f11"] = "ctrl_alt_shift_o"
     # Pano — arayüzde: Kapalı / Otomatik / Bağlantı öner.
     #   "manual" (Kapalı): kendiliğinden hiçbir şey okunmaz; yalnız düğmeye basınca okur ve yazar.
     #   "auto" (Otomatik): iki tarafta en son kopyalananı ötekine geçirir.
@@ -130,6 +135,11 @@ class ProjectSettings(BaseModel):
     # planında açık kalır (yarım mesaj, duraklatılmış video, kaydırma yeri korunur), "close" görevi kapatılır. Yalnız
     # kullanıcının X'i için: "Bağlantıyı kes" ve çıkış uygulamaları kapatmaz.
     window_close_action: Literal["keep", "close"] = "keep"
+
+    @field_validator("audio_codec", mode="before")
+    @classmethod
+    def _opus_never_existed(cls, value: object) -> object:
+        return "raw" if value == "opus" else value
 
     @field_validator("audio_output_mode", mode="before")
     @classmethod

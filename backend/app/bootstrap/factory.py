@@ -51,8 +51,10 @@ async def lifespan(app: FastAPI):
     )
     # Passive-only background listener (Cihaz Geçiş Planı §3.2/§7.1) — never
     # calls adb connect itself, just tracks which known devices are reachable
-    # via Wireless Debugging so Device Center can offer a one-click hint.
+    # via Wireless Debugging. Connecting on that information is auto_wireless's job (one paired phone, one advert, never
+    # while the user has disconnected).
     await ctx.mdns.start_persistent_connect_listener()
+    ctx.auto_wireless.start()
     ctx.updates.start()
     ctx.clipboard.start()
     parent_watch = asyncio.create_task(watch_parent(), name="parent-watch")
@@ -60,6 +62,7 @@ async def lifespan(app: FastAPI):
         yield {"ctx": ctx}
     finally:
         parent_watch.cancel()
+        await ctx.auto_wireless.stop()
         await ctx.mdns.stop_persistent_connect_listener()
         if ctx.settings.FS_ENABLED:
             await ctx.fs.stop()
