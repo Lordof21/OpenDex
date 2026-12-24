@@ -10,7 +10,7 @@ if TYPE_CHECKING:
 from ...events import truncate_payload
 from ...telemetry.adb_meter import meter as adb_meter
 from .constants import (
-    _LINE_BREAK_RE, log,
+    _LINE_BREAK_RE, _SHARE_READ_S, log,
 )
 
 
@@ -83,19 +83,49 @@ class RpcMixin:
         resp = await self._send_rpc_full(cmd_body, req_prefix, timeout=timeout)
         return bool(resp and resp.get("ok", False))
 
+    async def _shared_read(self, cmd: str, label: str, **options: Any) -> tuple[dict[str, Any] | None, bool]:
+        """(reply, whether THIS call asked the phone). Whoever asks while the same read is on its way, or within _SHARE_READ_S of
+        its answer, gets that answer. A failed read is not kept, and a setter forgets them all (_command)."""
+        entry = self._shared_reads.get(cmd)
+        if entry is not None:
+            reply, answered_at = entry
+            if not reply.done():
+                return await asyncio.shield(reply), False
+            if self._clock() - answered_at < _SHARE_READ_S:
+                return reply.result(), False
+        entry = [asyncio.get_running_loop().create_future(), 0.0]
+        self._shared_reads[cmd] = entry
+        res: dict[str, Any] | None = None
+        try:
+            res = await self._send_rpc_full(cmd, label, **options)
+            return res, True
+        finally:
+            entry[0].set_result(res)
+            entry[1] = self._clock()
+            if not (res and res.get("ok")) and self._shared_reads.get(cmd) is entry:
+                del self._shared_reads[cmd]
+
     async def _fetch_cached(self, cmd: str, label: str, attr: str) -> dict[str, Any]:
         """A snapshot RPC that refreshes cache attribute `attr` on success and falls back to it otherwise
         (disconnected → no RPC at all)."""
         if not self.is_connected:
             return getattr(self, attr)
-        res = await self._send_rpc_full(cmd, label)
-        if res and res.get("ok"):
+        res, asked = await self._shared_read(cmd, label)
+        if not (res and res.get("ok")):
+            return res or getattr(self, attr)
+        if asked:
             setattr(self, attr, res)
-        return res or getattr(self, attr)
+        return getattr(self, attr)                 # a shared answer: the phone may have pushed something newer since
 
     async def _command(self, cmd: str, label: str) -> bool:
         """A setter RPC; quietly False while disconnected (UI toggles call these freely)."""
-        return self.is_connected and await self._send_rpc(cmd, label)
+        if not self.is_connected:
+            return False
+        self._shared_reads.clear()
+        try:
+            return await self._send_rpc(cmd, label)
+        finally:
+            self._shared_reads.clear()             # a read that began before the change took hold must not answer the next one
 
     # ------------------------------------------------------------------ v1.2 reads (what used to be dumpsys/logcat/ps)
 

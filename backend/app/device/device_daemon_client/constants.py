@@ -54,6 +54,7 @@ _LIVE_MEDIA_STATES = ("PLAYING", "BUFFERING", "PAUSED")
 # …and how long a session that turned STOPPED still counts: a task moved to another display stops its player for an
 # instant while the activity re-attaches (YouTube: PLAYING → STOPPED within 0.7 s of its window opening).
 _RECENT_MEDIA_S = 30.0
+_JUST_PLAYED_S = 10.0       # a player paused this soon after playing may have been paused by a move, not by the user
 # Telemetry reads: a poll that is not answered this fast is skipped (the caller falls back), never queued behind.
 _PING_TIMEOUT_S = 2.0
 _PROC_PROBE_TIMEOUT_S = 4.0
@@ -63,6 +64,10 @@ _CLOCK_BURST = 4
 _CLOCK_BURST_GAP_S = 0.02
 _CLOCK_REFRESH_AFTER_NS = 1_000_000_000
 
+
+# One snapshot answers everyone who asks for it at the same time or this soon after (rpc._shared_read): the main window, the tray panel and
+# a popped-out window each read the same thing when they open. Changes do not wait for it: the phone pushes them.
+_SHARE_READ_S = 2.0
 
 # Pushed snapshot events: type -> (cache attribute, EventBus event). The same attribute is refreshed by the
 # matching *_get RPC (see _fetch_cached), so REST reads and pushed updates never disagree.

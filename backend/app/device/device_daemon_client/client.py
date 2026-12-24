@@ -70,6 +70,7 @@ class DeviceDaemonClient(
         # `display_get` reply and by the daemon's push when the user changes "Display size" / "Smallest width".
         # package (lower case) → when it was last seen playing / buffering / paused (holds_media_session)
         self._media_live_at: dict[str, float] = {}
+        self._media_playing_at: dict[str, float] = {}   # the same, playing / buffering only (media_paused)
 
         # Set to True after first successful spawn to skip pgrep on reconnects
         self._daemon_known_running: bool = False
@@ -106,6 +107,8 @@ class DeviceDaemonClient(
         # response (see _send_rpc_full) — NOT a "resolve whichever is pending" guess.
         self._pending_responses: dict[str, asyncio.Future[dict[str, Any]]] = {}
         self._next_req_id = 0
+        # command -> [its reply (pending while it is being asked), when the reply came]: see rpc._shared_read
+        self._shared_reads: dict[str, list[Any]] = {}
 
         # The phone's monotonic clock in this process's perf_counter terms ("İkisi" timing; see clock_estimate).
         self._clock_model = DeviceClockModel()

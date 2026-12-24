@@ -79,6 +79,7 @@ class ConnectionMixin:
         """Fails every in-flight RPC immediately once the socket is known dead,
         instead of letting each one sit out its own 3.5-4.5s timeout — the
         caller already knows the connection is gone by the time this runs."""
+        self._shared_reads.clear()                 # what one connection answered says nothing about the next
         if not self._pending_responses:
             return
         pending = list(self._pending_responses.items())

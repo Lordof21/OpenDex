@@ -145,7 +145,11 @@ public class OpenDexDaemon {
             // restores a HyperOS mini-floating task back to normal freeform mode
             "restore_mini_task",
             // a NEW freeform task at its box on a display (HyperOS's `am start` cannot pass launch bounds)
-            "start_freeform"
+            "start_freeform",
+            // which apps stand behind the phone's own app lock (HyperOS)
+            "app_lock_get",
+            // a background task opened fullscreen through a real transition: drops the freeform scale it was drawn with
+            "open_task"
     );
 
     // =========================================================================
@@ -395,6 +399,7 @@ public class OpenDexDaemon {
         TaskEvents.start(scheduler);
         DisplayEvents.start();
         ThermalEvents.start(scheduler);
+        LockEvents.start(scheduler);
         NotificationEvents.start(scheduler);
 
         ChangeWatch.start();   // package changes are pushed; this tick keeps everything else (measured: ~0.2 % of one core)

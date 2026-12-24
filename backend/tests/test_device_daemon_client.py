@@ -296,6 +296,46 @@ async def test_cached_getter_refreshes_the_cache_from_a_successful_reply():
 
 
 @pytest.mark.asyncio
+async def test_one_read_answers_everyone_who_asks_together_or_right_after():
+    client = _connected_client()
+    now = [100.0]
+    client._clock = lambda: now[0]
+    first, second = asyncio.ensure_future(client.get_battery_info()), asyncio.ensure_future(client.get_battery_info())
+    await asyncio.sleep(0)
+    assert client._writer.written.decode() == "#1 battery_get\n"
+    await client._dispatch_event({"req_id": "1", "ok": True, "level": 70})
+    assert (await first)["level"] == (await second)["level"] == 70
+    now[0] += 1.0
+    client.last_battery_state = {"ok": True, "level": 69}                      # the phone pushed a change meanwhile
+    assert (await client.get_battery_info())["level"] == 69
+    assert client._writer.written.decode() == "#1 battery_get\n"
+    now[0] += 2.0
+    asyncio.ensure_future(client.get_battery_info())
+    await asyncio.sleep(0)
+    assert client._writer.written.decode().endswith("#2 battery_get\n")
+
+
+@pytest.mark.asyncio
+async def test_a_setter_or_a_failed_read_is_followed_by_a_real_read():
+    client = _connected_client()
+    read = asyncio.ensure_future(client.get_volumes())
+    await asyncio.sleep(0)
+    await client._dispatch_event({"req_id": "1", "ok": False, "error": "x"})
+    await read
+    read = asyncio.ensure_future(client.get_volumes())
+    await asyncio.sleep(0)
+    await client._dispatch_event({"req_id": "2", "ok": True, "streams": []})
+    await read
+    change = asyncio.ensure_future(client.set_volume(3, 5))
+    await asyncio.sleep(0)
+    await client._dispatch_event({"req_id": "3", "ok": True})
+    assert await change is True
+    asyncio.ensure_future(client.get_volumes())
+    await asyncio.sleep(0)
+    assert client._writer.written.decode().splitlines() == ["#1 volumes_get", "#2 volumes_get", "#3 volume_set 3 5", "#4 volumes_get"]
+
+
+@pytest.mark.asyncio
 async def test_setters_are_quietly_false_while_disconnected():
     client = DeviceDaemonClient(adb=None, events=None)
     assert await client.set_volume(3, 5) is False

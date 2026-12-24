@@ -35,7 +35,7 @@ public final class TaskWindowing {
     private TaskWindowing() {}
 
     public static boolean moveTaskToDisplay(int taskId, int displayId) {
-        JSONObject res = moveTaskWct(taskId, displayId, 0, false, null);
+        JSONObject res = moveTaskWct(taskId, displayId, 0, false, null, 0);
         return res != null && res.optBoolean("ok", false);
     }
 
@@ -205,7 +205,7 @@ public final class TaskWindowing {
      * Moves task to target display's TaskDisplayArea, applies windowingMode, bounds, and focus
      * in a single VSYNC transaction.
      */
-    public static JSONObject moveTaskWct(int taskId, int targetDisplayId, int windowingMode, boolean clearBounds, Rect place) {
+    public static JSONObject moveTaskWct(int taskId, int targetDisplayId, int windowingMode, boolean clearBounds, Rect place, int density) {
         JSONObject res = Json.obj("type", "move_task_wct_result", "task_id", taskId, "display_id", targetDisplayId);
         if (taskId <= 0) {
             return Json.put(Json.put(res, "ok", false), "error", "bad_task_id");
@@ -254,10 +254,10 @@ public final class TaskWindowing {
                     } catch (Throwable ignored) {}
                 }
 
-                // 4. Reset per-task density override to 0 so the task inherits the target display's native density
+                // 4. The density it gets there; 0: the override is dropped and the task takes the display's own
                 try {
                     wctClass.getMethod("setDensityDpi", tokenClass, int.class)
-                            .invoke(wct, taskToken, 0);
+                            .invoke(wct, taskToken, density);
                 } catch (Throwable ignored) {}
 
                 // 5. Focus & Reorder on top
@@ -282,21 +282,52 @@ public final class TaskWindowing {
         }
 
         // Tier 2 (Plan B): ATM Binder moveRootTaskToDisplay + atomic WCT Windowing + Density Reset
-        boolean moveOk = invokeVoid(atm, "moveRootTaskToDisplay", new Class[]{int.class, int.class}, taskId, targetDisplayId);
-        if (!moveOk) {
-            moveOk = execCommandOk("am display move-stack " + taskId + " " + targetDisplayId);
-        }
-
-        if (moveOk) {
-            if (windowingMode > 0 || clearBounds || place != null) {
-                setTaskWindowing(taskId, windowingMode > 0 ? windowingMode : 1, clearBounds, place);
+        // A visible activity is given the display's full size by the move and its box right after: two relaunches (onDestroy) for an
+        // app that often ends up at the size it had. Out of sight it is only asked at the end, about the final size. Not towards the phone.
+        boolean hidden = targetDisplayId != 0 && relaunchesOnResize(atm, taskId) && setTaskHidden(taskId, true);
+        boolean moveOk;
+        try {
+            moveOk = invokeVoid(atm, "moveRootTaskToDisplay", new Class[]{int.class, int.class}, taskId, targetDisplayId);
+            if (!moveOk) {
+                moveOk = execCommandOk("am display move-stack " + taskId + " " + targetDisplayId);
             }
-            setTaskDensity(taskId, 0); // Reset density override on target display
+
+            if (moveOk) {
+                if (windowingMode > 0 || clearBounds || place != null) {
+                    setTaskWindowing(taskId, windowingMode > 0 ? windowingMode : 1, clearBounds, place);
+                }
+                setTaskDensity(taskId, density); // with the move, not after it: the app then lays itself out once
+            }
+        } finally {
+            if (hidden && !setTaskHidden(taskId, false)) {
+                setTaskHidden(taskId, false); // an app must never stay invisible
+            }
         }
 
         Log.info("Daemon", "⚡ [WCT:TIER2_BINDER_SUCCESS] taskId=" + taskId + " -> display=" + targetDisplayId
                 + " ok=" + moveOk + " mode=" + windowingMode);
         return Json.put(Json.put(res, "ok", moveOk), "tier", "atm_binder");
+    }
+
+    // ActivityInfo.CONFIG_ORIENTATION | CONFIG_SCREEN_LAYOUT | CONFIG_SCREEN_SIZE | CONFIG_SMALLEST_SCREEN_SIZE
+    private static final int RESIZE_CHANGES = 0x80 | 0x100 | 0x400 | 0x800;
+
+    /** False also when unknown: such a task is moved in sight, as ever (a player that handles its resizes is not paused). */
+    private static boolean relaunchesOnResize(Object atm, int taskId) {
+        try {
+            Object info = findTaskInfo(atm, taskId);
+            Object top = info == null ? null : info.getClass().getField("topActivityInfo").get(info);
+            return top != null && (top.getClass().getField("configChanges").getInt(top) & RESIZE_CHANGES) != RESIZE_CHANGES;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private static boolean setTaskHidden(int taskId, boolean hidden) {
+        return applyTaskTransaction(taskId, "setTaskHidden", (wct, token, wctClass, tokenClass) -> {
+            wctClass.getMethod("setHidden", tokenClass, boolean.class).invoke(wct, token, hidden);
+            return true;
+        });
     }
 
     /**
@@ -318,6 +349,40 @@ public final class TaskWindowing {
         });
         Log.info("Daemon", "reorderTask: taskId=" + taskId + " front=" + front + " ok=" + ok);
         return Json.put(res, "ok", ok);
+    }
+
+    private static final int TRANSIT_TO_FRONT = 3;   // WindowManager.TRANSIT_TO_FRONT
+
+    /**
+     * Opens a task that is in the background — fullscreen, or as a freeform window at {@code box} — through a real window transition ({@code startNewTransition}) instead of a
+     * bare transaction. HyperOS draws a freeform window at 0.7 through a transform on the task's surface; a transaction changes mode and
+     * bounds but leaves that transform, so an app that came from the Workspace stood at 70 % in a corner of the phone. The system
+     * resets the surface when a task OPENS (measured 2026-12-24, 4/4; changing the mode of a task already in front does not). The app is
+     * not started: no intent, no lost state. A freeform window opened with its box appears there at once at the right scale; given its
+     * mode and box one after the other it was drawn 1.43 times too large for ~400 ms first. The task has to be
+     * behind something first ({@code park_task} / {@code task_reorder}).
+     */
+    public static JSONObject openTask(int taskId, Rect box) {
+        JSONObject res = Json.obj("type", "open_task_result", "task_id", taskId);
+        try {
+            Object atm = Binders.activityTaskManager();
+            Object token = atm != null ? findTaskToken(atm, taskId) : null;
+            if (token == null) return Json.put(Json.put(res, "ok", false), "error", "task_token_null");
+            Class<?> wctClass = Class.forName("android.window.WindowContainerTransaction");
+            Class<?> tokenClass = Class.forName("android.window.WindowContainerToken");
+            Object wct = wctClass.getDeclaredConstructor().newInstance();
+            wctClass.getMethod("setWindowingMode", tokenClass, int.class).invoke(wct, token, box != null ? 5 : 1);
+            wctClass.getMethod("setBounds", tokenClass, Rect.class).invoke(wct, token, box != null ? box : new Rect());
+            wctClass.getMethod("reorder", tokenClass, boolean.class).invoke(wct, token, true);
+            Object woc = invokeReturn(atm, "getWindowOrganizerController", new Class[0]);
+            Object transition = Class.forName("android.window.IWindowOrganizerController")
+                    .getMethod("startNewTransition", int.class, wctClass).invoke(woc, TRANSIT_TO_FRONT, wct);
+            Log.info("Daemon", "openTask: taskId=" + taskId + " transition=" + (transition != null));
+            return Json.put(res, "ok", transition != null);
+        } catch (Throwable t) {
+            Log.warn("Daemon", "openTask failed for taskId=" + taskId + ": " + Json.reason(t));
+            return Json.put(Json.put(res, "ok", false), "error", Json.reason(t));
+        }
     }
 
     /**

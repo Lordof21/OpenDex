@@ -137,16 +137,18 @@ final class CommandRouter {
                     int taskId = -1;
                     int displayId = 0;
                     int mode = 0;
+                    int density = 0;
                     String boundsArg = "false";
                     try {
                         if (parts.length > 1) taskId = Integer.parseInt(parts[1]);
                         if (parts.length > 2) displayId = Integer.parseInt(parts[2]);
                         if (parts.length > 3) mode = Integer.parseInt(parts[3]);
                         if (parts.length > 4) boundsArg = parts[4];
+                        if (parts.length > 5) density = Integer.parseInt(parts[5]);
                     } catch (Throwable ignored) {}
                     Rect place = parseRect(boundsArg);
                     boolean clearBounds = place == null && "true".equalsIgnoreCase(boundsArg);
-                    return moveTaskWct(taskId, displayId, mode, clearBounds, place);
+                    return moveTaskWct(taskId, displayId, mode, clearBounds, place, density);
                 }
                 case "park_task": {
                     int taskId = -1;
@@ -166,6 +168,11 @@ final class CommandRouter {
                         return res.put("type", "task_reorder_result").put("ok", false).put("error", "bad_args");
                     }
                     return reorderTask(taskId, "front".equals(parts[2]));
+                }
+                case "open_task": {   // open_task <task> [l,t,r,b]: fullscreen, or freeform at that box
+                    Rect box = parts.length > 2 ? parseRect(parts[2]) : null;
+                    if (parts.length > 2 && box == null) return res.put("type", "open_task_result").put("ok", false).put("error", "bad_args");
+                    return openTask(parts.length > 1 ? Integer.parseInt(parts[1]) : -1, box);
                 }
                 case "move_task_to_display":
                 case "move_task": {
@@ -247,6 +254,7 @@ final class CommandRouter {
                 case "assist_content": return AssistReader.read(parts.length > 1 ? Integer.parseInt(parts[1]) : -1);
                 case "power_get": return powerStateJson();
                 case "top_activities": return topActivitiesJson();
+                case "app_lock_get": return com.opendex.tools.daemon.AppLock.read(parts);
                 case "dump": return dumpJson(parts);
                 case "display_power": {
                     // Missing arg used to throw ArrayIndexOutOfBoundsException instead

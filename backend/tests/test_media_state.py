@@ -388,3 +388,33 @@ async def test_alinan_her_goruntu_saatiyle_saklanir():
     client = DeviceDaemonClient(adb=None, events=EventBus(), clock=lambda: 1234.5)
     await client._ingest_media_update(_state(active=True, is_playing=True, position=1))
     assert client.last_media_at == 1234.5
+
+
+@pytest.mark.asyncio
+async def test_media_paused_is_the_users_pause_not_a_players_hiccup(monkeypatch):
+    now = [100.0]
+    client = _connected_client(monkeypatch, _sessions(("a.b", False), ("c.d", True)))
+    client._clock = lambda: now[0]
+    assert await client.media_paused("a.b") is True
+    assert await client.media_paused("c.d") is False
+    assert await client.media_paused("never.heard") is False
+
+    client._note_media_activity(_sessions(("a.b", True)))     # it played a moment ago: a move may have paused it
+    assert await client.media_paused("a.b") is False
+    now[0] += 11.0
+    assert await client.media_paused("a.b") is True
+
+
+@pytest.mark.asyncio
+async def test_a_paused_video_that_loads_for_an_instant_is_still_paused(monkeypatch):
+    now = [100.0]
+    client = _connected_client(monkeypatch, _sessions(("a.b", False)))
+    client._clock = lambda: now[0]
+    loading = {"active": True, "sessions": [{"package": "a.b", "is_playing": False, "state": "BUFFERING"}]}
+    client._note_media_activity(loading)
+    assert await client.media_paused("a.b") is True           # nothing had played before it
+    client._note_media_activity(_sessions(("a.b", True)))
+    now[0] += 8.0
+    client._note_media_activity(loading)                      # a playing video that stalls goes on being a playing one
+    now[0] += 8.0
+    assert await client.media_paused("a.b") is False

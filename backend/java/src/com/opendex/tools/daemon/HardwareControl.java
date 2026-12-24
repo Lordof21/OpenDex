@@ -7,6 +7,7 @@ import android.provider.Settings;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import com.opendex.tools.Json;
+import com.opendex.tools.LockEvents;
 import com.opendex.tools.Log;
 import com.opendex.tools.ShellContext;
 
@@ -151,6 +152,8 @@ public final class HardwareControl {
             JSONObject states = new JSONObject()
                     .put("wifi", t.wifi).put("bluetooth", t.bt).put("mobile_data", t.mobileData)
                     .put("airplane_mode", t.airplane).put("rotation_lock", t.rotLock).put("mute", t.mute).put("torch", lastTorchState);
+            Boolean locked = LockEvents.locked();
+            if (locked != null) states.put("phone_locked", locked.booleanValue());
             return res.put("type", "states_update").put("ok", true).put("states", states);
         } catch (Throwable t) {
             return Json.error("states_update", t);

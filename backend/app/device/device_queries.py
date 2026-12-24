@@ -38,6 +38,30 @@ async def app_lock_visible(adb: Any, serial: str, *, timeout_s: float = 1.5) -> 
     return android_shell.is_app_lock(await adb.shell("dumpsys activity activities", serial=serial, timeout_s=timeout_s))
 
 
+async def app_lock_page_on(adb: Any, serial: str, display: str) -> bool:
+    """Does an OEM lock page exist on this display, in front or behind something else? Only the daemon can tell; False without it."""
+    daemon = daemon_registry.live("top_activities")
+    tops = await daemon.top_activities() if daemon is not None else None
+    return any(
+        isinstance(t, dict) and str(t.get("display")) == str(display) and android_shell.is_app_lock(t.get("top")) for t in tops or []
+    )
+
+
+async def close_app_lock(adb: Any, serial: str, displays: set[str], *, timeout_s: float = 2.0) -> int:
+    """Closes the OEM lock page standing on one of `displays`; returns how many. HyperOS keeps ONE lock page and starting the locked app
+    again only raises it: a fingerprint dialog the user dismissed is not shown again (device log 2026-12-23 23:10:31: "ask again" did
+    nothing). A page that is gone is created anew by the next start, and asks. Nothing is unlocked by this: the app behind it is
+    not started. Without the daemon the page cannot be told from others and is left alone."""
+    daemon = daemon_registry.live("top_activities")
+    tops = await daemon.top_activities() if daemon is not None else None
+    closed = 0
+    for task in tops or []:
+        if isinstance(task, dict) and str(task.get("display")) in displays and android_shell.is_app_lock(task.get("top")):
+            await adb.shell(f"am stack remove {int(task['task'])}", serial=serial, timeout_s=timeout_s)
+            closed += 1
+    return closed
+
+
 async def lock_state_on_display(adb: Any, serial: str, display: str, pkg: str, *, timeout_s: float = 1.5) -> str | None:
     """What ONE display shows, for the AppLock waiter: "locked" (a lock screen is up there), "unlocked" (``pkg`` is up there and no
     lock), None (neither, or unreadable). The phone's focus is global and can sit on Display 0 while the lock still waits on a

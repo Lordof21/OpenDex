@@ -33,7 +33,7 @@ class DeviceMixin:
         flags) — each present only when the phone reports it. None: no answer / a daemon jar that does not know the command."""
         if not self.supports("battery_health"):
             return None
-        return await self._send_rpc_full("battery_health", "bat_health", timeout=4.0, quiet=True)
+        return (await self._shared_read("battery_health", "bat_health", timeout=4.0, quiet=True))[0]
 
     async def set_display_power(self, on: bool) -> bool:
         """Toggles physical display power while leaving virtual displays running."""

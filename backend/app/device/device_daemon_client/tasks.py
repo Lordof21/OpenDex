@@ -29,9 +29,11 @@ class TasksMixin:
         mode: int = 1,
         clear_bounds: bool = False,
         bounds: tuple[int, int, int, int] | None = None,
+        density: int = 0,
     ) -> bool:
         """Atomically moves a task to a target display, sets its windowing mode, places/clears
-        its bounds, and reorders focus in a single VSYNC transaction via WindowContainerTransaction.
+        its bounds, and reorders focus in a single VSYNC transaction via WindowContainerTransaction. ``density``: the one the task gets there (0: the display's own; an
+        older jar ignores it and the caller's own density write follows).
         """
         if not self.is_connected:
             return False
@@ -44,7 +46,7 @@ class TasksMixin:
         else:
             bounds_arg = "true" if clear_bounds else "false"
 
-        cmd = f"move_task_wct {task} {display} {int(mode)} {bounds_arg}"
+        cmd = f"move_task_wct {task} {display} {int(mode)} {bounds_arg}" + (f" {int(density)}" if density else "")
         res = await self._send_rpc_full(cmd, "move_task_wct", timeout=3.5)
         log.info("⚡ [OpenDexDaemon:WCT_RPC_RESULT] cmd='%s' -> response=%s", cmd, res)
         return bool(res and res.get("ok", False))
@@ -117,6 +119,16 @@ class TasksMixin:
         res = await self._send_rpc_full(f"task_reorder {task} {'front' if front else 'back'}", "task_reorder", timeout=2.5)
         return bool(res and res.get("ok", False))
 
+    async def open_task(self, task_id: int | str, bounds: tuple[int, int, int, int] | None = None) -> bool:
+        """Opens a BACKGROUND task fullscreen, or as a freeform window at ``bounds`` (Android px), through a real window transition (no intent). The only thing that drops the 0.7 surface
+        transform HyperOS leaves on a task that was a freeform window. False with an older jar or when it was refused."""
+        task = _numeric_id(task_id)
+        if task is None or not self.supports("open_task"):
+            return False
+        box = " " + ",".join(str(int(v)) for v in bounds) if bounds is not None else ""
+        res = await self._send_rpc_full(f"open_task {task}{box}", "open_task", timeout=2.5)
+        return bool(res and res.get("ok", False))
+
     async def park_task(self, task_id: int | str, display_id: int | str = 0) -> dict[str, Any] | None:
         """Moves a task onto a display AND lowers it in one daemon call, so it never shows there (the close of a window parks
         the app on the phone: a separate lowering from the PC left the closed window's frame on the phone for ~220 ms). The
@@ -182,6 +194,16 @@ class TasksMixin:
         if not str(task_id).strip().isdigit():
             return None
         return await self._read("assist_content", f"assist_content {int(task_id)}", timeout=3.0)
+
+    async def app_locks(self, packages: list[str]) -> dict[str, bool] | None:
+        """{package: does the user keep it behind the phone's app lock} — HyperOS's own list. A package it could not read is missing; None
+        when the phone has no such list we can read, or with an older jar."""
+        names = [p for p in packages if _PACKAGE_RE.fullmatch(p or "")]
+        if not names or not self.supports("app_lock_get"):
+            return None
+        resp = await self._read("app_lock_get", "app_lock_get " + " ".join(names), timeout=2.0)
+        apps = resp.get("apps") if resp and resp.get("supported") else None
+        return {str(k): v for k, v in apps.items() if isinstance(v, bool)} if isinstance(apps, dict) else None
 
     async def top_activities(self) -> list[dict[str, Any]] | None:
         """[{task, display, visible, top: "pkg/.Activity"}] of every root task."""

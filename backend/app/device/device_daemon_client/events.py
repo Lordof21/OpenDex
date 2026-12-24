@@ -10,7 +10,7 @@ if TYPE_CHECKING:
 
 from ..media_state import carry_over_art, is_stale_media_event
 from .constants import (
-    _CACHED_EVENTS, _LIVE_MEDIA_STATES, _MAX_AUTH_RESPAWNS, _PUSHED_EVENTS, _RECENT_MEDIA_S,
+    _CACHED_EVENTS, _LIVE_MEDIA_STATES, _MAX_AUTH_RESPAWNS, _JUST_PLAYED_S, _PUSHED_EVENTS, _RECENT_MEDIA_S,
     _SUBSCRIBER_EVENTS, log,
 )
 from .wire import _payload
@@ -213,7 +213,14 @@ class EventsMixin:
         now = self._clock()
         for s in sessions:
             if isinstance(s, dict) and s.get("package") and (s.get("is_playing") is True or s.get("state") in _LIVE_MEDIA_STATES):
-                self._media_live_at[str(s["package"]).lower()] = now
+                name = str(s["package"]).lower()
+                self._media_live_at[name] = now
+                playing = s.get("is_playing") is True or s.get("state") == "PLAYING"
+                # BUFFERING goes on from playing, it is no playing of its own: a PAUSED video brought to the front loads for an
+                # instant (field log 2026-12-24 18:24:02: PAUSED, BUFFERING, PAUSED in 0.3 s) and was then taken for a playing one.
+                if playing or (s.get("state") == "BUFFERING"
+                               and now - self._media_playing_at.get(name, float("-inf")) <= _JUST_PLAYED_S):
+                    self._media_playing_at[name] = now
 
     async def holds_media_session(self, package: str) -> bool | None:
         """Does ``package`` hold a live media session — playing, buffering or PAUSED? A paused video is still a session: its page,
@@ -229,6 +236,18 @@ class EventsMixin:
             return True
         live_at = self._media_live_at.get(package.lower())
         return bool(sessions) and live_at is not None and self._clock() - live_at <= _RECENT_MEDIA_S
+
+    async def media_paused(self, package: str) -> bool:
+        """True only when ``package`` surely has PAUSED media: nothing plays, nothing was seen playing in the last ``_JUST_PLAYED_S``
+        (a move or a new audio route pauses a player that is meant to go on), and a session is paused — or was a moment ago: a
+        move leaves it STOPPED for an instant."""
+        sessions = await self._sessions_of(package)
+        if not sessions or any(s.get("is_playing") is True or s.get("state") in ("PLAYING", "BUFFERING") for s in sessions):
+            return False
+        now, name = self._clock(), package.lower()
+        if now - self._media_playing_at.get(name, float("-inf")) <= _JUST_PLAYED_S:
+            return False
+        return any(s.get("state") == "PAUSED" for s in sessions) or now - self._media_live_at.get(name, float("-inf")) <= _RECENT_MEDIA_S
 
     @property
     def task_push(self) -> bool:
