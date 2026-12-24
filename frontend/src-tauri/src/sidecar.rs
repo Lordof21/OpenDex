@@ -65,6 +65,16 @@ pub fn spawn_backend(app: AppHandle) {
     spawn_backend_attempt(app, false);
 }
 
+/// Where the backend writes its logs: beside its own program on Windows (backend/app/logging_config.py), the system's place for
+/// logs elsewhere. In a development run on Windows the folder is the repository's, which this does not know.
+pub fn log_folder(app: &AppHandle) -> Option<std::path::PathBuf> {
+    if cfg!(windows) {
+        std::env::current_exe().ok()?.parent().map(|dir| dir.join("logs"))
+    } else {
+        app.path().app_log_dir().ok()
+    }
+}
+
 fn spawn_backend_attempt(app: AppHandle, is_retry: bool) {
     if is_backend_alive() {
         log::info!("[sidecar] Port 8710 zaten aktif. Sidecar calistirilmiyor.");
@@ -86,7 +96,16 @@ fn spawn_backend_attempt(app: AppHandle, is_retry: bool) {
     };
 
     // The backend watches this PID and ends itself when the shell is gone without asking (crash, Task Manager).
-    let sidecar = sidecar.env("OPENDEX_PARENT_PID", std::process::id().to_string());
+    let mut sidecar = sidecar.env("OPENDEX_PARENT_PID", std::process::id().to_string());
+    // Off Windows the bundle keeps its resources apart from its programs, and neither place may be written to.
+    if cfg!(not(windows)) {
+        if let Ok(resources) = app.path().resource_dir() {
+            sidecar = sidecar.env("OPENDEX_VENDOR_DIR", resources.join("vendor"));
+        }
+        if let Some(logs) = log_folder(&app) {
+            sidecar = sidecar.env("OPENDEX_LOG_DIR", logs);
+        }
+    }
     let (mut rx, child) = match sidecar.spawn() {
         Ok(pair) => pair,
         Err(err) => {

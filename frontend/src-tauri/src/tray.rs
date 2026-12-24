@@ -6,21 +6,22 @@ use tauri::{
     App, AppHandle, Wry,
 };
 
-use crate::{desktop, flyout, standby};
+use crate::{desktop, flyout, standby, texts::text, window_icon};
 
 pub const ID: &str = "opendex";
 
 /// The right-click menu while OpenDeX runs (standby.rs swaps in its own).
 pub fn running_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
-    let panel = MenuItem::with_id(app, "panel", "Paneli aç", true, None::<&str>)?;
-    let dex = MenuItem::with_id(app, "dex", "DeX'e geç", true, None::<&str>)?;
-    let settings = MenuItem::with_id(app, "settings", "Ayarlar", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "OpenDeX'ten çık", true, None::<&str>)?;
-    Menu::with_items(app, &[&panel, &dex, &settings, &quit])
+    let panel = MenuItem::with_id(app, "panel", text("panel"), true, None::<&str>)?;
+    let dex = MenuItem::with_id(app, "dex", text("dex"), true, None::<&str>)?;
+    let settings = MenuItem::with_id(app, "settings", text("settings"), true, None::<&str>)?;
+    let wait = MenuItem::with_id(app, "wait", text("wait"), true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", text("quit"), true, None::<&str>)?;
+    Menu::with_items(app, &[&panel, &dex, &settings, &wait, &quit])
 }
 
 pub fn build_tray(app: &App) -> tauri::Result<()> {
-    let menu = running_menu(app.handle())?;
+    let menu = running_menu(app.handle())?; // on Linux the only thing a click on the icon opens
     let mut tray = TrayIconBuilder::with_id(ID)
         .menu(&menu)
         .show_menu_on_left_click(false)
@@ -29,7 +30,8 @@ pub fn build_tray(app: &App) -> tauri::Result<()> {
             "panel" => flyout::show(app),
             "dex" => desktop::show(app, None),
             "settings" => desktop::show(app, Some("settings")),
-            "quit" => desktop::request_quit(app),
+            "wait" => desktop::request_quit(app, true),
+            "quit" => desktop::request_quit(app, false),
             "wake" => standby::wake(app, Vec::new()),
             "exit" => app.exit(0),
             _ => {}
@@ -45,9 +47,11 @@ pub fn build_tray(app: &App) -> tauri::Result<()> {
             }
         });
     // Without an icon Windows draws an empty, unclickable-looking slot.
-    if let Some(icon) = app.default_window_icon() {
-        tray = tray.icon(icon.clone());
+    if let Some(icon) = window_icon::tray_image(app.handle()) {
+        tray = tray.icon(icon).icon_as_template(cfg!(target_os = "macos"));
     }
     tray.build(app)?;
+    #[cfg(windows)]
+    window_icon::follow_theme(app.handle());
     Ok(())
 }

@@ -14,14 +14,17 @@ import { openOpenDexSettings } from '../settings/SettingsPanel.jsx';
 import { emitToShell, invokeShell, listenShell } from '../lib/tauriShell.js';
 import { inTauri } from '../lib/isTauri.js';
 import { logger } from '../lib/logger.js';
+import { useCloseAction } from '../shell/closeAction.js';
+import { sendShellTexts } from '../shell/shellTexts.js';
+import { zoomFactor } from '../shell/interfaceSize.js';
 import {
+  CLOSE_REQUEST_EVENT,
   COMMAND_EVENT,
   DESKTOP_HIDDEN_EVENT,
   DESKTOP_SHOW_EVENT,
   HELLO_EVENT,
   MIRRORED_ACTIONS,
   PANEL_HIDDEN_EVENT,
-  QUIT_ON_CLOSE_KEY,
   QUIT_REQUEST_EVENT,
   STATE_EVENT,
 } from './protocol.js';
@@ -138,7 +141,7 @@ async function leaveDesktop() {
     }
     const filled = win.maximized || win.fullscreen;   // its x / y are the box it restores to, not where it is
     patchWindow(win.id, {
-      popOutRequested: origin ? { x: origin.x + (filled ? 0 : win.x), y: origin.y + (filled ? 0 : win.y), focus: false } : true,
+      popOutRequested: origin ? { x: origin.x + (filled ? 0 : win.x * zoomFactor()), y: origin.y + (filled ? 0 : win.y * zoomFactor()), focus: false } : true,
     });
   }
 }
@@ -245,6 +248,7 @@ export function useDesktopHost(ready) {
         timer = null;
       }),
       listenShell(QUIT_REQUEST_EVENT, () => answerQuit().catch((err) => logger.warn('flyout', 'çıkış sorusu', err))),
+      listenShell(CLOSE_REQUEST_EVENT, () => useCloseAction.getState().ask()),
       listenShell(COMMAND_EVENT, (command) => {
         runCommand(command)?.catch((err) => logger.warn('flyout', `komut başarısız: ${command?.type}`, err));
       }),
@@ -256,7 +260,8 @@ export function useDesktopHost(ready) {
         openOpenDexSettings();
       }),
     ];
-    invokeShell('set_quit_on_close', { value: localStorage.getItem(QUIT_ON_CLOSE_KEY) === '1' });
+    invokeShell('set_close_action', { action: useCloseAction.getState().action });
+    sendShellTexts();
     publishSoon();
     return () => {
       clearTimeout(timer);

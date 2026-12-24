@@ -1,7 +1,8 @@
 // The main window is "the DeX desktop". Closing it keeps OpenDeX in the tray (the panel stays usable and the phone stays
-// connected) unless the user chose to quit on close; quitting is explicit (tray or panel) and leaves the tray icon (standby.rs).
+// connected) unless the user chose to quit on close; quitting is explicit (tray, panel, or the X once
+// the user chose so) and ends the process; "release the phone and wait" leaves the tray icon (standby.rs).
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::time::Duration;
 
 use tauri::{AppHandle, Emitter, Manager, Window};
@@ -19,7 +20,18 @@ const QUIT_EVENT: &str = "opendex://quit-requested";
 /// A page that does not even acknowledge in this time is hung or not up yet: quit without it.
 const QUIT_ACK_TIMEOUT: Duration = Duration::from_secs(2);
 
-static QUIT_ON_CLOSE: AtomicBool = AtomicBool::new(false);
+/// The page is asked what the X should do (the first time; afterwards the shell knows).
+const CLOSE_EVENT: &str = "opendex://close-requested";
+
+/// What the X does. HIDE until the page has said otherwise: a page that is not up cannot ask.
+static ON_CLOSE: AtomicU8 = AtomicU8::new(HIDE);
+const HIDE: u8 = 0;
+const QUIT: u8 = 1;
+const ASK: u8 = 2;
+
+/// How far "quit" goes: the whole program, or everything but the tray icon (standby.rs: the phone is released, OpenDeX waits).
+static QUIT_TO_STANDBY: AtomicBool = AtomicBool::new(false);
+static CLOSE_ACKED: AtomicBool = AtomicBool::new(false);
 static QUIT_PENDING: AtomicBool = AtomicBool::new(false);
 static QUIT_ACKED: AtomicBool = AtomicBool::new(false);
 
@@ -50,8 +62,23 @@ fn announce(app: &AppHandle) {
     let _ = app.emit_to(crate::flyout::LABEL, VISIBLE_EVENT, desktop_visible(app.clone()));
 }
 
-/// The user wants to leave OpenDeX: the page answers with finish_quit or cancel_quit.
-pub fn request_quit(app: &AppHandle) {
+/// Hidden or behind something: in front. In front already: away (the system shortcut).
+pub fn toggle(app: &AppHandle) {
+    let in_front = app
+        .get_webview_window(MAIN)
+        .map(|w| w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false))
+        .unwrap_or(false);
+    if in_front {
+        hide(app);
+    } else {
+        show(app, None);
+        bring_to_front(app.clone(), MAIN.into());
+    }
+}
+
+/// The user wants to leave OpenDeX: the page answers with finish_quit or cancel_quit. `standby`: the tray icon stays.
+pub fn request_quit(app: &AppHandle, standby: bool) {
+    QUIT_TO_STANDBY.store(standby, Ordering::SeqCst);
     crate::flyout::hide(app);
     let Some(window) = app.get_webview_window(MAIN) else {
         return quit(app);
@@ -75,13 +102,17 @@ pub fn request_quit(app: &AppHandle) {
     });
 }
 
-/// Quitting stops everything but the tray icon (standby.rs); "Tamamen kapat" there ends the process.
 fn quit(app: &AppHandle) {
-    crate::standby::enter(app);
+    if QUIT_TO_STANDBY.load(Ordering::SeqCst) {
+        crate::standby::enter(app);
+    } else {
+        crate::standby::leave(app);
+    }
 }
 
 /// A fresh start after standby: no question is on screen any more.
 pub fn reset_quit() {
+    ON_CLOSE.store(HIDE, Ordering::SeqCst); // the new page says what the X does
     QUIT_PENDING.store(false, Ordering::SeqCst);
     QUIT_ACKED.store(false, Ordering::SeqCst);
 }
@@ -89,10 +120,10 @@ pub fn reset_quit() {
 pub fn on_window_event(window: &Window, event: &tauri::WindowEvent) {
     if let tauri::WindowEvent::CloseRequested { api, .. } = event {
         api.prevent_close();
-        if QUIT_ON_CLOSE.load(Ordering::SeqCst) {
-            request_quit(window.app_handle());
-        } else {
-            hide(window.app_handle());
+        match ON_CLOSE.load(Ordering::SeqCst) {
+            QUIT => request_quit(window.app_handle(), false),
+            ASK => ask_what_close_means(window.app_handle()),
+            _ => hide(window.app_handle()),
         }
     }
 }
@@ -112,14 +143,38 @@ pub fn desktop_visible(app: AppHandle) -> bool {
     app.get_webview_window(MAIN).and_then(|w| w.is_visible().ok()).unwrap_or(false)
 }
 
-#[tauri::command]
-pub fn set_quit_on_close(value: bool) {
-    QUIT_ON_CLOSE.store(value, Ordering::SeqCst);
+/// The page shows the question and then calls hide_desktop or quit_app. A page that does not answer at all is hung: hide.
+fn ask_what_close_means(app: &AppHandle) {
+    CLOSE_ACKED.store(false, Ordering::SeqCst);
+    let _ = app.emit_to(MAIN, CLOSE_EVENT, ());
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(QUIT_ACK_TIMEOUT);
+        if !CLOSE_ACKED.load(Ordering::SeqCst) {
+            hide(&app);
+        }
+    });
 }
 
 #[tauri::command]
-pub fn quit_app(app: AppHandle) {
-    request_quit(&app);
+pub fn close_ack() {
+    CLOSE_ACKED.store(true, Ordering::SeqCst);
+}
+
+/// "tray", "quit", or anything else: ask.
+#[tauri::command]
+pub fn set_close_action(action: String) {
+    let value = match action.as_str() {
+        "tray" => HIDE,
+        "quit" => QUIT,
+        _ => ASK,
+    };
+    ON_CLOSE.store(value, Ordering::SeqCst);
+}
+
+#[tauri::command]
+pub fn quit_app(app: AppHandle, standby: Option<bool>) {
+    request_quit(&app, standby.unwrap_or(false));
 }
 
 #[tauri::command]

@@ -13,6 +13,7 @@ import { t } from '../i18n/index.js';
 
 export const PRESENCE_EVENT = 'opendex://presence';
 export const DEFAULT_PANIC_HOTKEY = 'ctrl_alt_shift_h';
+export const DEFAULT_SHOW_HOTKEY = 'ctrl_alt_shift_o';
 
 let paused = false;
 let before = null; // what was muted before the pause, to put back exactly that
@@ -33,7 +34,17 @@ export function applyPresence({ away, panic }, settings = getLiveSettings()) {
   api.post('/api/system/away', { away: paused }).catch((err) => logger.warn('presence', 'akış duraklatılamadı', err));
 }
 
-export function useAway(ready, panicHotkey) {
+/** A system-wide key, held by the shell; said once when another program already has it. */
+function useHotkey(ready, command, combo, taken) {
+  useEffect(() => {
+    if (!ready || !inTauri()) return;
+    invokeShell(command, { combo }).then((ok) => {
+      if (ok === false) useSystemStore.getState().pushToast(t(taken), { tone: 'warning' });
+    });
+  }, [ready, command, combo, taken]);
+}
+
+export function useAway(ready, panicHotkey, showHotkey) {
   useEffect(() => {
     if (!ready || !inTauri()) return undefined;
     // A page that was reloaded while away must not leave the backend paused.
@@ -41,11 +52,6 @@ export function useAway(ready, panicHotkey) {
     return listenShell(PRESENCE_EVENT, (report) => applyPresence(report || {}));
   }, [ready]);
 
-  useEffect(() => {
-    if (!ready || !inTauri()) return;
-    const combo = panicHotkey || DEFAULT_PANIC_HOTKEY;
-    invokeShell('set_panic_hotkey', { combo }).then((ok) => {
-      if (ok === false) useSystemStore.getState().pushToast(t('presence.hotkey_taken'), { tone: 'warning' });
-    });
-  }, [ready, panicHotkey]);
+  useHotkey(ready, 'set_panic_hotkey', panicHotkey || DEFAULT_PANIC_HOTKEY, 'presence.hotkey_taken');
+  useHotkey(ready, 'set_show_hotkey', showHotkey || DEFAULT_SHOW_HOTKEY, 'keys.show_taken');
 }

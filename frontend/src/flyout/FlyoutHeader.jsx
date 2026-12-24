@@ -1,6 +1,6 @@
 // The same on every tab: which phone, over what link, the one primary action (DeX) and the ⋯ menu.
 import React, { useRef, useState } from 'react';
-import { ChevronDown, Download, Ellipsis, LayoutDashboard, Power, Settings, Settings2, Smartphone, Unplug } from 'lucide-react';
+import { ChevronDown, Coffee, Download, Ellipsis, LayoutDashboard, Power, Settings, Settings2, Smartphone, Unplug } from 'lucide-react';
 import { useSystemStore } from '../state/systemStore.js';
 import { useUpdatesStore } from '../updates/updatesStore.js';
 import { hasUpdateBadge } from '../updates/updatesModel.js';
@@ -15,7 +15,7 @@ import { t } from '../i18n/index.js';
 import { UPDATES_PACKAGE } from '../window/updatesWindow.js';
 import { useFlyoutStore } from './flyoutStore.js';
 import { sendCommand } from './desktopMirror.js';
-import { QUIT_ON_CLOSE_KEY } from './protocol.js';
+import { useCloseAction } from '../shell/closeAction.js';
 import { headerLine } from './flyoutModel.js';
 import { motion } from 'framer-motion';
 
@@ -94,18 +94,13 @@ function MoreMenu({ connected }) {
   const [open, setOpen] = useState(false);
   const wrap = useRef(null);
   const hasUpdate = useUpdatesStore((s) => hasUpdateBadge(s.snap));
-  const [quitOnClose, setQuitOnClose] = useState(() => localStorage.getItem(QUIT_ON_CLOSE_KEY) === '1');
+  const quitOnClose = useCloseAction((s) => s.action === 'quit');
   useDismiss(() => setOpen(false), { inside: [wrap], enabled: open, closeOn: ['blur'] });
   const pick = (action) => () => {
     setOpen(false);
     action();
   };
-  const toggleQuitOnClose = () => {
-    const next = !quitOnClose;
-    localStorage.setItem(QUIT_ON_CLOSE_KEY, next ? '1' : '0');
-    setQuitOnClose(next);
-    invokeShell('set_quit_on_close', { value: next });
-  };
+  const toggleQuitOnClose = () => useCloseAction.getState().choose(quitOnClose ? 'tray' : 'quit');
 
   return (
     <div ref={wrap} className="relative">
@@ -125,7 +120,8 @@ function MoreMenu({ connected }) {
           {connected && <MenuItem icon={<Unplug className="size-3.5" />} label={t('flyout.baglantiyi_kes')} onClick={pick(disconnectPhone)} />}
           <MenuSeparator />
           <MenuItem label={t('flyout.carpiyla_cik')} active={quitOnClose} aria-checked={quitOnClose} onClick={toggleQuitOnClose} />
-          <MenuItem icon={<Power className="size-3.5" />} label={t('flyout.opendexten_cik')} destructive onClick={pick(() => invokeShell('quit_app'))} />
+          <MenuItem icon={<Coffee className="size-3.5" />} label={t('shell.wait')} onClick={pick(() => invokeShell('quit_app', { standby: true }))} />
+          <MenuItem icon={<Power className="size-3.5" />} label={t('flyout.opendexten_cik')} destructive onClick={pick(() => invokeShell('quit_app', { standby: false }))} />
         </MenuSurface>
       )}
     </div>

@@ -7,18 +7,27 @@
 
 mod app_links;
 mod capture;
+#[cfg(not(windows))]
+mod clipboard;
 mod desktop;
 mod files;
 mod flyout;
 mod gpu;
+mod open_place;
+#[cfg(not(windows))]
+mod hotkeys;
 mod launch;
 mod pip_edges;
 mod pip_ghost;
+mod platform;
 mod pointer;
 mod presence;
 mod restart;
+#[cfg(unix)]
+mod shell_link;
 mod sidecar;
 mod standby;
+mod texts;
 mod taskbar;
 mod tray;
 mod webview_memory;
@@ -29,13 +38,18 @@ use tauri::Manager;
 
 fn main() {
     app_links::claim_shell_identity(); // before the first window exists
+    #[cfg(target_os = "linux")]
+    platform::prefer_x11();
     // Before anything can create a webview: the user's graphics-card choice becomes a WebView2 switch (gpu.rs).
     gpu::apply_saved_preference();
     let args: Vec<String> = std::env::args().skip(1).collect();
     if launch::parse(&args).is_some() {
         launch::allow_foreground(); // OpenDeX may already be running: it opens the window, this process hands over its turn
     }
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(not(windows))]
+    let builder = builder.plugin(tauri_plugin_global_shortcut::Builder::new().build());
+    builder
         // First: a second launch hands its request (an app shortcut, "Send to") to the running app, or just brings it
         // forward (it may be sitting in the tray).
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
@@ -63,6 +77,7 @@ fn main() {
         // The webview obtains the backend's API token over IPC (apiToken.js), never over HTTP.
         // File manager: the shell token + native pickers (files.rs) — the only way a PC path outside the roots is vouched for.
         .invoke_handler(tauri::generate_handler![
+            platform::platform_info,
             webview_memory::webview_memory_level,
             pip_ghost::pip_ghost_show,
             pip_ghost::pip_ghost_hide,
@@ -80,7 +95,8 @@ fn main() {
             desktop::show_desktop,
             desktop::hide_desktop,
             desktop::desktop_visible,
-            desktop::set_quit_on_close,
+            desktop::set_close_action,
+            desktop::close_ack,
             desktop::quit_app,
             desktop::quit_ack,
             desktop::finish_quit,
@@ -94,6 +110,10 @@ fn main() {
             app_links::set_send_to,
             app_links::identify_app_window,
             presence::set_panic_hotkey,
+            presence::set_show_hotkey,
+            texts::set_shell_texts,
+            open_place::open_network_settings,
+            open_place::open_log_folder,
             win_toasts::win_toast_show,
             win_toasts::win_toast_remove,
             win_toasts::win_toast_clear,
@@ -114,7 +134,13 @@ fn main() {
             standby::standby_exit
         ])
         .setup(move |app| {
+            texts::load(app.handle());
             tray::build_tray(app)?;
+            #[cfg(not(windows))]
+            {
+                clipboard::init();
+                shell_link::serve(app.handle());
+            }
             sidecar::init(app.handle());
             sidecar::spawn_backend(app.handle().clone());
             if let Err(err) = flyout::window(app.handle()) {
@@ -154,6 +180,19 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("error while running OpenDeX")
         .run(|_app, event| {
+            // macOS: a click on the Dock icon while no window is open, an app shortcut, "Open With".
+            #[cfg(target_os = "macos")]
+            match &event {
+                tauri::RunEvent::Reopen { has_visible_windows: false, .. } => {
+                    if standby::active() {
+                        standby::wake(_app, Vec::new());
+                    } else {
+                        desktop::show(_app, None);
+                    }
+                }
+                tauri::RunEvent::Opened { urls } => launch::receive_urls(_app, urls),
+                _ => {}
+            }
             // In standby every window is gone on purpose; only an explicit exit (with a code) ends the process.
             if let tauri::RunEvent::ExitRequested { api, code: None, .. } = event {
                 if standby::active() {

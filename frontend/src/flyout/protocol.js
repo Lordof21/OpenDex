@@ -33,6 +33,5 @@ export const QUIT_REQUEST_EVENT = 'opendex://quit-requested';
 export const DESKTOP_VISIBLE_EVENT = 'opendex://desktop-visible';
 /** Shell → panel: it came on screen (true) or left it (false). */
 export const PANEL_VISIBILITY_EVENT = 'opendex://flyout-visibility';
-
-/** localStorage: "closing the window quits" (default: it stays in the tray). */
-export const QUIT_ON_CLOSE_KEY = 'opendex-quit-on-close';
+/** Shell → main window: the X was clicked and nobody has said yet what it does (shell/closeAction.js). */
+export const CLOSE_REQUEST_EVENT = 'opendex://close-requested';

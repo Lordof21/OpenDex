@@ -1,11 +1,15 @@
 // Is anybody at the PC? Windows tells the (maybe hidden) main window when the session is locked or the machine sleeps, and the
 // panic key hides OpenDeX at once. The shell only watches and hides; the page decides what pauses (frontend/src/presence/).
 
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
+
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "macos")]
+mod mac;
 
 const MAIN: &str = "main";
 const PRESENCE_EVENT: &str = "opendex://presence";
@@ -110,7 +114,24 @@ pub fn end_panic(app: &AppHandle) -> bool {
     true
 }
 
-/// (modifiers, virtual key) of a panic key setting; None for "off" or anything else.
+#[cfg(not(windows))]
+fn keys_of(combo: &str) -> Option<&'static crate::hotkeys::Keys> {
+    use crate::hotkeys::Keys;
+    const H: Keys = Keys { accelerator: "Ctrl+Alt+Shift+H", trigger: "CTRL+ALT+SHIFT+h", description: "Hide OpenDeX at once" };
+    const F12: Keys = Keys { accelerator: "Ctrl+Shift+F12", trigger: "CTRL+SHIFT+F12", description: "Hide OpenDeX at once" };
+    const O: Keys = Keys { accelerator: "Ctrl+Alt+Shift+O", trigger: "CTRL+ALT+SHIFT+o", description: "Show or hide OpenDeX" };
+    const F11: Keys = Keys { accelerator: "Ctrl+Shift+F11", trigger: "CTRL+SHIFT+F11", description: "Show or hide OpenDeX" };
+    match combo {
+        "ctrl_alt_shift_h" => Some(&H),
+        "ctrl_shift_f12" => Some(&F12),
+        "ctrl_alt_shift_o" => Some(&O),
+        "ctrl_shift_f11" => Some(&F11),
+        _ => None,
+    }
+}
+
+/// (modifiers, virtual key) of a hotkey setting; None for "off" or anything else.
+#[cfg(any(windows, test))]
 fn hotkey_of(combo: &str) -> Option<(u32, u32)> {
     const ALT: u32 = 0x1;
     const CONTROL: u32 = 0x2;
@@ -119,51 +140,60 @@ fn hotkey_of(combo: &str) -> Option<(u32, u32)> {
     match combo {
         "ctrl_alt_shift_h" => Some((CONTROL | ALT | SHIFT | NOREPEAT, b'H' as u32)),
         "ctrl_shift_f12" => Some((CONTROL | SHIFT | NOREPEAT, 0x7B)),
+        "ctrl_alt_shift_o" => Some((CONTROL | ALT | SHIFT | NOREPEAT, b'O' as u32)),
+        "ctrl_shift_f11" => Some((CONTROL | SHIFT | NOREPEAT, 0x7A)),
         _ => None,
     }
 }
 
-static REGISTERED: AtomicUsize = AtomicUsize::new(0);
-const HOTKEY_ID: i32 = 0x0D37;
+/// A system-wide shortcut the user chose: where it is registered and what it does.
+#[derive(Clone, Copy)]
+pub struct Slot {
+    id: i32,
+    #[cfg_attr(windows, allow(dead_code))]
+    name: &'static str,
+    action: fn(&AppHandle),
+}
+const PANIC: Slot = Slot { id: 0x0D37, name: "panic", action: toggle_panic };
+/// Brings OpenDeX in front, or puts it away. (While OpenDeX waits in the tray, standby.rs holds a shortcut of its own.)
+const SHOW: Slot = Slot { id: 0x0D39, name: "show", action: crate::desktop::toggle };
+const SLOTS: [Slot; 2] = [PANIC, SHOW];
 
-/// Registers the chosen panic key (or none). False when another program holds it.
-#[tauri::command]
-pub fn set_panic_hotkey(app: AppHandle, combo: String) -> bool {
+/// Registers the chosen keys (or none) for `slot`. False when another program holds them.
+fn hold(app: &AppHandle, slot: Slot, combo: &str) -> bool {
     #[cfg(windows)]
     {
         use windows::Win32::UI::Input::KeyboardAndMouse::{RegisterHotKey, UnregisterHotKey, HOT_KEY_MODIFIERS};
-        let Some(hwnd) = win::main_window(&app) else {
+        let Some(hwnd) = win::main_window(app) else {
             return false;
         };
-        if REGISTERED.swap(0, Ordering::SeqCst) != 0 {
-            unsafe {
-                let _ = UnregisterHotKey(Some(hwnd), HOTKEY_ID);
+        unsafe {
+            let _ = UnregisterHotKey(Some(hwnd), slot.id); // fails harmlessly when it was not held
+            match hotkey_of(combo) {
+                Some((modifiers, key)) => RegisterHotKey(Some(hwnd), slot.id, HOT_KEY_MODIFIERS(modifiers), key).is_ok(),
+                None => true,
             }
         }
-        let Some((modifiers, key)) = hotkey_of(&combo) else {
-            return true;
-        };
-        let ok = unsafe { RegisterHotKey(Some(hwnd), HOTKEY_ID, HOT_KEY_MODIFIERS(modifiers), key) }.is_ok();
-        REGISTERED.store(ok as usize, Ordering::SeqCst);
-        ok
     }
     #[cfg(not(windows))]
-    {
-        let _ = (app, combo);
-        false
-    }
+    crate::hotkeys::set(app, slot.name, keys_of(combo), slot.action)
 }
 
-/// The main window is going away (standby): its hotkey goes with it and privacy mode is over.
+#[tauri::command]
+pub fn set_panic_hotkey(app: AppHandle, combo: String) -> bool {
+    hold(&app, PANIC, &combo)
+}
+
+#[tauri::command]
+pub fn set_show_hotkey(app: AppHandle, combo: String) -> bool {
+    hold(&app, SHOW, &combo)
+}
+
+/// The main window is going away (standby): its hotkeys go with it and privacy mode is over.
 pub fn reset(app: &AppHandle) {
     end_panic(app);
-    #[cfg(windows)]
-    if REGISTERED.swap(0, Ordering::SeqCst) != 0 {
-        if let Some(hwnd) = win::main_window(app) {
-            unsafe {
-                let _ = windows::Win32::UI::Input::KeyboardAndMouse::UnregisterHotKey(Some(hwnd), HOTKEY_ID);
-            }
-        }
+    for slot in SLOTS {
+        hold(app, slot, "off");
     }
     let presence = app.state::<Presence>();
     *presence.0.lock().unwrap() = State::default();
@@ -173,8 +203,10 @@ pub fn reset(app: &AppHandle) {
 pub fn watch(app: &AppHandle) {
     #[cfg(windows)]
     win::watch(app);
-    #[cfg(not(windows))]
-    let _ = app;
+    #[cfg(target_os = "macos")]
+    mac::watch(app);
+    #[cfg(target_os = "linux")]
+    linux::watch(app);
 }
 
 #[cfg(windows)]
@@ -188,7 +220,7 @@ mod win {
         WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
     };
 
-    use super::{change, toggle_panic, Change};
+    use super::{change, Change};
 
     const SUBCLASS_ID: usize = 0x0D37;
 
@@ -224,7 +256,11 @@ mod win {
             WM_POWERBROADCAST if code == PBT_APMRESUMEAUTOMATIC || code == PBT_APMRESUMESUSPEND => {
                 change(app, Change::Asleep(false))
             }
-            WM_HOTKEY if wparam.0 == super::HOTKEY_ID as usize => toggle_panic(app),
+            WM_HOTKEY => {
+                if let Some(slot) = super::SLOTS.iter().find(|slot| slot.id as usize == wparam.0) {
+                    (slot.action)(app);
+                }
+            }
             _ => {}
         }
         DefSubclassProc(hwnd, message, wparam, lparam)
@@ -245,7 +281,9 @@ mod tests {
     }
 
     #[test]
-    fn knows_its_two_keys_and_off() {
+    fn knows_its_keys_and_off() {
+        assert_eq!(hotkey_of("ctrl_alt_shift_o"), Some((0x4007, 0x4F)));
+        assert_eq!(hotkey_of("ctrl_shift_f11"), Some((0x4006, 0x7A)));
         assert_eq!(hotkey_of("ctrl_alt_shift_h"), Some((0x4007, 0x48)));
         assert_eq!(hotkey_of("ctrl_shift_f12"), Some((0x4006, 0x7B)));
         assert_eq!(hotkey_of("off"), None);
