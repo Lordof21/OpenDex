@@ -32,7 +32,7 @@ let known = [];
 let seq = 0;
 
 /** The backend's device state, as `devices_changed` delivers it. */
-function pushState({ devices = [], activeSerial = null, phase = activeSerial ? 'ready' : null, paused = false, switching = false } = {}) {
+function pushState({ devices = [], activeSerial = null, phase = activeSerial ? 'ready' : null, paused = false, switching = false, lookingFor = null } = {}) {
   seq += 1;
   act(() => applyDeviceState({
     devices: devices.map((d) => ({ ...d, is_active: d.serial === activeSerial })),
@@ -41,6 +41,7 @@ function pushState({ devices = [], activeSerial = null, phase = activeSerial ? '
     session: phase,
     auto_connect_paused: paused,
     switching,
+    looking_for: lookingFor,
     seq,
   }));
 }
@@ -258,11 +259,26 @@ describe('Connect dialog', () => {
     const saved = within(mine).getByRole('region', { name: 'Kayıtlı Cihazlar' });
     expect(within(saved).getByText('Pixel 8')).toBeInTheDocument();
     expect(within(saved).getByText('Galaxy Tab')).toBeInTheDocument();
-    expect(within(mine).getByText('USB ile bağlan')).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Yeni cihaz ekle' })).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'Yeni cihaz ekle' })).getByRole('status')).toHaveTextContent('Telefon göründü');
 
     fireEvent.click(within(mine).getByRole('button', { name: 'Bağlan' }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/device/bind', { serial: 'ZY22' }));
+  });
+
+  it('a plugged-in phone that waits for permission is not called connectable: the user is told to look at it', async () => {
+    pushState({ devices: [{ ...USB, state: 'unauthorized', android_id: null }] });
+    render(<ConnectDialog open onClose={() => {}} />);
+    await act(async () => {});
+    expect(within(screen.getByRole('region', { name: 'Yeni cihaz ekle' })).getByRole('status')).toHaveTextContent('Telefonuna bak');
+  });
+
+  it('names the paired phone it is waiting for, and "Durdur" pauses connecting', async () => {
+    pushState({ lookingFor: 'POCO X7 Pro' });
+    render(<ConnectDialog open onClose={() => {}} />);
+    await act(async () => {});
+    expect(screen.getByText('POCO X7 Pro aranıyor')).toBeInTheDocument();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Durdur' })));
+    expect(api.post).toHaveBeenCalledWith('/api/device/auto-connect/pause');
   });
 
   it('a saved device reached only over USB says to plug it in instead of offering a dead button', async () => {
@@ -276,6 +292,6 @@ describe('Connect dialog', () => {
 it('the device state carries the session flags into the store', () => {
   pushState({ devices: [USB], paused: true, switching: false });
   expect(useSystemStore.getState().deviceSession).toEqual({
-    phase: null, activeSerial: null, activeAndroidId: null, autoConnectPaused: true, switching: false,
+    phase: null, activeSerial: null, activeAndroidId: null, autoConnectPaused: true, switching: false, lookingFor: null,
   });
 });

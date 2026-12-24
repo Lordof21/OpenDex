@@ -54,7 +54,7 @@ function Body({ assessment, answer }) {
       className="h-auto w-full flex-col items-start gap-0.5 whitespace-normal py-2.5 text-left"
     >
       <span className="flex items-center gap-1.5 text-[12px]"><Hash className="size-3.5" aria-hidden="true" />{t('wifisafety.act_pair')}</span>
-      <span className="pl-5 text-[10.5px] font-normal opacity-85">{pairOk ? t('wifisafety.act_pair_hint') : t('wifisafety.act_pair_unavailable')}</span>
+      <span className="pl-5 text-[11px] font-normal opacity-85">{pairOk ? t('wifisafety.act_pair_hint') : t('wifisafety.act_pair_unavailable')}</span>
     </Button>
   );
 
@@ -96,7 +96,7 @@ function Body({ assessment, answer }) {
             <Lock className="size-3 text-muted-foreground" aria-hidden="true" />
             {t(safe ? 'wifisafety.risk_title_safe' : 'wifisafety.risk_title')}
           </h3>
-          <p className="mt-1 text-[10.5px] leading-relaxed text-muted-foreground">{t(safe ? 'wifisafety.risk_body_safe' : 'wifisafety.risk_body')}</p>
+          <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">{t(safe ? 'wifisafety.risk_body_safe' : 'wifisafety.risk_body')}</p>
         </div>
       </section>
 
@@ -109,7 +109,7 @@ function Body({ assessment, answer }) {
               className="h-auto w-full flex-col items-start gap-0.5 whitespace-normal py-2.5 text-left"
             >
               <span className="text-[12px]">{t('wifisafety.act_continue_safe')}</span>
-              <span className="text-[10.5px] font-normal opacity-85">{t('wifisafety.act_continue_safe_hint')}</span>
+              <span className="text-[11px] font-normal opacity-85">{t('wifisafety.act_continue_safe_hint')}</span>
             </Button>
             {pairButton}
           </>
@@ -118,7 +118,7 @@ function Body({ assessment, answer }) {
             {pairButton}
             <div className="flex flex-col gap-2 rounded-2xl border border-border/70 bg-card p-3 shadow-xs">
               {danger && (
-                <label className="flex cursor-pointer items-start gap-2 text-[10.5px] leading-snug text-foreground">
+                <label className="flex cursor-pointer items-start gap-2 text-[11px] leading-snug text-foreground">
                   <input
                     type="checkbox"
                     checked={acknowledged}
@@ -135,7 +135,7 @@ function Body({ assessment, answer }) {
                 className="h-auto w-full flex-col items-start gap-0.5 whitespace-normal py-2 text-left"
               >
                 <span className="text-[11.5px]">{t('wifisafety.act_continue')}</span>
-                <span className="text-[10.5px] font-normal opacity-80">{t('wifisafety.act_continue_hint')}</span>
+                <span className="text-[11px] font-normal opacity-80">{t('wifisafety.act_continue_hint')}</span>
               </Button>
             </div>
           </>
@@ -144,7 +144,7 @@ function Body({ assessment, answer }) {
         <Button variant="ghost" size="sm" autoFocus={!safe && !pairOk} onClick={() => answer('cancel')} className="w-full">
           {t('wifisafety.act_cancel')}
         </Button>
-        <p className="px-0.5 text-center text-[10.5px] leading-snug text-muted-foreground">{t('wifisafety.privacy')}</p>
+        <p className="px-0.5 text-center text-[11px] leading-snug text-muted-foreground">{t('wifisafety.privacy')}</p>
       </div>
     </div>
   );

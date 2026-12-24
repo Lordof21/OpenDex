@@ -39,7 +39,7 @@ function Body({ port, answer }) {
           <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="mt-px size-4 shrink-0 cursor-pointer accent-status-active" />
           <span>
             <span className="block font-semibold">{t('wifisafety.exit_remember')}</span>
-            <span className="block text-[10.5px] text-muted-foreground">{t('wifisafety.exit_remember_note')}</span>
+            <span className="block text-[11px] text-muted-foreground">{t('wifisafety.exit_remember_note')}</span>
           </span>
         </label>
 

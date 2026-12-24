@@ -7,6 +7,7 @@ import Button from '../ui/Button.jsx';
 import { api } from '../lib/api.js';
 import { cn } from '../lib/utils.js';
 import { Z_INDEX } from '../ui/zIndex.js';
+import { useSetupStore } from '../setup/setupModel.js';
 import { useSystemStore } from '../state/systemStore.js';
 import { isWirelessLink, statusFromDevices } from './connectionStatus.js';
 import { t } from '../i18n/index.js';
@@ -23,6 +24,7 @@ const wirelessSerial = (s) => (
 );
 
 export default function HotspotBandHint() {
+  const firstSession = useSetupStore((s) => s.firstSession);
   const serial = useSystemStore(wirelessSerial);
   const [step, setStep] = useState(null);          // null (hidden) | 'ask' | 'steps'
   const [opening, setOpening] = useState(false);
@@ -45,7 +47,7 @@ export default function HotspotBandHint() {
     return () => { stale = true; };
   }, [serial]);
 
-  if (!step) return null;
+  if (!step || firstSession) return null;
 
   const close = () => {
     if (serial) later.current.add(serial);
@@ -87,7 +89,7 @@ export default function HotspotBandHint() {
                 <li>{t('wireless.hotspot_band_step_restart')}</li>
                 <li>{t('wireless.hotspot_band_step_rejoin')}</li>
               </ol>
-              <p className="mt-2 text-[10.5px] leading-snug text-muted-foreground">{t('wireless.hotspot_band_steps_note')}</p>
+              <p className="mt-2 text-[11px] leading-snug text-muted-foreground">{t('wireless.hotspot_band_steps_note')}</p>
             </>
           )}
         </div>

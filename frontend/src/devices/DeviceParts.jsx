@@ -54,7 +54,7 @@ export function LinkChip({ link, className }) {
   return (
     <span
       className={cn(
-        'inline-flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-px text-[10px] font-semibold',
+        'inline-flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-px text-[11px] font-semibold',
         link.state === 'device' ? 'bg-foreground/[0.06] text-foreground/75' : 'bg-transparent text-muted-foreground/70 ring-1 ring-border/60',
         className,
       )}
@@ -167,7 +167,7 @@ export function PortChip({ port, onChange, disabled }) {
           if (e.key === 'Enter') commit();
         }}
         className={cn(
-          'h-5 w-14 rounded-full border bg-background px-1 text-center font-mono text-[10.5px] tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          'h-5 w-14 rounded-full border bg-background px-1 text-center font-mono text-[11px] tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring',
           valid(draft) ? 'border-border' : 'border-destructive',
         )}
       />
@@ -182,7 +182,7 @@ export function PortChip({ port, onChange, disabled }) {
         setEditing(true);
       }}
       data-tooltip={t('devices.port_tip')}
-      className="inline-flex h-5 shrink-0 cursor-pointer items-center gap-1 rounded-full px-1.5 font-mono text-[10.5px] tabular-nums text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
+      className="inline-flex h-5 shrink-0 cursor-pointer items-center gap-1 rounded-full px-1.5 font-mono text-[11px] tabular-nums text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
     >
       {t('devices.port_value', { port })}
       <Pencil className="size-2.5" />
@@ -234,7 +234,7 @@ export function InlineNote({ note, className }) {
           transition={{ duration: 0.12 }}
           className="overflow-hidden"
         >
-          <span className={cn('mt-1.5 flex items-start gap-1.5 rounded-2xl border px-3 py-2 text-[10.5px] leading-snug', style.cls, className)}>
+          <span className={cn('mt-1.5 flex items-start gap-1.5 rounded-2xl border px-3 py-2 text-[11px] leading-snug', style.cls, className)}>
             <Icon className={cn('mt-px size-3 shrink-0', style.iconCls)} />
             <span className="min-w-0 break-words">{note.text}</span>
           </span>

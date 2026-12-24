@@ -30,6 +30,7 @@ const STATUS = {
   switching: () => [t('devices.status_switching'), 'info'],
   reconnecting: () => [t('devices.status_reconnecting'), 'warning'],
   unauthorized: () => [t('devices.status_unauthorized'), 'warning'],
+  'no-permission': () => [t('devices.status_no_permission'), 'warning'],
   offline: () => [t('devices.status_offline'), 'muted'],
   discovered: () => [t('devices.status_discovered'), 'success'],
 };
@@ -63,6 +64,7 @@ export const PRIMARY_LABEL = {
 
 export const HINT_TEXT = {
   unauthorized: () => t('devices.hint_unauthorized'),
+  'no-permission': () => t('devices.hint_no_permission'),
   offline: () => t('devices.hint_offline'),
   'plug-usb': () => t('devices.hint_plug_usb'),
 };

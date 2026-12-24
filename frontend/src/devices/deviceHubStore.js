@@ -212,6 +212,11 @@ export const useDeviceHubStore = create((set, get) => {
       });
     },
 
+    /** "Durdur" next to "… aranıyor": nothing connects by itself until the user picks a phone. */
+    async stopLooking() {
+      await api.post('/api/device/auto-connect/pause').catch(() => toast(t('devices.error_connect'), 'error'));
+    },
+
     /** Oturumu bitir; backend otomatik bağlanmayı duraklatır ve "Cihaz bağla" penceresi kayıtlılarla açılır. */
     async disconnect(group) {
       if (!(await usePortExitStore.getState().ask())) return false;   // the 5555 port: the user decides, or gives up

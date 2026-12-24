@@ -100,7 +100,8 @@ describe('teklif', () => {
     window.__TAURI_INTERNALS__ = {};
     render(<AdbSetupPanel />);
     expect(await screen.findByRole('button', { name: /Resmi sayfayı aç/ })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Otomatik kur/ })).toBeNull();
+    // the first paint offers both until the snapshot says Google has no package for this system: wait for it (a slow runner sees the first paint)
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Otomatik kur/ })).toBeNull());
     expect(screen.getByRole('button', { name: /Kurulu olanı seç/ })).toBeTruthy();
   });
 

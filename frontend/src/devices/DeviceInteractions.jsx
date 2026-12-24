@@ -263,7 +263,7 @@ function MenuRow({ item, onPick }) {
       <Icon className={cn('size-3.5 shrink-0', !item.destructive && 'text-muted-foreground')} strokeWidth={2} />
       <span className="min-w-0 flex-1">
         <span className="block truncate">{spec.label()}</span>
-        {reason && <span className="block truncate text-[10.5px] font-normal text-muted-foreground">{reason}</span>}
+        {reason && <span className="block truncate text-[11px] font-normal text-muted-foreground">{reason}</span>}
       </span>
     </button>
   );

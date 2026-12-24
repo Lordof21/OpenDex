@@ -1,38 +1,40 @@
-import React, { useEffect, useState, useRef, useCallback } from 'react';
+// "Yeni cihaz ekle": the ways to bring a phone in, easiest first.
+//
+//   Kabloyla başla (önerilen)   the steps on the phone + what this computer sees on the cable right now
+//   Kablosuz                    QR code · 6-digit code · go on without the cable (5555)
+//
+// No shell of its own: the title and the close button belong to the window (devices/ConnectDialog.jsx).
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, LayoutGroup, motion } from 'framer-motion';
 import QRCode from 'qrcode';
-import {
-  QrCode,
-  Hash,
-  CheckCircle2,
-  ArrowRight,
-  RefreshCw,
-  Zap,
-  AlertCircle,
-  ShieldCheck,
-  ChevronDown,
-  Wifi,
-  Smartphone,
-  RotateCw,
-  AlertTriangle,
-} from 'lucide-react';
+import { AlertTriangle, ArrowRight, Cable, CheckCircle2, Hash, QrCode, RefreshCw, RotateCw, Smartphone, Wifi, Zap } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { useSystemStore } from '../state/systemStore.js';
 import { cn } from '../lib/utils.js';
 import { isWirelessLink } from './connectionStatus.js';
+import { usePairingStore } from './pairingStore.js';
 import { useDeviceHubStore } from '../devices/deviceHubStore.js';
 import { useWifiSafetyStore } from '../devices/wifiSafety/wifiSafetyStore.js';
 import { isPlainTcpPort } from '../devices/wifiSafety/wifiSafetyModel.js';
+import { inTauri } from '../lib/isTauri.js';
+import { invokeShell } from '../lib/tauriShell.js';
+import { useSteadyTrue } from '../ui/useHeldTrue.js';
 import { t } from '../i18n/index.js';
 import { CARD } from '../flyout/parts.jsx';
 import { Kick } from '../ui/Kick.jsx';
 
-// The tray panel's language, one value each: pill fields and ink pill buttons, cards on the ground, a pill strip for a one-line hint.
-const FIELD = 'h-9 min-w-0 rounded-full bg-muted px-4 font-mono text-[11.5px] text-foreground outline-none transition-shadow duration-150 placeholder:text-muted-foreground focus:ring-2 focus:ring-ring';
-const INK = 'flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-primary text-[11.5px] font-semibold text-primary-foreground outline-none transition-[transform,opacity] duration-150 active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50';
-const NOTE = cn(CARD, 'p-3 text-[10.5px] leading-relaxed text-muted-foreground');
-const NOTE_TITLE = 'mb-1 flex items-center gap-1.5 text-[11px] font-semibold text-foreground';
-const STRIP = 'flex items-center gap-2 rounded-full bg-muted px-3 py-1.5';
+// The tray panel's language, one value each: pill fields and ink pill buttons, cards on the ground.
+const FIELD = 'h-10 min-w-0 rounded-full bg-muted px-4 font-mono text-[12.5px] text-foreground outline-none transition-shadow duration-150 placeholder:text-muted-foreground focus:ring-2 focus:ring-ring';
+const INK = 'flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-primary px-4 text-[12.5px] font-semibold text-primary-foreground outline-none transition-[transform,opacity] duration-150 active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50';
+const SOFT = 'flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-muted px-4 text-[12.5px] font-semibold text-foreground outline-none transition-[transform,background-color] duration-150 hover:bg-accent active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-ring';
+const BODY = 'text-[12.5px] leading-[18px] text-foreground';
+const HELP = 'text-[11.5px] leading-[16px] text-muted-foreground';
+const MORPH = { duration: 0.32, ease: [0.32, 0.72, 0, 1] };
+const RENEW_BEFORE_S = 10;      // a new code is asked for this long before the old one stops being listened for
+const CODE_HINT_MS = 45_000;    // still not scanned: the way that does not need the phone to be found on the network
+const USB_CAUSES_MS = 20_000;   // no phone on the cable for this long: say why that can be
+
+const Spinner = () => <span className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />;
 
 // ── Themed QR Skeleton ────────────────────────────────────────────────────────
 function QrCodeSkeleton() {
@@ -80,201 +82,239 @@ function QrCodeSkeleton() {
   );
 }
 
-// ── Manual IP / TCP 5555 ──────────────────────────────────────────────────────
-export function ManualIpEntry({ initialIp = '' }) {
-  const [ip, setIp] = useState(initialIp);
-  const [port, setPort] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [tcpipBusy, setTcpipBusy] = useState(false);
-  const pushToast = useSystemStore((s) => s.pushToast);
-  // `adb tcpip` runs over the bound USB session: with no session (or a wireless one) the button would only fail with 409.
-  const usbSession = useSystemStore((s) => s.connectionState === 'connected' && !isWirelessLink(s.devices));
+// ── Kabloyla ─────────────────────────────────────────────────────────────────
+/** What the cable carries right now, as a sentence. The state comes from adb's own list (deviceModel.usbState). */
+const USB_TEXT = {
+  ready: () => [t('pair.usb_ready'), t('pair.usb_ready_help')],
+  unauthorized: () => [t('pair.usb_allow'), t('pair.usb_allow_help')],
+  'no-permission': () => [t('pair.usb_no_permission'), t('devices.hint_no_permission')],
+  offline: () => [t('pair.usb_offline'), t('pair.usb_offline_help')],
+  none: () => [t('pair.usb_waiting'), t('pair.usb_waiting_help')],
+};
 
-  useEffect(() => {
-    if (!ip) {
-      api.get('/api/pairing/detected-ip')
-        .then((res) => { if (res?.ip) setIp(res.ip); })
-        .catch(() => {});
-    }
-  }, [ip]);
-
-  // Ağ incelemesi önceden ısıtılır: tıklama anında bekleme olmasın (wifiSafety/).
-  useEffect(() => { useWifiSafetyStore.getState().warm(); }, []);
-
-  const switchTcpip = async () => {
-    setTcpipBusy(true);
-    try {
-      // 5555 şifresizdir: kullanıcı her seferinde karar verir (eşleştirme koduna geç · devam · vazgeç).
-      const decision = await useWifiSafetyStore.getState().decide();
-      if (decision === 'pair') {
-        useDeviceHubStore.getState().openConnectDialog('add', 'code');
-        return;
-      }
-      if (decision !== 'continue') return;
-      const res = await api.post('/api/device/tcpip?port=5555');
-      pushToast(res?.message || t('wireless.tcp_5555_modu_aktif'));
-      setPort('5555');
-    } catch (err) {
-      pushToast(err?.detail || t('wireless.usb_bagli_cihaz_bulunamadi'));
-    } finally {
-      setTcpipBusy(false);
-    }
-  };
-
-  const connect = async (e) => {
-    e.preventDefault();
-    setBusy(true);
-    try {
-      // ip:5555 de şifresiz kapıdır: ağ incelenir, karar penceresi her seferinde çıkar (eşleştirme kodunun TLS kapısı için çıkmaz).
-      if (isPlainTcpPort(port, useDeviceHubStore.getState().port)) {
-        const decision = await useWifiSafetyStore.getState().decide();
-        if (decision === 'pair') {
-          useDeviceHubStore.getState().openConnectDialog('add', 'code');
-          return;
-        }
-        if (decision !== 'continue') return;
-      }
-      await api.post('/api/pairing/manual', { ip, port: Number(port) });
-      pushToast(t('wireless.baglanti_kuruluyor'));
-    } catch (err) {
-      pushToast(err.detail || t('wireless.baglanti_basarisiz_ip_port_veya'));
-    } finally {
-      setBusy(false);
-    }
-  };
-
+export function CableMethod({ usb = 'none' }) {
+  const long = useSteadyTrue(usb === 'none', USB_CAUSES_MS);
+  const [title, help] = (USB_TEXT[usb] || USB_TEXT.none)();
+  const waiting = usb === 'none';
+  const attention = usb === 'unauthorized' || usb === 'no-permission' || usb === 'offline';
   return (
-    <div className="flex flex-col gap-3 w-full">
-      {/* Quick 5555 banner */}
-      <div className={cn(CARD, 'p-3')}>
-        <div className="flex items-center gap-2 mb-1.5">
-          <Zap className="size-3.5 shrink-0 text-primary" />
-          <span className="text-[11.5px] font-semibold text-foreground">{t('wireless.en_hizli_yontem_tek_tikla_kablosuz')}</span>
-        </div>
-        <p className="text-[10.5px] text-muted-foreground leading-relaxed mb-3">
-          {t('wireless.telefonu_usb_ile_1_saniye_takin_ve')}
-        </p>
-        <button
-          type="button"
-          onClick={switchTcpip}
-          disabled={tcpipBusy || !usbSession}
-          data-tooltip={t('wifisafety.tooltip_5555')}
-          className={cn(INK, 'w-full')}
-        >
-          {tcpipBusy ? (
-            <span className="size-3.5 rounded-full border-2 border-current border-t-transparent animate-spin" />
-          ) : (
-            <Zap className="size-3.5" />
-          )}
-          <span>{tcpipBusy ? t('wireless.5555_modu_etkinlestiriliyor') : t('wireless.usb_ile_5555_modunu_etkinlestir')}</span>
-        </button>
-        {!usbSession && (
-          <p className="mt-2 text-[10px] leading-snug text-muted-foreground">{t('devices.tcpip_needs_usb')}</p>
-        )}
-      </div>
-
-      {/* Manuel IP */}
-      <div className={cn(CARD, 'p-3')}>
-        <p className="text-[10.5px] text-muted-foreground mb-2.5">
-          {t('wireless.veya_ip_ve_port_bilgilerini_manuel')}
-        </p>
-        <form onSubmit={connect} className="flex items-center gap-2 w-full">
-          <input
-            value={ip}
-            onChange={(e) => setIp(e.target.value)}
-            aria-label={t('wireless.ip_192_168_1_105')}
-            inputMode="decimal"
-            autoComplete="off"
-            spellCheck={false}
-            placeholder="192.168.1.105"
-            required
-            className={cn(FIELD, 'flex-1')}
-          />
-          <input
-            value={port}
-            onChange={(e) => setPort(e.target.value)}
-            aria-label={t('wireless.port')}
-            inputMode="numeric"
-            autoComplete="off"
-            placeholder={t('wireless.port')}
-            required
-            pattern="\d+"
-            className={cn(FIELD, 'w-24')}
-          />
-          <button
-            type="submit"
-            disabled={busy}
-            className={cn(INK, 'px-4')}
-          >
-            {busy ? <span className="size-3 rounded-full border-2 border-current border-t-transparent animate-spin" /> : <ArrowRight className="size-3.5" />}
-            <span>{busy ? t('common.baglaniyor') : t('common.baglan')}</span>
-          </button>
-        </form>
-      </div>
-
-      {/* 5555 avantaj ipucu */}
-      <div className={cn(NOTE, 'bg-transparent shadow-none')}>
-        <span className={NOTE_TITLE}>
-          <ShieldCheck className="size-3.5 inline text-primary" /> {' '}{t('wireless.neden_5555_modu')}
+    <>
+      <div role="status" data-usb={usb} className={cn(CARD, 'flex items-start gap-3 p-3', attention && 'ring-1 ring-warning/50')}>
+        <span className={cn('relative grid size-10 shrink-0 place-items-center rounded-full', waiting ? 'text-info' : attention ? 'bg-warning/12 text-warning' : 'bg-primary text-primary-foreground')}>
+          {waiting && <span className="device-await absolute inset-0 rounded-full" aria-hidden="true" />}
+          <Kick on={!waiting}>
+            {waiting ? <Cable className="size-[18px]" strokeWidth={1.8} /> : attention ? <Smartphone className="size-[18px]" strokeWidth={1.8} /> : <CheckCircle2 className="size-[18px]" strokeWidth={2} />}
+          </Kick>
         </span>
-        {t('wireless.dinamik_port_veya_esleme_kodlariyla')}
+        <div className="min-w-0">
+          <p className={cn('font-semibold text-foreground', attention ? 'text-[15px] leading-5' : 'text-[12.5px] leading-[18px]')}>{title}</p>
+          <p className={HELP}>{help}</p>
+          {long && (
+            <ul className={cn(HELP, 'mt-1.5 list-disc space-y-0.5 pl-4')}>
+              <li>{t('pair.usb_cause_off')}</li>
+              <li>{t('pair.usb_cause_cable')}</li>
+              <li>{t('pair.usb_cause_driver')}</li>
+            </ul>
+          )}
+        </div>
       </div>
+
+      <ol className="flex flex-col gap-1.5">
+        {[
+          { title: t('pair.step_dev'), help: t('pair.step_dev_help'), art: <SevenTaps /> },
+          { title: t('pair.step_usb'), help: t('pair.step_usb_help') },
+          { title: t('pair.step_plug'), help: t('pair.step_plug_help') },
+        ].map((step, i) => (
+          <li key={step.title} className={cn(CARD, 'flex items-start gap-3 p-3')}>
+            <span className="grid size-6 shrink-0 place-items-center rounded-full bg-muted text-[11.5px] font-bold tabular-nums text-foreground">{i + 1}</span>
+            <div className="min-w-0 flex-1">
+              <p className={cn(BODY, 'font-semibold')}>{step.title}</p>
+              <p className={HELP}>{step.help}</p>
+              {step.art}
+            </div>
+          </li>
+        ))}
+      </ol>
+    </>
+  );
+}
+
+/** The one step nobody finds alone: the "Build number" row of the phone's settings, tapped seven times. */
+function SevenTaps() {
+  return (
+    <div aria-hidden="true" className="mt-2 flex items-center justify-between gap-3 rounded-xl bg-muted px-3 py-2">
+      <span className="min-w-0 truncate text-[11.5px] font-semibold text-foreground">{t('pair.build_number')}</span>
+      <span className="flex shrink-0 gap-1">
+        {Array.from({ length: 7 }, (_, i) => (
+          <motion.span
+            key={i}
+            className="size-2 rounded-full bg-primary"
+            initial={{ opacity: 0.18, scale: 0.8 }}
+            animate={{ opacity: [0.18, 1, 1, 0.18], scale: [0.8, 1.15, 1, 0.8] }}
+            transition={{ duration: 3.5, times: [0, 0.06, 0.8, 1], delay: i * 0.22, repeat: Infinity, repeatDelay: 1.2 }}
+          />
+        ))}
+      </span>
     </div>
   );
 }
 
-// ── 6-Digit PIN Pairing ───────────────────────────────────────────────────────
+// ── QR kodu ──────────────────────────────────────────────────────────────────
+function QrMethod({ onUseCode }) {
+  const [code, setCode] = useState(null);     // { service, dataUrl, expiresInS }
+  const [error, setError] = useState(null);
+  const [showCodeHint, setShowCodeHint] = useState(false);
+  const asked = useRef(0);
+  const live = usePairingStore();
+  const state = code && live.service === code.service ? live.state : 'waiting';
+
+  // Backend QrPayload: { service_name, password, text, expires_in_s }; `text` is what the phone reads.
+  // The code on screen stays until its successor is there; an answer that arrives after a newer request is dropped.
+  const fetchQr = useCallback(async () => {
+    const mine = ++asked.current;
+    setError(null);
+    try {
+      const res = await api.post('/api/pairing/qr');
+      if (!res?.service_name || !res.password || !res.text) throw new Error(t('wireless.gecerli_eslestirme_verisi_alinamadi'));
+      const dataUrl = await QRCode.toDataURL(res.text, { width: 200, margin: 1, color: { dark: '#000000', light: '#ffffff' } });
+      if (mine === asked.current) setCode({ service: res.service_name, dataUrl, expiresInS: res.expires_in_s ?? 300 });
+    } catch (err) {
+      if (mine !== asked.current) return;
+      console.warn('[OpenDeX Wireless 📡] QR kodu oluşturulamadı:', err);
+      setError(String(err?.detail || err?.message || err));
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchQr();
+    return () => { asked.current += 1; };
+  }, [fetchQr]);
+
+  // Renewed before it dies, for as long as it is looked at. Never once the phone has read it: a new code would cancel the
+  // pairing that is under way.
+  useEffect(() => {
+    if (!code || state !== 'waiting') return undefined;
+    const timer = window.setTimeout(fetchQr, Math.max(1, code.expiresInS - RENEW_BEFORE_S) * 1000);
+    return () => window.clearTimeout(timer);
+  }, [code, state, fetchQr]);
+
+  const shown = Boolean(code) && !error;
+  useEffect(() => {
+    if (!shown || state !== 'waiting') { setShowCodeHint(false); return undefined; }
+    const timer = window.setTimeout(() => setShowCodeHint(true), CODE_HINT_MS);
+    return () => window.clearTimeout(timer);
+  }, [shown, state]);
+
+  const dead = state === 'expired' || state === 'failed';
+  const busy = state === 'scanned' || state === 'connected';
+  return (
+    <>
+      <p className={cn(BODY, 'px-1')}>{t('pair.qr_path')}</p>
+      <div className="flex flex-col items-center gap-2.5 py-0.5">
+        {error ? (
+          <div className={cn(CARD, 'flex w-full flex-col items-center gap-2 p-4')}>
+            <AlertTriangle className="size-5 text-warning" strokeWidth={1.8} />
+            <p className={cn(BODY, 'font-semibold')}>{t('pair.qr_not_made')}</p>
+            <p className={cn(HELP, 'text-center')}>{error}</p>
+            <button type="button" onClick={fetchQr} className={INK}><RotateCw className="size-3.5" />{t('startup.yeniden_dene')}</button>
+          </div>
+        ) : !code ? (
+          <QrCodeSkeleton />
+        ) : (
+          <>
+            <motion.div
+              key={code.dataUrl + code.service}
+              initial={{ opacity: 0, scale: 0.96 }}
+              animate={{ opacity: dead || busy ? 0.25 : 1, scale: 1 }}
+              transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+              className="rounded-[20px] bg-white p-2.5 shadow-xs ring-1 ring-border/70"
+            >
+              <img src={code.dataUrl} alt={t('wireless.opendex_wireless_pairing_qr')} className="block size-[168px] rounded-lg" />
+            </motion.div>
+            <div role="status" className="flex min-h-10 flex-col items-center justify-center gap-2 text-center">
+              {busy && <span className={cn(BODY, 'flex items-center gap-2 font-semibold')}><Spinner />{t('pair.qr_scanned')}</span>}
+              {dead && (
+                <>
+                  <span className={cn(BODY, 'font-semibold')}>
+                    {state === 'expired' ? t('pair.qr_expired') : live.reason === 'connect' ? t('pair.qr_failed_connect') : t('pair.qr_failed')}
+                  </span>
+                  <span className="flex gap-2">
+                    <button type="button" onClick={fetchQr} className={INK}>{t('pair.qr_new')}</button>
+                    <button type="button" onClick={onUseCode} className={SOFT}>{t('pair.tab_code')}</button>
+                  </span>
+                </>
+              )}
+              {!busy && !dead && <RefreshButton onClick={fetchQr} />}
+            </div>
+          </>
+        )}
+      </div>
+      <AnimatePresence>
+        {showCodeHint && (
+          <motion.button
+            type="button"
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            onClick={onUseCode}
+            className="flex w-full cursor-pointer items-center gap-2.5 overflow-hidden rounded-2xl bg-warning/10 px-3 py-2.5 text-left outline-none ring-1 ring-warning/30 transition-colors hover:bg-warning/15 focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <AlertTriangle className="size-4 shrink-0 text-warning" />
+            <span className="min-w-0 flex-1 text-[11.5px] leading-[16px] text-foreground">{t('pair.qr_hint')}</span>
+            <ArrowRight className="size-3.5 shrink-0 text-muted-foreground" />
+          </motion.button>
+        )}
+      </AnimatePresence>
+    </>
+  );
+}
+
+// ── 6 haneli kod ─────────────────────────────────────────────────────────────
+/** The phone's address, filled in when this computer can tell it. */
+function useDetectedIp(initial = '') {
+  const [ip, setIp] = useState(initial);
+  useEffect(() => {
+    api.get('/api/pairing/detected-ip').then((res) => { if (res?.ip) setIp((now) => now || res.ip); }).catch(() => {});
+  }, []);
+  return [ip, setIp];
+}
+
 export function PairingCodeEntry() {
-  const [ip, setIp] = useState('');
+  const [ip, setIp] = useDetectedIp();
   const [pairPort, setPairPort] = useState('');
   const [digits, setDigits] = useState(['', '', '', '', '', '']);
   const [busy, setBusy] = useState(false);
-  const [paired, setPaired] = useState(false);
+  const [needsPort, setNeedsPort] = useState(false);
   const [connectPort, setConnectPort] = useState('');
-  const [connectBusy, setConnectBusy] = useState(false);
   const pushToast = useSystemStore((s) => s.pushToast);
   const digitInputRefs = useRef([]);
 
-  useEffect(() => {
-    if (!ip) {
-      api.get('/api/pairing/detected-ip')
-        .then((res) => { if (res?.ip) setIp(res.ip); })
-        .catch(() => {});
-    }
-  }, [ip]);
-
   const handleDigitChange = (index, value) => {
     const clean = value.replace(/\D/g, '');
+    const next = [...digits];
     if (clean.length > 1) {
-      const chars = clean.slice(0, 6).split('');
-      const newDigits = [...digits];
-      chars.forEach((c, i) => { if (index + i < 6) newDigits[index + i] = c; });
-      setDigits(newDigits);
-      digitInputRefs.current[Math.min(5, index + chars.length)]?.focus();
+      clean.slice(0, 6 - index).split('').forEach((c, i) => { next[index + i] = c; });
+      setDigits(next);
+      digitInputRefs.current[Math.min(5, index + clean.length)]?.focus();
       return;
     }
-    const newDigits = [...digits];
-    newDigits[index] = clean;
-    setDigits(newDigits);
+    next[index] = clean;
+    setDigits(next);
     if (clean && index < 5) digitInputRefs.current[index + 1]?.focus();
   };
 
-  const handleKeyDown = (index, e) => {
-    if (e.key === 'Backspace' && !digits[index] && index > 0)
-      digitInputRefs.current[index - 1]?.focus();
-  };
-
+  // One request: pairs, finds the phone's own connect port on the network and connects. The port is only asked for when the
+  // network does not let the phone be found (`needs_port`).
   const pair = async (e) => {
     e.preventDefault();
     const code = digits.join('');
     if (code.length !== 6) { pushToast(t('wireless.lutfen_6_haneli_kodu_tam_girin')); return; }
     setBusy(true);
     try {
-      await api.post('/api/pairing/pair-code', { ip, port: Number(pairPort), pairing_code: code });
-      setPaired(true);
-      pushToast(t('wireless.eslestirme_basarili_simdi_baglanti'));
+      const res = await api.post('/api/pairing/pair-code', { ip, port: Number(pairPort), pairing_code: code });
+      if (res?.status !== 'connected') setNeedsPort(true);
     } catch (err) {
-      pushToast(err.detail || t('wireless.eslestirme_basarisiz_kodu_veya_ip'));
+      pushToast(err?.detail || t('pair.code_failed'));
     } finally {
       setBusy(false);
     }
@@ -282,47 +322,23 @@ export function PairingCodeEntry() {
 
   const connect = async (e) => {
     e.preventDefault();
-    setConnectBusy(true);
+    setBusy(true);
     try {
       await api.post('/api/pairing/manual', { ip, port: Number(connectPort) });
-      pushToast(t('wireless.baglanti_kuruluyor'));
     } catch (err) {
-      pushToast(err.detail || t('wireless.baglanti_basarisiz_baglanti_portunu'));
+      pushToast(err?.detail || t('pair.port_failed'));
     } finally {
-      setConnectBusy(false);
+      setBusy(false);
     }
   };
 
-  if (paired) {
+  if (needsPort) {
     return (
-      <motion.div
-        initial={{ opacity: 0, scale: 0.97 }}
-        animate={{ opacity: 1, scale: 1 }}
-        className="flex flex-col gap-3 w-full"
-      >
-        <div className="flex items-center gap-2 text-[12px] font-semibold text-foreground">
-          <CheckCircle2 className="size-4 text-status-active shrink-0" />
-          <span>{t('wireless.cihaz_basariyla_eslestirildi')}</span>
-        </div>
-        <div className={NOTE}>
-          <span className={NOTE_TITLE}>
-            <AlertCircle className="size-3.5 inline" /> {' '}{t('wireless.xiaomi_hyperos_samsung_ipucu')}
-          </span>
-          {t('common.telefonda')}{' '} <b className="text-foreground">{t('wireless.kablosuz_hata_ayiklama')}</b> {' '}{t('wireless.anahtarini_bir_kez_kapatip_tekrar')}
-        </div>
-        <div className={NOTE}>
-          <span className={NOTE_TITLE}>
-            <AlertTriangle className="size-3.5 inline text-warning shrink-0" /> {' '}{t('wireless.port_numarasi_bos_gorunmuyor_mu')}
-          </span>
-          {t('wireless.telefonunuz_hotspot_erisim_noktasi')}{' '} <b className="text-foreground">{t('wireless.5555_usb')}</b> {' '}{t('wireless.sekmesini_kullanin_veya_laptop_tan')}
-        </div>
-        <p className="text-[10.5px] text-muted-foreground">
-          {t('wireless.ana_ekrandaki')}{' '} <b className="text-foreground">{t('wireless.ip_adresi_ve_baglanti_noktasi')}</b> {' '}{t('wireless.satirindan_baglanti_portunu_girin')}
-        </p>
-        <form onSubmit={connect} className="flex items-center gap-2 w-full">
-          <span className="flex h-9 shrink-0 items-center rounded-full bg-muted/60 px-4 font-mono text-[11.5px] text-muted-foreground">
-            {ip} :
-          </span>
+      <motion.form initial={{ opacity: 0 }} animate={{ opacity: 1 }} onSubmit={connect} className="flex w-full flex-col gap-3">
+        <p className={cn(BODY, 'flex items-center gap-2 font-semibold')}><CheckCircle2 className="size-4 shrink-0 text-status-active" />{t('pair.paired_one_more')}</p>
+        <p className={HELP}>{t('pair.port_where')}</p>
+        <div className="flex w-full items-center gap-2">
+          <span className="flex h-10 shrink-0 items-center rounded-full bg-muted/60 px-4 font-mono text-[12.5px] text-muted-foreground">{ip} :</span>
           <input
             value={connectPort}
             onChange={(e) => setConnectPort(e.target.value)}
@@ -335,33 +351,16 @@ export function PairingCodeEntry() {
             pattern="\d+"
             className={cn(FIELD, 'flex-1')}
           />
-          <button
-            type="submit"
-            disabled={connectBusy}
-            className={cn(INK, 'px-4')}
-          >
-            {connectBusy ? <span className="size-3 rounded-full border-2 border-current border-t-transparent animate-spin" /> : <ArrowRight className="size-3.5" />}
-            <span>{connectBusy ? t('common.baglaniyor') : t('common.baglan')}</span>
-          </button>
-        </form>
-      </motion.div>
+          <button type="submit" disabled={busy} className={INK}>{busy ? <Spinner /> : <ArrowRight className="size-3.5" />}{busy ? t('common.baglaniyor') : t('common.baglan')}</button>
+        </div>
+        <p className={HELP}>{t('pair.port_missing')}</p>
+      </motion.form>
     );
   }
 
   return (
-    <form onSubmit={pair} className="flex flex-col gap-3 w-full">
-      {/* Hotspot limitation warning */}
-      <div className={NOTE}>
-        <span className={NOTE_TITLE}>
-          <AlertTriangle className="size-3.5 inline text-warning shrink-0" />
-          {t('wireless.telefon_hotspot_olamaz')}
-        </span>
-        {t('wireless.telefon_dagitici_hotspot_laptop_alici')}{' '} <b className="text-foreground">{t('wireless.ayni_wi_fi_agina')}</b> {' '}{t('wireless.bagli_olmali_veya')}{' '} <b className="text-foreground">{t('wireless.laptop_un_mobil_etkin_noktasi')}</b> {' '}{t('wireless.acilmalidir_ya_da')}{' '} <b className="text-foreground">{t('wireless.5555_usb')}</b> {' '}{t('wireless.sekmesini_kullanin')}
-      </div>
-
-      <p className="text-[10.5px] text-muted-foreground">
-        {t('common.telefonda')}{' '} <b className="text-foreground">{t('wireless.cihazi_esleme_koduyla_esle')}</b> {' '}{t('wireless.penceresindeki_ip_port_ve_6_haneli')}
-      </p>
+    <form onSubmit={pair} className="flex w-full flex-col gap-3">
+      <p className={BODY}>{t('pair.code_path')}</p>
       <div className="flex items-center gap-2">
         <input
           value={ip}
@@ -383,16 +382,14 @@ export function PairingCodeEntry() {
           placeholder={t('wireless.esleme_portu')}
           required
           pattern="\d+"
-          className={cn(FIELD, 'w-28')}
+          className={cn(FIELD, 'w-32')}
         />
       </div>
-
-      {/* 6-digit boxes */}
       <div className="flex items-center justify-center gap-2">
         {digits.map((val, idx) => (
           <input
             key={idx}
-            ref={(el) => (digitInputRefs.current[idx] = el)}
+            ref={(el) => { digitInputRefs.current[idx] = el; }}
             type="text"
             inputMode="numeric"
             autoComplete="off"
@@ -400,307 +397,196 @@ export function PairingCodeEntry() {
             maxLength={6}
             value={val}
             onChange={(e) => handleDigitChange(idx, e.target.value)}
-            onKeyDown={(e) => handleKeyDown(idx, e)}
+            onKeyDown={(e) => { if (e.key === 'Backspace' && !digits[idx] && idx > 0) digitInputRefs.current[idx - 1]?.focus(); }}
             className={cn('size-11 rounded-2xl text-center font-mono text-[15px] font-bold text-foreground outline-none transition-[background-color,box-shadow] duration-150 focus:ring-2 focus:ring-ring', val ? 'bg-card shadow-xs ring-1 ring-border/70' : 'bg-muted')}
           />
         ))}
       </div>
-
-      <button
-        type="submit"
-        disabled={busy}
-        className={cn(INK, 'w-full')}
-      >
-        {busy ? (
-          <span className="size-3.5 rounded-full border-2 border-current border-t-transparent animate-spin" />
-        ) : (
-          <>
-            <span>{t('wireless.cihazi_eslestir')}</span>
-            <ArrowRight className="size-3.5" />
-          </>
-        )}
-      </button>
-
-      {/* Nereden Alırım Rehberi */}
-      <div className={cn(NOTE, 'bg-transparent shadow-none')}>
-        <span className={NOTE_TITLE}>
-          <Smartphone className="size-3.5 inline text-primary" /> {' '}{t('wireless.kodu_nereden_alirim')}
-        </span>
-        {t('common.telefonda')}{' '} <b className="text-foreground">{t('wireless.ayarlar_gelistirici_secenekleri')}</b> {' '}{t('wireless.menusune_girip')}{' '} <b className="text-foreground">{t('wireless.cihazi_esleme_koduyla_esle')}</b> {' '}{t('wireless.secenegine_dokunun')}
-      </div>
+      <button type="submit" disabled={busy} className={cn(INK, 'w-full')}>{busy ? <><Spinner />{t('common.baglaniyor')}</> : <>{t('pair.code_submit')}<ArrowRight className="size-3.5" /></>}</button>
     </form>
   );
 }
 
-// ── Yeni cihaz eşleştirme yöntemleri (QR · 6 haneli kod · 5555/USB) ─────────────
-// "Cihaz bağla" penceresinin (devices/ConnectDialog.jsx) sağ sütunu. Kendi kabuğu yoktur: pencere başlığı ve kapanış dışarıda.
-export default function PairingMethods({ className }) {
-  const [activeTab, setActiveTab] = useState('qr');
-  // The Wi-Fi safety dialog sends people here ("connect with a pairing code"): show that method.
-  const requestedTab = useDeviceHubStore((s) => s.pairingTab);
-  useEffect(() => { if (requestedTab?.id) setActiveTab(requestedTab.id); }, [requestedTab]);
-  const [qrDataUrl, setQrDataUrl] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const [showArchGuide, setShowArchGuide] = useState(false);
-  const [showCodeHint, setShowCodeHint] = useState(false);
+// ── Kablodan devam et (5555) · adresle bağlan ─────────────────────────────────
+export function ManualIpEntry() {
+  const [ip, setIp] = useDetectedIp();
+  const [port, setPort] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [tcpipBusy, setTcpipBusy] = useState(false);
+  const pushToast = useSystemStore((s) => s.pushToast);
+  // `adb tcpip` runs over the bound USB session: with no session (or a wireless one) the button would only fail with 409.
+  const usbSession = useSystemStore((s) => s.connectionState === 'connected' && !isWirelessLink(s.devices));
 
-  // Backend QrPayload: { service_name, password, text }
-  // text = "WIFI:T:ADB;S:<service>;P:<password>;;" — QR olarak taratılacak string
-  const fetchQr = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  // 5555 has no password: the network is looked at and the user decides every time (go on · use a pairing code · leave).
+  const allowed = async () => {
+    const decision = await useWifiSafetyStore.getState().decide();
+    if (decision === 'pair') useDeviceHubStore.getState().openConnectDialog('add', 'code');
+    return decision === 'continue';
+  };
+
+  const switchTcpip = async () => {
+    setTcpipBusy(true);
     try {
-      const res = await api.post('/api/pairing/qr');
-      if (!res.service_name || !res.password || !res.text) {
-        throw new Error(t('wireless.gecerli_eslestirme_verisi_alinamadi'));
-      }
-      const dataUrl = await QRCode.toDataURL(res.text, {
-        width: 200,
-        margin: 1,
-        color: { dark: '#000000', light: '#ffffff' },
-      });
-      setQrDataUrl(dataUrl);
+      if (!(await allowed())) return;
+      const res = await api.post('/api/device/tcpip?port=5555');
+      pushToast(res?.message || t('wireless.tcp_5555_modu_aktif'));
+      setPort('5555');
     } catch (err) {
-      console.warn('[OpenDeX Wireless 📡] QR kodu oluşturulamadı:', err);
-      setError(String(err?.message || err));
+      pushToast(err?.detail || t('wireless.usb_bagli_cihaz_bulunamadi'));
     } finally {
-      setLoading(false);
+      setTcpipBusy(false);
     }
-  }, []);
+  };
 
-  useEffect(() => { fetchQr(); }, [fetchQr]);
-
-  // Proactive fallback nudge (Cihaz Geçiş Planı §5.1): the backend's own
-  // mDNS listener only warns in its log after 120s of silence — by the time
-  // a user is staring at a QR code that never scans, that's a long wait.
-  // Suggest the mDNS-independent 6-digit code well before that, without
-  // waiting for the backend to give up.
-  useEffect(() => {
-    if (activeTab !== 'qr' || loading || error || !qrDataUrl) {
-      setShowCodeHint(false);
-      return undefined;
+  const connect = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      if (isPlainTcpPort(port, useDeviceHubStore.getState().port) && !(await allowed())) return;
+      await api.post('/api/pairing/manual', { ip, port: Number(port) });
+      pushToast(t('wireless.baglanti_kuruluyor'));
+    } catch (err) {
+      pushToast(err?.detail || t('wireless.baglanti_basarisiz_ip_port_veya'));
+    } finally {
+      setBusy(false);
     }
-    const timer = window.setTimeout(() => setShowCodeHint(true), 45000);
-    return () => window.clearTimeout(timer);
-  }, [activeTab, loading, error, qrDataUrl]);
-
-  const TABS = [
-    { id: 'qr',   label: t('wireless.qr_kod'),       desc: t('wireless.kamerayla_tara'),       icon: QrCode },
-    { id: 'code', label: t('wireless.6_haneli_kod_2'),  desc: t('wireless.pin_kod_ile'),        icon: Hash },
-    { id: 'ip',   label: t('wireless.5555_usb_2'),    desc: t('wireless.tek_tikla_kablosuz'),   icon: Zap, tip: t('wifisafety.tooltip_5555') },
-  ];
-
-  // The content slides the way the chosen tile moved (as the tray panel's pages do).
-  const order = TABS.map((tab) => tab.id);
-  const [shown, setShown] = useState({ id: activeTab, dir: 0 });
-  if (shown.id !== activeTab) setShown({ id: activeTab, dir: Math.sign(order.indexOf(activeTab) - order.indexOf(shown.id)) });
+  };
 
   return (
-    <div className={cn('flex flex-col gap-3', className)}>
-      {/* Method: three tiles, the chosen one carries the ink; it slides to the next one pressed. */}
-      <LayoutGroup id="pairing-methods">
-        <div role="group" aria-label={t('devices.add_new_device')} className="grid shrink-0 grid-cols-3 gap-1.5">
-          {TABS.map((tab) => {
-            const active = activeTab === tab.id;
-            const Icon = tab.icon;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id)}
-                aria-pressed={active}
-                data-tooltip={tab.tip}
-                className={cn(
-                  'group relative flex min-w-0 cursor-pointer flex-col items-start gap-0.5 rounded-2xl px-3 py-2.5 text-left outline-none transition-[background-color,transform] duration-150 focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98]',
-                  active ? 'z-10 text-primary-foreground' : 'z-0 bg-muted hover:bg-accent',
-                )}
-              >
-                {active && (
-                  <motion.span
-                    layoutId="pairing-method-ink"
-                    aria-hidden="true"
-                    className="absolute inset-0 rounded-2xl bg-primary"
-                    transition={{ type: 'spring', stiffness: 420, damping: 36 }}
-                  />
-                )}
-                <span className="relative flex items-center gap-1.5">
-                  <Kick on={active}><Icon className={cn('size-3.5 shrink-0', !active && 'text-muted-foreground')} strokeWidth={2} /></Kick>
-                  <span className="truncate text-[11.5px] font-semibold leading-[15px]">{tab.label}</span>
-                </span>
-                <span className={cn('relative truncate pl-5 text-[10px] leading-tight', active ? 'text-primary-foreground/70' : 'text-muted-foreground')}>
-                  {tab.desc}
-                </span>
-              </button>
-            );
-          })}
+    <div className="flex w-full flex-col gap-2.5">
+      <div className={cn(CARD, 'flex flex-col gap-2.5 p-3')}>
+        <div>
+          <p className={cn(BODY, 'font-semibold')}>{t('pair.keep_wireless')}</p>
+          <p className={HELP}>{t('pair.keep_wireless_help')}</p>
         </div>
-      </LayoutGroup>
-
-      {/* The chosen method: its height glides, its content slides in from the side it was chosen on. */}
-      <motion.div layout transition={{ layout: { duration: 0.32, ease: [0.32, 0.72, 0, 1] } }} className="relative overflow-hidden">
-        <AnimatePresence mode="popLayout" initial={false} custom={shown.dir}>
-          <motion.div
-            key={activeTab}
-            custom={shown.dir}
-            variants={SLIDE}
-            initial="enter"
-            animate="center"
-            exit="leave"
-            transition={{ duration: 0.32, ease: [0.32, 0.72, 0, 1] }}
-            className="flex w-full flex-col gap-2.5"
-          >
-            {/* ── QR Kod ── */}
-            {activeTab === 'qr' && (
-              <>
-                <div className={STRIP}>
-                  <Wifi className="size-3.5 shrink-0 text-muted-foreground" strokeWidth={2} />
-                  <span className="text-[10.5px] text-muted-foreground">
-                    {t('wireless.wi_fi_agi_icin_ideal_windows_aginizin')}{' '} <b className="text-foreground">{t('wireless.ozel_ag')}</b> {' '}{t('wireless.oldugundan_emin_olun')}
-                  </span>
-                </div>
-
-                <div className={NOTE}>
-                  <span className={NOTE_TITLE}>
-                    <AlertTriangle className="size-3.5 shrink-0 text-warning" />
-                    {t('wireless.onemli_ag_kurali_telefon_hotspot')}
-                  </span>
-                  {t('wireless.telefon_dagitici_hotspot_laptop_alici_2')}{' '} <b className="text-foreground">{t('wireless.ayni_wi_fi_agina')}</b> {' '}{t('wireless.bagli_olmali_veya')}{' '} <b className="text-foreground">{t('wireless.laptop_un_mobil_etkin_noktasi')}</b> {' '}{t('wireless.acilmalidir_ya_da')}{' '} <b className="text-foreground">{t('wireless.5555_usb')}</b> {' '}{t('wireless.sekmesini_kullanin')}
-                </div>
-
-                <p className="px-1 text-[10.5px] leading-relaxed text-muted-foreground">
-                  {t('common.telefonda')}{' '} <b className="text-foreground">{t('wireless.ayarlar_gelistirici_secenekleri_2')}</b> {' '}{t('wireless.yolunu_izleyip_bu_kodu_tarayin')}
-                </p>
-
-                <div className="flex flex-col items-center gap-2 py-0.5">
-                  {loading ? (
-                    <QrCodeSkeleton />
-                  ) : error ? (
-                    <div className={cn(CARD, 'flex w-full flex-col items-center gap-2.5 p-4')}>
-                      <span className="grid size-10 place-items-center rounded-full bg-muted text-muted-foreground">
-                        <AlertTriangle className="size-5" strokeWidth={1.8} />
-                      </span>
-                      <p className="text-[11.5px] font-semibold text-foreground">{t('wireless.qr_kod_uretilemedi')}</p>
-                      <p className="text-center text-[10.5px] text-muted-foreground">{error}</p>
-                      <button type="button" onClick={fetchQr} className={cn(INK, 'px-4')}>
-                        <RotateCw className="size-3.5" />
-                        <span>{t('wireless.tekrar_dene')}</span>
-                      </button>
-                    </div>
-                  ) : qrDataUrl ? (
-                    <div className="flex flex-col items-center gap-2">
-                      <motion.div
-                        key={qrDataUrl}
-                        initial={{ opacity: 0, scale: 0.96 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-                        className="rounded-[20px] bg-white p-2.5 shadow-xs ring-1 ring-border/70"
-                      >
-                        <img src={qrDataUrl} alt={t('wireless.opendex_wireless_pairing_qr')} className="block size-[160px] rounded-lg" />
-                      </motion.div>
-                      <RefreshButton onClick={fetchQr} />
-                    </div>
-                  ) : null}
-                </div>
-
-                <AnimatePresence>
-                  {showCodeHint && (
-                    <motion.button
-                      type="button"
-                      initial={{ opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: 'auto' }}
-                      exit={{ opacity: 0, height: 0 }}
-                      onClick={() => setActiveTab('code')}
-                      className="flex w-full cursor-pointer items-center gap-2.5 overflow-hidden rounded-2xl bg-warning/10 px-3 py-2.5 text-left outline-none ring-1 ring-warning/30 transition-colors hover:bg-warning/15 focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      <AlertTriangle className="size-3.5 shrink-0 text-warning" />
-                      <span className="min-w-0 flex-1 text-[10.5px] leading-snug text-foreground">
-                        {t('wireless.telefon_taramiyor_gibi_mi_gorunuyor')}{' '} <b className="font-semibold">{t('wireless.6_haneli_kod')}</b> {' '}{t('wireless.mdns_gerektirmez')}
-                      </span>
-                      <ArrowRight className="size-3.5 shrink-0 text-muted-foreground" />
-                    </motion.button>
-                  )}
-                </AnimatePresence>
-              </>
-            )}
-
-            {/* ── 6 Haneli Kod ── */}
-            {activeTab === 'code' && (
-              <>
-                <div className={STRIP}>
-                  <ShieldCheck className="size-3.5 shrink-0 text-muted-foreground" strokeWidth={2} />
-                  <span className="text-[10.5px] text-muted-foreground">{t('wireless.mdns_ve_guvenlik_duvari_engellerini')}</span>
-                </div>
-                <PairingCodeEntry />
-              </>
-            )}
-
-            {/* ── 5555 / USB ── */}
-            {activeTab === 'ip' && (
-              <>
-                <div className={STRIP}>
-                  <Zap className="size-3.5 shrink-0 text-muted-foreground" strokeWidth={2} />
-                  <span className="text-[10.5px] text-muted-foreground">{t('wireless.kabloyu_1_kez_tak_sonsuza_dek')}</span>
-                </div>
-                <ManualIpEntry />
-              </>
-            )}
-          </motion.div>
-        </AnimatePresence>
-      </motion.div>
-
-      {/* ── Why a private network: a section that opens in place ── */}
-      <motion.section layout="position" className={cn(CARD, 'overflow-hidden')}>
-        <button
-          type="button"
-          aria-expanded={showArchGuide}
-          onClick={() => setShowArchGuide((p) => !p)}
-          className="group flex h-11 w-full cursor-pointer items-center gap-2 px-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-        >
-          <ShieldCheck className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.8} />
-          <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-foreground">{t('wireless.neden_ozel_ag_private_gereklidir')}</span>
-          <ChevronDown className={cn('size-3.5 shrink-0 text-muted-foreground transition-transform duration-200', showArchGuide && 'rotate-180')} />
+        <button type="button" onClick={switchTcpip} disabled={tcpipBusy || !usbSession} data-tooltip={t('wifisafety.tooltip_5555')} className={cn(INK, 'w-full')}>
+          {tcpipBusy ? <Spinner /> : <Zap className="size-3.5" />}{tcpipBusy ? t('pair.keep_wireless_busy') : t('pair.keep_wireless_do')}
         </button>
-        <AnimatePresence initial={false}>
-          {showArchGuide && (
-            <motion.div
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: 'auto' }}
-              exit={{ opacity: 0, height: 0 }}
-              transition={{ duration: 0.28, ease: [0.32, 0.72, 0, 1] }}
-              className="overflow-hidden"
-            >
-              <ol className="flex flex-col gap-2 px-3 pb-3">
-                {[
-                  { num: '1', title: t('wireless.windows_guvenlik_duvari_ozel_ag_kurali'), body: t('wireless.ag_profili_ortak_public_ise_windows') },
-                  { num: '2', title: t('wireless.android_hotspot_izolasyonu'), body: t('wireless.tasinabilir_hotspot_aglarinda_android') },
-                  { num: '3', title: t('wireless.opendex_cozumu'), body: t('wireless.6_haneli_kod_ve_5555_modu_mdns_i'), accent: true },
-                ].map((item) => (
-                  <li key={item.num} className="flex items-start gap-2.5">
-                    <span className={cn('grid size-5 shrink-0 place-items-center rounded-full text-[10px] font-bold tabular-nums', item.accent ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground')}>
-                      {item.num}
-                    </span>
-                    <div className="min-w-0">
-                      <p className="mb-0.5 text-[11px] font-semibold leading-tight text-foreground">{item.title}</p>
-                      <p className="text-[10.5px] leading-relaxed text-muted-foreground">{item.body}</p>
-                    </div>
-                  </li>
-                ))}
-              </ol>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </motion.section>
+        {!usbSession && <p className={HELP}>{t('devices.tcpip_needs_usb')}</p>}
+      </div>
+      <form onSubmit={connect} className={cn(CARD, 'flex flex-col gap-2.5 p-3')}>
+        <p className={cn(BODY, 'font-semibold')}>{t('pair.by_address')}</p>
+        <div className="flex w-full items-center gap-2">
+          <input value={ip} onChange={(e) => setIp(e.target.value)} aria-label={t('wireless.ip_192_168_1_105')} inputMode="decimal" autoComplete="off" spellCheck={false} placeholder="192.168.1.105" required className={cn(FIELD, 'flex-1')} />
+          <input value={port} onChange={(e) => setPort(e.target.value)} aria-label={t('wireless.port')} inputMode="numeric" autoComplete="off" placeholder={t('wireless.port')} required pattern="\d+" className={cn(FIELD, 'w-20')} />
+          <button type="submit" disabled={busy} className={INK}>{busy ? <Spinner /> : <ArrowRight className="size-3.5" />}{busy ? t('common.baglaniyor') : t('common.baglan')}</button>
+        </div>
+      </form>
     </div>
   );
 }
 
-// A method's content: in from the side it was chosen on, out to the other.
-const SLIDE = {
-  enter: (dir) => ({ x: dir === 0 ? 0 : `${dir * 40}%`, opacity: 0 }),
-  center: { x: 0, opacity: 1 },
-  leave: (dir) => ({ x: dir === 0 ? 0 : `${dir * -40}%`, opacity: 0 }),
-};
+// ── Ağ uyarısı ───────────────────────────────────────────────────────────────
+/** Only where it is true: Windows calls the network public (its firewall then hides the phone), or the phone is the hotspot. */
+function NetworkWarning() {
+  const [seen, setSeen] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    useWifiSafetyStore.getState().look().then((a) => { if (alive) setSeen(a); });
+    return () => { alive = false; };
+  }, []);
+  const isPublic = Boolean(seen?.reasons?.includes('public_profile'));
+  const phoneHosts = seen?.host === 'phone';
+  if (!isPublic && !phoneHosts) return null;
+  return (
+    <div role="note" className="flex items-start gap-2.5 rounded-2xl bg-warning/10 p-3 ring-1 ring-warning/30">
+      <AlertTriangle className="mt-px size-4 shrink-0 text-warning" />
+      <div className="min-w-0 flex-1">
+        <p className={cn(BODY, 'font-semibold')}>{phoneHosts ? t('pair.net_hotspot') : t('pair.net_public')}</p>
+        <p className={HELP}>{phoneHosts ? t('pair.net_hotspot_help') : t('pair.net_public_help')}</p>
+        {isPublic && !phoneHosts && inTauri() && (
+          <button type="button" onClick={() => invokeShell('open_network_settings')} className={cn(SOFT, 'mt-2 h-8')}>{t('pair.net_open')}</button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ── Seçim ────────────────────────────────────────────────────────────────────
+/** A row of tiles, the chosen one carries the ink; it slides to the next one pressed. */
+function Tiles({ id, label, tiles, value, onChange }) {
+  return (
+    <LayoutGroup id={id}>
+      <div role="group" aria-label={label} className="grid shrink-0 gap-1.5" style={{ gridTemplateColumns: `repeat(${tiles.length}, minmax(0, 1fr))` }}>
+        {tiles.map(({ id: key, label: text, desc, icon: Icon, tip }) => {
+          const active = value === key;
+          return (
+            <button
+              key={key}
+              type="button"
+              onClick={() => onChange(key)}
+              aria-pressed={active}
+              data-tooltip={tip}
+              className={cn(
+                'group relative flex min-w-0 cursor-pointer flex-col items-start justify-center rounded-2xl px-3 py-2.5 text-left outline-none transition-[background-color,transform] duration-150 focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98]',
+                active ? 'z-10 text-primary-foreground' : 'z-0 bg-muted hover:bg-accent',
+              )}
+            >
+              {active && <motion.span layoutId={`${id}-ink`} aria-hidden="true" className="absolute inset-0 rounded-2xl bg-primary" transition={{ type: 'spring', stiffness: 420, damping: 36 }} />}
+              <span className="relative flex max-w-full items-center gap-1.5">
+                <Kick on={active}><Icon className={cn('size-4 shrink-0', !active && 'text-muted-foreground')} strokeWidth={1.9} /></Kick>
+                <span className="truncate text-[12.5px] font-semibold leading-[18px]">{text}</span>
+              </span>
+              {desc && <span className={cn('relative max-w-full truncate text-[11.5px] leading-[16px]', active ? 'text-primary-foreground/75' : 'text-muted-foreground')}>{desc}</span>}
+            </button>
+          );
+        })}
+      </div>
+    </LayoutGroup>
+  );
+}
+
+const WIRELESS = ['qr', 'code', 'ip'];
+
+export default function PairingMethods({ className, usb = 'none' }) {
+  // The Wi-Fi safety dialog sends people here ("connect with a pairing code"): show that method.
+  const requested = useDeviceHubStore((s) => s.pairingTab);
+  const [how, setHow] = useState(requested?.id ? 'wireless' : 'cable');
+  const [method, setMethod] = useState(WIRELESS.includes(requested?.id) ? requested.id : 'qr');
+  useEffect(() => {
+    if (!requested?.id) return;
+    setHow('wireless');
+    if (WIRELESS.includes(requested.id)) setMethod(requested.id);
+  }, [requested]);
+
+  return (
+    <div className={cn('flex flex-col gap-3', className)}>
+      <Tiles
+        id="pairing-how"
+        label={t('devices.add_new_device')}
+        value={how}
+        onChange={setHow}
+        tiles={[
+          { id: 'cable', label: t('pair.how_cable'), desc: t('pair.how_cable_desc'), icon: Cable },
+          { id: 'wireless', label: t('pair.how_wireless'), desc: t('pair.how_wireless_desc'), icon: Wifi },
+        ]}
+      />
+      <motion.div layout transition={{ layout: MORPH }} className="relative">
+        {how === 'cable' ? (
+          <div className="flex flex-col gap-1.5"><CableMethod usb={usb} /></div>
+        ) : (
+          <div className="flex flex-col gap-2.5">
+            <NetworkWarning />
+            <Tiles
+              id="pairing-methods"
+              label={t('pair.how_wireless')}
+              value={method}
+              onChange={setMethod}
+              tiles={[
+                { id: 'qr', label: t('pair.tab_qr'), icon: QrCode },
+                { id: 'code', label: t('pair.tab_code'), icon: Hash },
+                { id: 'ip', label: t('pair.tab_5555'), icon: Zap, tip: t('wifisafety.tooltip_5555') },
+              ]}
+            />
+            {method === 'qr' && <QrMethod onUseCode={() => setMethod('code')} />}
+            {method === 'code' && <PairingCodeEntry />}
+            {method === 'ip' && <ManualIpEntry />}
+          </div>
+        )}
+      </motion.div>
+    </div>
+  );
+}
 
 /** "Refresh the code": the arrows give a full turn each press. */
 function RefreshButton({ onClick }) {
@@ -709,7 +595,7 @@ function RefreshButton({ onClick }) {
     <button
       type="button"
       onClick={() => { setTurns((n) => n + 1); onClick(); }}
-      className="flex h-7 cursor-pointer items-center gap-1.5 rounded-full px-3 text-[11px] font-semibold text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+      className="flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3 text-[11.5px] font-semibold text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
     >
       <motion.span className="grid" animate={{ rotate: turns * 360 }} transition={{ type: 'spring', stiffness: 220, damping: 20 }}>
         <RefreshCw className="size-3.5" strokeWidth={2} />

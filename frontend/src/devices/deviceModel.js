@@ -10,7 +10,7 @@ export const LINK_USB = 'usb';
 export const LINK_WIFI = 'wifi';
 
 /** adb'nin hat durumu → arayüz durumu. Bilinmeyen değer "offline" sayılır (kullanılamaz). */
-const ADB_STATE = { device: 'device', unauthorized: 'unauthorized', offline: 'offline' };
+const ADB_STATE = { device: 'device', unauthorized: 'unauthorized', offline: 'offline', 'no permissions': 'no-permission' };
 
 /** "Pixel_8" → "Pixel 8"; boşsa null. */
 export function displayModel(model) {
@@ -56,6 +56,7 @@ function statusOf(group, session) {
   }
   if (group.links.some(usable)) return 'ready';
   if (group.links.some((l) => l.state === 'unauthorized')) return 'unauthorized';
+  if (group.links.some((l) => l.state === 'no-permission')) return 'no-permission';
   if (group.links.length) return 'offline';
   return group.known?.discovered ? 'discovered' : 'saved';
 }
@@ -112,13 +113,20 @@ export function groupDevices({ devices = [], known = [], session = {}, fallbackN
     return finished;
   });
 
-  const nearbyRank = { ready: 0, unauthorized: 1, offline: 2 };
+  const nearbyRank = { ready: 0, unauthorized: 1, 'no-permission': 1, offline: 2 };
   return {
     active: all.find((g) => g.active) || null,
     nearby: all.filter((g) => g.live && !g.active).sort((a, b) => nearbyRank[a.status] - nearbyRank[b.status]),
     saved: all.filter((g) => !g.live), // GET /devices/known sırası: en son görülen başta
     all,
   };
+}
+
+/** What is on the cable, for the "connect with a cable" steps: the most useful thing any USB link says. */
+export function usbState(groups) {
+  const states = (groups || []).flatMap((g) => g.links).filter((l) => l.transport === LINK_USB).map((l) => l.state);
+  if (states.includes('device')) return 'ready';
+  return ['unauthorized', 'no-permission', 'offline'].find((s) => states.includes(s)) || 'none';
 }
 
 /** Hattın bir sonraki bağlanma yolu: önce kullanılabilir USB, sonra Wi-Fi; yoksa kayıtlı kablosuz adres. */
@@ -137,6 +145,7 @@ export function connectRoute(group) {
 export function primaryAction(group) {
   if (!group || group.active) return null;
   if (group.status === 'unauthorized') return { hint: 'unauthorized' };
+  if (group.status === 'no-permission') return { hint: 'no-permission' };
   if (group.status === 'offline') return { hint: 'offline' };
   const route = connectRoute(group);
   if (route?.kind === 'bind') return { action: 'connect' };

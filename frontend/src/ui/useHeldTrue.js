@@ -17,3 +17,17 @@ export function useHeldTrue(value, holdMs) {
   }, [value, holdMs]);
   return Boolean(value) || held;
 }
+
+/** True once `value` has been true for `ms` without a break: a hint that must not flash while things are still settling. */
+export function useSteadyTrue(value, ms) {
+  const [steady, setSteady] = useState(false);
+  useEffect(() => {
+    if (!value) {
+      setSteady(false);
+      return undefined;
+    }
+    const timer = setTimeout(() => setSteady(true), ms);
+    return () => clearTimeout(timer);
+  }, [value, ms]);
+  return Boolean(value) && steady;
+}

@@ -37,6 +37,7 @@ export function applyDeviceState(state) {
     activeAndroidId: state?.active_android_id ?? null,
     autoConnectPaused: Boolean(state?.auto_connect_paused),
     switching: Boolean(state?.switching),
+    lookingFor: state?.looking_for ?? null, // the paired phone OpenDeX is waiting for on the network
   });
   const status = statusFromDevices(devices);
   sys.setDeviceLabel(formatDeviceLabel(status));

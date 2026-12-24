@@ -46,6 +46,9 @@ export const useWifiSafetyStore = create((set, get) => ({
     load().catch(() => {});
   },
 
+  /** The same look, for a surface that only shows something when the network calls for it (the pairing window). */
+  look: () => load(),
+
   /**
    * 5555'e geçmeden önce çağrılır. 'continue' | 'pair' | 'cancel' döner.
    * Pencere her ağda ve her seferinde açılır (güvenlik tercihi: şifresiz kapı sessizce açılmaz).

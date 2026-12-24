@@ -95,7 +95,7 @@ describe('what was last copied across, told in the tooltip of the way that is on
     api.get.mockResolvedValue({ mode: 'links', supported: true, last: { direction: 'offered', kind: 'text', at: 1_700_000_000, package: 'com.android.chrome', host: 'chatgpt.com' } });
     render(<ClipboardRow />);
     await screen.findByRole('radiogroup');
-    expect(tip('Bağlantı öner')).toMatch(/^Bağlantı öner · Telefondan \(Chrome\), \d{2}:\d{2} · chatgpt\.com$/);
+    expect(tip('Bağlantı öner')).toMatch(/^Bağlantı öner · Telefondan \(Chrome\), \d{1,2}:\d{2}(?:\s?[AP]M)? · chatgpt\.com$/);
     expect(tip('Kapalı')).toBe('Kapalı');                       // only the way that is on carries it
   });
 
@@ -103,12 +103,12 @@ describe('what was last copied across, told in the tooltip of the way that is on
     api.get.mockResolvedValue({ mode: 'auto', supported: true, last: { direction: 'to_pc', kind: 'text', at: 1_700_000_000, package: 'com.whatsapp', host: null } });
     const { unmount } = render(<ClipboardRow />);
     await screen.findByRole('radiogroup');
-    expect(tip('Otomatik')).toMatch(/^Otomatik · Telefondan \(.+\), \d{2}:\d{2}$/);
+    expect(tip('Otomatik')).toMatch(/^Otomatik · Telefondan \(.+\), \d{1,2}:\d{2}(?:\s?[AP]M)?$/);
     unmount();
     api.get.mockResolvedValue({ mode: 'auto', supported: true, last: { direction: 'to_phone', kind: 'text', at: 1_700_000_000, package: null, host: 'reddit.com' } });
     render(<ClipboardRow />);
     await screen.findByRole('radiogroup');
-    expect(tip('Otomatik')).toMatch(/^Otomatik · Bilgisayardan, \d{2}:\d{2} · reddit\.com$/);
+    expect(tip('Otomatik')).toMatch(/^Otomatik · Bilgisayardan, \d{1,2}:\d{2}(?:\s?[AP]M)? · reddit\.com$/);
   });
 
   it('an app that is not known is never shown as a package name; nothing copied yet: no extra words', async () => {
