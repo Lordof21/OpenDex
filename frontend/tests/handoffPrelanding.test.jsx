@@ -97,20 +97,22 @@ describe('store', () => {
 });
 
 describe('Hub', () => {
-  it('every choice is visible and one click picks it; under "Genele uy" what applies is written', () => {
+  it('what applies is written; it unfolds into its choices and one click picks one', () => {
     const pick = vi.fn();
-    const { getByTestId, rerender } = render(<HubPanel prelandingMode="follow" prelandingEffective="off" onPrelanding={pick} />);
+    const { getByTestId, queryByTestId, rerender } = render(<HubPanel prelandingMode="follow" prelandingEffective="off" onPrelanding={pick} />);
     const row = getByTestId('hub-prelanding');
     expect(row).toHaveTextContent('Ön-iniş');
-    expect(row).toHaveTextContent('→ Kapalı');
-    const choice = (name) => within(getByTestId('hub-prelanding')).getByRole('radio', { name });
+    expect(row).toHaveTextContent('Kapalı');
+    fireEvent.click(row);
+    expect(getByTestId('hub-hint')).toHaveTextContent('→ Kapalı');
+    const choice = (name) => within(getByTestId('hub-prelanding-choices')).getByRole('radio', { name });
     expect(choice('Genele uy')).toHaveAttribute('aria-checked', 'true');
     fireEvent.click(choice('Açık'));
     expect(pick).toHaveBeenCalledWith('on');
 
     rerender(<HubPanel prelandingMode="on" prelandingEffective="on" onPrelanding={pick} />);
     expect(choice('Açık')).toHaveAttribute('aria-checked', 'true');
-    expect(getByTestId('hub-prelanding')).not.toHaveTextContent('→');
+    expect(queryByTestId('hub-hint')).toBeNull();
   });
 
   it('a window that cannot go to the phone has no row (a mirror of the phone, Files, a crop)', () => {

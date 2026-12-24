@@ -9,7 +9,10 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useKeymapStore } from './keymapStore.js';
-import { handleKeymapperMouseButton, handleKeymapperWheel, lookRegion, moveLook, releaseLook } from './keymapperEngine.js';
+import { handleKeymapperMouseButton, handleKeymapperWheel, lookRegion, moveLook, releaseLook, settleLook } from './keymapperEngine.js';
+
+/** The mouse has rested this long: the finger may go back to the look area. Shorter than a player's pause, longer than a slow drag's gaps. */
+const LOOK_REST_MS = 120;
 
 /**
  * @param {object} p
@@ -52,13 +55,20 @@ export function useMouseLook({ canvasRef, targetId, nodes, enabled, active, sens
     let pendingX = 0;
     let pendingY = 0;
     let raf = 0;
+    let restTimer = 0;
+    let waiting = false;        // the engine still holds movement back
+    const settle = () => {
+      const L = latest.current;
+      const frame = L.getFrame();
+      if (frame) settleLook(L.targetId, L.getTouch(), lookRegion(L.nodes, frame.w, frame.h, frame), frame);
+    };
     const flush = () => {
       raf = 0;
       const dx = pendingX;
       const dy = pendingY;
       pendingX = 0;
       pendingY = 0;
-      if (!dx && !dy) return;
+      if (!dx && !dy && !waiting) return;
       const L = latest.current;
       const frame = L.getFrame();
       const scale = L.getScale();
@@ -68,11 +78,16 @@ export function useMouseLook({ canvasRef, targetId, nodes, enabled, active, sens
       const look = L.nodes.find((n) => n.type === 'look' && n.enabled !== false);
       const gainX = L.sensitivity * (look?.sensX ?? 1);
       const gainY = L.sensitivity * (look?.sensY ?? 1) * (look?.invertY ? -1 : 1);
-      moveLook(L.targetId, L.getTouch(), region, dx * scale.sx * gainX, dy * scale.sy * gainY, frame, look?.id);
+      waiting = moveLook(L.targetId, L.getTouch(), region, dx * scale.sx * gainX, dy * scale.sy * gainY, frame, look?.id);
+      if (waiting && !raf) raf = requestAnimationFrame(flush);
+      clearTimeout(restTimer);
+      if (!waiting) restTimer = setTimeout(settle, LOOK_REST_MS);
     };
     const dropPending = () => {
       pendingX = 0;
       pendingY = 0;
+      waiting = false;
+      clearTimeout(restTimer);
       if (raf) cancelAnimationFrame(raf);
       raf = 0;
     };

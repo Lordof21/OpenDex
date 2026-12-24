@@ -1,27 +1,56 @@
-// How the window Hub lays itself out in the window it opens in. The Hub lives inside the window, so the window's size is all
-// the room it has; pure, so every size can be tested.
+// How the window Hub fits the window it opens in. The Hub lives inside the window, so the window's size is all the room it has;
+// pure, so every size can be tested.
+//
+// A window tall enough gets the `list`: every action with its full name, the picture settings together on one line, each with
+// what it is now. A wide window too short for that gets `wide`: the same groups, two on a line, with short names. Shorter or narrower still, the
+// Hub is `compact`: two rows without group names, one-click actions and settings. Such a row
+// never wraps and never scrolls: what does not fit is behind its last slot, in the same place (pagesOf). Shorter still, it gives up, in this
+// order, the name band, the names under the actions, and at last the second row (both side by side, when the window is wide enough).
 
-export const HUB_WIDTH = 320;
-export const HUB_WIDE_WIDTH = 600;
-/** Under this panel width a name no longer fits beside its choices, nor six choices on one line. */
-export const NARROW_UNDER = 304;
-/** Under this window height the one-column Hub (about 570 px of content) scrolls; a wide window then gets two columns. */
-export const SHORT_UNDER = 610;
-/** Under this window height even the name band is room the settings need: it scrolls away with them. */
-export const TINY_UNDER = 340;
+export const HUB_WIDTH = 372;
+export const HUB_LIST_WIDTH = 408;
+export const HUB_WIDE_WIDTH = 640;
+const ACTION_SLOT = 49;            // a 36 px disc and a short name under it
+const SETTING_SLOT = 62;           // a name over its value
+/** Room the grouped forms need (measured in a browser; a narrow list wraps its buttons onto more lines). */
+export const LIST_FROM = 482;
+export const NARROW_LIST_FROM = 558;
+export const WIDE_FROM = 316;
+const LIST_ACROSS = 244;
+export const BAND_FROM = 172;      // room (window height minus the header and the margins) the full Hub needs
+export const NAMES_FROM = 138;
+export const TWO_ROWS_FROM = 108;
 
-/** `box`: the window's inner size, or null before it is measured (the ordinary Hub). */
-export function hubLayout(box, { canSplit = true } = {}) {
-  if (!box || !box.width || !box.height) return { width: null, columns: 1, narrow: false, tiny: false };
-  const room = box.width - 16;
-  const tiny = box.height < TINY_UNDER;
-  if (canSplit && box.height < SHORT_UNDER && room >= HUB_WIDE_WIDTH) return { width: HUB_WIDE_WIDTH, columns: 2, narrow: false, tiny };
-  const width = Math.min(HUB_WIDTH, room);
-  return { width: null, columns: 1, narrow: width < NARROW_UNDER, tiny };
+const INSET = 20;
+
+/** `box`: the window's inner size, or null before it is measured (the ordinary Hub); `headerHeight`: what the header takes. */
+export function hubLayout(box, headerHeight = 32) {
+  const measured = Boolean(box && box.width && box.height);
+  const room = measured ? box.height - headerHeight - 12 : Infinity;
+  const across = measured ? box.width - 16 : HUB_LIST_WIDTH;
+  const side = room < TWO_ROWS_FROM && across >= HUB_WIDE_WIDTH;
+  const list = across >= LIST_ACROSS && room >= (across >= HUB_WIDTH ? LIST_FROM : NARROW_LIST_FROM);
+  const width = Math.max(120, Math.min(side ? HUB_WIDE_WIDTH : list ? HUB_LIST_WIDTH : HUB_WIDTH, across));
+  const inner = (side ? (width - 8) / 2 : width) - INSET;
+  const mode = list ? 'list' : across >= HUB_WIDTH - 16 && room >= WIDE_FROM ? 'wide' : 'compact';
+  return {
+    mode,
+    width,
+    side,
+    tight: room < TWO_ROWS_FROM,
+    band: room >= BAND_FROM,
+    names: room >= NAMES_FROM,
+    actionSlots: Math.max(2, Math.floor(inner / ACTION_SLOT)),
+    settingSlots: Math.max(2, Math.floor(inner / SETTING_SLOT)),
+    // Six choices next to the "back" disc need about 40 px each to be read.
+    choiceSlots: Math.max(2, Math.floor((inner - 34) / 41)),
+  };
 }
 
-/** How many choices share a line when the Hub is narrow. */
-export function narrowColumns(count) {
-  if (count <= 3) return count;
-  return count === 4 ? 2 : 3;
+/** Splits `items` over pages of one row. With more than fits, every page keeps its last slot free for the "more" button. */
+export function pagesOf(items, slots) {
+  if (items.length <= slots) return [items];
+  const pages = [];
+  for (let i = 0; i < items.length; i += slots - 1) pages.push(items.slice(i, i + slots - 1));
+  return pages;
 }

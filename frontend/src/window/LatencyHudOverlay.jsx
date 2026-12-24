@@ -127,26 +127,26 @@ export default function LatencyHudOverlay({ win, decoder, hasFrame }) {
         </span>
 
         <span className={`font-bold tracking-tight ${pingColor}`}>
-          {show(rtt)} <span className="text-[9px] font-normal text-scrim-foreground/60">{t('window.ms')}</span>
+          {show(rtt)} <span className="text-[10px] font-normal text-scrim-foreground/60">{t('window.ms')}</span>
         </span>
 
         <span className="text-scrim-foreground/35">•</span>
 
         <span className="font-semibold text-scrim-foreground/85">
-          {show(stats?.fps)} <span className="text-[9px] font-normal text-scrim-foreground/60">{t('window.fps')}</span>
+          {show(stats?.fps)} <span className="text-[10px] font-normal text-scrim-foreground/60">{t('window.fps')}</span>
         </span>
 
         <span className="text-scrim-foreground/35">•</span>
 
         <span
-          className="text-[9px] px-1.5 py-0.5 rounded font-semibold tracking-wider uppercase bg-scrim-foreground/10 text-scrim-foreground/85 border border-scrim-foreground/15"
+          className="text-[10px] px-1.5 py-0.5 rounded font-semibold tracking-wider uppercase bg-scrim-foreground/10 text-scrim-foreground/85 border border-scrim-foreground/15"
           title={t('window.tcp_webcodecs')}
         >
           {t('window.tcp')}
         </span>
 
         {backlogged && (
-          <span className="text-[9px] px-1 py-0.5 rounded bg-warning/20 text-warning border border-warning/30" title={t('window.yayin_tikandi_biriken_kareler')}>
+          <span className="text-[10px] px-1 py-0.5 rounded bg-warning/20 text-warning border border-warning/30" title={t('window.yayin_tikandi_biriken_kareler')}>
             {t('window.tikaniklik')}
           </span>
         )}
@@ -164,7 +164,7 @@ export default function LatencyHudOverlay({ win, decoder, hasFrame }) {
             className="w-80 mt-1.5 p-3 rounded-xl bg-[var(--scrim-strong)] liquid-edge border border-scrim-foreground/10 shadow-window text-xs text-scrim-foreground ring-1 ring-info/20"
           >
             <div className="flex items-center justify-between pb-2 mb-2 border-b border-scrim-foreground/10">
-              <div className="flex items-center gap-1.5 text-info text-[10px] font-bold tracking-wider uppercase">
+              <div className="flex items-center gap-1.5 text-info text-[11px] font-bold tracking-wider uppercase">
                 <Activity className="w-3.5 h-3.5 animate-pulse" />
                 <span>{t('window.yayin_telemetrisi')}</span>
               </div>
@@ -189,14 +189,14 @@ export default function LatencyHudOverlay({ win, decoder, hasFrame }) {
                 title={t('window.olay_soketi_ping_pong_ile_olculur')}
               >
                 <span className={`font-bold ${pingColor}`}>
-                  {show(rtt, ' ms')} <span className="text-[9px] font-normal text-scrim-foreground/60">({qualityText})</span>
+                  {show(rtt, ' ms')} <span className="text-[10px] font-normal text-scrim-foreground/60">({qualityText})</span>
                 </span>
               </Row>
 
               <Row icon={Gauge} iconClass="text-info" label={t('window.kare_hizi_cizilen')} title={t('window.ekrana_gercekten_cizilen_kare_sn')}>
                 <span className="font-bold text-info">{show(stats?.fps, ' FPS')}</span>
                 {stats?.decodedFps != null && stats.decodedFps !== stats.fps && (
-                  <span className="text-[9px] text-scrim-foreground/50"> {' '}{t('window.cozulen_decodedfps', { decodedFps: stats.decodedFps })}</span>
+                  <span className="text-[10px] text-scrim-foreground/50"> {' '}{t('window.cozulen_decodedfps', { decodedFps: stats.decodedFps })}</span>
                 )}
               </Row>
 
@@ -214,7 +214,7 @@ export default function LatencyHudOverlay({ win, decoder, hasFrame }) {
 
               <Row icon={Wifi} iconClass="text-destructive" label={t('window.atlanan_kare_resync')} title={t('window.cozulup_sunumu_atlanan_eski_kareler')}>
                 <span className={(stats?.resyncs ?? 0) > 0 ? 'text-warning font-bold' : 'text-scrim-foreground/85'}>
-                  {t('window.show_sn', { show: show(stats?.skipped) })}{' '} <span className="text-[9px] text-scrim-foreground/50">{t('window.toplam_show_resync_show2', { show: show(stats?.totalSkipped), show2: show(stats?.resyncs) })}</span>
+                  {t('window.show_sn', { show: show(stats?.skipped) })}{' '} <span className="text-[10px] text-scrim-foreground/50">{t('window.toplam_show_resync_show2', { show: show(stats?.totalSkipped), show2: show(stats?.resyncs) })}</span>
                 </span>
               </Row>
 
@@ -233,7 +233,7 @@ export default function LatencyHudOverlay({ win, decoder, hasFrame }) {
               </Row>
             </div>
 
-            <div className="mt-2 text-[9px] text-scrim-foreground/50 text-center">
+            <div className="mt-2 text-[10px] text-scrim-foreground/50 text-center">
               {t('window.olculemedi_uydurma_deger_gosterilmez')}
             </div>
           </motion.div>

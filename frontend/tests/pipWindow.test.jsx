@@ -91,7 +91,7 @@ afterEach(() => {
 describe('PiP penceresi — masaüstündeki pencerenin katmanları', () => {
   it('PiP açılırken bekleyen uygulama kilidi ve "telefonda" durumu PiP\'te de görünür (olay bir daha gelmez)', async () => {
     localStorage.setItem('opendex.pip-overlays.w1', JSON.stringify({
-      appLock: { phase: 'waiting', since: 5, dynamic: false, message: '' },
+      appLock: { phase: 'waiting', message: '' },
       handoff: { message: 'm' },
     }));
     await mountPip();
@@ -530,16 +530,17 @@ describe('PiP penceresi — Hub', () => {
   it('Hub düğmesi paneli açar (eskiden hiçbir şey yapmıyordu) ve dışarı tıklayınca kapanır', async () => {
     await mountPip();
     fireEvent.click(screen.getByLabelText('Pencere Hub ayarları'));
-    expect(await screen.findByText('Dinamik DP')).toBeInTheDocument();
+    expect(await screen.findByText('İçeriği sığdır')).toBeInTheDocument();
 
     fireEvent.pointerDown(screen.getByTestId('video-canvas'));
-    await waitFor(() => expect(screen.queryByText('Dinamik DP')).toBeNull());
+    await waitFor(() => expect(screen.queryByText('İçeriği sığdır')).toBeNull());
   });
 
   it('Hub\'dan değişen kalıcı ayar ana pencereye de bildirilir (masaüstüne dönünce eski değerle çizilmesin)', async () => {
     await mountPip();
     fireEvent.click(screen.getByLabelText('Pencere Hub ayarları'));
-    fireEvent.click(within(await screen.findByTestId('hub-header')).getByRole('radio', { name: 'Sabit' }));   // kalıcıdır: "Hover" sonraki testlerin başlığını kaldırırdı
+    fireEvent.click(await screen.findByTestId('hub-header'));
+    fireEvent.click(within(screen.getByTestId('hub-header-choices')).getByRole('radio', { name: 'Sabit' }));   // kalıcıdır: "Hover" sonraki testlerin başlığını kaldırırdı
     await waitFor(() => {
       const state = commands().find((c) => c.name === 'state');
       expect(state).toMatchObject({ winId: 'w1', state: { headerMode: expect.any(String) } });

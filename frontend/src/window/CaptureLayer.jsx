@@ -5,11 +5,15 @@
 // Nothing the user does here reaches the phone: the layer is not inside the picture's element, and it takes the keyboard focus, so
 // neither the pointer nor the keys are injected while a rectangle is being drawn.
 //
+// An image is chosen on a HELD picture: the frame of the moment the selection opened, as Windows does, and that frame is what is saved.
+// A button (Space) goes back to the live picture and holds another moment. A video is chosen on the live picture: its recording starts
+// later, so an old frame would mislead. A selection is a share of the picture, so it grows and shrinks with the window.
+//
 // The geometry (what is selectable, what a rectangle is in the stream's own pixels) is captureRegion.js; the capture itself is
 // screenshot.js / recording.js, which cut from the picture's canvas — never from the screen — so nothing drawn here is in the result.
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { Camera, Crop, FolderOpen, Square, Video, X } from 'lucide-react';
+import { Camera, Crop, FolderOpen, Pause, Play, Square, Video, X } from 'lucide-react';
 import { IconButton } from '../ui/IconButton.jsx';
 import Button from '../ui/Button.jsx';
 import { Segmented } from '../flyout/parts.jsx';
@@ -20,8 +24,8 @@ import { cn } from '../lib/utils.js';
 import { t } from '../i18n/index.js';
 import { closeArea, hideShelf, setAreaMode, useCaptureStore } from './captureStore.js';
 import { baseName, revealCapture } from './captureFolders.js';
-import { contentRect, dragRect, intersect, isSelection, moveRect, resizeRect, sizeLabel, toSource } from './captureRegion.js';
-import { pictureOf, takeScreenshot } from './screenshot.js';
+import { contentRect, dragRect, intersect, isSelection, moveRect, place, resizeRect, shareOf, sizeLabel, stillGeometry, toSource } from './captureRegion.js';
+import { holdPicture, pictureOf, takeScreenshot } from './screenshot.js';
 import { recordingClock as clock, startRecording, stopRecording, useRecordingStore } from './recording.js';
 
 const SCRIM = 'rgba(0, 0, 0, 0.45)';
@@ -37,10 +41,12 @@ const sameRect = (a, b) => near(a.x, b.x) && near(a.y, b.y) && near(a.w, b.w) &&
 
 /**
  * Where the window's picture is, in the layer's own coordinates: the picture as drawn (`content`), the part of it that can be seen
- * (`visible`), and its size in stream pixels (`src`). Null while the window has no picture.
+ * (`visible`), its size in stream pixels (`src`) and the window's room for it (`surface`). Null until the window has a picture; one that
+ * goes away for a moment (a new stream after a resize) leaves the last geometry standing, and `missing` true.
  */
 function usePictureGeometry(winId, rootRef) {
   const [geom, setGeom] = useState(null);
+  const [missing, setMissing] = useState(false);
   useLayoutEffect(() => {
     const root = rootRef.current;
     if (!root) return undefined;
@@ -48,10 +54,8 @@ function usePictureGeometry(winId, rootRef) {
     let observer = null;
     const measure = () => {
       const picture = pictureOf(winId);
-      if (!picture) {
-        setGeom(null);
-        return;
-      }
+      setMissing(!picture);
+      if (!picture) return;
       if (picture !== watched) {
         watched = picture;
         observer?.disconnect();
@@ -64,8 +68,9 @@ function usePictureGeometry(winId, rootRef) {
       const local = (r) => ({ x: r.left - origin.left, y: r.top - origin.top, w: r.width, h: r.height });
       const src = { w: picture.width, h: picture.height };
       const content = contentRect(local(picture.getBoundingClientRect()), src, getComputedStyle(picture).objectFit);
-      const visible = intersect(content, local((picture.parentElement || picture).getBoundingClientRect()));
-      setGeom((prev) => (prev && prev.src.w === src.w && prev.src.h === src.h && sameRect(prev.content, content) && sameRect(prev.visible, visible) ? prev : { content, visible, src }));
+      const surface = local((picture.parentElement || picture).getBoundingClientRect());
+      const visible = intersect(content, surface);
+      setGeom((prev) => (prev && prev.src.w === src.w && prev.src.h === src.h && sameRect(prev.content, content) && sameRect(prev.surface, surface) ? prev : { content, visible, surface, src }));
     };
     measure();
     window.addEventListener('resize', measure);
@@ -76,7 +81,51 @@ function usePictureGeometry(winId, rootRef) {
       observer?.disconnect();
     };
   }, [winId, rootRef]);
-  return geom;
+  return { geom, missing };
+}
+
+const letGo = (canvas) => { if (canvas) { canvas.width = 0; canvas.height = 0; } };
+
+/** The window's picture held at the moment `on` became true; null while it is false. `keep()`: a capture still reads it, it lets it go. */
+function useStill(winId, on) {
+  const [still, setStill] = useState(null);
+  const kept = useRef(null);
+  useLayoutEffect(() => {
+    if (!on) return undefined;
+    const copy = holdPicture(winId);
+    setStill(copy);
+    return () => {
+      setStill(null);
+      if (kept.current !== copy) letGo(copy);
+    };
+  }, [winId, on]);
+  const keep = (taking) => {
+    kept.current = still;
+    Promise.all([taking, wait(FLASH_MS * 2)]).finally(() => letGo(still));
+  };
+  return [still, keep];
+}
+
+/** The held picture over the live one, drawn at the size it is shown (the browser's own shrinking of a big canvas is coarse). */
+function StillPicture({ still, content, visible }) {
+  const ref = useRef(null);
+  const dpr = window.devicePixelRatio || 1;
+  const w = Math.max(1, Math.min(still.width, Math.round(content.w * dpr)));
+  const h = Math.max(1, Math.min(still.height, Math.round(content.h * dpr)));
+  useLayoutEffect(() => {
+    const canvas = ref.current;
+    canvas.width = w;
+    canvas.height = h;
+    const context = canvas.getContext('2d', { alpha: false });
+    if (!context || !still.width) return;
+    context.imageSmoothingQuality = 'high';
+    context.drawImage(still, 0, 0, w, h);
+  }, [still, w, h]);
+  return (
+    <div aria-hidden="true" data-testid="capture-still" className="pointer-events-none absolute overflow-hidden bg-video-backdrop" style={px(visible)}>
+      <canvas ref={ref} className="absolute max-w-none" style={px({ ...content, x: content.x - visible.x, y: content.y - visible.y })} />
+    </div>
+  );
 }
 
 export default function CaptureLayer({ winId }) {
@@ -92,14 +141,12 @@ export default function CaptureLayer({ winId }) {
 }
 
 function AreaLayer({ area, winId, rootRef }) {
-  const geom = usePictureGeometry(winId, rootRef);
+  const { geom, missing } = usePictureGeometry(winId, rootRef);
   useEffect(() => {
-    if (!geom) {
-      const timer = setTimeout(() => { if (!pictureOf(winId)) closeArea(); }, 1200);   // a picture that is only late is waited for
-      return () => clearTimeout(timer);
-    }
-    return undefined;
-  }, [geom, winId]);
+    if (!missing) return undefined;
+    const timer = setTimeout(() => { if (!pictureOf(winId)) closeArea(); }, 1200);     // a picture that is only late is waited for
+    return () => clearTimeout(timer);
+  }, [missing, winId]);
   if (!geom) return null;
   return area.phase === 'recording'
     ? <RecordingFrame area={area} winId={winId} geom={geom} />
@@ -108,14 +155,23 @@ function AreaLayer({ area, winId, rootRef }) {
 
 // ─── Choosing a part ────────────────────────────────────────────────────────────────────────────────────────────
 
-function Picker({ area, winId, geom, rootRef }) {
+function Picker({ area, winId, geom: liveGeom, rootRef }) {
   const reduce = useReducedMotion();
-  const { visible, content, src } = geom;
+  const { mode, title } = area;
+  const [live, setLive] = useState(false);             // an image over the live picture, by the user's wish
+  const [still, keepStill] = useStill(winId, mode === 'image' && !live);
+  const geom = still ? stillGeometry(liveGeom, { w: still.width, h: still.height }) : liveGeom;
+  const { visible, content } = geom;
   const geomRef = useRef(geom);
   geomRef.current = geom;
-  const [rect, setRectState] = useState(null);
-  const rectRef = useRef(null);
-  const setRect = (next) => { rectRef.current = next; setRectState(next); };
+  const [share, setShareState] = useState(null);       // the selection, as a share of the picture (captureRegion.shareOf)
+  const shareRef = useRef(null);
+  const setRect = (next) => {
+    shareRef.current = next && shareOf(next, geomRef.current.content);
+    setShareState(shareRef.current);
+  };
+  const rectNow = () => (shareRef.current ? place(shareRef.current, geomRef.current.content, geomRef.current.visible) : null);
+  const rect = share && place(share, content, visible);
   const [phase, setPhase] = useState('idle');          // idle · dragging · ready · counting · flash
   const phaseRef = useRef('idle');
   const to = (next) => { phaseRef.current = next; setPhase(next); };
@@ -124,7 +180,6 @@ function Picker({ area, winId, geom, rootRef }) {
   const bound = useRef(null);                       // the listeners of the drag that is running
   const cancelled = useRef(false);
   const pickerRef = useRef(null);
-  const { mode, title } = area;
 
   const point = (e) => {
     const origin = rootRef.current.getBoundingClientRect();
@@ -138,8 +193,8 @@ function Picker({ area, winId, geom, rootRef }) {
     if (phaseRef.current === 'counting') {
       cancelled.current = true;
       setCount(0);
-      to(rectRef.current ? 'ready' : 'idle');
-    } else if (rectRef.current) {
+      to(shareRef.current ? 'ready' : 'idle');
+    } else if (shareRef.current) {
       setRect(null);
       to('idle');
     } else {
@@ -147,29 +202,20 @@ function Picker({ area, winId, geom, rootRef }) {
     }
   }), []);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  // A picture that changed size under a selection makes the selection mean something else: start again.
-  const sizeKey = `${Math.round(visible.w)}x${Math.round(visible.h)}x${src.w}x${src.h}`;
-  const seen = useRef(sizeKey);
-  useEffect(() => {
-    if (seen.current === sizeKey) return;
-    seen.current = sizeKey;
-    if (rectRef.current && phaseRef.current !== 'counting') {
-      setRect(null);
-      to('idle');
-    }
-  }, [sizeKey]);   // eslint-disable-line react-hooks/exhaustive-deps
-
   // The close that follows the flash belongs to this picker: left running after it, it would close the next selection.
   const closing = useRef(0);
   useEffect(() => () => window.clearTimeout(closing.current), []);
+  const shoot = (part) => {
+    const taking = takeScreenshot(winId, title, part, still);
+    if (still) keepStill(taking);
+  };
   const commitImage = (r) => {
     to('flash');
-    takeScreenshot(winId, title, region(r));
+    shoot(region(r));
     closing.current = window.setTimeout(closeArea, reduce ? 0 : FLASH_MS);
   };
 
-  const startVideo = async (r) => {
-    const part = r ? region(r) : null;
+  const startVideo = async (whole) => {
     cancelled.current = false;
     to('counting');
     for (let n = 3; n > 0; n -= 1) {
@@ -178,31 +224,31 @@ function Picker({ area, winId, geom, rootRef }) {
       if (cancelled.current) return;
     }
     setCount(0);
+    const part = whole ? null : region(rectNow());      // now: the window may have been resized while it counted
     const started = await startRecording(winId, title, part);
     if (!started || !part) closeArea();                 // a part: the layer stays as the frame (startRecording told the store)
   };
 
   const wholeWindow = () => {
     if (mode === 'image') {
-      takeScreenshot(winId, title, null);
+      shoot(null);
       closeArea();
     } else {
-      startVideo(null);
+      startVideo(true);
     }
   };
 
   const confirm = () => {
-    const r = rectRef.current;
-    if (!r || !isSelection(r)) return;
-    if (mode === 'image') commitImage(r);
-    else startVideo(r);
+    if (phaseRef.current !== 'ready') return;
+    if (mode === 'image') commitImage(rectNow());
+    else startVideo(false);
   };
 
   const begin = (e, kind, handle) => {
     if (e.button !== 0 || phaseRef.current === 'counting' || phaseRef.current === 'flash') return;
     e.preventDefault();
     e.stopPropagation();
-    drag.current = { kind, handle, start: point(e), rect0: rectRef.current };
+    drag.current = { kind, handle, start: point(e), rect0: rectNow() };
     if (kind === 'new') {
       setRect(null);
       to('dragging');
@@ -238,7 +284,7 @@ function Picker({ area, winId, geom, rootRef }) {
     const d = drag.current;
     drag.current = null;
     if (!d) return;
-    const r = rectRef.current;
+    const r = rectNow();
     if (d.kind !== 'new') return;
     if (e.type === 'pointercancel' || !isSelection(r)) {            // a click, not a selection
       setRect(null);
@@ -255,20 +301,23 @@ function Picker({ area, winId, geom, rootRef }) {
     if (e.key === 'Enter') {
       e.preventDefault();
       confirm();
-    } else if (e.key.startsWith('Arrow') && rectRef.current && phaseRef.current === 'ready') {
+    } else if (e.key.startsWith('Arrow') && shareRef.current && phaseRef.current === 'ready') {
       e.preventDefault();
       const step = e.shiftKey ? 10 : 1;
       const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
       const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
-      setRect(moveRect(rectRef.current, dx, dy, geomRef.current.visible));
+      setRect(moveRect(rectNow(), dx, dy, geomRef.current.visible));
+    } else if (e.key === ' ' && mode === 'image') {
+      e.preventDefault();
+      if (!e.repeat && phaseRef.current !== 'flash') setLive((was) => !was);
     }
   };
 
   // Switching kind with a rectangle in hand keeps it, and its action bar stays for the new kind.
   const switchMode = (next) => {
     setAreaMode(next);
-    if (rectRef.current && phaseRef.current === 'dragging') return;
-    if (rectRef.current) to('ready');
+    setLive(false);
+    if (shareRef.current && phaseRef.current !== 'dragging') to('ready');
   };
 
   const clip = { ...px(visible) };
@@ -280,6 +329,8 @@ function Picker({ area, winId, geom, rootRef }) {
 
   return (
     <div role="group" aria-label={t('capture.secim_etiketi')} className="absolute inset-0">
+      {still && <StillPicture still={still} content={content} visible={visible} />}
+
       {/* The dim: the whole picture, or everything but the rectangle. */}
       <motion.div
         aria-hidden="true"
@@ -319,7 +370,7 @@ function Picker({ area, winId, geom, rootRef }) {
         <>
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute rounded-full bg-black/70 px-2 py-0.5 font-mono text-[10.5px] font-semibold tabular-nums text-white"
+            className="pointer-events-none absolute rounded-full bg-black/70 px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-white"
             style={{ left: rect.x, top: chipAbove ? rect.y - 26 : rect.y + 6 }}
           >
             {label}
@@ -356,7 +407,7 @@ function Picker({ area, winId, geom, rootRef }) {
       {phase !== 'counting' && phase !== 'flash' && (
         <div className="pointer-events-none absolute flex justify-center" style={{ left: visible.x, top: visible.y + 10, width: visible.w }}>
           <div className="pointer-events-auto flex max-w-full items-center gap-1 rounded-full border border-border/70 bg-popover/95 p-1 text-popover-foreground shadow-window liquid-edge" onPointerDown={(e) => e.stopPropagation()}>
-            <div className="w-[216px] shrink-0">
+            <div className="w-[216px] min-w-[150px] shrink">
               <Segmented
                 label={t('capture.tur')}
                 ink
@@ -365,6 +416,11 @@ function Picker({ area, winId, geom, rootRef }) {
                 options={[{ value: 'image', label: t('capture.goruntu'), icon: Camera }, { value: 'video', label: t('capture.video'), icon: Video }]}
               />
             </div>
+            {mode === 'image' && (
+              <IconButton label={t(live ? 'capture.dondur' : 'capture.canli')} size="sm" shape="full" onClick={() => { setLive(!live); pickerRef.current?.focus({ preventScroll: true }); }}>
+                {live ? <Pause /> : <Play />}
+              </IconButton>
+            )}
             <Button variant="ghost" size="sm" className="h-8 shrink-0" onClick={wholeWindow}>{t('capture.tum_pencere')}</Button>
             <IconButton label={t('common.kapat')} size="sm" shape="full" onClick={closeArea}><X /></IconButton>
           </div>
@@ -477,7 +533,7 @@ function Shelf({ item }) {
       )}
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[12.5px] font-semibold tracking-[-0.01em]">{headline}</span>
-        <span className="block truncate text-[10.5px] text-muted-foreground" title={item.path}>{second}</span>
+        <span className="block truncate text-[11px] text-muted-foreground" title={item.path}>{second}</span>
       </span>
       {inTauri() && (
         <IconButton label={t('capture.klasorde_goster')} size="sm" shape="full" onClick={callback}><FolderOpen /></IconButton>

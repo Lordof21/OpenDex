@@ -26,7 +26,7 @@ export default function RecordButton({ winId, title, idle = true, as: Control })
       >
         {since ? <Square className="size-3.5 fill-current" /> : <Video className="size-4" />}
       </Control>
-      {since && <span className="pr-1 font-mono text-[10px] tabular-nums text-destructive" aria-live="off">{clock(now - since)}</span>}
+      {since && <span className="pr-1 font-mono text-[11px] tabular-nums text-destructive" aria-live="off">{clock(now - since)}</span>}
     </>
   );
 }

@@ -23,7 +23,7 @@ export default function MouseLookBadge({ status, className }) {
       role="status"
       data-mouse-look={status}
       className={cn(
-        'pointer-events-none absolute bottom-3 left-3 z-20 flex max-w-[calc(100%-1.5rem)] items-center gap-1.5 rounded-full border border-border/70 bg-popover/95 px-2.5 py-1 text-[10.5px] font-medium text-popover-foreground shadow-sm liquid-edge select-none',
+        'pointer-events-none absolute bottom-3 left-3 z-20 flex max-w-[calc(100%-1.5rem)] items-center gap-1.5 rounded-full border border-border/70 bg-popover/95 px-2.5 py-1 text-[11px] font-medium text-popover-foreground shadow-sm liquid-edge select-none',
         status === 'locked' && 'border-primary/50 text-primary',
         className,
       )}

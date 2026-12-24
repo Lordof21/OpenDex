@@ -1,5 +1,5 @@
-// Pencere Hub'ı ⟷ giriş: (1) eski ekran-üstü "Yön tuşları" kalktı; (2) "Tuş düzeni" TEK satırdır: satır tuş düzenleyicisini açar, düzen varken
-// yanındaki anahtar düzeni geçici aç/kapar; (3) editörü olmayan pencerelerde satır görünmez; (4) "Dinamik DP" üç seçeneğiyle birlikte görünür.
+// Pencere Hub'ı ⟷ giriş: (1) eski ekran-üstü "Yön tuşları" kalktı; (2) "Tuş düzeni" düzen yokken düzenleyiciyi, varken
+// aç/kapa ve düzenle seçeneklerini açar; (3) editörü olmayan pencerelerde görünmez; (4) "Dinamik DP" üç seçeneğine açılır.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
@@ -43,6 +43,7 @@ const openHub = (win) => {
   render(<Live id={win.id} />);
   fireEvent.click(screen.getByLabelText('Pencere Hub ayarları'));
 };
+const openHubOf = openHub;
 const hubDialog = () => screen.queryByRole('dialog', { name: "Pencere Hub'ı" });
 const policyOf = () => useWindowStore.getState().windows.find((w) => w.id === 'w1').dpiPolicy;
 
@@ -62,35 +63,30 @@ describe('Hub: eski "Yön tuşları" kalktı', () => {
   });
 });
 
-describe('Hub: "Tuş düzeni" — tek satır + anahtar', () => {
+describe('Hub: "Tuş düzeni"', () => {
   const LAYOUT = [{ id: 'a', type: 'tap', key: 'f', rx: 0.5, ry: 0.5 }, { id: 'b', type: 'dpad', key: 'WASD', rx: 0.2, ry: 0.7 }];
+  const press = () => fireEvent.click(screen.getByTestId('hub-keymap'));
   const toggle = () => within(screen.getByTestId('hub-keymap-toggle')).getByRole('switch');
 
-  it('tek satır vardır (eski döşeme + satır ikilisi yok); düzen yokken ne işe yaradığını söyler ve anahtar yoktur', () => {
+  it('düzen yokken "Ekle" der ve tek tıkla düzenleyiciyi açıp Hub\'ı kapatır', async () => {
     openHub(VIDEO);
-    expect(screen.getAllByText('Tuş düzeni')).toHaveLength(1);
-    expect(screen.getByText('Klavye tuşlarını dokunmaya eşle')).toBeInTheDocument();
+    expect(screen.getByTestId('hub-keymap')).toHaveTextContent('Ekle');
     expect(screen.queryByTestId('hub-keymap-toggle')).toBeNull();   // kapatılacak bir düzen yok
-  });
-
-  it('satır bu pencerenin tuş düzenleyicisini açar ve Hub\'ı kapatır', async () => {
-    openHub(VIDEO);
-    fireEvent.click(screen.getByTestId('hub-keymap'));
+    press();
     expect(useKeymapStore.getState().editWindowId).toBe('w1');
     await waitFor(() => expect(hubDialog()).toBeNull());
   });
 
-  it('düzen varken tuş sayısı yazar; anahtar düzeni KAPATIR (silinmez), tekrar açar; Hub açık kalır', () => {
+  it('düzen varken tuş sayısı yazar; anahtar düzeni silmeden kapatır, geri açar; Hub açık kalır', () => {
     useKeymapStore.setState({ presets: { 'com.game': LAYOUT }, layoutOff: {} });
     openHub(VIDEO);
-    expect(screen.getByText('2 tuş tanımlı')).toBeInTheDocument();
+    expect(screen.getByTestId('hub-keymap')).toHaveTextContent('2 tuş tanımlı');
     expect(toggle()).toHaveAttribute('aria-checked', 'true');
 
     fireEvent.click(toggle());
     expect(useKeymapStore.getState().layoutOff).toEqual({ 'com.game': true });
     expect(useKeymapStore.getState().presets['com.game']).toHaveLength(2);   // düzen silinmedi
-    expect(toggle()).toHaveAttribute('aria-checked', 'false');
-    expect(screen.getByText('Kapalı · 2 tuş tanımlı')).toBeInTheDocument();
+    expect(screen.getByTestId('hub-keymap')).toHaveTextContent('Kapalı · 2 tuş tanımlı');
     expect(useKeymapStore.getState().editWindowId).toBeNull();                // anahtar düzenleyiciyi açmaz
     expect(hubDialog()).toBeInTheDocument();
 
@@ -98,10 +94,17 @@ describe('Hub: "Tuş düzeni" — tek satır + anahtar', () => {
     expect(useKeymapStore.getState().layoutOff).toEqual({});
   });
 
-  it('pencerenin KENDİ düzeni varsa anahtar onu açar/kapar: sayı o pencereye aittir, uygulamanınki etkilenmez', () => {
+  it('düzen varken de satır tek tıkla düzenleyiciyi açar', () => {
+    useKeymapStore.setState({ presets: { 'com.game': LAYOUT }, layoutOff: {} });
+    openHub(VIDEO);
+    press();
+    expect(useKeymapStore.getState().editWindowId).toBe('w1');
+  });
+
+  it('pencerenin KENDİ düzeni varsa seçim onu açar/kapar: sayı o pencereye aittir, uygulamanınki etkilenmez', () => {
     useKeymapStore.setState({ presets: { 'com.game': LAYOUT, 'win:w1': [LAYOUT[0]] }, windowOwned: { w1: true }, layoutOff: {} });
     openHub(VIDEO);
-    expect(screen.getByText('1 tuş tanımlı')).toBeInTheDocument();          // pencerenin düzeni: 1 düğüm (uygulamanınki 2)
+    expect(screen.getByTestId('hub-keymap')).toHaveTextContent('1 tuş tanımlı');          // pencerenin düzeni: 1 düğüm (uygulamanınki 2)
     fireEvent.click(toggle());
     expect(useKeymapStore.getState().layoutOff).toEqual({ 'win:w1': true });
     expect(useKeymapStore.getState().getActiveKeymap('com.game')).toHaveLength(2);   // uygulama düzeni açık kaldı
@@ -126,8 +129,9 @@ describe('Hub: "Tuş düzeni" — tek satır + anahtar', () => {
   });
 });
 
-describe('Hub: "Dinamik DP" — Genele uy / Açık / Kapalı hep görünür, tek tıkla seçilir', () => {
-  const choice = (name) => within(screen.getByTestId('hub-dynamic-dp')).getByRole('radio', { name });
+describe('Hub: "Dinamik DP" — Genele uy / Açık / Kapalı, açılınca tek tıkla seçilir', () => {
+  const openHub = (win) => { openHubOf(win); fireEvent.click(screen.getByTestId('hub-dynamic-dp')); };
+  const choice = (name) => within(screen.getByTestId('hub-dynamic-dp-choices')).getByRole('radio', { name });
 
   it('varsayılan pencerede Açık seçili; Kapalı mevcut DP\'ye sabitler, Genele uy genel ayara bağlar, Açık otomatiğe döner', async () => {
     useWindowStore.setState({ windows: [ECO, { ...VIDEO, dpi: 233, dpiPolicy: { mode: 'auto' } }, CROP] });
@@ -149,7 +153,7 @@ describe('Hub: "Dinamik DP" — Genele uy / Açık / Kapalı hep görünür, tek
     useWindowStore.setState({ windows: [ECO, { ...VIDEO, dpi: 233, dpiPolicy: { mode: 'follow' } }, CROP] });
     openHub(VIDEO);
     expect(choice('Genele uy')).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByTestId('hub-dynamic-dp')).toHaveTextContent('→ Açık');
+    expect(screen.getByTestId('hub-hint')).toHaveTextContent('→ Açık');
   });
 
   it('yoğunluk bilinmiyorsa "Kapalı" (mevcut DP\'ye sabitle) seçilemez', () => {
@@ -159,7 +163,7 @@ describe('Hub: "Dinamik DP" — Genele uy / Açık / Kapalı hep görünür, tek
 
   it('akışın boyutu ve yoğunluğu Hub\'ın bandında yazar', () => {
     useWindowStore.setState({ windows: [ECO, { ...VIDEO, dpi: 233 }, CROP] });
-    openHub(VIDEO);
+    openHubOf(VIDEO);
     expect(screen.getByTestId('hub-metrics')).toHaveTextContent('800×600 · 233 DPI');
   });
 });
@@ -170,7 +174,7 @@ describe('Hub: genel "Gerçek çözünürlük" kapalıyken Dinamik DP', () => {
     const win = useWindowStore((s) => s.windows.find((w) => w.id === id));
     return <WindowFrame win={win} settings={settings} />;
   }
-  const row = () => screen.getByTestId('hub-dynamic-dp');
+  const row = () => screen.getByRole('dialog', { name: "Pencere Hub'ı" });
 
   describe('genel ayar kapalı', () => {
     beforeEach(() => {
@@ -183,6 +187,7 @@ describe('Hub: genel "Gerçek çözünürlük" kapalıyken Dinamik DP', () => {
       await waitFor(() => expect(getLiveSettings()?.dynamic_resolution_enabled).toBe(false));
       await act(async () => {});
       fireEvent.click(screen.getByLabelText('Pencere Hub ayarları'));
+      fireEvent.click(screen.getByTestId('hub-dynamic-dp'));
     }
 
     it('pencere "Genele uy" olsa bile etkisiz olduğu ve nedeni yazar', async () => {
@@ -213,25 +218,28 @@ describe('Hub: genel "Gerçek çözünürlük" kapalıyken Dinamik DP', () => {
       await waitFor(() => expect(getLiveSettings()?.dynamic_resolution_enabled).toBe(true));
       await act(async () => {});
       fireEvent.click(screen.getByLabelText('Pencere Hub ayarları'));
+      fireEvent.click(screen.getByTestId('hub-dynamic-dp'));
       expect(row()).toHaveTextContent('→ Açık');
     });
   });
 });
 
-describe('Hub: Görüntü ölçeği ve başlık kipi seçenekleriyle görünür', () => {
+describe('Hub: Görüntü ölçeği ve başlık kipi seçeneklerine açılır', () => {
   it('ölçek tek tıkla seçilir (eskiden "Döndür" ile sırayla dolaşılıyordu)', () => {
     openHub(VIDEO);
-    const fit = screen.getByTestId('hub-fit');
+    fireEvent.click(screen.getByTestId('hub-fit'));
+    const fit = screen.getByTestId('hub-fit-choices');
     expect(within(fit).getByRole('radio', { name: 'Oto' })).toHaveAttribute('aria-checked', 'true');
-    expect(fit).toHaveTextContent('→ Sığdır');
+    expect(screen.getByTestId('hub-hint')).toHaveTextContent('→ Sığdır');
     fireEvent.click(within(fit).getByRole('radio', { name: 'Kırp' }));
     expect(useWindowStore.getState().windows.find((w) => w.id === 'w1').videoFitMode).toBe('cover');
   });
 
   it('başlık kipi seçilir; "Genele uy"da geçerli kip yazar', async () => {
     openHub(VIDEO);
-    const header = screen.getByTestId('hub-header');
-    expect(header).toHaveTextContent('→ Sabit');
+    fireEvent.click(screen.getByTestId('hub-header'));
+    const header = screen.getByTestId('hub-header-choices');
+    expect(screen.getByTestId('hub-hint')).toHaveTextContent('→ Sabit');
     fireEvent.click(within(header).getByRole('radio', { name: 'Hover' }));
     await waitFor(() => expect(useWindowStore.getState().windows.find((w) => w.id === 'w1').headerMode).toBe('hover'));
   });

@@ -38,7 +38,7 @@ function Row({ label, hint, children }) {
     <div className="space-y-1">
       <div className="flex items-baseline justify-between gap-2">
         <span className="text-[11px] font-medium text-foreground">{label}</span>
-        {hint && <span className="font-mono text-[10.5px] text-muted-foreground">{hint}</span>}
+        {hint && <span className="font-mono text-[11px] text-muted-foreground">{hint}</span>}
       </div>
       {children}
     </div>
@@ -69,7 +69,7 @@ function PercentField({ label, value, onCommit }) {
   };
   return (
     <label className="flex flex-1 items-center gap-1.5 rounded-xl border border-border/70 bg-muted/60 px-2 py-1.5 focus-within:border-primary">
-      <span className="text-[10.5px] font-semibold text-muted-foreground">{label}</span>
+      <span className="text-[11px] font-semibold text-muted-foreground">{label}</span>
       <input
         type="text"
         inputMode="decimal"
@@ -85,7 +85,7 @@ function PercentField({ label, value, onCommit }) {
         }}
         className="w-full min-w-0 bg-transparent text-right font-mono text-[11px] text-foreground outline-none"
       />
-      <span className="text-[10.5px] text-muted-foreground">%</span>
+      <span className="text-[11px] text-muted-foreground">%</span>
     </label>
   );
 }
@@ -132,11 +132,11 @@ export function NodeInspector({ node, device, deviceKnown = true, actions, confl
 
       <div className="space-y-1">
         <SwitchRow label={t('keymapper.etkin')} checked={node.enabled !== false} onChange={(enabled) => actions.update({ enabled })} />
-        {node.enabled === false && <p className="text-[10.5px] leading-snug text-muted-foreground">{t('keymapper.devre_disi_dugum_aciklama')}</p>}
+        {node.enabled === false && <p className="text-[11px] leading-snug text-muted-foreground">{t('keymapper.devre_disi_dugum_aciklama')}</p>}
       </div>
 
       {conflicting.length > 0 && (
-        <p role="alert" className="flex items-start gap-1.5 rounded-xl border border-warning/50 bg-warning/15 px-2 py-1.5 text-[10.5px] leading-snug text-foreground">
+        <p role="alert" className="flex items-start gap-1.5 rounded-xl border border-warning/50 bg-warning/15 px-2 py-1.5 text-[11px] leading-snug text-foreground">
           <TriangleAlert className="mt-px size-3 shrink-0 text-warning" aria-hidden="true" />
           {t('keymapper.ayni_tus_baska_dugumde_de')}
         </p>
@@ -155,7 +155,7 @@ export function NodeInspector({ node, device, deviceKnown = true, actions, confl
                 { value: 'toggle', label: t('keymapper.bas_ac_bas_kapa'), title: t('keymapper.bas_ac_bas_kapa_aciklama') },
               ]}
             />
-            <p data-testid="mode-help" className="text-[10.5px] leading-snug text-muted-foreground">
+            <p data-testid="mode-help" className="text-[11px] leading-snug text-muted-foreground">
               {node.mode === 'toggle' ? t('keymapper.bas_ac_bas_kapa_aciklama') : t('keymapper.basili_tut_aciklama')}
             </p>
           </Row>
@@ -238,12 +238,12 @@ export function NodeInspector({ node, device, deviceKnown = true, actions, confl
           <PercentField label="Y" value={node.ry} onCommit={(ry) => actions.update({ ry }, `pos:${node.id}`)} />
         </div>
         {deviceKnown && (
-          <p className="font-mono text-[10.5px] text-muted-foreground" data-testid="hit-readout">
+          <p className="font-mono text-[11px] text-muted-foreground" data-testid="hit-readout">
             {t('keymapper.vurus_noktasi')}: {point.x} × {point.y} px
             <span className="ml-1 opacity-70">({device.w}×{device.h})</span>
           </p>
         )}
-        <p className="text-[10.5px] leading-snug text-muted-foreground">{t('keymapper.ok_tuslari_ince_ayar_shift_cok_ince')}</p>
+        <p className="text-[11px] leading-snug text-muted-foreground">{t('keymapper.ok_tuslari_ince_ayar_shift_cok_ince')}</p>
       </Section>
     </div>
   );
@@ -255,7 +255,7 @@ export function LayoutInspector({ nodes, conflicts, prefs, setMousePrefs, uiPref
     <div className="space-y-4">
       <div>
         <h3 className="text-xs font-bold text-foreground">{t('keymapper.duzen')}</h3>
-        <p className="mt-0.5 text-[10.5px] leading-snug text-muted-foreground">
+        <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">
           {nodes.length === 0 ? t('keymapper.bos_duzen_ipucu') : t('keymapper.count_dugum_secmek_icin_tikla', { count: nodes.length })}
         </p>
       </div>
@@ -263,7 +263,7 @@ export function LayoutInspector({ nodes, conflicts, prefs, setMousePrefs, uiPref
       {onToggleOwn && (
         <Section title={t('keymapper.kapsam')}>
           <SwitchRow label={t('keymapper.bu_pencereye_ozel_duzen')} checked={ownLayout} onChange={onToggleOwn} />
-          <p className="text-[10.5px] leading-snug text-muted-foreground">{ownLayout ? t('keymapper.kapsam_pencere_aciklama') : t('keymapper.kapsam_uygulama_aciklama')}</p>
+          <p className="text-[11px] leading-snug text-muted-foreground">{ownLayout ? t('keymapper.kapsam_pencere_aciklama') : t('keymapper.kapsam_uygulama_aciklama')}</p>
           {ownLayout && onPromote && (
             <button type="button" onClick={onPromote} className="h-8 w-full rounded-xl border border-border/70 bg-muted/60 text-[11px] font-semibold text-foreground transition-colors hover:border-primary hover:bg-accent cursor-pointer">
               {t('keymapper.uygulama_duzeni_olarak_kaydet')}
@@ -275,7 +275,7 @@ export function LayoutInspector({ nodes, conflicts, prefs, setMousePrefs, uiPref
       {setLayoutEnabled && (
         <Section title={t('keymapper.durum')}>
           <SwitchRow label={t('keymapper.duzen_etkin_bu_uygulama')} checked={layoutEnabled} onChange={setLayoutEnabled} />
-          {!layoutEnabled && <p role="status" className="text-[10.5px] leading-snug text-muted-foreground">{t('keymapper.duzen_kapali_aciklama')}</p>}
+          {!layoutEnabled && <p role="status" className="text-[11px] leading-snug text-muted-foreground">{t('keymapper.duzen_kapali_aciklama')}</p>}
         </Section>
       )}
 
@@ -286,7 +286,7 @@ export function LayoutInspector({ nodes, conflicts, prefs, setMousePrefs, uiPref
               const node = nodes.find((n) => n.id === id);
               return node && (
                 <li key={id}>
-                  <button type="button" onClick={() => onSelect(id)} className="flex w-full items-center gap-1.5 rounded-xl border border-warning/40 bg-warning/10 px-2 py-1 text-left text-[10.5px] text-foreground transition-colors hover:bg-warning/20 cursor-pointer">
+                  <button type="button" onClick={() => onSelect(id)} className="flex w-full items-center gap-1.5 rounded-xl border border-warning/40 bg-warning/10 px-2 py-1 text-left text-[11px] text-foreground transition-colors hover:bg-warning/20 cursor-pointer">
                     <TriangleAlert className="size-3 shrink-0 text-warning" aria-hidden="true" />
                     <span className="truncate">{node.type === 'tap' ? keyCapLabel(node.key) : TYPE_META[node.type].title()}{node.label ? ` · ${node.label}` : ''}</span>
                   </button>
@@ -312,7 +312,7 @@ export function LayoutInspector({ nodes, conflicts, prefs, setMousePrefs, uiPref
             />
           </Row>
         )}
-        <p className="flex items-start gap-1.5 text-[10.5px] leading-snug text-muted-foreground">
+        <p className="flex items-start gap-1.5 text-[11px] leading-snug text-muted-foreground">
           <MousePointer2 className="mt-px size-3 shrink-0" aria-hidden="true" />
           {t('keymapper.bakis_duyarliligi_ipucu')}
         </p>

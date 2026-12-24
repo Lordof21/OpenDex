@@ -95,14 +95,20 @@ describe('useMouseLook', () => {
     expect(touch.calls.at(-1)).toEqual(['move', 720, 250, LOOK_POINTER_ID]);
   });
 
-  it('alanın kenarına varınca parmak kaldırılıp ortaya yeniden konur (fare sonsuz gidebilir)', () => {
-    render(<Harness />);
-    lockViaClick(screen.getByTestId('canvas'));
-    moveMouse(90, 0);
-    touch.calls.length = 0;
-    moveMouse(40, 0); // 790 + 40 → yarıçap (100) aşıldı
-    expect(touch.calls.slice(0, 2)).toEqual([['up', 790, 250, LOOK_POINTER_ID], ['down', 700, 250, LOOK_POINTER_ID]]);
-    expect(touch.calls.at(-1)[0]).toBe('move');
+  it('alanın kenarı hareketi kesmez; fare durunca parmak kendiliğinden ortaya döner', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      render(<Harness />);
+      lockViaClick(screen.getByTestId('canvas'));
+      moveMouse(90, 0);
+      touch.calls.length = 0;
+      moveMouse(40, 0); // 790 + 40 → yarıçap (100) aşıldı
+      expect(touch.calls).toEqual([['move', 830, 250, LOOK_POINTER_ID]]);
+      act(() => { vi.advanceTimersByTime(200); });
+      expect(touch.calls.slice(1)).toEqual([['up', 830, 250, LOOK_POINTER_ID], ['down', 700, 250, LOOK_POINTER_ID]]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('Ctrl basılı: kilit bırakılır, bakış parmağı kalkar, rozet "serbest"; tıklama normal dokunmadır', () => {

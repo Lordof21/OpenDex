@@ -461,7 +461,7 @@ export default function Workbench({ win, layoutKeyId, device, deviceKnown = true
         <span className="flex items-center gap-1 px-2 text-xs font-bold text-primary">
           <Gamepad2 className="size-4 shrink-0" aria-hidden="true" />
           <span className="hidden md:inline">{t('keymapper.tus_duzenleyici')}</span>
-          {ownLayout && <span data-testid="own-layout-badge" className="rounded-full bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold text-primary">{t('keymapper.bu_pencereye_ozel')}</span>}
+          {ownLayout && <span data-testid="own-layout-badge" className="rounded-full bg-primary/15 px-1.5 py-0.5 text-[11px] font-semibold text-primary">{t('keymapper.bu_pencereye_ozel')}</span>}
         </span>
         <Divider />
         <ToolButton icon={Undo2} label={t('keymapper.geri_al_ctrl_z')} disabled={!canUndo || testing} onClick={runUndo} />
@@ -547,9 +547,9 @@ export default function Workbench({ win, layoutKeyId, device, deviceKnown = true
           bodyClassName="flex flex-col gap-0.5 overflow-visible px-1 pb-1"
           onPointerDown={(e) => e.stopPropagation()}
         >
-          <ToolButton icon={Crosshair} label={t('keymapper.tus_ekle')} tipPosition="right" data-add="tap" onClick={() => addNode('tap')} className="h-auto flex-col gap-0 px-1 py-1 text-[10.5px]">{t('keymapper.tus')}</ToolButton>
-          <ToolButton icon={Move} label={t('keymapper.joystick_ekle')} tipPosition="right" data-add="dpad" onClick={() => addNode('dpad')} className="h-auto flex-col gap-0 px-1 py-1 text-[10.5px]">{t('keymapper.joystick')}</ToolButton>
-          <ToolButton icon={ScanEye} label={t('keymapper.bakis_alani_ekle')} tipPosition="right" data-add="look" onClick={() => addNode('look')} className="h-auto flex-col gap-0 px-1 py-1 text-[10.5px]">{t('keymapper.bakis')}</ToolButton>
+          <ToolButton icon={Crosshair} label={t('keymapper.tus_ekle')} tipPosition="right" data-add="tap" onClick={() => addNode('tap')} className="h-auto flex-col gap-0 px-1 py-1 text-[11px]">{t('keymapper.tus')}</ToolButton>
+          <ToolButton icon={Move} label={t('keymapper.joystick_ekle')} tipPosition="right" data-add="dpad" onClick={() => addNode('dpad')} className="h-auto flex-col gap-0 px-1 py-1 text-[11px]">{t('keymapper.joystick')}</ToolButton>
+          <ToolButton icon={ScanEye} label={t('keymapper.bakis_alani_ekle')} tipPosition="right" data-add="look" onClick={() => addNode('look')} className="h-auto flex-col gap-0 px-1 py-1 text-[11px]">{t('keymapper.bakis')}</ToolButton>
         </FloatingPanel>
       )}
 

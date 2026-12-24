@@ -156,7 +156,7 @@ describe('every held finger has its own pointer', () => {
 });
 
 // ───────────────────────────────────────────────────────────────────────────────── kaynak noktası, fare düğmeleri, fareyle bakış
-import { LOOK_POINTER_ID, handleKeymapperMouseButton, isLookHeld, lookRegion, moveLook, releaseLook } from '../src/keymapper/keymapperEngine.js';
+import { LOOK_POINTER_ID, handleKeymapperMouseButton, isLookHeld, lookRegion, moveLook, settleLook, releaseLook } from '../src/keymapper/keymapperEngine.js';
 
 describe('Workspace görevi: düzen görevin kutusuna yaslanır (kaynak noktası)', () => {
   const ORIGIN = { x: 100, y: 50 };
@@ -247,21 +247,78 @@ describe('fareyle bakış', () => {
     return [tx, ty];
   };
 
-  it('yarıçap aşılınca parmak kaldırılıp merkeze yeniden konur ve hareketin KALANI oradan sürer (kayıp yok)', () => {
+  /** Calls again as the hook does, until nothing is held back (the clock moves a 144 Hz frame each time). */
+  const finish = (region, box) => {
+    let now = performance.now();
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
+    for (let i = 0; i < 500 && moveLook(W, s, region, 0, 0, box); i++) now += 7;
+    clock.mockRestore();
+  };
+
+  it('alan yalnız parmağın konduğu yerdir: parmak alandan çıkınca kaldırılmaz, hareket kesilmeden sürer', () => {
     moveLook(W, s, REGION, 95, 0, BOX);
-    s.calls.length = 0;
-    moveLook(W, s, REGION, 300, 0, BOX);
-    expect(s.calls.some(([kind]) => kind === 'up')).toBe(true);
-    expect(s.calls.some(([kind]) => kind === 'down')).toBe(true);
-    expect(travelled([['down', 700, 250], ...s.calls])[0]).toBe(300);   // tam 300 px: eskiden yarıçapa (100) kırpılırdı
+    moveLook(W, s, REGION, 100, 0, BOX);
+    expect(s.calls.map(([kind]) => kind)).toEqual(['down', 'move', 'move']);
+    expect(travelled(s.calls)[0]).toBe(195);
   });
 
-  it('bir karedeki dev hareket (yarıçapın 10 katı) tek pikseli kaybetmeden iletilir; parmak hep alanın içinde kalır', () => {
-    moveLook(W, s, REGION, 1000, -600, { x: -5000, y: -5000, w: 10000, h: 10000 });
-    expect(travelled(s.calls)).toEqual([1000, -600]);
-    for (const [kind, x, y] of s.calls) {
-      if (kind === 'move') expect(Math.hypot(x - REGION.cx, y - REGION.cy)).toBeLessThanOrEqual(REGION.radius);
+  it('pencerenin kenarında kaldırılıp hareketin geldiği yana konur; kalan hareket oyun yeni parmağı görünce gider, kayıp yok', () => {
+    expect(moveLook(W, s, REGION, 500, 0, BOX)).toBe(true);
+    expect(s.calls.slice(0, 4)).toEqual([
+      ['down', 700, 250, LOOK_POINTER_ID], ['move', 1000, 250, LOOK_POINTER_ID], ['up', 1000, 250, LOOK_POINTER_ID], ['down', 610, 250, LOOK_POINTER_ID],
+    ]);
+    expect(s.calls).toHaveLength(4);          // not in the same breath: a game does not count movement in the frame a finger lands
+    finish(REGION, BOX);
+    expect(travelled(s.calls)).toEqual([500, 0]);
+  });
+
+  it('dev hareket tek pikseli kaybetmeden iletilir; parmak hep pencerenin içinde kalır', () => {
+    moveLook(W, s, REGION, 3000, -1600, BOX);
+    finish(REGION, BOX);
+    expect(travelled(s.calls)).toEqual([3000, -1600]);
+    for (const [, x, y] of s.calls) {
+      expect(x).toBeGreaterThanOrEqual(BOX.x); expect(x).toBeLessThanOrEqual(BOX.x + BOX.w);
+      expect(y).toBeGreaterThanOrEqual(BOX.y); expect(y).toBeLessThanOrEqual(BOX.y + BOX.h);
     }
+  });
+
+  it('fare durunca alandan çıkmış parmak sessizce ortaya döner; alandaysa ona dokunulmaz', () => {
+    moveLook(W, s, REGION, 50, 0, BOX);
+    settleLook(W, s, REGION, BOX);
+    expect(s.calls).toHaveLength(2);
+    moveLook(W, s, REGION, 150, 0, BOX);
+    s.calls.length = 0;
+    settleLook(W, s, REGION, BOX);
+    expect(s.calls).toEqual([['up', 900, 250, LOOK_POINTER_ID], ['down', 700, 250, LOOK_POINTER_ID]]);
+  });
+
+  // The complaint of 2026-12-24: "with a small look radius fast movement is cut". The game here reads touches once per 60 Hz frame: a finger
+  // that ends and begins again is gone in one frame, back in the next, and what it moves in the frame it lands is not a delta.
+  it.each([0.06, 0.12, 0.4])('60 Hz\'lik oyunda hızlı fare %f yarıçapta da kesilmez', (radius) => {
+    const box = { x: 0, y: 0, w: 1200, h: 600 };
+    const region = { cx: 860, cy: 300, radius: Math.round(radius * 600) };
+    let now = 0;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
+    let queue = s.calls;
+    let at = null; let sent = 0; let turned = 0; let still = 0; let frames = 0;
+    for (now = 0; now < 2000; now++) {
+      if (now % 7 === 0) { sent += 10.5; moveLook(W, s, region, 10.5, 0, box); }        // 1500 px/s, 144 Hz
+      if (now % 17 !== 16) continue;
+      let moved = 0; let landed = false;
+      while (queue.length) {
+        const [kind, x] = queue[0];
+        if (kind === 'down' && at === null && landed) break;
+        queue.shift();
+        if (kind === 'down') { at = x; landed = true; }
+        else if (kind === 'move') { if (!landed) moved += x - at; at = x; }
+        else { at = null; landed = true; }                                               // gone: the next `down` is the next frame's
+      }
+      frames++; turned += moved;
+      if (!moved) still++;
+    }
+    clock.mockRestore();
+    expect(turned / sent).toBeGreaterThan(0.95);
+    expect(still / frames).toBeLessThan(0.12);
   });
 
   it('kesirli hareket birikir: 300 × 0,4 px = 120 px (yuvarlama yüzünden duraksama yok)', () => {
@@ -272,11 +329,6 @@ describe('fareyle bakış', () => {
   it('200 ardışık 1 px hareket tam 200 px verir', () => {
     for (let i = 0; i < 200; i++) moveLook(W, s, REGION, 1, 0, BOX);
     expect(travelled(s.calls)[0]).toBe(200);
-  });
-
-  it('parmak pencere kutusunun dışına çıkmaz', () => {
-    moveLook(W, s, { cx: 990, cy: 250, radius: 400 }, 50, 0, BOX);
-    expect(s.calls.at(-1)).toEqual(['move', 1000, 250, LOOK_POINTER_ID]);
   });
 
   it('releaseLook parmağı bir kez kaldırır; basılı değilse hiçbir şey yapmaz', () => {

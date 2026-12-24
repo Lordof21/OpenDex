@@ -74,7 +74,7 @@ export default function SnapLayoutMenu({ current, onPick }) {
             onPick('max');
           }}
           aria-label={t('window.ekrani_kapla')}
-          className={`mt-2 h-7 w-full cursor-pointer rounded-full border text-[10.5px] font-semibold transition-colors hover:border-primary hover:bg-primary/70 hover:text-primary-foreground ${
+          className={`mt-2 h-7 w-full cursor-pointer rounded-full border text-[11px] font-semibold transition-colors hover:border-primary hover:bg-primary/70 hover:text-primary-foreground ${
             current === 'max' ? `${ZONE_ON} text-primary-foreground` : `${ZONE_OFF} text-muted-foreground`
           }`}
         >

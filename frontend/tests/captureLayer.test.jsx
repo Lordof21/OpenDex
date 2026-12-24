@@ -4,6 +4,7 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 const shots = [];
+const drawn = [];
 vi.mock('../src/window/screenshot.js', async (importOriginal) => ({
   ...(await importOriginal()),
   takeScreenshot: vi.fn(async (...args) => { shots.push(args); return true; }),
@@ -21,6 +22,8 @@ beforeEach(() => {
   hideShelf();
   // Every box is the window: 400 × 800 on the page; the stream behind it is 800 × 1600 (twice that).
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(BOX);
+  drawn.length = 0;
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => ({ drawImage: (source) => drawn.push(source) }));
 });
 afterEach(() => {
   cleanup();
@@ -57,7 +60,7 @@ describe('selecting a part of the picture', () => {
     expect(shots).toEqual([]);                                                       // releasing the mouse does not fire
     await waitFor(() => expect(container.querySelector('[data-handle="se"]')).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: /Çek/ }));
-    expect(shots).toEqual([['w1', 'WhatsApp', { x: 200, y: 200, w: 200, h: 400 }]]);  // the stream's own pixels
+    expect(shots).toEqual([['w1', 'WhatsApp', { x: 200, y: 200, w: 200, h: 400 }, expect.any(HTMLCanvasElement)]]);  // the stream's own pixels
     await waitFor(() => expect(useCaptureStore.getState().area).toBeNull());       // the layer leaves after the flash
   });
 
@@ -104,7 +107,7 @@ describe('selecting a part of the picture', () => {
     act(() => openArea('w1', 'WhatsApp', 'image'));
     await picker(container);
     fireEvent.click(screen.getByRole('button', { name: 'Tüm pencere' }));
-    expect(shots).toEqual([['w1', 'WhatsApp', null]]);
+    expect(shots).toEqual([['w1', 'WhatsApp', null, expect.any(HTMLCanvasElement)]]);
     expect(useCaptureStore.getState().area).toBeNull();
   });
 
@@ -113,6 +116,86 @@ describe('selecting a part of the picture', () => {
     act(() => openArea('other', 'Chrome', 'image'));
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(container.querySelector('[data-capture-picker]')).toBeNull();
+  });
+});
+
+describe('the picture under the selection', () => {
+  const live = () => document.querySelector('canvas[data-window-id="w1"]');
+  const held = () => screen.queryByTestId('capture-still');
+
+  it('an image is chosen on the frame of the moment it opened, and that frame is what is taken', async () => {
+    const { container } = mount();
+    act(() => openArea('w1', 'WhatsApp', 'image'));
+    const el = await picker(container);
+    expect(held()).toBeTruthy();
+    expect(drawn.filter((source) => source === live())).toHaveLength(1);            // copied once, then never looked at again
+    drag(el, [100, 100], [200, 300]);
+    fireEvent.click(screen.getByRole('button', { name: /Çek/ }));
+    expect(shots[0][3]).not.toBe(live());
+    expect([shots[0][3].width, shots[0][3].height]).toEqual([800, 1600]);
+  });
+
+  it('live and held again: Space or the button; the selection stays, and a new moment is held', async () => {
+    const { container } = mount();
+    act(() => openArea('w1', 'WhatsApp', 'image'));
+    const el = await picker(container);
+    drag(el, [100, 100], [200, 300]);
+    fireEvent.click(screen.getByRole('button', { name: /Canlı izle/ }));
+    expect(held()).toBeNull();
+    expect(container.querySelector('[data-handle="se"]')).toBeTruthy();
+    fireEvent.keyDown(el, { key: ' ' });
+    expect(held()).toBeTruthy();
+    expect(drawn.filter((source) => source === live())).toHaveLength(2);
+    fireEvent.keyDown(el, { key: ' ' });
+    fireEvent.keyDown(el, { key: 'Enter' });
+    expect(shots[0][3]).toBeNull();                                                  // live: what the window shows now
+  });
+
+  it('a video is chosen on the live picture', async () => {
+    const { container } = mount();
+    act(() => openArea('w1', 'WhatsApp', 'video'));
+    await picker(container);
+    expect(held()).toBeNull();
+    expect(screen.queryByRole('button', { name: /Canlı izle|Kareyi dondur/ })).toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: /Görüntü/ }));
+    expect(held()).toBeTruthy();
+  });
+
+  const resizeTo = async (width, height, streamW, streamH) => {
+    Element.prototype.getBoundingClientRect.mockReturnValue({ ...BOX, width, height, right: width, bottom: height });
+    if (streamW) { live().width = streamW; live().height = streamH; }
+    await act(async () => { window.dispatchEvent(new Event('resize')); });
+  };
+
+  it('the window is resized: the selection stays and scales with the picture', async () => {
+    const { container } = mount();
+    act(() => openArea('w1', 'WhatsApp', 'video'));
+    drag(await picker(container), [100, 100], [200, 300]);
+    await resizeTo(800, 400, 1600, 800);                                             // wider, lower, and from portrait to landscape
+    const box = container.querySelector('[data-handle="se"]').parentElement.style;
+    expect([box.left, box.top, box.width, box.height]).toEqual(['200px', '50px', '200px', '100px']);
+    expect(screen.getByText('400 × 200')).toBeTruthy();
+    await resizeTo(400, 800, 800, 1600);
+    expect(screen.getByText('200 × 400')).toBeTruthy();                              // and back to what it was
+  });
+
+  it('a held picture keeps its own pixels when the window\'s stream changes size', async () => {
+    const { container } = mount();
+    act(() => openArea('w1', 'WhatsApp', 'image'));
+    drag(await picker(container), [100, 100], [200, 300]);
+    await resizeTo(800, 400, 1600, 800);
+    fireEvent.click(screen.getByRole('button', { name: /Çek/ }));
+    expect(shots[0][2]).toEqual({ x: 200, y: 200, w: 200, h: 400 });
+  });
+
+  it('a stream that is gone for a moment does not take the selection with it', async () => {
+    const { container } = mount();
+    act(() => openArea('w1', 'WhatsApp', 'video'));
+    drag(await picker(container), [100, 100], [200, 300]);
+    await resizeTo(400, 800, 0, 0);
+    expect(container.querySelector('[data-handle="se"]')).toBeTruthy();
+    await resizeTo(400, 800, 800, 1600);
+    expect(screen.getByText('200 × 400')).toBeTruthy();
   });
 });
 

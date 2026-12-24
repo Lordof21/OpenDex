@@ -129,11 +129,26 @@ export function fromFraction(fraction, src) {
   return { x, y, w, h };
 }
 
+/**
+ * A selection as a share of the picture AS DRAWN, and back: it is kept this way while it is being chosen, so it grows and shrinks with
+ * the picture. `place` never leaves `visible` (a picture that overflows its window hides its edges).
+ */
+export function shareOf(rect, content) {
+  return { x: (rect.x - content.x) / content.w, y: (rect.y - content.y) / content.h, w: rect.w / content.w, h: rect.h / content.h };
+}
+export function place(share, content, visible) {
+  return clampRect({ x: content.x + share.x * content.w, y: content.y + share.y * content.h, w: share.w * content.w, h: share.h * content.h }, visible);
+}
+
+/** Where a held picture (`still`, its size) is drawn: exactly over the live one; once that has another size, whole inside the window. */
+export function stillGeometry(geom, still) {
+  if (!still || (still.w === geom.src.w && still.h === geom.src.h)) return geom;
+  const content = contentRect(geom.surface, still, 'contain');
+  return { ...geom, content, visible: intersect(content, geom.surface), src: still };
+}
+
 /** A video encoder wants even sides. */
 export const evenSize = (n) => Math.max(2, n - (n % 2));
-
-/** Portrait ↔ landscape: a region made for one shape means nothing in the other. */
-export const turned = (a, b) => (a.w >= a.h) !== (b.w >= b.h);
 
 /** "812 × 420" */
 export const sizeLabel = (rect) => `${rect.w} × ${rect.h}`;

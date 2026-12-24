@@ -10,6 +10,7 @@
 //   layoutOff     : { [pkg]: true } — düzeni geçici KAPATILMIŞ uygulamalar (sohbet yazarken gibi); düzen silinmez, motor/HUD yok sayar
 //   history[pkg]  : { past, future } — düzenleme oturumu boyunca bellekte; Ctrl+Z / Ctrl+Y
 
+import { t } from '../i18n/index.js';
 import { create } from 'zustand';
 import { activeNodes, newNodeId, sanitizeLayout, sanitizeNode } from './model.js';
 import { buildTemplate } from './templates.js';
@@ -114,7 +115,7 @@ function loadUserTemplates() {
   if (!Array.isArray(raw)) return [];
   return raw
     .filter((item) => item && typeof item === 'object' && typeof item.id === 'string')
-    .map((item) => ({ id: item.id, name: cleanTemplateName(item.name) || 'Şablon', nodes: sanitizeLayout(item.nodes), createdAt: Number(item.createdAt) || 0 }))
+    .map((item) => ({ id: item.id, name: cleanTemplateName(item.name) || t('keymapper.sablon'), nodes: sanitizeLayout(item.nodes), createdAt: Number(item.createdAt) || 0 }))
     .filter((item) => item.nodes.length > 0)
     .slice(0, USER_TEMPLATE_LIMIT);
 }

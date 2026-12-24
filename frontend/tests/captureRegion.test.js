@@ -1,7 +1,7 @@
 // The geometry of selecting a part of a window's picture.
 import { describe, expect, it } from 'vitest';
 import {
-  MIN_DRAG, clampRect, contentRect, dragRect, evenSize, fromFraction, intersect, isSelection, moveRect, resizeRect, sizeLabel, toFraction, toSource, turned,
+  MIN_DRAG, clampRect, contentRect, dragRect, evenSize, fromFraction, intersect, isSelection, moveRect, resizeRect, place, shareOf, sizeLabel, stillGeometry, toFraction, toSource,
 } from '../src/window/captureRegion.js';
 
 const BOUNDS = { x: 100, y: 50, w: 400, h: 300 };
@@ -127,9 +127,17 @@ describe('small rules', () => {
     expect(evenSize(1)).toBe(2);
   });
 
-  it('knows when the picture turned from portrait to landscape', () => {
-    expect(turned({ w: 1000, h: 2000 }, { w: 2000, h: 1000 })).toBe(true);
-    expect(turned({ w: 1000, h: 2000 }, { w: 900, h: 1900 })).toBe(false);
+  it('a share of the picture is the same part at every size, and never outside what can be seen', () => {
+    const share = shareOf({ x: 50, y: 20, w: 100, h: 40 }, { x: 0, y: 0, w: 200, h: 100 });
+    expect(place(share, { x: 10, y: 0, w: 400, h: 50 }, { x: 10, y: 0, w: 400, h: 50 })).toEqual({ x: 110, y: 10, w: 200, h: 20 });
+    expect(place(share, { x: -100, y: 0, w: 400, h: 100 }, { x: 0, y: 0, w: 150, h: 100 })).toEqual({ x: 0, y: 20, w: 150, h: 40 });
+  });
+
+  it('a held picture lies over the live one; when that changes size it is shown whole', () => {
+    const surface = { x: 0, y: 0, w: 400, h: 200 };
+    const geom = { content: surface, visible: surface, surface, src: { w: 800, h: 400 } };
+    expect(stillGeometry(geom, { w: 800, h: 400 })).toBe(geom);
+    expect(stillGeometry(geom, { w: 400, h: 400 }).content).toEqual({ x: 100, y: 0, w: 200, h: 200 });
   });
 
   it('reads as width × height', () => {

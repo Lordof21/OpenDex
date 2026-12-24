@@ -69,7 +69,7 @@ function UserTemplateCard({ template, onApply, onRename, onDelete }) {
         ) : (
           <button type="button" onClick={() => onApply(template.id)} className="min-w-0 flex-1 cursor-pointer truncate text-left text-xs font-bold text-foreground">{template.name}</button>
         )}
-        <span className="shrink-0 font-mono text-[10.5px] text-muted-foreground">{template.nodes.length}</span>
+        <span className="shrink-0 font-mono text-[11px] text-muted-foreground">{template.nodes.length}</span>
         <button type="button" onClick={() => setRenaming(true)} aria-label={t('keymapper.sablon_adini_degistir')} {...tip(t('keymapper.sablon_adini_degistir'))} className="grid size-6 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer">
           <Pencil className="size-3" aria-hidden="true" />
         </button>
@@ -132,7 +132,7 @@ export function TemplatesDialog({ open, onClose, onApply, hasLayout, userTemplat
         />
         <Button type="submit" size="sm" disabled={!canSave || !name.trim() || full}>{t('keymapper.mevcut_duzeni_kaydet')}</Button>
       </form>
-      {full && <p className="-mt-3 mb-3 text-[10.5px] text-muted-foreground">{t('keymapper.sablon_siniri', { count: USER_TEMPLATE_LIMIT })}</p>}
+      {full && <p className="-mt-3 mb-3 text-[11px] text-muted-foreground">{t('keymapper.sablon_siniri', { count: USER_TEMPLATE_LIMIT })}</p>}
 
       <h4 className="mb-1.5 text-[11.5px] font-semibold text-muted-foreground">{t('keymapper.hazir_sablonlar')}</h4>
       <div className="grid grid-cols-2 gap-3">
@@ -147,7 +147,7 @@ export function TemplatesDialog({ open, onClose, onApply, hasLayout, userTemplat
             <TemplatePreview nodes={previews[id] || []} />
             <div>
               <p className="text-xs font-bold text-foreground">{templateName()}</p>
-              <p className="text-[10.5px] leading-snug text-muted-foreground">{description()}</p>
+              <p className="text-[11px] leading-snug text-muted-foreground">{description()}</p>
             </div>
           </button>
         ))}
@@ -222,7 +222,7 @@ export function CopyFromDialog({ open, onClose, sources, onCopy }) {
                 className={cn('flex w-full items-center justify-between gap-2 rounded-xl border border-border/70 bg-background/60 px-3 py-2 text-left text-xs transition-colors hover:border-primary hover:bg-accent/50 cursor-pointer')}
               >
                 <span className="truncate font-medium text-foreground">{pkg}</span>
-                <span className="flex shrink-0 items-center gap-1 text-[10.5px] text-muted-foreground">
+                <span className="flex shrink-0 items-center gap-1 text-[11px] text-muted-foreground">
                   <Check className="size-3" aria-hidden="true" />
                   {t('keymapper.count_dugum', { count })}
                 </span>

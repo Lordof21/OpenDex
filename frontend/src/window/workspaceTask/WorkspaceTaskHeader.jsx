@@ -70,7 +70,7 @@ export default function WorkspaceTaskHeader({
             </span>
           )}
           {parked && (
-            <span className="shrink-0 rounded-full bg-warning/15 px-1.5 text-[10px] font-semibold text-warning" title={t('window.bu_gorev_telefonun_ekraninda_calisiyor')}>
+            <span className="shrink-0 rounded-full bg-warning/15 px-1.5 text-[11px] font-semibold text-warning" title={t('window.bu_gorev_telefonun_ekraninda_calisiyor')}>
               {t('common.telefonda')}
             </span>
           )}

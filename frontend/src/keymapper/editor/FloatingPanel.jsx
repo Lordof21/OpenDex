@@ -133,7 +133,7 @@ export default function FloatingPanel({
         className="flex h-6 shrink-0 cursor-grab items-center justify-between gap-1 px-1.5 pt-1 active:cursor-grabbing"
       >
         {Icon || title ? (
-          <span className="flex min-w-0 shrink-0 items-center gap-1 text-[10.5px] font-bold text-muted-foreground">
+          <span className="flex min-w-0 shrink-0 items-center gap-1 text-[11px] font-bold text-muted-foreground">
             {Icon && <Icon className="size-3.5 shrink-0" aria-hidden="true" />}
             {minimized && !compact && title && <span className="truncate">{title}</span>}
           </span>

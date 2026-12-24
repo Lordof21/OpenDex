@@ -268,13 +268,19 @@ export function nodesForKey(keymapNodes, keyName) {
 // ───────────────────────────────────────────────────────────────────────────────────────────────────── Fareyle bakış
 //
 // Oyunlarda fare "hedefe doğru" gider: fare hareketi kamerayı / nişanı çevirir. Telefonda bunun karşılığı, bir bakış alanının
-// ortasına basılı tutulan TEK parmağı fare hareketi kadar kaydırmaktır. Alanın kenarına varınca parmak kaldırılıp ortaya yeniden konur
-// (fare sonsuz gidebilir, ekran gidemez) — oyuncu dönmeyi sürdürür.
+// içine basılı tutulan TEK parmağı fare hareketi kadar kaydırmaktır. Alan parmağın nereye KONACAĞINI söyler; konduktan sonra parmak
+// pencerenin kenarına kadar gider (oyun parmağı konduğu yerden tanır, sonra nereye giderse gitsin izler). Kenara varınca kaldırılıp
+// yeniden konur: fare sonsuz gidebilir, ekran gidemez.
 //
-// Hiçbir hareket kaybolmaz: büyük bir hareket (hızlı fare) parçalara bölünür (her parça alanın içine ortadan sığar); alan aşılırsa parmak
-// ortaya alınır ve KALAN hareket oradan sürer. Kesirli piksel bir sonraki harekete taşınır (yavaş harekette duraksama olmaz).
-const lookStates = new Map(); // windowId -> { x, y, down, fx, fy }
-const LOOK_STEP_FRACTION = 0.8;
+// Yeniden koymak bedelsiz değildir. Oyun dokunmayı kare kare okur: bir karede parmağın kalktığını, sonrakinde konduğunu görür ve konduğu
+// karedeki hareketi saymaz. Parmak eskiden alanın kenarında kaldırılırdı ve hareketin kalanı aynı anda gönderilirdi; küçük alanda hızlı
+// fare bu yüzden kesiliyordu (2026-12-24; 60 Hz'lik bir oyunun benzetiminde 0,12 yarıçapta hareketin üçte ikisi kayboluyordu). Şimdi:
+//   · seyrek: alanın değil pencerenin kenarında, hareketin geldiği yana konarak (önünde en uzun yol kalır);
+//   · kayıpsız: hareket, oyun yeni parmağı görene kadar birikir (LOOK_SETTLE_MS), sonra gider; kesirli piksel de taşınır;
+//   · mümkünse hiç: fare durunca parmak sessizce alana döner (settleLook), sıradaki hareket tam yolla başlar.
+const lookStates = new Map(); // windowId -> { x, y, down, putAt, restX, restY }
+/** Two frames of a 60 Hz game: the one that sees the finger gone and the one that sees it back. */
+const LOOK_SETTLE_MS = 34;
 
 export const DEFAULT_LOOK = Object.freeze({ rx: 0.72, ry: 0.5, radius: 0.18 });
 
@@ -291,59 +297,75 @@ export function lookRegion(keymapNodes, deviceW, deviceH, origin = WHOLE) {
   };
 }
 
+/** Puts the look finger down at (x, y), kept on whole pixels inside the box. */
+function putLook(state, touchSocket, x, y, box) {
+  state.x = Math.round(clampTo(x, box.x0, box.x1));
+  state.y = Math.round(clampTo(y, box.y0, box.y1));
+  state.down = true;
+  state.putAt = performance.now();
+  touchSocket.down(state.x, state.y, LOOK_POINTER_ID);
+}
+
+const clampTo = (value, min, max) => Math.max(min, Math.min(max, value));
+const lookBox = (b) => (b ? { x0: b.x, y0: b.y, x1: b.x + b.w, y1: b.y + b.h } : { x0: 0, y0: 0, x1: Infinity, y1: Infinity });
+
 /**
  * Fare `dx`, `dy` kadar oynadı (soket uzayında px, duyarlılık uygulanmış). Parmak ilk harekette bakış alanının ortasına konur.
  * `bounds` ({x, y, w, h}): parmağın çıkamayacağı kutu (pencere / görev). `lookId`: etkinlik yayını için bakış düğümünün kimliği.
+ * True dönerse gönderilmeyi bekleyen hareket vardır: çağıran bir sonraki karede (0, 0 ile de olur) yeniden çağırır.
  */
 export function moveLook(windowId, touchSocket, region, dx, dy, bounds, lookId = 'look') {
-  if (!touchSocket) return;
+  if (!touchSocket) return false;
   let state = lookStates.get(windowId);
   if (!state) {
-    state = { x: region.cx, y: region.cy, down: false, fx: 0, fy: 0 };
+    state = { x: region.cx, y: region.cy, down: false, putAt: -Infinity, restX: 0, restY: 0 };
     lookStates.set(windowId, state);
   }
+  state.restX += dx;
+  state.restY += dy;
   // Yalnız tam pikseller gönderilir; kesir bir sonraki hareketle toplanır.
-  const totalX = dx + state.fx;
-  const totalY = dy + state.fy;
-  let remX = Math.trunc(totalX);
-  let remY = Math.trunc(totalY);
-  state.fx = totalX - remX;
-  state.fy = totalY - remY;
-  if (remX === 0 && remY === 0) return;
+  const wantX = Math.trunc(state.restX);
+  const wantY = Math.trunc(state.restY);
+  if (wantX === 0 && wantY === 0) return false;
 
+  const box = lookBox(bounds);
   if (!state.down) {
-    touchSocket.down(region.cx, region.cy, LOOK_POINTER_ID);
-    state.down = true;
-    state.x = region.cx;
-    state.y = region.cy;
+    putLook(state, touchSocket, region.cx, region.cy, box);
+    state.putAt = -Infinity;                    // the first touch of all: nothing was turning, so nothing is held back
     setActive(windowId, lookId, true);
   }
-  const minX = bounds ? bounds.x : 0;
-  const minY = bounds ? bounds.y : 0;
-  const maxX = bounds ? bounds.x + bounds.w : Infinity;
-  const maxY = bounds ? bounds.y + bounds.h : Infinity;
-  const step = Math.max(1, Math.floor(region.radius * LOOK_STEP_FRACTION));
+  if (performance.now() - state.putAt < LOOK_SETTLE_MS) return true;
 
-  while (remX !== 0 || remY !== 0) {
-    const len = Math.hypot(remX, remY);
-    const scale = len > step ? step / len : 1;
-    const stepX = Math.trunc(remX * scale);
-    const stepY = Math.trunc(remY * scale);
-    let nx = state.x + stepX;
-    let ny = state.y + stepY;
-    if (Math.hypot(nx - region.cx, ny - region.cy) > region.radius) {
-      // Alanın kenarı: parmağı kaldır, ortaya yeniden koy ve bu parçayı (ve kalanını) oradan sürdür.
-      touchSocket.up(state.x, state.y, LOOK_POINTER_ID);
-      touchSocket.down(region.cx, region.cy, LOOK_POINTER_ID);
-      nx = region.cx + stepX;
-      ny = region.cy + stepY;
-    }
-    state.x = Math.round(Math.max(minX, Math.min(maxX, nx)));
-    state.y = Math.round(Math.max(minY, Math.min(maxY, ny)));
+  // As much of it as fits before the edge, in the direction of the movement.
+  const part = Math.min(
+    1,
+    wantX > 0 ? (box.x1 - state.x) / wantX : wantX < 0 ? (box.x0 - state.x) / wantX : 1,
+    wantY > 0 ? (box.y1 - state.y) / wantY : wantY < 0 ? (box.y0 - state.y) / wantY : 1,
+  );
+  const stepX = Math.trunc(wantX * part);
+  const stepY = Math.trunc(wantY * part);
+  if (stepX || stepY) {
+    state.x += stepX;
+    state.y += stepY;
+    state.restX -= stepX;
+    state.restY -= stepY;
     touchSocket.move(state.x, state.y, LOOK_POINTER_ID);
-    remX -= stepX;
-    remY -= stepY;
   }
+  if (part === 1) return false;
+
+  // The edge: up, and down again on the side of the look area the movement comes from.
+  const length = Math.hypot(wantX, wantY);
+  touchSocket.up(state.x, state.y, LOOK_POINTER_ID);
+  putLook(state, touchSocket, region.cx - (wantX / length) * region.radius * 0.9, region.cy - (wantY / length) * region.radius * 0.9, box);
+  return true;
+}
+
+/** The mouse rests: a finger that has left the look area goes back to its middle now, when nobody is turning. */
+export function settleLook(windowId, touchSocket, region, bounds) {
+  const state = lookStates.get(windowId);
+  if (!state?.down || !touchSocket || Math.hypot(state.x - region.cx, state.y - region.cy) <= region.radius) return;
+  touchSocket.up(state.x, state.y, LOOK_POINTER_ID);
+  putLook(state, touchSocket, region.cx, region.cy, lookBox(bounds));
 }
 
 /** Bakış parmağını kaldırır (Ctrl ile fare serbest, odak kaybı, kilit düştü). Basılı değilse hiçbir şey yapmaz. */
