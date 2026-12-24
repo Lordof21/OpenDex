@@ -9,10 +9,10 @@ import { t } from '../i18n/index.js';
 function Side({ title, size, mtime, hint }) {
   return (
     <div className="min-w-0 flex-1 rounded-lg border border-border/70 bg-background/60 p-2.5">
-      <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{title}</p>
+      <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{title}</p>
       <p className="mt-1 text-xs font-medium tabular-nums">{formatSize(size)}</p>
       <p className="text-[11px] text-muted-foreground">{formatDate(mtime)}</p>
-      {hint && <p className="mt-1 text-[10px] font-semibold text-primary">{hint}</p>}
+      {hint && <p className="mt-1 text-[11px] font-semibold text-primary">{hint}</p>}
     </div>
   );
 }

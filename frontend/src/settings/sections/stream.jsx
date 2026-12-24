@@ -1,4 +1,4 @@
-// Yayın (kodlayıcı, kare hızı, bit hızı, canlı pencere sınırı) ve Ses (yönlendirme, ince ayar, ses kodlayıcı).
+// Yayın (kodlayıcı, kare hızı, bit hızı, canlı pencere sınırı) ve Ses (yönlendirme, ince ayar).
 
 import React from 'react';
 import { Activity, AudioLines, Blocks, Cpu, Radio, Speaker, Volume2 } from 'lucide-react';
@@ -8,7 +8,6 @@ import { ROUTE_OPTIONS } from '../../ui/audioRouting.jsx';
 import { ChoiceGroup, Page, useSettingsUi } from '../controls.jsx';
 import { cn } from '../../lib/utils.js';
 import {
-  AUDIO_CODEC_OPTIONS,
   AUDIO_ROUTE_TEXT,
   BITRATE_OPTIONS,
   CODEC_OPTIONS,
@@ -18,8 +17,8 @@ import {
 } from '../settingsModel.js';
 
 // Ses rotası listesi, uygulamanın her yerinde kullanılan tek sözlükten (ui/audioRouting) kurulur.
-const AUDIO_ROUTE_OPTIONS = ROUTE_OPTIONS.map(({ value, label }) => ({ value, label, ...AUDIO_ROUTE_TEXT[value] }));
-const AUDIO_ROUTE_ICONS = Object.fromEntries(ROUTE_OPTIONS.map(({ value, icon }) => [value, icon]));
+export const AUDIO_ROUTE_OPTIONS = ROUTE_OPTIONS.map(({ value, label }) => ({ value, label, ...AUDIO_ROUTE_TEXT[value] }));
+export const AUDIO_ROUTE_ICONS = Object.fromEntries(ROUTE_OPTIONS.map(({ value, icon }) => [value, icon]));
 
 export function StreamSection({ ctl }) {
   const { values: v, actions: a } = ctl;
@@ -54,7 +53,6 @@ export function AudioSection({ ctl }) {
       >
         <SyncFineTune className="px-3.5 py-3" />
       </div>
-      <ChoiceGroup item="audioCodec" icon={AudioLines} options={AUDIO_CODEC_OPTIONS} value={v.audioCodec} onChange={a.setAudioCodec} columns={2} />
     </Page>
   );
 }

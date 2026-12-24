@@ -85,12 +85,12 @@ export function DeviceTrayButton({ open, onOpen, className }) {
         </span>
       </span>
       <span className="hidden min-w-0 flex-col items-start leading-none lg:flex">
-        <span className="max-w-[64px] truncate text-[9px] font-semibold">
+        <span className="max-w-[64px] truncate text-[10px] font-semibold">
           {active ? active.name : '—'}
         </span>
         <span
           className={cn(
-            'mt-0.5 text-[8px] font-semibold uppercase tracking-wide',
+            'mt-0.5 text-[10px] font-semibold uppercase tracking-wide',
             !active ? 'text-muted-foreground' : wireless ? 'text-status-active' : 'text-muted-foreground'
           )}
         >
@@ -157,7 +157,7 @@ export const DeviceCenter = forwardRef(function DeviceCenter({ onBack, ...motion
           <span className="min-w-0 flex-1">
             <h2 className={cn('truncate font-semibold', embedded ? 'text-[13px]' : 'text-[12.5px]')}>{t('taskbar.cihaz_merkezi_2')}</h2>
             {/* In the tray panel the card right below says the same thing. */}
-            {subtitle && !embedded && <p className="truncate text-[10.5px] text-muted-foreground">{subtitle}</p>}
+            {subtitle && !embedded && <p className="truncate text-[11px] text-muted-foreground">{subtitle}</p>}
           </span>
           <IconButton
             label={t('taskbar.cihazlari_yeniden_tara')}
@@ -221,7 +221,7 @@ const NoDeviceCard = forwardRef(function NoDeviceCard({ paused, onConnect }, ref
         {paused ? <Unplug className="size-5" strokeWidth={1.8} /> : <WifiOff className="size-5" strokeWidth={1.8} />}
       </span>
       <span className="text-[12px] font-semibold text-foreground">{t('common.cihaz_bagli_degil')}</span>
-      <p className="max-w-[250px] text-[10.5px] leading-relaxed text-muted-foreground">
+      <p className="max-w-[250px] text-[11px] leading-relaxed text-muted-foreground">
         {paused ? t('devices.paused_body') : t('taskbar.telefonu_usb_ile_takin_veya_kablosuz')}
       </p>
       <Button size="sm" onClick={onConnect} startIcon={<Plus className="size-3.5" />} className="mt-0.5">
@@ -297,10 +297,10 @@ const ActiveDeviceCard = forwardRef(function ActiveDeviceCard({ group }, ref) {
         <DeviceGlyph group={group} size="lg" className={embedded ? 'bg-primary text-primary-foreground ring-0' : undefined} />
         <span className="min-w-0 flex-1 pt-0.5">
           <DeviceName group={group} className="block text-[13px] leading-5" fieldClassName="mb-0.5 text-[12.5px]" />
-          <span className={cn('block truncate text-[10.5px] font-medium', TONE_TEXT[status.tone])}>
+          <span className={cn('block truncate text-[11px] font-medium', TONE_TEXT[status.tone])}>
             {working ? BUSY_TEXT[working]?.() || status.text : status.text}
           </span>
-          <span className="mt-0.5 block truncate font-mono text-[10.5px] text-muted-foreground">{group.activeLink?.serial}</span>
+          <span className="mt-0.5 block truncate font-mono text-[11px] text-muted-foreground">{group.activeLink?.serial}</span>
         </span>
         <MoreButton group={group} />
       </div>
@@ -312,7 +312,7 @@ const ActiveDeviceCard = forwardRef(function ActiveDeviceCard({ group }, ref) {
         onPick={(link) => switchLink(group, link)}
       />
       <div className="mt-1.5 flex h-8 items-center gap-1.5 px-0.5">
-        <p className={cn('line-clamp-2 min-w-0 flex-1 text-[10.5px] leading-snug', suggestsUsb(group) && !switching ? 'text-foreground' : 'text-muted-foreground')}>
+        <p className={cn('line-clamp-2 min-w-0 flex-1 text-[11px] leading-snug', suggestsUsb(group) && !switching ? 'text-foreground' : 'text-muted-foreground')}>
           {footnote}
         </p>
         {onUsb && !switching && group.wifiLink?.state !== 'device' && <PortChip port={port} onChange={setPort} />}
@@ -388,7 +388,7 @@ function CpuBreakdown({ cpuGroups, systemCpu, device }) {
         <ChevronRight className={cn('size-3 shrink-0 text-muted-foreground transition-transform duration-200', open && 'rotate-90')} />
         <span className="flex-1 text-[11.5px] font-semibold text-muted-foreground">{t('taskbar.islemci_dagilimi')}</span>
         {device?.cpu_pct != null && (
-          <span className="font-mono text-[10.5px] font-semibold text-muted-foreground/90">
+          <span className="font-mono text-[11px] font-semibold text-muted-foreground/90">
             {t('taskbar.toplam_formatpercent', { formatPercent: formatPercent(device.cpu_pct) })}
           </span>
         )}
@@ -418,15 +418,15 @@ function CpuBreakdown({ cpuGroups, systemCpu, device }) {
               {systemCpu != null && systemCpu > 0 && (
                 <div className="mt-1.5 border-t border-border/40 pt-1.5">
                   <div
-                    className="flex items-center justify-between gap-2 px-1 py-0.5 text-[10.5px]"
+                    className="flex items-center justify-between gap-2 px-1 py-0.5 text-[11px]"
                     title={t('taskbar.surfaceflinger_ekran_birlestirici_ses')}
                   >
                     <span className="truncate font-medium text-muted-foreground">
                       {t('taskbar.sistem_ekran_yansitma')}
                     </span>
-                    <span className="flex shrink-0 items-center gap-1.5 font-mono text-[10.5px]">
+                    <span className="flex shrink-0 items-center gap-1.5 font-mono text-[11px]">
                       {device?.cores && (
-                        <span className="font-sans text-[10.5px] text-muted-foreground/75">
+                        <span className="font-sans text-[11px] text-muted-foreground/75">
                           {formatCores(systemCpu, device.cores)}
                         </span>
                       )}
@@ -437,7 +437,7 @@ function CpuBreakdown({ cpuGroups, systemCpu, device }) {
                   </div>
                 </div>
               )}
-              <p className="mt-1 px-0.5 text-[10.5px] leading-snug text-muted-foreground">
+              <p className="mt-1 px-0.5 text-[11px] leading-snug text-muted-foreground">
                 {t('taskbar.pay_telefonun_tum_cekirdeklerinin')}
               </p>
             </div>
@@ -454,11 +454,11 @@ function AppCpuRow({ app, cores }) {
   return (
     <div className="flex items-center gap-2 py-0.5" title={detail.join(' · ')}>
       <AppIcon pkg={app.package} size={16} />
-      <span className="min-w-0 flex-1 truncate text-[10.5px] text-foreground">{resolveAppDisplayName(app.package)}</span>
+      <span className="min-w-0 flex-1 truncate text-[11px] text-foreground">{resolveAppDisplayName(app.package)}</span>
       <span className="h-1 w-14 shrink-0 overflow-hidden rounded-full bg-muted" aria-hidden="true">
         <span className="block h-full rounded-full bg-primary" style={{ width: `${pct == null ? 0 : Math.min(100, Math.max(pct, pct > 0 ? 2 : 0))}%` }} />
       </span>
-      <span className="w-12 shrink-0 text-right font-mono text-[10.5px] tabular-nums text-foreground">{formatPercent(pct)}</span>
+      <span className="w-12 shrink-0 text-right font-mono text-[11px] tabular-nums text-foreground">{formatPercent(pct)}</span>
     </div>
   );
 }
@@ -468,8 +468,8 @@ function Metric({ icon: Icon, label, value, title, tone }) {
   return (
     <span title={title} className={cn('flex flex-col items-center gap-0.5 px-1 py-1.5', embedded ? 'rounded-xl border border-border/70 bg-card shadow-xs' : 'rounded-xl bg-background/85 ring-1 ring-border/55')}>
       <Icon className={cn('size-3', tone || 'text-muted-foreground')} />
-      <span className={cn('font-mono text-[10.5px] font-semibold tabular-nums', tone || 'text-foreground')}>{value}</span>
-      <span className="text-[10.5px] text-muted-foreground">{label}</span>
+      <span className={cn('font-mono text-[11px] font-semibold tabular-nums', tone || 'text-foreground')}>{value}</span>
+      <span className="text-[11px] text-muted-foreground">{label}</span>
     </span>
   );
 }

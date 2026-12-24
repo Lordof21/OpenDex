@@ -14,11 +14,11 @@ export default function LoadEvents({
   return (
     <Section ref={sectionRef('events')} flash={flash === 'events'} title={t('telemetry.olaylar')} icon={Activity} aside={<Aside>{t('telemetry.olay_ipucu')}</Aside>}>
       {recentAll.length === 0 ? (
-        <p className="text-[10.5px] text-muted-foreground">{t('telemetry.bu_aralikta_olay_yok')}</p>
+        <p className="text-[11px] text-muted-foreground">{t('telemetry.bu_aralikta_olay_yok')}</p>
       ) : (
         <>
           {focusOfEvents.active && focusOfEvents.packages.size > 0 && (
-            <p className="pb-1 text-[10.5px] leading-[13px] text-muted-foreground" aria-live="polite">
+            <p className="pb-1 text-[11px] leading-[13px] text-muted-foreground" aria-live="polite">
               {t('telemetry.olay_odak_ozet', { app: [...focusOfEvents.packages].join(', '), count: focusOfEvents.relatedCount })}
             </p>
           )}
@@ -43,7 +43,7 @@ export default function LoadEvents({
                       data-tone={tone}
                       title={t('telemetry.bu_ani_sec')}
                       className={cn(
-                        'flex w-full cursor-pointer items-center gap-2 rounded-xl px-1 py-0.5 text-left text-[10.5px] outline-none transition-[background-color,opacity,box-shadow] duration-150 hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring',
+                        'flex w-full cursor-pointer items-center gap-2 rounded-xl px-1 py-0.5 text-left text-[11px] outline-none transition-[background-color,opacity,box-shadow] duration-150 hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring',
                         // The clicked event is solid; the same app's other events are tinted with a bar on the left; other apps recede.
                         selected && 'bg-accent text-accent-foreground ring-1 ring-foreground/25',
                         tone === 'related' && 'bg-accent/40 shadow-[inset_2px_0_0_0_var(--foreground)]',

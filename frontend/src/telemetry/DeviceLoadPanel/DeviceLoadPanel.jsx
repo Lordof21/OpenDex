@@ -334,7 +334,7 @@ export function DeviceLoadPanel(motionProps) {
           <div
             data-pin-bar
             role="status"
-            className="sticky top-0 z-20 -mx-3.5 flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border/70 bg-popover/95 px-3.5 py-2 text-[10.5px] liquid-edge"
+            className="sticky top-0 z-20 -mx-3.5 flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border/70 bg-popover/95 px-3.5 py-2 text-[11px] liquid-edge"
           >
             <span className="flex items-center gap-1.5 font-semibold text-foreground">
               <Crosshair className="size-3.5" strokeWidth={2.2} aria-hidden="true" />
@@ -347,7 +347,7 @@ export function DeviceLoadPanel(motionProps) {
             <button
               type="button"
               onClick={() => pinMoment(null)}
-              className="ml-auto inline-flex cursor-pointer items-center gap-1 rounded-full bg-background px-2.5 py-1 text-[10px] font-semibold text-foreground ring-1 ring-border/70 transition-colors hover:bg-accent/60"
+              className="ml-auto inline-flex cursor-pointer items-center gap-1 rounded-full bg-background px-2.5 py-1 text-[11px] font-semibold text-foreground ring-1 ring-border/70 transition-colors hover:bg-accent/60"
             >
               <X className="size-3" aria-hidden="true" />
               {t('telemetry.canliya_don')}
@@ -356,14 +356,14 @@ export function DeviceLoadPanel(motionProps) {
         )}
 
         {error && !samples.length && (
-          <p className="rounded-2xl bg-destructive/10 px-3 py-2 text-[10.5px] text-destructive">{error}</p>
+          <p className="rounded-2xl bg-destructive/10 px-3 py-2 text-[11px] text-destructive">{error}</p>
         )}
         {lastError && (
           <div role="alert" className="flex gap-2 rounded-2xl bg-background px-3 py-2 ring-1 ring-border/70">
             <AlertTriangle className="mt-0.5 size-3.5 shrink-0" style={{ color: 'var(--viz-warning)' }} strokeWidth={2.2} aria-hidden="true" />
-            <div className="min-w-0 text-[10.5px] leading-[15px]">
+            <div className="min-w-0 text-[11px] leading-[15px]">
               <p className="font-semibold text-foreground">{t('telemetry.telefon_olcum_komutunu_reddetti')}</p>
-              <p className="mt-0.5 break-words font-mono text-[10.5px] text-muted-foreground">{lastError}</p>
+              <p className="mt-0.5 break-words font-mono text-[11px] text-muted-foreground">{lastError}</p>
             </div>
           </div>
         )}
@@ -392,7 +392,7 @@ export function DeviceLoadPanel(motionProps) {
             toggleList, setEventsOpen }}
         />
 
-        <p className="px-0.5 pb-1 text-[10.5px] leading-[13px] text-muted-foreground">
+        <p className="px-0.5 pb-1 text-[11px] leading-[13px] text-muted-foreground">
           {latest?.sources && <>{t('telemetry.kaynaklar_sourcestext', { sourcesText: sourcesText(latest.sources) })}<br /></>}
           {t('telemetry.olcumun_kendi_maliyeti_value_sn_de', { value: fmt(intervalS, 0), value2: latest?.probe_ms != null && ` (~${fmt(latest.probe_ms, 0)} ms)` })}
           <span className="font-mono"> {' '}{t('telemetry.logs_telemetry_tarih_jsonl')}</span>.

@@ -44,7 +44,7 @@ export default function AppMixerRow({ app, label }) {
       <div className={compact ? 'flex items-center gap-2' : undefined}>
       <div className="min-w-0 flex-1">
       {phoneNote ? (
-        <p className="mt-1.5 flex items-center gap-1.5 pl-7 text-[10.5px] text-muted-foreground">
+        <p className="mt-1.5 flex items-center gap-1.5 pl-7 text-[11px] text-muted-foreground">
           <PhoneSoundIcon className="size-3" />
           {phoneNote}
         </p>
@@ -67,7 +67,7 @@ export default function AppMixerRow({ app, label }) {
       {compact && <RouteDot value={route} onChange={(next) => setRoute(app.package, next)} label={t('taskbar.name_ses_cikisi', { name })} className="size-9" />}
       </div>
       {errorText && (
-        <p className="mt-1 pl-7 text-[10.5px] leading-snug text-destructive" title={app.error}>
+        <p className="mt-1 pl-7 text-[11px] leading-snug text-destructive" title={app.error}>
           {errorText}
         </p>
       )}

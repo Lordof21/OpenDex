@@ -62,7 +62,7 @@ export const OverflowPanel = forwardRef(function OverflowPanel({ items, anchorX 
             <AppIcon app={app} pkg={app.package || app.id} displayName={app.name} size={TASKBAR_ICON_PX - 6} />
             <span className="min-w-0 flex-1">
               <span className="block truncate text-xs font-medium leading-4">{app.name}</span>
-              {app.isMinimized && <span className="block text-[10px] leading-3 text-muted-foreground">{t('taskbar.kucultuldu')}</span>}
+              {app.isMinimized && <span className="block text-[11px] leading-3 text-muted-foreground">{t('taskbar.kucultuldu')}</span>}
             </span>
             {app.isActive && <span className="size-1.5 shrink-0 rounded-full bg-status-active" aria-label={t('taskbar.etkin')} />}
           </button>

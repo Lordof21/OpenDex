@@ -54,7 +54,7 @@ function ChoiceRow({ option, checked, onPick }) {
       </span>
       <span className="relative min-w-0 flex-1">
         <span className="block text-[12px] font-semibold leading-[15px] text-foreground">{label}</span>
-        <span className="block truncate text-[10.5px] leading-[13px] text-muted-foreground">{detail}</span>
+        <span className="block truncate text-[11px] leading-[13px] text-muted-foreground">{detail}</span>
       </span>
       <span
         className={cn(
@@ -142,7 +142,7 @@ export function ChoiceMenu({ anchor, title, label, options, current, notice, onP
           </div>
         </LayoutGroup>
         {notice && (
-          <p className="mx-0.5 mb-0.5 mt-1.5 flex gap-1.5 rounded-xl bg-foreground/[0.05] px-2.5 py-2 text-[10.5px] leading-[14px] text-muted-foreground">
+          <p className="mx-0.5 mb-0.5 mt-1.5 flex gap-1.5 rounded-xl bg-foreground/[0.05] px-2.5 py-2 text-[11px] leading-[14px] text-muted-foreground">
             <Info className="mt-px size-3 shrink-0" aria-hidden="true" />
             {notice}
           </p>

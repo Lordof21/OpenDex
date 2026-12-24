@@ -17,6 +17,7 @@ import {
   RefreshCw,
   RotateCw,
   ShieldCheck,
+  Wifi,
   PlaneLanding,
   Smartphone,
   Sparkles,
@@ -27,6 +28,7 @@ import {
 } from 'lucide-react';
 import Button from '../../ui/Button.jsx';
 import CaptureFoldersGroup from '../CaptureFoldersGroup.jsx';
+import { CloseActionGroup, InterfaceSizeGroup, LanguageGroup, ShowHotkeyGroup } from '../ShellGroups.jsx';
 import WindowsGroup from '../WindowsGroup.jsx';
 import { openSetup } from '../../setup/SetupDialog.jsx';
 import { Callout, ChoiceGroup, Group, Page, PrecisionSlider, SliderField, ToggleRow } from '../controls.jsx';
@@ -138,6 +140,7 @@ export function WindowsSection({ ctl }) {
             {t('settings.bu_secim_yalniz_telefona_aktar')}
           </p>
         </ChoiceGroup>
+        <CloseActionGroup />
         <ChoiceGroup item="windowClose" icon={Blocks} options={WINDOW_CLOSE_OPTIONS} value={v.windowClose} onChange={a.setWindowClose} columns={2}>
           <p className="mt-2 text-[11px] leading-[15px] text-muted-foreground">{t('settings.x_kapsam_notu')}</p>
         </ChoiceGroup>
@@ -198,6 +201,8 @@ export function AppearanceSection({ ctl }) {
   const { values: v, actions: a } = ctl;
   return (
     <Page icon={Palette} title={SECTIONS.appearance.label} subtitle={SECTIONS.appearance.subtitle}>
+      <LanguageGroup />
+      <InterfaceSizeGroup />
       <ChoiceGroup item="palette" icon={Palette} options={PALETTE_OPTIONS} optionIcons={PALETTE_ICONS} value={v.palette} onChange={a.setPalette} columns={2} />
       <ChoiceGroup item="theme" icon={Palette} options={THEME_OPTIONS} optionIcons={THEME_ICONS} value={v.theme} onChange={a.setTheme} columns={2} />
     </Page>
@@ -248,6 +253,7 @@ export function PowerSection({ ctl }) {
         <ToggleRow item="dimPhone" icon={Monitor} checked={v.dimPhone} onToggle={() => a.toggle('screen_off_while_mirroring', v.dimPhone)} />
       </Group>
       <Group title={t('settings.baglanti_kararliligi')}>
+        <ToggleRow item="autoConnect" icon={Wifi} checked={v.autoConnect} onToggle={() => a.toggle('auto_connect_wireless', v.autoConnect)} />
         <ToggleRow item="usbStability" icon={ShieldCheck} checked={v.usbStability} onToggle={() => a.toggle('usb_stability_guard', v.usbStability)} />
       </Group>
       <Group title={t('presence.group')}>
@@ -255,6 +261,7 @@ export function PowerSection({ ctl }) {
       </Group>
       <WindowsGroup values={v} actions={a} />
       <ChoiceGroup item="clipboardMode" icon={ClipboardList} options={CLIPBOARD_OPTIONS} value={v.clipboardMode} onChange={a.setClipboardMode} columns={3} />
+      <ShowHotkeyGroup values={v} actions={a} />
       <ChoiceGroup item="panicHotkey" icon={EyeOff} options={PANIC_HOTKEY_OPTIONS} value={v.panicHotkey} onChange={a.setPanicHotkey} columns={3} />
       <ChoiceGroup item="tcpipOnExit" icon={ShieldCheck} options={TCPIP_EXIT_OPTIONS} value={v.tcpipOnExit} onChange={a.setTcpipOnExit} columns={3} />
       <Group title={t('setup.title')}>

@@ -56,7 +56,7 @@ const targetUnder = (x, y) => {
 export function labelFor(op, dest) {
   const where = dest?.provider === 'phone' ? t('files.telefona') : dest?.provider === 'pc' ? t('files.bilgisayara') : '';
   if (op === 'move') return where ? t('files.where_tasi', { where }) : t('files.tasi');
-  return where ? `${where} kopyala` : t('files.kopyala_2');
+  return where ? t('files.where_kopyala', { where }) : t('files.kopyala_2');
 }
 
 function markHover(el) {

@@ -70,7 +70,7 @@ export default function SearchField({ winId, compact }) {
       />
       {text && (
         <span className="absolute right-1 flex items-center gap-0.5">
-          {!deep && <kbd className="rounded-sm border border-border/70 px-1 text-[9px] text-muted-foreground" title={t('files.alt_klasorlerde_de_ara')}>↵</kbd>}
+          {!deep && <kbd className="rounded-sm border border-border/70 px-1 text-[10px] text-muted-foreground" title={t('files.alt_klasorlerde_de_ara')}>↵</kbd>}
           <IconButton label={t('common.aramayi_temizle')} size="xs" onClick={clear}><X /></IconButton>
         </span>
       )}

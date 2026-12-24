@@ -19,7 +19,7 @@ export const INSET = 'rounded-xl';
 export const TEXT = {
   title: 'text-[12.5px] font-semibold tracking-[-0.01em]',
   line: 'text-[11px]',
-  sub: 'text-[10.5px]',
+  sub: 'text-[11px]',
   label: 'text-[11.5px] font-semibold text-muted-foreground',
-  chip: 'text-[10px] font-semibold',
+  chip: 'text-[11px] font-semibold',
 };

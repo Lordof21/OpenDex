@@ -7,18 +7,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState, forwardRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
-  CalendarDays,
   CheckCheck,
-  Cloud,
   Eye,
   EyeOff,
-  Image,
-  Mail,
-  MessageSquare,
-  Music4,
   RotateCw,
-  ShieldCheck,
-  Sparkles,
   Trash2,
 } from 'lucide-react';
 import { cn } from '../lib/utils.js';
@@ -39,19 +31,7 @@ import { Z_INDEX } from '../ui/zIndex.js';
 import { t } from '../i18n/index.js';
 import CalendarDock from './CalendarDock.jsx';
 
-export const INITIAL_NOTIFICATIONS = [
-  { id: 'workspace', appId: 'lovable', appName: 'Lovable', headline: t('taskbar.calisma_alaniniz_hazir'), detail: t('taskbar.lovable_pencereniz_kaldiginiz_yerden'), time: t('taskbar.simdi'), icon: Sparkles },
-  { id: 'review', appId: 'lovable', appName: 'Lovable', headline: t('taskbar.tasarim_incelemesi_guncellendi'), detail: t('taskbar.pencere_davranislari_icin_iki_yeni'), time: '4 dk', icon: Sparkles },
-  { id: 'message', appId: 'messages', appName: t('common.mesajlar'), headline: t('taskbar.ekipten_yeni_mesaj'), detail: t('taskbar.elif_bildirim_kartlarinin_son_haline'), time: '8 dk', icon: MessageSquare },
-  { id: 'mention', appId: 'messages', appName: t('common.mesajlar'), headline: t('taskbar.bir_konusmada_senden_bahsedildi'), detail: t('taskbar.urun_ekibi_masaustu_deneyimi'), time: '12 dk', icon: MessageSquare },
-  { id: 'calendar', appId: 'calendar', appName: t('common.takvim'), headline: t('taskbar.tasarim_degerlendirmesi'), detail: t('taskbar.toplanti_15_dakika_icinde_baslayacak'), time: '15 dk', icon: CalendarDays },
-  { id: 'mail-review', appId: 'mail', appName: t('common.e_posta'), headline: t('taskbar.inceleme_ozeti_hazir'), detail: t('taskbar.haftalik_urun_incelemesi_ve_acik'), time: '24 dk', icon: Mail },
-  { id: 'mail-invite', appId: 'mail', appName: t('common.e_posta'), headline: t('taskbar.yeni_toplanti_daveti'), detail: t('taskbar.mobil_deneyim_degerlendirmesi_icin'), time: '31 dk', icon: Mail },
-  { id: 'security-scan', appId: 'security', appName: t('taskbar.guvenlik'), headline: t('taskbar.guvenlik_taramasi_tamamlandi'), detail: t('taskbar.calisma_alaninda_riskli_bir'), time: '42 dk', icon: ShieldCheck },
-  { id: 'cloud-sync', appId: 'cloud', appName: t('taskbar.bulut'), headline: t('taskbar.dosyalar_esitlendi'), detail: t('taskbar.son_tasarim_ciktilari_tum'), time: '1 sa', icon: Cloud },
-  { id: 'music-mix', appId: 'music', appName: t('common.muzik'), headline: t('taskbar.yeni_kisisel_miks_hazir'), detail: t('taskbar.between_planets_ve_benzer'), time: '2 sa', icon: Music4 },
-  { id: 'gallery-memory', appId: 'gallery', appName: t('common.galeri'), headline: t('taskbar.gecen_yildan_anilar'), detail: t('taskbar.bugun_cekilen_12_fotograf_sizin_icin'), time: t('taskbar.dun'), icon: Image },
-];
+const NONE = [];
 
 // Round, as in the tray panel. Each icon answers what its button did: the double tick ticks, the eye closes, the arrow turns once
 // round, the bin tips (moving icons, not a filling background).
@@ -59,7 +39,7 @@ const HEADER_BUTTON = 'grid size-8 place-items-center rounded-full text-muted-fo
 
 export const ClockCalendar = forwardRef(function ClockCalendar({
   now,
-  notifications = INITIAL_NOTIFICATIONS,
+  notifications = NONE,
   onDismiss,
   onClear,
   onRefresh,
@@ -89,9 +69,7 @@ export const ClockCalendar = forwardRef(function ClockCalendar({
   // Every card keeps its ORIGINAL item (model.raw): opening needs its android_key/id for the deep navigation.
   const source = storeNotifications && storeNotifications.length > 0
     ? storeNotifications
-    : notifications && notifications !== INITIAL_NOTIFICATIONS
-      ? notifications
-      : [];
+    : notifications || NONE;
   const allModels = useMemo(() => sortNewestFirst(source.map(toCardModel).filter(Boolean)), [source, now]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // One owner per action: the taskbar's handler when it passed one (it calls the store itself), else the store.

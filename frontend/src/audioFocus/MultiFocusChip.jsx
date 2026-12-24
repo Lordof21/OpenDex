@@ -23,7 +23,7 @@ export default function MultiFocusChip({ className }) {
       data-tooltip-align="start"
       onClick={() => openOpenDexSettings(MULTI_FOCUS_TARGET)}
       className={cn(
-        'inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border/70 bg-muted/60 px-2.5 py-1 text-[10px] font-medium',
+        'inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border/70 bg-muted/60 px-2.5 py-1 text-[11px] font-medium',
         'text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring',
         className,
       )}

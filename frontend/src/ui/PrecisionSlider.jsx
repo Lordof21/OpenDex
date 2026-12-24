@@ -103,7 +103,7 @@ export function PrecisionSlider({
           >
             {auto ? <Check className="size-3.5" strokeWidth={2.5} /> : <Sparkles className="size-3.5" strokeWidth={2} />}
             {autoLabel}
-            {autoSuffix && <span className="text-[10px] font-medium opacity-80">· {autoSuffix}</span>}
+            {autoSuffix && <span className="text-[11px] font-medium opacity-80">· {autoSuffix}</span>}
           </button>
         )}
 

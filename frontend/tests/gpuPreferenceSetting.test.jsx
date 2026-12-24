@@ -51,6 +51,7 @@ describe('kayıt defteri ve arama', () => {
 
 describe('Tauri komutları', () => {
   beforeEach(() => {
+  localStorage.setItem('opendex.settings.advanced', '1');   // the whole window, not the basic page
     invoke.mockReset();
     window.__TAURI__ = {};
   });

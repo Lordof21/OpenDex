@@ -24,7 +24,7 @@ export default function LoadCharts({
             type="button"
             onClick={copyTable}
             title={t('telemetry.kopyala_ipucu')}
-            className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-full bg-background px-2 text-[10px] font-semibold text-muted-foreground ring-1 ring-border/70 outline-none transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-full bg-background px-2 text-[11px] font-semibold text-muted-foreground ring-1 ring-border/70 outline-none transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
           >
             {copied ? <Check className="size-3" aria-hidden="true" /> : <Copy className="size-3" aria-hidden="true" />}
             {copied ? t('telemetry.kopyalandi') : t('telemetry.kopyala')}
@@ -59,7 +59,7 @@ export default function LoadCharts({
             height={170}
           />
           {thermalBands.length > 0 && (
-            <p className="mt-1 flex items-center gap-1.5 text-[10.5px] leading-[13px] text-muted-foreground">
+            <p className="mt-1 flex items-center gap-1.5 text-[11px] leading-[13px] text-muted-foreground">
               <span className="h-1 w-3 shrink-0 rounded-full" style={{ background: thermalBands[thermalBands.length - 1].color }} aria-hidden="true" />
               {t('telemetry.termal_bant_not')}
             </p>
@@ -86,7 +86,7 @@ export default function LoadCharts({
             detail={cpuDetail}
             height={170}
           />
-          <p className="mt-1.5 text-[10.5px] leading-[13px] text-muted-foreground">
+          <p className="mt-1.5 text-[11px] leading-[13px] text-muted-foreground">
             {t('telemetry.telefonun_tum_cekirdeklerinin_toplam')}
           </p>
         </Section>

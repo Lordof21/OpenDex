@@ -85,9 +85,9 @@ export default function TrashDialog({ winId }) {
                   <input type="checkbox" checked={picked.has(it.id)} onChange={() => toggle(it.id)} className="size-3.5 accent-status-active" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium" title={it.name}>{it.name}</span>
-                    <span className="block truncate font-mono text-[10px] text-muted-foreground" title={it.original}>{it.original}</span>
+                    <span className="block truncate font-mono text-[11px] text-muted-foreground" title={it.original}>{it.original}</span>
                   </span>
-                  <span className="shrink-0 text-right text-[10px] tabular-nums text-muted-foreground">
+                  <span className="shrink-0 text-right text-[11px] tabular-nums text-muted-foreground">
                     {it.is_dir ? t('common.klasor') : formatSize(it.size)}<br />{formatDate(it.deleted)}
                   </span>
                 </label>

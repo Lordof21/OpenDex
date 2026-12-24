@@ -83,12 +83,12 @@ const SIZES = {
     row: 'p-1.5 pl-2 gap-2',
     icon: 'size-7 [&_svg]:size-3.5',
     title: 'text-[11px] leading-[14px]',
-    desc: 'text-[10.5px] leading-[14px]',
-    pill: 'text-[10px] px-1.5',
+    desc: 'text-[11px] leading-[14px]',
+    pill: 'text-[11px] px-1.5',
     detail: 'px-2 pb-2 pt-1.5',
-    small: 'text-[10.5px] leading-[14px]',
+    small: 'text-[11px] leading-[14px]',
     eyebrow: 'text-[11.5px]',
-    hint: 'text-[10.5px] leading-[14px]',
+    hint: 'text-[11px] leading-[14px]',
     manageLabel: 'hidden',
     effects: 'grid gap-1',
   },
@@ -97,11 +97,11 @@ const SIZES = {
     icon: 'size-9 [&_svg]:size-4',
     title: 'text-[12.5px] leading-[17px]',
     desc: 'text-[11px] leading-[15px]',
-    pill: 'text-[10px] px-2',
+    pill: 'text-[11px] px-2',
     detail: 'px-3 pb-3 pt-2',
     small: 'text-[11px] leading-[15px]',
     eyebrow: 'text-[11.5px]',
-    hint: 'text-[10.5px] leading-[13px]',
+    hint: 'text-[11px] leading-[13px]',
     manageLabel: 'inline',
     effects: 'grid grid-cols-2 gap-1.5',
   },
@@ -151,7 +151,7 @@ export function PhoneFootprintSummary({ onOpen, visible = true }) {
       </span>
       <span className="relative min-w-0 flex-1">
         <span className="block truncate text-[11px] font-semibold leading-[14px]">{t('footprint.baslik')}</span>
-        <span className="block truncate text-[10.5px] leading-[14px] text-muted-foreground">{subtitle}</span>
+        <span className="block truncate text-[11px] leading-[14px] text-muted-foreground">{subtitle}</span>
       </span>
       {items.length > 0 && <StateDots items={items} />}
       <ChevronRight className="relative size-3.5 shrink-0 text-muted-foreground transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-foreground" />
@@ -213,7 +213,7 @@ export function PhoneFootprintView({ onBack, comfortable = false, visible = true
         // own: pulled to its very edge the button was cut off; there it lines up with the content (12 px from the edge).
         <div className={glass ? '-mx-2.5 -mt-1' : '-mx-3 -mt-3'}>
           <SubBar title={<Travel id="footprint">{t('footprint.baslik')}</Travel>} onBack={onBack} backLabel={t('ui.geri')} action={refresh} />
-          <p className="px-3 text-[10.5px] text-muted-foreground">{t('footprint.alt_baslik')}</p>
+          <p className="px-3 text-[11px] text-muted-foreground">{t('footprint.alt_baslik')}</p>
         </div>
       ) : onBack ? (
         <PanelHeader size="sm" onBack={onBack} title={<Travel id="footprint">{t('footprint.baslik')}</Travel>} subtitle={t('footprint.alt_baslik')} action={refresh} />
@@ -302,7 +302,7 @@ export function PhoneFootprintView({ onBack, comfortable = false, visible = true
                 <Button
                   variant="outline"
                   size={comfortable ? 'default' : 'sm'}
-                  className={cn('w-full', comfortable ? 'text-[11px]' : 'text-[10.5px]')}
+                  className={cn('w-full', comfortable ? 'text-[11px]' : 'text-[11px]')}
                   disabled={busy}
                   data-testid={allSystem ? 'footprint-manage-all' : 'footprint-restore-all'}
                   startIcon={allSystem ? <ShieldCheck className="size-3.5" /> : <Undo2 className="size-3.5" />}
@@ -558,12 +558,12 @@ function FootprintDetails({ item, sz }) {
           {values.map((row) => (
             // The tooltip sits on the ROW: the truncated name below has overflow hidden, which would clip a tooltip drawn from it.
             <div key={row.ref} data-tooltip={row.ref} data-tooltip-wrap data-tooltip-align="start" className="flex items-baseline justify-between gap-2 border-b border-border/40 py-0.5 last:border-b-0">
-              <span className="min-w-0 truncate font-mono text-[10.5px] text-muted-foreground">{row.ref}</span>
-              <span className="flex shrink-0 items-baseline gap-1.5 font-mono text-[10.5px] tabular-nums">
+              <span className="min-w-0 truncate font-mono text-[11px] text-muted-foreground">{row.ref}</span>
+              <span className="flex shrink-0 items-baseline gap-1.5 font-mono text-[11px] tabular-nums">
                 <span className={cn('font-semibold', row.value != null && row.value === row.ours && row.ours !== row.default ? 'text-primary' : 'text-foreground')}>
                   {row.value ?? t('footprint.deger_yok')}
                 </span>
-                <span className="text-[10.5px] text-muted-foreground">
+                <span className="text-[11px] text-muted-foreground">
                   {t('footprint.opendex_degeri')} {row.ours}
                   {row.default != null && ` · ${t('footprint.varsayilan_deger')} ${row.default}`}
                 </span>

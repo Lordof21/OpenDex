@@ -40,7 +40,7 @@ export function PanelHeader({ icon: Icon, iconTone = 'solid', size = 'lg', title
       )}
       <div className="min-w-0">
         <h2 className={cn('truncate font-semibold text-foreground', TITLE_SIZE[size] || TITLE_SIZE.lg)}>{title}</h2>
-        {subtitle && <p className={cn('truncate text-muted-foreground', 'text-[10.5px]')}>{subtitle}</p>}
+        {subtitle && <p className={cn('truncate text-muted-foreground', 'text-[11px]')}>{subtitle}</p>}
       </div>
       {action && <div className="ml-auto flex shrink-0 items-center pr-1">{action}</div>}
     </div>

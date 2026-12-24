@@ -101,14 +101,16 @@ function Continue({ rows }) {
   );
 }
 
+const onOff = (value) => (value === true ? t('common.acik_2') : value === false ? t('common.kapali_2') : t('taskbar.bilinmiyor'));
+
 /** Wi-Fi and Bluetooth: the round button switches, the rest of the pill says what is connected and opens the page. */
 function Radio({ id, title, status, on, onToggle, onDetail, children }) {
   return (
     <div className="flex h-12 min-w-0 items-center gap-2 rounded-full border border-border/70 bg-card pl-[3px] shadow-xs">
       <button
         type="button"
-        aria-label={`${title} · ${on ? t('common.acik_2') : t('common.kapali_2')}`}
-        aria-pressed={on}
+        aria-label={`${title} · ${onOff(on)}`}
+        aria-pressed={on === null ? undefined : on}
         onClick={onToggle}
         className="relative grid size-10 shrink-0 cursor-pointer place-items-center rounded-full outline-none transition-transform duration-150 focus-visible:ring-2 focus-visible:ring-ring active:scale-90"
       >
@@ -123,7 +125,7 @@ function Radio({ id, title, status, on, onToggle, onDetail, children }) {
       >
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[12px] font-semibold leading-[15px]"><Travel id={id}>{title}</Travel></span>
-          <span className="block truncate text-[10.5px] leading-[14px] text-muted-foreground" title={status}>{status}</span>
+          <span className="block truncate text-[11px] leading-[14px] text-muted-foreground" title={status}>{status}</span>
         </span>
         <ChevronRight className="size-3.5 shrink-0 text-muted-foreground/70" />
       </button>
@@ -146,7 +148,7 @@ function Round({ label, state, name, on, tone, onClick, disabled, children }) {
         <span aria-hidden="true" className={cn('absolute inset-0 rounded-full border shadow-xs transition-colors duration-150', on ? 'border-transparent bg-primary' : 'border-border/70 bg-card group-hover:bg-accent', tone)} />
         <span className={cn('relative grid place-items-center transition-colors duration-200', on && 'text-primary-foreground', tone)}>{children}</span>
       </button>
-      <span aria-hidden="true" className="w-full truncate text-center text-[10.5px] font-semibold leading-[13px] text-muted-foreground">{name}</span>
+      <span aria-hidden="true" className="w-full truncate text-center text-[11px] font-semibold leading-[13px] text-muted-foreground">{name}</span>
     </div>
   );
 }
@@ -180,9 +182,8 @@ export function PhoneControls({ play = 0, onView, onRadio }) {
     setTimeout(loadRadios, 1500);
   };
 
-  const word = (value) => (value === true ? t('common.acik_2') : value === false ? t('common.kapali_2') : t('taskbar.bilinmiyor'));
-  const wifi = states.wifi !== false;
-  const bluetooth = states.bluetooth !== false;
+  const wifi = states.wifi ?? null;        // null: not known yet
+  const bluetooth = states.bluetooth ?? null;
   const data = Boolean(states.mobile_data);
   const mute = Boolean(states.mute);
   const torch = Boolean(states.torch);
@@ -197,28 +198,28 @@ export function PhoneControls({ play = 0, onView, onRadio }) {
   return (
     <div className="flex shrink-0 flex-col gap-2">
       <div className="grid grid-cols-2 gap-2">
-        <Radio id="wifi" title={t('flyout.wifi')} status={network ?? word(wifi)} on={wifi} onToggle={radio('wifi')} onDetail={view('wifi')}>
-          <WifiGlyph on={wifi} play={opening} />
+        <Radio id="wifi" title={t('flyout.wifi')} status={network ?? onOff(wifi)} on={wifi} onToggle={radio('wifi')} onDetail={view('wifi')}>
+          <WifiGlyph on={wifi === true} play={opening} />
         </Radio>
-        <Radio id="bluetooth" title={t('flyout.bluetooth')} status={linkedName ?? word(bluetooth)} on={bluetooth} onToggle={radio('bluetooth')} onDetail={view('bluetooth')}>
-          <BluetoothGlyph on={bluetooth} connected={linked.length > 0} play={opening} />
+        <Radio id="bluetooth" title={t('flyout.bluetooth')} status={linkedName ?? onOff(bluetooth)} on={bluetooth} onToggle={radio('bluetooth')} onDetail={view('bluetooth')}>
+          <BluetoothGlyph on={bluetooth === true} connected={linked.length > 0} play={opening} />
         </Radio>
       </div>
       <div className="grid grid-cols-6">
-        <Round label={t('flyout.mobil_veri')} name={t('flyout.mobil_veri')} state={word(data)} on={data} onClick={() => system.toggleHardwareState('mobile_data')}>
+        <Round label={t('flyout.mobil_veri')} name={t('flyout.mobil_veri')} state={onOff(data)} on={data} onClick={() => system.toggleHardwareState('mobile_data')}>
           <DataGlyph on={data} play={opening} />
         </Round>
-        <Round label={t('flyout.sessiz')} name={t('flyout.sessiz')} state={word(mute)} on={mute} onClick={() => system.toggleHardwareState('mute')}>
+        <Round label={t('flyout.sessiz')} name={t('flyout.sessiz')} state={onOff(mute)} on={mute} onClick={() => system.toggleHardwareState('mute')}>
           <SoundGlyph muted={mute} play={opening} />
         </Round>
-        <Round label={t('flyout.fener')} name={t('flyout.fener')} state={word(torch)} on={torch} onClick={() => system.toggleHardwareState('torch')}>
+        <Round label={t('flyout.fener')} name={t('flyout.fener')} state={onOff(torch)} on={torch} onClick={() => system.toggleHardwareState('torch')}>
           <TorchGlyph on={torch} play={opening} />
         </Round>
         {/* A tap only ever turns the panel on when it is KNOWN to be dark (never guessed). */}
         <Round
           label={t('flyout.telefon_ekranini_kapat')}
           name={t('flyout.ekran')}
-          state={screen === false ? t('common.acik_2') : word(screen === true ? false : null)}
+          state={screen === false ? t('common.acik_2') : onOff(screen === true ? false : null)}
           on={screen === false}
           disabled={pending}
           onClick={() => system.setDisplayPowerState(screen === false)}

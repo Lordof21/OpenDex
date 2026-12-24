@@ -142,7 +142,7 @@ function AutoCalibrate({ supported }) {
           <button
             type="button"
             onClick={cancel}
-            className="inline-flex h-7 items-center gap-1 rounded-full border border-border px-2 text-[10.5px] text-muted-foreground hover:bg-muted transition-colors cursor-pointer"
+            className="inline-flex h-7 items-center gap-1 rounded-full border border-border px-2 text-[11px] text-muted-foreground hover:bg-muted transition-colors cursor-pointer"
             title={t('taskbar.olcumu_iptal_et_ve_mikrofonu_kapat')}
             data-testid="audio-sync-auto-cancel"
           >
@@ -154,7 +154,7 @@ function AutoCalibrate({ supported }) {
 
       <p
         className={cn(
-          'pt-1 text-[10.5px] leading-snug',
+          'pt-1 text-[11px] leading-snug',
           run.result && !run.result.ok
             ? 'text-destructive font-medium'
             : run.result && run.result.ok
@@ -196,10 +196,10 @@ export default function SyncFineTune({ className }) {
         onAuto={() => updateSettings({ audio_sync_offset_ms: 0 }).catch(() => {})}
         onCommit={(v) => updateSettings({ audio_sync_offset_ms: v }).catch(() => {})}
       />
-      <p className={cn('pt-1 text-[10.5px] leading-snug', status.tone === 'warn' ? 'text-destructive' : 'text-muted-foreground')} role="status">
+      <p className={cn('pt-1 text-[11px] leading-snug', status.tone === 'warn' ? 'text-destructive' : 'text-muted-foreground')} role="status">
         {status.text}
       </p>
-      <p className="pt-0.5 text-[10.5px] leading-snug text-muted-foreground">
+      <p className="pt-0.5 text-[11px] leading-snug text-muted-foreground">
         {t('taskbar.oto_iki_cikis_ortak_bir_zaman')}
       </p>
       <AutoCalibrate supported={sync?.supported !== false} />

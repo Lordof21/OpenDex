@@ -12,7 +12,7 @@ import { t } from '../i18n/index.js';
 //
 // Sessize alma iki biçimde: telefon akışlarında düğme DEĞERİ 0'a çeker (Android'de ayrı bir "sessiz" yok); uygulama
 // kanallarında (`muted` + `onToggleMute`) düzey korunur, yalnız bayrak değişir — açınca eski düzeye dönülür.
-const CAPTION = 'absolute inset-0 flex items-center justify-end pl-9 pr-3.5 text-[10.5px] font-semibold';
+const CAPTION = 'absolute inset-0 flex items-center justify-end pl-9 pr-3.5 text-[11px] font-semibold';
 
 export function MixerRow({
   icon: Icon,
@@ -22,6 +22,7 @@ export function MixerRow({
   label = t('taskbar.ses_duzeyi'),
   muted: mutedFlag,
   onToggleMute,
+  disabled = false,      // its level is not known (yet): nothing to show, nothing to drag
   className,
   pill = false,          // the panels' 48 px row: a 40 px button and a 40 px track, 4 px from the pill's edge, no second frame
   caption,               // whose volume this is, written at the end of the track (only where that could be in doubt)
@@ -31,6 +32,7 @@ export function MixerRow({
     min: 0,
     max,
     step: 1,
+    disabled,
     onChange,
     holdoffMs: ECHO_HOLDOFF_MS,
     anywhere: true,
@@ -42,11 +44,12 @@ export function MixerRow({
   const muted = onToggleMute ? Boolean(mutedFlag) : shown === 0;
   const glide = isDragging ? { duration: 0 } : { type: 'spring', stiffness: 380, damping: 38, mass: 0.65 };
   return (
-    <div className={cn('group/mixer flex items-center gap-3 border-b border-border/55 py-2.5 last:border-b-0', className)}>
+    <div className={cn('group/mixer flex items-center gap-3 border-b border-border/55 py-2.5 last:border-b-0', disabled && 'opacity-40', className)}>
       <button
         type="button"
+        disabled={disabled}
         className={cn(
-          'grid shrink-0 place-items-center rounded-full transition-all hover:bg-accent active:scale-95 cursor-pointer [&_svg]:size-4',
+          'grid shrink-0 place-items-center rounded-full transition-all hover:bg-accent active:scale-95 cursor-pointer disabled:pointer-events-none [&_svg]:size-4',
           pill ? 'size-10 bg-muted' : 'size-9 border border-border/60 bg-background shadow-sm',
           muted && 'bg-muted text-muted-foreground shadow-none'
         )}
@@ -60,7 +63,7 @@ export function MixerRow({
         ref={trackRef}
         {...sliderProps}
         aria-label={label}
-        aria-valuetext={`%${percent}`}
+        aria-valuetext={disabled ? t('taskbar.bilinmiyor') : `%${percent}`}
         className={cn('mixer-slider group/level relative flex-1 touch-none select-none rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring', pill ? 'h-10' : 'h-8', isDragging ? 'cursor-grabbing' : 'cursor-ew-resize', muted && 'opacity-60')}
       >
         <div className={cn('mixer-track pointer-events-none absolute inset-0 overflow-hidden rounded-full', pill ? 'bg-muted' : 'border border-border/65 bg-background/70')}>

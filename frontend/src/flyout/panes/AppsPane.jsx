@@ -294,7 +294,7 @@ function Browse({ suggested, pinned, all, view, onView, actions }) {
             aria-current={active === group.key ? 'true' : undefined}
             onClick={(event) => jump(group.key, event.detail === 0)}
             className={cn(
-              'grid min-h-0 w-4 flex-1 cursor-pointer place-items-center rounded-full text-[10px] font-semibold leading-none outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
+              'grid min-h-0 w-4 flex-1 cursor-pointer place-items-center rounded-full text-[11px] font-semibold leading-none outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
               active === group.key ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent hover:text-foreground',
             )}
             style={{ maxHeight: 18 }}

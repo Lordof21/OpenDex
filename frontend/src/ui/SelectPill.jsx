@@ -66,7 +66,7 @@ export function SelectPill({ label, value, onChange, options, inline = false, cl
   };
 
   return (
-    <div className={cn('flex min-w-0 flex-1 flex-col gap-1 px-0.5 text-[10.5px] text-muted-foreground', inline && 'px-0', className)}>
+    <div className={cn('flex min-w-0 flex-1 flex-col gap-1 px-0.5 text-[11px] text-muted-foreground', inline && 'px-0', className)}>
       <span id={id} className={inline ? 'sr-only' : undefined}>{label}</span>
       <button
         ref={button}

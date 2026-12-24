@@ -366,7 +366,7 @@ describe('connectivityStore.disconnectWifi — accepted is not done, and "left" 
     expect(await done).toBe(true);
     await vi.advanceTimersByTimeAsync(4000);
     expect(lastToast()).toMatch(/telefon yardımcısı güncel değil/);
-    expect(lastToast()).toMatch(/build\.py/);
+    expect(lastToast()).toMatch(/en son sürüme güncelle/);
   });
 
   it('the backend\'s refusal (409: the session runs over this Wi-Fi) is shown as the toast, with one fresh read', async () => {

@@ -62,7 +62,7 @@ export function SwitchRow({ icon: Icon, title, description, badge, state, checke
         {Icon && <Icon className={cn('size-3.5 shrink-0', iconTone)} />}
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[11px] font-medium leading-[14px]">{title}</span>
-          {description && <span className="block truncate text-[9px] text-muted-foreground">{description}</span>}
+          {description && <span className="block truncate text-[10px] text-muted-foreground">{description}</span>}
         </span>
         <SwitchThumb checked={checked} size="sm" />
       </button>
@@ -89,12 +89,12 @@ export function SwitchRow({ icon: Icon, title, description, badge, state, checke
         )}
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[11px] font-semibold">{title}</span>
-          {description && <span className="block text-[9px] leading-[12px] text-muted-foreground">{description}</span>}
+          {description && <span className="block text-[10px] leading-[12px] text-muted-foreground">{description}</span>}
         </span>
         <span className="flex shrink-0 flex-col items-end gap-1">
           <SwitchThumb checked={checked} />
           {state && (
-            <span className={cn('text-[8px] font-semibold uppercase tracking-wide', iconTone)}>{state}</span>
+            <span className={cn('text-[10px] font-semibold uppercase tracking-wide', iconTone)}>{state}</span>
           )}
         </span>
       </button>
@@ -113,9 +113,9 @@ export function SwitchRow({ icon: Icon, title, description, badge, state, checke
       <span className="min-w-0 flex-1">
         <span className="flex flex-wrap items-center gap-1.5">
           <span className="text-[11.5px] font-semibold leading-[15px] text-foreground">{title}</span>
-          {badge && <span className="rounded-full bg-primary/12 px-1.5 py-0.5 text-[9px] font-semibold text-primary">{badge}</span>}
+          {badge && <span className="rounded-full bg-primary/12 px-1.5 py-0.5 text-[10px] font-semibold text-primary">{badge}</span>}
         </span>
-        {description && <span className="mt-1 block text-[10px] leading-[14px] text-muted-foreground">{description}</span>}
+        {description && <span className="mt-1 block text-[11px] leading-[14px] text-muted-foreground">{description}</span>}
       </span>
       <SwitchThumb checked={checked} className="mt-0.5" />
     </button>

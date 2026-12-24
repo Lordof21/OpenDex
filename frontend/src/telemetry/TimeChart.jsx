@@ -292,14 +292,14 @@ export function TimeChart({
           {yTicks.map((v) => (
             <g key={`y${v}`}>
               <line x1={M.left} x2={M.left + plotW} y1={y(v)} y2={y(v)} stroke="var(--viz-grid)" strokeWidth="1" shapeRendering="crispEdges" />
-              <text x={M.left - 6} y={y(v)} dy="0.32em" textAnchor="end" className="fill-muted-foreground text-[9px] tabular-nums">
+              <text x={M.left - 6} y={y(v)} dy="0.32em" textAnchor="end" className="fill-muted-foreground text-[10px] tabular-nums">
                 {fmt(v, 0)}
               </text>
             </g>
           ))}
           <line x1={M.left} x2={M.left + plotW} y1={M.top + plotH} y2={M.top + plotH} stroke="var(--viz-axis)" strokeWidth="1" shapeRendering="crispEdges" />
           {tTicks.map((t) => (
-            <text key={`t${t}`} x={x(t)} y={height - 6} textAnchor="middle" className="fill-muted-foreground text-[9px] tabular-nums">
+            <text key={`t${t}`} x={x(t)} y={height - 6} textAnchor="middle" className="fill-muted-foreground text-[10px] tabular-nums">
               {fmtClock(t)}
             </text>
           ))}
@@ -312,7 +312,7 @@ export function TimeChart({
               <g key={`g${a}`} data-testid="chart-gap">
                 <rect x={gx} y={M.top} width={gw} height={plotH} fill="var(--viz-grid)" fillOpacity="0.55" />
                 {gw >= 64 && (
-                  <text x={gx + gw / 2} y={M.top + plotH / 2} dy="0.32em" textAnchor="middle" className="fill-muted-foreground text-[9px] font-medium">
+                  <text x={gx + gw / 2} y={M.top + plotH / 2} dy="0.32em" textAnchor="middle" className="fill-muted-foreground text-[10px] font-medium">
                     {tt('telemetry.olcum_yok')}
                   </text>
                 )}
@@ -356,7 +356,7 @@ export function TimeChart({
             .map((r) => (
               <g key={`r${r.value}`}>
                 <line x1={M.left} x2={M.left + plotW} y1={y(r.value)} y2={y(r.value)} stroke="var(--viz-axis)" strokeWidth="1" shapeRendering="crispEdges" />
-                <text x={M.left + 4} y={y(r.value) - 3} className="fill-muted-foreground text-[9px] font-medium">
+                <text x={M.left + 4} y={y(r.value) - 3} className="fill-muted-foreground text-[10px] font-medium">
                   {r.label}
                 </text>
               </g>
@@ -379,7 +379,7 @@ export function TimeChart({
               {glyph && (
                 <text
                   x={mx} y={M.top - 10} textAnchor="middle"
-                  className={tone === 'selected' || tone === 'related' ? 'fill-foreground text-[9px] font-semibold' : 'fill-muted-foreground text-[9px] font-semibold'}
+                  className={tone === 'selected' || tone === 'related' ? 'fill-foreground text-[10px] font-semibold' : 'fill-muted-foreground text-[10px] font-semibold'}
                   opacity={tone === 'dim' ? 0.25 : 1}
                 >
                   {MARKER_KINDS[m.kind]?.glyph || '•'}
@@ -418,7 +418,7 @@ export function TimeChart({
                     // above the dot, or below it when the dot sits at the top of the plot
                     y={y(l.value(l.last)) < M.top + 14 ? y(l.value(l.last)) + 16 : y(l.value(l.last)) - 8}
                     textAnchor="end"
-                    className="fill-foreground text-[10px] font-semibold tabular-nums"
+                    className="fill-foreground text-[11px] font-semibold tabular-nums"
                   >
                     {fmt(l.value(l.last), digits)}{unit}
                   </text>
@@ -437,7 +437,7 @@ export function TimeChart({
               <g data-testid="chart-peak">
                 <circle cx={px} cy={py} r="5" fill="none" stroke="var(--foreground)" strokeWidth="1.5" />
                 {!crowded && (
-                  <text x={px} y={py < M.top + 14 ? py + 16 : py - 9} textAnchor={anchor} className="fill-foreground text-[9px] font-semibold tabular-nums">
+                  <text x={px} y={py < M.top + 14 ? py + 16 : py - 9} textAnchor={anchor} className="fill-foreground text-[10px] font-semibold tabular-nums">
                     {fmt(peak.value, digits)}{unit}
                   </text>
                 )}
@@ -460,7 +460,7 @@ export function TimeChart({
                 strokeWidth="1"
               />
               {Math.abs(brush.b - brush.a) >= 70 && (
-                <text x={(brush.a + brush.b) / 2} y={M.top + 11} textAnchor="middle" className="fill-foreground text-[9px] font-semibold tabular-nums">
+                <text x={(brush.a + brush.b) / 2} y={M.top + 11} textAnchor="middle" className="fill-foreground text-[10px] font-semibold tabular-nums">
                   {fmtClock(timeAtPx(Math.min(brush.a, brush.b)))}–{fmtClock(timeAtPx(Math.max(brush.a, brush.b)))}
                 </text>
               )}
@@ -492,11 +492,11 @@ export function TimeChart({
 
       {hovered && !brush && (
         <div
-          className="pointer-events-none absolute top-1 z-10 min-w-[150px] rounded-md border border-border/70 bg-popover/95 px-2 py-1.5 text-[10px] shadow-lg liquid-edge"
+          className="pointer-events-none absolute top-1 z-10 min-w-[150px] rounded-md border border-border/70 bg-popover/95 px-2 py-1.5 text-[11px] shadow-lg liquid-edge"
           style={flip ? { right: width - tooltipLeft + 10 } : { left: tooltipLeft + 10 }}
           role="status"
         >
-          <p className="mb-1 font-mono text-[9px] text-muted-foreground tabular-nums">{fmtTime(hovered.t)}</p>
+          <p className="mb-1 font-mono text-[10px] text-muted-foreground tabular-nums">{fmtTime(hovered.t)}</p>
           <ul className="space-y-0.5">
             {(mode === 'stack' ? [...series].reverse() : series).map((s) => (
               <li key={s.key} className={cn('flex items-center gap-1.5 transition-opacity', emphasis(s.key) < 1 && 'opacity-45')}>
@@ -533,7 +533,7 @@ export function TimeChart({
       )}
 
       {!samples.length && (
-        <p className="absolute inset-0 grid place-items-center text-[10px] text-muted-foreground">{tt('telemetry.olcum_bekleniyor')}</p>
+        <p className="absolute inset-0 grid place-items-center text-[11px] text-muted-foreground">{tt('telemetry.olcum_bekleniyor')}</p>
       )}
     </div>
   );

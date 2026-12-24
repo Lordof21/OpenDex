@@ -29,7 +29,7 @@ export function DeviceLoadTrayButton({ open, onOpen, className }) {
       )}
     >
       <Thermometer className="size-4" strokeWidth={1.9} aria-hidden="true" />
-      <span className="font-mono text-[10.5px] font-semibold tabular-nums">{temp != null ? `${fmt(temp, 0)}°` : '—'}</span>
+      <span className="font-mono text-[11px] font-semibold tabular-nums">{temp != null ? `${fmt(temp, 0)}°` : '—'}</span>
       {alert && (
         <span
           className="absolute right-0.5 top-1 size-2 rounded-full ring-[1.5px] ring-taskbar"

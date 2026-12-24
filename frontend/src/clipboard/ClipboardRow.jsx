@@ -89,7 +89,7 @@ export default function ClipboardRow({ className, round = false }) {
             data-tooltip={state.mode === mode && syncedText ? `${t(fullLabel)} · ${syncedText}` : t(fullLabel)}
             data-tooltip-position="bottom"
             onClick={() => setMode(mode)}
-            className={cn('relative cursor-pointer text-[10.5px] leading-6 outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            className={cn('relative cursor-pointer text-[11px] leading-6 outline-none focus-visible:ring-2 focus-visible:ring-ring',
               panel ? 'rounded-full px-2' : 'rounded-xl px-1.5',
               state.mode === mode
                 ? cn('font-semibold', panel ? 'z-10 text-primary-foreground' : 'bg-popover text-foreground shadow-sm')
@@ -122,7 +122,7 @@ export default function ClipboardRow({ className, round = false }) {
                 setBusy(false);
               }
             }}
-            className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-full outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+            className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-full outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
           >
             <Icon className="size-3.5" />
           </button>
@@ -141,7 +141,7 @@ export default function ClipboardRow({ className, round = false }) {
               data-tooltip-position="bottom"
               data-tooltip-align="end"
               onClick={move(path, done)}
-              className="grid size-6 cursor-pointer place-items-center rounded-full outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+              className="grid size-8 cursor-pointer place-items-center rounded-full outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
             >
               <Icon className="size-3.5" />
             </button>

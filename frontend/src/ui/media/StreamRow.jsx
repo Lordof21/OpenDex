@@ -70,7 +70,7 @@ export function StreamRow({ session, tone = 'ink', onSelect, onToggle, onSeek, o
             position bar takes its place (index.css .media-row-*). The row's height never changes. */}
         <span className="media-fade-text relative h-full min-w-0 flex-1">
           <span className={cn('media-row-title absolute inset-x-0 top-[7px] block truncate text-[12.5px] font-semibold leading-[17px]', look.title)}>{title}</span>
-          <span className={cn('media-row-sub absolute inset-x-0 top-[25px] block truncate text-[10.5px] leading-[15px]', look.sub)}>{artist} · {session.source}</span>
+          <span className={cn('media-row-sub absolute inset-x-0 top-[25px] block truncate text-[11px] leading-[15px]', look.sub)}>{artist} · {session.source}</span>
         </span>
       </button>
 
@@ -88,7 +88,7 @@ export function StreamRow({ session, tone = 'ink', onSelect, onToggle, onSeek, o
           durationMs={clock.durationMs}
           live={playing && !(clock.durationMs > 0)}
           onCommit={(percent) => onSeek?.(session.id, percent)}
-          className="gap-2 text-[10.5px] leading-[16px]"
+          className="gap-2 text-[11px] leading-[16px]"
         />
       </div>
 

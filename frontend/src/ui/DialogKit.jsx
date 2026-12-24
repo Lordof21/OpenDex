@@ -65,7 +65,7 @@ export const OptionRow = forwardRef(function OptionRow({ icon: Icon, title, hint
       )}
       <span className="min-w-0 flex-1">
         <span className="block text-[12.5px] font-semibold leading-[17px] tracking-[-0.01em]">{title}</span>
-        {hint && <span className={cn('block text-[10.5px] leading-snug', ink ? 'text-primary-foreground/75' : 'text-muted-foreground')}>{hint}</span>}
+        {hint && <span className={cn('block text-[11px] leading-snug', ink ? 'text-primary-foreground/75' : 'text-muted-foreground')}>{hint}</span>}
       </span>
       {trailing}
     </button>

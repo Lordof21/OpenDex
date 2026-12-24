@@ -24,7 +24,7 @@ const BADGE_TONES = {
 export function Badge({ tone = 'background', mono = false, className, children, ...rest }) {
   return (
     <span
-      className={cn('inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold', BADGE_TONES[tone] || BADGE_TONES.background, mono && 'font-mono tabular-nums', className)}
+      className={cn('inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold', BADGE_TONES[tone] || BADGE_TONES.background, mono && 'font-mono tabular-nums', className)}
       {...rest}
     >
       {children}
@@ -55,7 +55,7 @@ export function InfoCard({ title, children, className }) {
         <Info className="size-3.5 text-muted-foreground" />
         {title}
       </p>
-      <div className="mt-1.5 text-[10.5px] leading-[15px] text-muted-foreground">{children}</div>
+      <div className="mt-1.5 text-[11px] leading-[15px] text-muted-foreground">{children}</div>
     </div>
   );
 }

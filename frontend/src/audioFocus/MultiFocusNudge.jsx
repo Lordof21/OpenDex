@@ -103,7 +103,7 @@ export default function MultiFocusNudge({ sessions }) {
         data-testid="multi-focus-nudge-never"
         disabled={working}
         onClick={never}
-        className="mt-1.5 cursor-pointer text-[10.5px] text-muted-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="mt-1.5 cursor-pointer text-[11px] text-muted-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         {t('audio_focus.nudge_bir_daha_sorma')}
       </button>

@@ -95,7 +95,7 @@ function ConnectedCard({ wifi, onForget, onDisconnect }) {
         </span>
         <div className="min-w-0 flex-1">
           <div className="truncate text-[12px] font-semibold" title={wifi.ssid}>{wifi.ssid}</div>
-          <div className="text-[10.5px] text-status-active">{t('common.bagli')}</div>
+          <div className="text-[11px] text-status-active">{t('common.bagli')}</div>
         </div>
         <SignalBars n={wifi.bars} className="text-foreground" />
       </div>
@@ -139,7 +139,7 @@ function ConnectedCard({ wifi, onForget, onDisconnect }) {
             )}
           </div>
           {carriesSession && (
-            <p className="pt-1 text-[10.5px] leading-snug text-muted-foreground" data-testid="wifi-carries-session">
+            <p className="pt-1 text-[11px] leading-snug text-muted-foreground" data-testid="wifi-carries-session">
               {t('taskbar.opendex_bu_wi_fi_uzerinden_bagli')}
             </p>
           )}
@@ -168,7 +168,7 @@ function PasswordForm({ network, onCancel, onSubmit }) {
 
   return (
     <form onSubmit={submit} className="my-1 rounded-xl border border-primary/30 bg-background/70 p-2" aria-label={t('taskbar.ssid_sifresi', { ssid: network.ssid })}>
-      <label className="block text-[10.5px] text-muted-foreground" htmlFor="wifi-password">
+      <label className="block text-[11px] text-muted-foreground" htmlFor="wifi-password">
         {t('taskbar.ssid_icin_sifre_securitylabel', { ssid: network.ssid, securityLabel: securityLabel(network.security) })}
       </label>
       <div className="mt-1 flex items-center gap-1 rounded-xl border border-border bg-background px-2">
@@ -192,9 +192,9 @@ function PasswordForm({ network, onCancel, onSubmit }) {
           {show ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
         </button>
       </div>
-      {error && <p role="alert" className="mt-1 text-[10.5px] text-destructive">{error}</p>}
+      {error && <p role="alert" className="mt-1 text-[11px] text-destructive">{error}</p>}
       {!error && password.length > 0 && !valid && (
-        <p className="mt-1 text-[10.5px] text-muted-foreground">{t('taskbar.sifre_8_63_karakter_olmali')}</p>
+        <p className="mt-1 text-[11px] text-muted-foreground">{t('taskbar.sifre_8_63_karakter_olmali')}</p>
       )}
       <div className="mt-1.5 flex justify-end gap-1">
         <Button size="2xs" variant="ghost" onClick={onCancel}>{t('common.iptal')}</Button>
@@ -222,7 +222,7 @@ function NetworkRow({ network, saved, joining, onJoin }) {
       <SignalBars n={network.bars} className="text-foreground" />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[11px] font-medium">{network.ssid}</span>
-        <span className="block text-[10.5px] text-muted-foreground">
+        <span className="block text-[11px] text-muted-foreground">
           {[saved ? t('taskbar.kayitli') : null, network.band, securityLabel(network.security)].filter(Boolean).join(' · ')}
         </span>
       </span>
@@ -242,7 +242,7 @@ function SavedRow({ network, inRange, onConnect, onForget }) {
       <div className="flex items-center gap-2">
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[11px] font-medium">{network.ssid}</span>
-          <span className="block text-[10.5px] text-muted-foreground">
+          <span className="block text-[11px] text-muted-foreground">
             {[inRange ? t('taskbar.menzilde') : t('taskbar.menzil_disinda'), securityLabel(network.kind || network.security)].join(' · ')}
           </span>
         </span>
@@ -369,7 +369,7 @@ export default function WifiDetail({ enabled }) {
       {wifiError && !wifi && <EmptyNote>{t('taskbar.wi_fi_durumu_okunamadi_wifierror', { wifiError })}</EmptyNote>}
       {wifi && !wifi.connected && !joining && <EmptyNote>{t('taskbar.bir_aga_bagli_degil')}</EmptyNote>}
       {joining && joining !== connectedSsid && (
-        <div className="flex shrink-0 items-center gap-2 rounded-2xl bg-muted/45 px-3 py-2 text-[10.5px]" role="status">
+        <div className="flex shrink-0 items-center gap-2 rounded-2xl bg-muted/45 px-3 py-2 text-[11px]" role="status">
           <LoaderCircle className="size-3.5 animate-spin" />{t('taskbar.joining_agina_baglaniliyor', { joining })}
         </div>
       )}
@@ -410,7 +410,7 @@ export default function WifiDetail({ enabled }) {
       {wifi?.connected && <div className="mt-2"><ConnectedCard wifi={wifi} onForget={forget} onDisconnect={() => useConnectivityStore.getState().disconnectWifi()} /></div>}
       {wifi && !wifi.connected && !joining && <EmptyNote>{t('taskbar.bir_aga_bagli_degil')}</EmptyNote>}
       {joining && joining !== connectedSsid && (
-        <div className="mt-2 flex items-center gap-2 rounded-xl bg-muted/45 px-2 py-1.5 text-[10.5px]" role="status">
+        <div className="mt-2 flex items-center gap-2 rounded-xl bg-muted/45 px-2 py-1.5 text-[11px]" role="status">
           <LoaderCircle className="size-3.5 animate-spin" />{t('taskbar.joining_agina_baglaniliyor', { joining })}
         </div>
       )}
@@ -470,7 +470,7 @@ export default function WifiDetail({ enabled }) {
               <button
                 type="button"
                 onClick={() => setShowAllSaved((v) => !v)}
-                className="w-full py-1 text-center text-[10.5px] text-muted-foreground hover:text-foreground cursor-pointer"
+                className="w-full py-1 text-center text-[11px] text-muted-foreground hover:text-foreground cursor-pointer"
               >
                 {showAllSaved ? t('taskbar.daha_az_goster') : t('taskbar.tumunu_goster_count', { count: savedOthers.length })}
               </button>
@@ -517,7 +517,7 @@ function ConnectedBlock({ wifi, onForget, onDisconnect }) {
         <span className="grid size-8 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground"><Wifi className="size-4" /></span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[14px] font-semibold leading-[18px]" title={wifi.ssid}>{wifi.ssid}</span>
-          <span className="block text-[10.5px] text-muted-foreground">{t('common.bagli')}</span>
+          <span className="block text-[11px] text-muted-foreground">{t('common.bagli')}</span>
         </span>
         <SignalBars n={wifi.bars} className="text-foreground" />
       </div>
@@ -525,18 +525,18 @@ function ConnectedBlock({ wifi, onForget, onDisconnect }) {
         {figures.map(([value, label]) => (
           <p key={label} className="min-w-0">
             <span className="block truncate text-[15px] font-semibold leading-none tracking-[-0.02em] tabular-nums">{value}</span>
-            <span className="mt-1 block truncate text-[10.5px] text-muted-foreground">{label}</span>
+            <span className="mt-1 block truncate text-[11px] text-muted-foreground">{label}</span>
           </p>
         ))}
       </div>
-      <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="mt-1 flex h-6 w-full cursor-pointer items-center justify-center gap-1 rounded-full text-[10.5px] font-semibold text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+      <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="mt-1 flex h-6 w-full cursor-pointer items-center justify-center gap-1 rounded-full text-[11px] font-semibold text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
         {t('flyout.ayrinti')}
         <ChevronDown className={cn('size-3 transition-transform duration-200', open && 'rotate-180')} />
       </button>
       <AnimatePresence initial={false}>
         {open && (
           <motion.div key="details" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.24 }} className="overflow-hidden">
-            <dl className="mt-1.5 space-y-0.5 border-t border-border/70 pt-1.5 text-[10.5px]">
+            <dl className="mt-1.5 space-y-0.5 border-t border-border/70 pt-1.5 text-[11px]">
               {details.map(([label, value]) => (
                 <div key={label} className="flex justify-between gap-3">
                   <dt className="shrink-0 text-muted-foreground">{label}</dt>
@@ -552,7 +552,7 @@ function ConnectedBlock({ wifi, onForget, onDisconnect }) {
                 <button type="button" className={pill} disabled={carriesSession} onClick={() => setConfirm(true)}>{t('taskbar.bu_agi_unut')}</button>
               )}
             </div>
-            {carriesSession && <p className="pt-1.5 text-[10.5px] leading-snug text-muted-foreground" data-testid="wifi-carries-session">{t('taskbar.opendex_bu_wi_fi_uzerinden_bagli')}</p>}
+            {carriesSession && <p className="pt-1.5 text-[11px] leading-snug text-muted-foreground" data-testid="wifi-carries-session">{t('taskbar.opendex_bu_wi_fi_uzerinden_bagli')}</p>}
           </motion.div>
         )}
       </AnimatePresence>

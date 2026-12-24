@@ -31,7 +31,7 @@ export function filterLanguages(languages, query) {
 const CodeBadge = ({ code, active }) => (
   <span
     className={cn(
-      'grid h-6 w-9 shrink-0 place-items-center rounded-full text-[9.5px] font-bold tracking-wide transition-colors duration-200',
+      'grid h-6 w-9 shrink-0 place-items-center rounded-full text-[10px] font-bold tracking-wide transition-colors duration-200',
       active ? 'bg-primary-foreground/15 text-primary-foreground' : 'bg-muted text-muted-foreground group-hover:bg-card',
     )}
     aria-hidden="true"
@@ -75,7 +75,7 @@ export function LanguageView() {
           <Languages className="size-4" strokeWidth={1.8} aria-hidden="true" />
         </span>
         <p className="flex-1 truncate text-[13.5px] font-semibold tracking-[-0.01em]">{t('taskbar.dil')}</p>
-        <span className="rounded-full bg-muted px-2 text-[10px] font-semibold leading-5 tabular-nums text-muted-foreground" aria-hidden="true">
+        <span className="rounded-full bg-muted px-2 text-[11px] font-semibold leading-5 tabular-nums text-muted-foreground" aria-hidden="true">
           {languages.length}
         </span>
       </div>
@@ -138,7 +138,7 @@ export function LanguageView() {
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[12.5px] font-semibold leading-tight">{name}</span>
                 {sub && (
-                  <span className={cn('block truncate text-[10.5px] leading-tight', isActive ? 'text-primary-foreground/70' : 'text-muted-foreground')} lang={activeLocale()}>
+                  <span className={cn('block truncate text-[11px] leading-tight', isActive ? 'text-primary-foreground/70' : 'text-muted-foreground')} lang={activeLocale()}>
                     {sub}
                   </span>
                 )}
@@ -150,7 +150,7 @@ export function LanguageView() {
         {!visible.length && <p className="px-2 py-6 text-center text-[11px] text-muted-foreground">{t('taskbar.dil_bulunamadi')}</p>}
       </div>
 
-      <p className="mt-2.5 rounded-full bg-muted px-3 py-1.5 text-center text-[10.5px] leading-snug text-muted-foreground">{t('taskbar.dil_degisince_yeniden_yuklenir')}</p>
+      <p className="mt-2.5 rounded-full bg-muted px-3 py-1.5 text-center text-[11px] leading-snug text-muted-foreground">{t('taskbar.dil_degisince_yeniden_yuklenir')}</p>
     </div>
   );
 }

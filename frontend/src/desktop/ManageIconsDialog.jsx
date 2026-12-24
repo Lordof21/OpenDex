@@ -70,9 +70,9 @@ const AppRow = memo(function AppRow({ app, on, folderNames, needle, onToggle }) 
         <span className="min-w-0 flex-1">
           <span className="block truncate text-xs font-semibold leading-4"><Highlight text={name} needle={needle} /></span>
           <span className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate font-mono text-[10px] leading-4 text-muted-foreground">{app.package}</span>
+            <span className="truncate font-mono text-[11px] leading-4 text-muted-foreground">{app.package}</span>
             {folderNames && (
-              <span className="inline-flex max-w-[45%] shrink-0 items-center gap-1 rounded-full bg-muted px-1.5 text-[9.5px] leading-4 text-muted-foreground">
+              <span className="inline-flex max-w-[45%] shrink-0 items-center gap-1 rounded-full bg-muted px-1.5 text-[10px] leading-4 text-muted-foreground">
                 <Folder className="size-2.5 shrink-0" aria-hidden="true" />
                 <span className="truncate">{folderNames.join(', ')}</span>
               </span>
@@ -81,7 +81,7 @@ const AppRow = memo(function AppRow({ app, on, folderNames, needle, onToggle }) 
         </span>
         <span className="flex shrink-0 items-center gap-2.5">
           <span className={cn(
-            'text-[10.5px] font-semibold transition-opacity duration-150 max-[480px]:hidden',
+            'text-[11px] font-semibold transition-opacity duration-150 max-[480px]:hidden',
             on ? 'text-foreground' : 'text-muted-foreground opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100',
           )}>
             {on ? t('desktop.masaustunde') : t('desktop.eklenmedi')}
@@ -367,7 +367,7 @@ function ManageIconsBody({ onClose, apps, layout, custom, cells, getDefaultLayou
         {empty ??
           sections.map((section) => (
             <section key={section.key} aria-label={section.label}>
-              <h3 className="sticky top-0 z-10 bg-popover/95 px-5 py-1 text-[10.5px] font-semibold tracking-wide text-muted-foreground liquid-edge">
+              <h3 className="sticky top-0 z-10 bg-popover/95 px-5 py-1 text-[11px] font-semibold tracking-wide text-muted-foreground liquid-edge">
                 {section.label}
               </h3>
               <ul className="px-2">

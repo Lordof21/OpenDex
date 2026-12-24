@@ -52,7 +52,7 @@ export function Pill({ inkId, textId, iconId, icon: Icon, children, unit, textCl
       <Ink id={inkId} radius={14} />
       {Icon && <motion.span layoutId={iconId} className="relative flex"><Icon className="size-3.5 shrink-0" strokeWidth={1.9} /></motion.span>}
       <motion.span layoutId={textId} className={cn('relative inline-block font-semibold tabular-nums', textClass)}>{children}</motion.span>
-      {unit && <span className="relative text-[10px] font-semibold leading-none opacity-60">{unit}</span>}
+      {unit && <span className="relative text-[11px] font-semibold leading-none opacity-60">{unit}</span>}
     </span>
   );
 }

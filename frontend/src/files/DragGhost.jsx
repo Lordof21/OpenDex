@@ -22,11 +22,11 @@ export function DragGhostView({ drag }) {
       <div className="flex max-w-60 items-center gap-2 rounded-lg border border-border/80 bg-popover/95 px-2.5 py-1.5 text-xs shadow-window liquid-edge">
         <span className="relative grid size-7 shrink-0 place-items-center rounded-md bg-accent text-accent-foreground">
           <Icon className="size-4" />
-          {drag.count > 1 && <span className="absolute -right-1.5 -top-1.5 grid min-w-4 place-items-center rounded-full bg-primary px-1 text-[9px] font-semibold text-primary-foreground">{drag.count}</span>}
+          {drag.count > 1 && <span className="absolute -right-1.5 -top-1.5 grid min-w-4 place-items-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">{drag.count}</span>}
         </span>
         <span className="min-w-0">
           <span className="block truncate font-medium">{drag.label}</span>
-          <span className={cn('flex items-center gap-1 truncate text-[10px]', ok ? 'text-primary' : 'text-muted-foreground')}>
+          <span className={cn('flex items-center gap-1 truncate text-[11px]', ok ? 'text-primary' : 'text-muted-foreground')}>
             <OpIcon className="size-3 shrink-0" />
             {ok ? `${labelFor(drag.op, drag.destLoc)}${drag.target.name ? ` · ${drag.target.name}` : ''}` : t('files.buraya_birakilamaz')}
           </span>

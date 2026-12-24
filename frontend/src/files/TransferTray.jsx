@@ -74,8 +74,8 @@ function JobCard({ job }) {
       </div>
       {!done && job.state !== 'waiting' && <Bar value={progress} tone={tone} />}
       {job.state === 'waiting' && <ConflictPanel job={job} />}
-      {!done && job.current.length > 0 && <p className="truncate font-mono text-[10px] text-muted-foreground" title={job.current[0]}>{job.current[0]}</p>}
-      {detail && <p className="text-[10px] tabular-nums text-muted-foreground">{detail}</p>}
+      {!done && job.current.length > 0 && <p className="truncate font-mono text-[11px] text-muted-foreground" title={job.current[0]}>{job.current[0]}</p>}
+      {detail && <p className="text-[11px] tabular-nums text-muted-foreground">{detail}</p>}
       {job.state === 'failed' && job.error?.message && <p role="alert" className="text-[11px] text-destructive">{serverError(job.error.code) ?? job.error.message}</p>}
       {done && job.errors.length > 0 && (
         <div>
@@ -84,7 +84,7 @@ function JobCard({ job }) {
             <ChevronDown className={cn('size-3 transition-transform', showErrors && 'rotate-180')} aria-hidden="true" />
           </button>
           {showErrors && (
-            <ul className="dex-scroll mt-1 max-h-24 space-y-0.5 overflow-y-auto overflow-x-hidden text-[10px] text-muted-foreground">
+            <ul className="dex-scroll mt-1 max-h-24 space-y-0.5 overflow-y-auto overflow-x-hidden text-[11px] text-muted-foreground">
               {job.errors.slice(0, 20).map((e, i) => <li key={i} className="truncate" title={`${e.name}: ${e.detail || e.message || ''}`}><span className="font-mono">{e.name}</span> — {serverError(e.code) ?? e.message ?? e.code}</li>)}
             </ul>
           )}

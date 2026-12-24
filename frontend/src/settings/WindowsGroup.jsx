@@ -5,6 +5,7 @@ import Button from '../ui/Button.jsx';
 import { Callout, Group, ToggleRow } from './controls.jsx';
 import { inTauri } from '../lib/isTauri.js';
 import { invokeShell } from '../lib/tauriShell.js';
+import { systemName } from '../lib/platform.js';
 import { t } from '../i18n/index.js';
 
 /** True only when Windows itself says its notifications are switched off. Re-read when the user comes back from Windows Settings. */
@@ -33,14 +34,15 @@ function useWindowsNotificationsOff(watch) {
 
 const openWindowsSettings = () => invokeShell('win_toasts_open_settings');
 
-export default function WindowsGroup({ values: v, actions: a }) {
+/** `only="notifications"`: the basic page's part of it. */
+export default function WindowsGroup({ values: v, actions: a, only = null }) {
   const off = useWindowsNotificationsOff(v.windowsNotifications);
   return (
     <div className="space-y-3">
-      <Group title="Windows">
-        <ToggleRow item="windowsSearch" icon={Search} checked={v.windowsSearch} onToggle={() => a.toggle('windows_search_apps', v.windowsSearch)} />
+      <Group title={systemName()}>
+        {!only && <ToggleRow item="windowsSearch" icon={Search} checked={v.windowsSearch} onToggle={() => a.toggle('windows_search_apps', v.windowsSearch)} />}
         <ToggleRow item="windowsNotifications" icon={Bell} checked={v.windowsNotifications} onToggle={() => a.toggle('windows_notifications', v.windowsNotifications)} />
-        {v.windowsNotifications && (
+        {!only && v.windowsNotifications && (
           <ToggleRow
             item="windowsNotificationsHide"
             icon={EyeOff}
@@ -49,7 +51,7 @@ export default function WindowsGroup({ values: v, actions: a }) {
           />
         )}
         {/* While the warning below is up, it carries this button. */}
-        {inTauri() && !off && (
+        {!only && inTauri() && !off && (
           <div className="flex items-center justify-between gap-3 px-3.5 py-3">
             <p className="text-[11.5px] leading-[16px] text-muted-foreground">{t('wintoast.os_row_desc')}</p>
             <Button variant="outline" size="sm" onClick={openWindowsSettings}>{t('wintoast.os_off_open')}</Button>

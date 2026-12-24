@@ -80,7 +80,7 @@ export function MediaWidget({
         </Travel>
         {count > 1 && (
           <span
-            className="absolute right-[3px] top-[3px] z-20 grid h-[14px] min-w-[14px] place-items-center rounded-full bg-primary px-[3px] text-[9px] font-bold leading-none text-primary-foreground ring-[1.5px] ring-taskbar"
+            className="absolute right-[3px] top-[3px] z-20 grid h-[14px] min-w-[14px] place-items-center rounded-full bg-primary px-[3px] text-[10px] font-bold leading-none text-primary-foreground ring-[1.5px] ring-taskbar"
             title={t('taskbar.count_aktif_medya_oturumu', { count })}
             data-testid="media-session-count"
           >
@@ -98,7 +98,7 @@ export function MediaWidget({
           title={`${title} — ${artist}`}
         >
           <span className={cn('truncate font-semibold text-taskbar-foreground', wide ? 'max-w-full text-[12px] leading-[15px]' : 'max-w-[152px] text-[11px] leading-[13px]')}>{title}</span>
-          <span className={cn('flex items-center gap-1 font-medium text-muted-foreground', wide ? 'max-w-full text-[10.5px] leading-[13px]' : 'max-w-[152px] text-[9px] leading-[11px]')}>
+          <span className={cn('flex items-center gap-1 font-medium text-muted-foreground', wide ? 'max-w-full text-[11px] leading-[13px]' : 'max-w-[152px] text-[10px] leading-[11px]')}>
             {playing && <Equalizer playing bars={3} className="h-2 shrink-0" />}
             <span className="truncate">{artist}</span>
           </span>

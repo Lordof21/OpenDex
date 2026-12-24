@@ -400,7 +400,7 @@ export const AppLauncher = forwardRef(function AppLauncher({
                   <X className="size-3.5" />
                 </button>
               ) : (
-                <kbd className="pointer-events-none absolute right-3 rounded-full bg-card px-2 font-mono text-[9.5px] font-semibold leading-5 text-muted-foreground shadow-xs ring-1 ring-border/70">{t('settings.ctrl_k')}</kbd>
+                <kbd className="pointer-events-none absolute right-3 rounded-full bg-card px-2 font-mono text-[10px] font-semibold leading-5 text-muted-foreground shadow-xs ring-1 ring-border/70">{t('settings.ctrl_k')}</kbd>
               )}
             </label>
           </div>
@@ -492,7 +492,7 @@ export const AppLauncher = forwardRef(function AppLauncher({
           </div>
         </div>
 
-        <footer className="-mt-1 hidden h-7 shrink-0 items-center justify-center pb-1.5 text-[10.5px] text-muted-foreground md:flex">
+        <footer className="-mt-1 hidden h-7 shrink-0 items-center justify-center pb-1.5 text-[11px] text-muted-foreground md:flex">
           {t('launcher.ipucu')}
         </footer>
         <p className="sr-only" role="status" aria-live="polite">

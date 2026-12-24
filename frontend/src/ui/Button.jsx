@@ -20,8 +20,8 @@ export const BUTTON_VARIANTS = {
 const LEGACY_VARIANT = { primary: 'default', danger: 'destructive', light: 'secondary' };
 
 export const BUTTON_SIZES = {
-  '2xs': 'h-6 gap-1 px-2.5 text-[10.5px] font-semibold', // eski connectivityParts SmallButton
-  xs: 'h-7 px-3 text-[10.5px] font-semibold',
+  '2xs': 'h-6 gap-1 px-2.5 text-[11px] font-semibold', // eski connectivityParts SmallButton
+  xs: 'h-7 px-3 text-[11px] font-semibold',
   sm: 'h-8 px-3 text-[11px] font-semibold',
   default: 'h-9 px-4 text-[11px] font-semibold',
   lg: 'h-10 px-6 text-xs font-semibold',

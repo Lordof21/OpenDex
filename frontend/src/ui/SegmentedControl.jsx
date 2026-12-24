@@ -7,7 +7,7 @@ import { LayoutGroup, motion } from 'framer-motion';
 import { cn } from '../lib/utils.js';
 
 const ITEM_SIZE = {
-  sm: 'h-6 gap-1 px-2.5 text-[10.5px] font-semibold [&_svg]:size-3',
+  sm: 'h-6 gap-1 px-2.5 text-[11px] font-semibold [&_svg]:size-3',
   md: 'h-7 gap-1 px-3 text-[11px] font-semibold [&_svg]:size-3.5',
 };
 

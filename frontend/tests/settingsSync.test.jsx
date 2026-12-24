@@ -33,6 +33,7 @@ function renderBoth() {
 }
 
 beforeEach(async () => {
+  localStorage.setItem('opendex.settings.advanced', '1');   // the whole window, not the basic page
   // jsdom'da Element.scrollTo yok; SettingsPanel bölüm değişince içeriği başa kaydırır.
   if (!Element.prototype.scrollTo) Element.prototype.scrollTo = () => {};
   resetLiveSettingsForTests();
@@ -80,10 +81,10 @@ describe('ayar senkronizasyonu (Ayarlar penceresi ⟷ DeX paneli)', () => {
     renderBoth();
     await act(async () => {});
     openSection('Görüntü');
-    const dpiGroup = screen.getByText('Özel DPI / İçerik Yoğunluğu').closest('section');
+    const dpiGroup = screen.getByText('Yazı ve öğe boyutu').closest('section');
     fireEvent.click(within(dpiGroup).getByRole('button', { name: /^200 DPI/ }));
     expect(saveSettings).toHaveBeenCalledWith({ custom_dpi: 200, target_dp: 0 });
-    const targetGroup = screen.getByText('Mantıksal DP Alan Pazarlığı (Target DP)').closest('section');
+    const targetGroup = screen.getByText('Uygulama düzeni').closest('section');
     expect(within(targetGroup).getByRole('button', { name: /^Otomatik/ })).toHaveAttribute('aria-pressed', 'true');
     await flushSaves();
   });

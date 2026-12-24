@@ -161,7 +161,7 @@ export const WindowPreview = forwardRef(function WindowPreview({
           <AppIcon app={app} pkg={iconPkg} displayName={displayName} size={24} />
           <span className="min-w-0 flex-1">
             <span className="block truncate text-xs font-semibold leading-4">{displayName}</span>
-            {isMinimized && <span className="block text-[10px] leading-3 text-muted-foreground">{t('taskbar.kucultuldu')}</span>}
+            {isMinimized && <span className="block text-[11px] leading-3 text-muted-foreground">{t('taskbar.kucultuldu')}</span>}
           </span>
           {app?.id !== 'lovable' && (
             <button
@@ -199,7 +199,7 @@ export const WindowPreview = forwardRef(function WindowPreview({
             {action && (
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center bg-gradient-to-t from-black/55 to-transparent pb-1.5 pt-5 text-[10px] font-semibold text-image-foreground opacity-0 transition-opacity duration-150 group-hover/thumb:opacity-100 group-focus-visible/thumb:opacity-100"
+                className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center bg-gradient-to-t from-black/55 to-transparent pb-1.5 pt-5 text-[11px] font-semibold text-image-foreground opacity-0 transition-opacity duration-150 group-hover/thumb:opacity-100 group-focus-visible/thumb:opacity-100"
               >
                 {ACTION_LABEL[action]}
               </span>

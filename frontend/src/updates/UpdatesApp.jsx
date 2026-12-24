@@ -87,7 +87,7 @@ function Hero({ hero, narrow, onAction }) {
           <h2 className="text-[18px] font-semibold leading-[24px] tracking-[-0.015em] text-foreground" data-testid="updates-hero-title">{hero.title}</h2>
           {hero.detail && <p className="mt-0.5 text-[12px] leading-[17px] text-muted-foreground" data-testid="updates-hero-detail">{hero.detail}</p>}
           {hero.error?.detail && hero.error.code !== 'disabled_by_policy' && (
-            <p className="mt-1 select-text break-all font-mono text-[10px] text-muted-foreground/80" data-testid="updates-hero-technical">{hero.error.detail}</p>
+            <p className="mt-1 select-text break-all font-mono text-[11px] text-muted-foreground/80" data-testid="updates-hero-technical">{hero.error.detail}</p>
           )}
         </div>
         {hero.actions.length > 0 && (

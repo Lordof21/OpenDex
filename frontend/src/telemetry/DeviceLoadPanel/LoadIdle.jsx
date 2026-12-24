@@ -36,7 +36,7 @@ function TempTile({ label, value, state, ageS }) {
   const severity = STATE_SEVERITY[state] || null;
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-1 rounded-xl bg-background/70 px-3 py-2.5 ring-1 ring-border/50">
-      <span className="flex items-center gap-1.5 text-[10.5px] font-medium text-muted-foreground">
+      <span className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
         <span
           className="size-1.5 shrink-0 rounded-full"
           style={{ background: severity ? SEVERITY[severity].color : 'var(--muted-foreground)', opacity: severity ? 1 : 0.4 }}
@@ -50,7 +50,7 @@ function TempTile({ label, value, state, ageS }) {
         {severity && <span className="sr-only"> ({SEVERITY[severity].label})</span>}
       </span>
       {Number.isFinite(value) && ageS > OLD_AFTER_S && (
-        <span className="text-[10px] leading-3 text-muted-foreground">{t('telemetry.deger_yasi', { ago: agoText(ageS) })}</span>
+        <span className="text-[11px] leading-3 text-muted-foreground">{t('telemetry.deger_yasi', { ago: agoText(ageS) })}</span>
       )}
     </div>
   );
@@ -68,7 +68,7 @@ function Temperatures({ bound }) {
         <TempTile label={t('common.pil_2')} value={batteryC} state={thermal?.battery_state} />
         <TempTile label={t('telemetry.islemci')} value={thermal?.soc_c} state={thermal?.soc_state} ageS={thermal?.soc_age_s} />
       </div>
-      <p className="mt-2 flex items-center gap-1.5 text-[10.5px] text-muted-foreground" aria-live="polite">
+      <p className="mt-2 flex items-center gap-1.5 text-[11px] text-muted-foreground" aria-live="polite">
         <Flame className="size-3 shrink-0" style={{ color: level ? SEVERITY[level.severity]?.color : undefined }} strokeWidth={2.2} aria-hidden="true" />
         {level ? (
           <>
@@ -102,7 +102,7 @@ function RateBar({ rows }) {
           />
         ))}
       </div>
-      <ul className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[10.5px] text-muted-foreground">
+      <ul className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground">
         {shown.map((r, i) => (
           <li key={r.key} className="flex items-center gap-1.5">
             <span className="size-2 shrink-0 rounded-full" style={{ background: r.heavy ? 'var(--viz-warning)' : 'var(--viz-opendex)', opacity: Math.max(0.35, 1 - i * 0.2) }} aria-hidden="true" />
@@ -121,17 +121,17 @@ function Commands({ adb, adbTop, open, setOpen, box }) {
     <div>
       <RateBar rows={adb} />
       {adbTop.length === 0 ? (
-        <p className="text-[10.5px] text-muted-foreground">{t('telemetry.son_1_dakikada_komut_yok')}</p>
+        <p className="text-[11px] text-muted-foreground">{t('telemetry.son_1_dakikada_komut_yok')}</p>
       ) : (
         <>
           <p className="pb-1 text-[11.5px] font-semibold text-muted-foreground">{t('telemetry.en_sik_komutlar')}</p>
           <SmoothHeight ref={box} changeKey={open}>
             <ul className="space-y-1.5" aria-label={t('telemetry.en_sik_komutlar')}>
               {shown.map((c) => (
-                <li key={`${c.via}|${c.command}`} className="grid min-h-5 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 text-[10.5px]">
-                  <code className="truncate font-mono text-[10.5px] text-foreground" title={c.command}>{c.command}</code>
+                <li key={`${c.via}|${c.command}`} className="grid min-h-5 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 text-[11px]">
+                  <code className="truncate font-mono text-[11px] text-foreground" title={c.command}>{c.command}</code>
                   <span
-                    className="rounded-full bg-background px-1.5 py-px text-[10px] font-semibold text-muted-foreground ring-1 ring-border/70"
+                    className="rounded-full bg-background px-1.5 py-px text-[11px] font-semibold text-muted-foreground ring-1 ring-border/70"
                     title={c.via === 'daemon' ? t('telemetry.telefondaki_yardimci_calistirdi_adb') : t('telemetry.adb_ile_gonderildi')}
                   >
                     {c.via === 'daemon' ? t('telemetry.yardimci') : c.via === 'adb' ? 'adb' : '—'}
@@ -160,14 +160,14 @@ function Events({ events, open, setOpen, box }) {
     <div>
       <p className="pb-1.5 text-[11.5px] font-semibold text-muted-foreground">{t('telemetry.olaylar')}</p>
       {events.length === 0 ? (
-        <p className="text-[10.5px] text-muted-foreground">{t('telemetry.henuz_olay_yok')}</p>
+        <p className="text-[11px] text-muted-foreground">{t('telemetry.henuz_olay_yok')}</p>
       ) : (
         <>
           <SmoothHeight ref={box} changeKey={open}>
             <ol className="relative space-y-1" aria-label={t('telemetry.olaylar')}>
               <span className="absolute bottom-2 left-[9.5px] top-2 w-px bg-border/70" aria-hidden="true" />
               {shown.map((m) => (
-                <li key={m.id} className="relative flex items-center gap-2 text-[10.5px]">
+                <li key={m.id} className="relative flex items-center gap-2 text-[11px]">
                   <span className="relative z-[1] grid size-5 shrink-0 place-items-center rounded-full bg-card font-semibold text-foreground ring-1 ring-border/70" aria-hidden="true">
                     {MARKER_KINDS[m.kind]?.glyph || '•'}
                   </span>
@@ -249,7 +249,7 @@ export default function LoadIdle({ markers, adb, adbTop, bound, busy, onToggle }
           </div>
         </Section>
 
-        <p className="px-0.5 pb-0.5 text-[10.5px] leading-[14px] text-muted-foreground">{t('telemetry.olcum_kapali_not')}</p>
+        <p className="px-0.5 pb-0.5 text-[11px] leading-[14px] text-muted-foreground">{t('telemetry.olcum_kapali_not')}</p>
       </div>
     </>
   );

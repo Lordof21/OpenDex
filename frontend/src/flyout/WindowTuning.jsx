@@ -270,7 +270,7 @@ function Reading({ value, unit, title, id }) {
       <motion.span layoutId={id} {...(id ? {} : REVEAL)} className="inline-block text-[22px] font-semibold leading-none tracking-[-0.03em] tabular-nums">
         {value == null ? '—' : <RollingNumber value={value} />}
       </motion.span>
-      <motion.span {...REVEAL} className="text-[10.5px] font-semibold text-primary-foreground/60">{unit}</motion.span>
+      <motion.span {...REVEAL} className="text-[11px] font-semibold text-primary-foreground/60">{unit}</motion.span>
     </p>
   );
 }
@@ -396,7 +396,7 @@ function CustomSizes({ current, onPick, onClose }) {
         </button>
       </form>
       {customSizeIssue(w, h) === 'range' && (
-        <p role="alert" className="shrink-0 text-[10.5px] leading-[14px] text-destructive">{t('taskbar.ozel_boyut_aralik', { min: CUSTOM_RESOLUTION_MIN, max: CUSTOM_RESOLUTION_MAX })}</p>
+        <p role="alert" className="shrink-0 text-[11px] leading-[14px] text-destructive">{t('taskbar.ozel_boyut_aralik', { min: CUSTOM_RESOLUTION_MIN, max: CUSTOM_RESOLUTION_MAX })}</p>
       )}
     </motion.div>
   );

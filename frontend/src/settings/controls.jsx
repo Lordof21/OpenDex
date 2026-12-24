@@ -89,7 +89,7 @@ export function Chip({ tone = 'muted', children, className, ...rest }) {
     warning: 'bg-warning/15 text-warning',
   };
   return (
-    <span className={cn('inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold leading-[13px]', tones[tone] || tones.muted, className)} {...rest}>
+    <span className={cn('inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold leading-[13px]', tones[tone] || tones.muted, className)} {...rest}>
       {children}
     </span>
   );
@@ -119,7 +119,7 @@ export function Disclosure({ label = t('settings.ayrintilar'), children, classNa
         aria-expanded={open}
         aria-controls={id}
         onClick={() => setOpen((o) => !o)}
-        className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-full px-2 text-[10.5px] font-semibold text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-full px-2 text-[11px] font-semibold text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
       >
         <ChevronDown className={cn('size-3 transition-transform duration-200', open && 'rotate-180')} aria-hidden="true" />
         {label}
@@ -240,7 +240,7 @@ export function ChoiceCard({ option, selected, onSelect, icon: Icon, flash = fal
         )}
         <span className={cn('min-w-0 flex-1 text-[12px] font-semibold leading-[16px] transition-colors duration-300', selected ? 'text-primary-foreground' : 'text-foreground')}>{option.label}</span>
         {option.tag && (
-          <span className={cn('shrink-0 rounded-full px-1.5 text-[10px] font-semibold leading-4 tabular-nums transition-colors duration-300', selected ? 'bg-primary-foreground/15 text-primary-foreground' : 'bg-background/70 text-muted-foreground')}>
+          <span className={cn('shrink-0 rounded-full px-1.5 text-[11px] font-semibold leading-4 tabular-nums transition-colors duration-300', selected ? 'bg-primary-foreground/15 text-primary-foreground' : 'bg-background/70 text-muted-foreground')}>
             {option.tag}
           </span>
         )}

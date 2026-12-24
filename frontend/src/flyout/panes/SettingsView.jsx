@@ -155,7 +155,7 @@ export function Choice({ row, open, onToggle }) {
       </div>
       {/* What a choice means, said once: the line keeps its place so pointing at another tile moves nothing. */}
       {explains && (
-        <motion.p {...REVEAL} data-testid={`${row.id}-meaning`} className={cn('min-h-[14px] shrink-0 truncate px-1 text-center text-[10.5px] leading-[14px] transition-colors', said !== chosen ? 'text-foreground' : 'text-muted-foreground')}>
+        <motion.p {...REVEAL} data-testid={`${row.id}-meaning`} className={cn('min-h-[14px] shrink-0 truncate px-1 text-center text-[11px] leading-[14px] transition-colors', said !== chosen ? 'text-foreground' : 'text-muted-foreground')}>
           {said?.hint ?? ''}
         </motion.p>
       )}
@@ -199,10 +199,10 @@ export function LinkTile({ icon: Icon, label, travel, external = false, onClick,
     >
       <span className="flex w-full items-center gap-1.5 pr-4">
         <Icon className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-hover:-rotate-6 group-hover:scale-110" strokeWidth={1.8} />
-        {value && <span className="min-w-0 truncate rounded-full bg-muted px-1.5 text-[10px] font-semibold leading-4 text-muted-foreground">{value}</span>}
+        {value && <span className="min-w-0 truncate rounded-full bg-muted px-1.5 text-[11px] font-semibold leading-4 text-muted-foreground">{value}</span>}
       </span>
       <Trail className={cn('absolute right-2 top-2 size-3.5 text-muted-foreground transition-transform duration-200', external ? 'group-hover:-translate-y-0.5 group-hover:translate-x-0.5' : 'group-hover:translate-x-0.5')} />
-      <span className="line-clamp-2 w-full text-[10.5px] font-semibold leading-[13px]">{travel ? <Travel id={travel}>{label}</Travel> : label}</span>
+      <span className="line-clamp-2 w-full text-[11px] font-semibold leading-[13px]">{travel ? <Travel id={travel}>{label}</Travel> : label}</span>
     </button>
   );
 }

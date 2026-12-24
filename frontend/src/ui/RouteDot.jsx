@@ -80,7 +80,7 @@ export function RouteDot({ value, onChange, label, className }) {
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className={cn('block text-[12px] leading-4', chosen ? 'font-semibold' : 'font-medium')}>{name}</span>
-                      <span className="block truncate text-[10px] leading-3 text-muted-foreground">{detail}</span>
+                      <span className="block truncate text-[11px] leading-3 text-muted-foreground">{detail}</span>
                     </span>
                     <Check aria-hidden="true" className={cn('size-3.5 shrink-0', !chosen && 'invisible')} strokeWidth={2.6} />
                   </button>

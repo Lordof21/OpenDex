@@ -27,7 +27,6 @@ const FIELDS = {
   bitrate: ['video_bit_rate', (v) => String(v / 1_000_000)],
   fit: ['video_fit_mode'],
   audioRoute: ['audio_output_mode'],
-  audioCodec: ['audio_codec', (v) => (v === 'raw' ? 'pcm' : v)],
   dimPhone: ['screen_off_while_mirroring'],
   windowingMode: ['windowing_mode', (v) => (v === 'hybrid_auto' ? 'hybrid' : v)],
   handoffWindowing: ['phone_handoff_windowing'],

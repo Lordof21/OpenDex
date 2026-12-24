@@ -47,7 +47,7 @@ export function resolveFit(windowMode, backendGlobal) {
 export function fitLabel(windowMode, backendGlobal) {
   const own = normalizeFitMode(windowMode);
   if (own !== 'auto') return FIT_MODES[own].label;
-  return `Otomatik (${resolveFit('auto', backendGlobal).label})`;
+  return t('window.otomatik_parantez', { value: resolveFit('auto', backendGlobal).label });
 }
 
 /** Hub döngüsü: bir sonraki mod. */

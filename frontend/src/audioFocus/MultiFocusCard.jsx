@@ -81,7 +81,7 @@ export default function MultiFocusCard() {
       )}
 
       {(snap.state === 'on' || snap.state === 'off') && (
-        <p className="mt-1.5 text-[10.5px] leading-[14px] text-muted-foreground" data-testid="multi-focus-ram-tip">
+        <p className="mt-1.5 text-[11px] leading-[14px] text-muted-foreground" data-testid="multi-focus-ram-tip">
           {t('audio_focus.ram_ipucu')}
         </p>
       )}
@@ -124,7 +124,7 @@ export default function MultiFocusCard() {
           )
         )}
 
-        <span className="ml-auto text-[10.5px] tabular-nums text-muted-foreground" data-testid="multi-focus-checked">
+        <span className="ml-auto text-[11px] tabular-nums text-muted-foreground" data-testid="multi-focus-checked">
           {checkedText(snap.checked_at)}
         </span>
       </div>
@@ -139,7 +139,7 @@ export default function MultiFocusCard() {
           size="md"
         />
       </div>
-      <p className="mt-1.5 text-[10.5px] leading-[14px] text-muted-foreground" data-testid="multi-focus-policy-hint">
+      <p className="mt-1.5 text-[11px] leading-[14px] text-muted-foreground" data-testid="multi-focus-policy-hint">
         {options.find((o) => o.value === policy)?.hint}
       </p>
     </section>

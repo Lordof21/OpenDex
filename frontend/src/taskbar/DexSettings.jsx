@@ -93,15 +93,6 @@ export const DexSettings = forwardRef(function DexSettings({ onClose, ...motionP
     >
       <header className="flex shrink-0 items-center gap-2 pb-2 pl-4 pr-2 pt-2.5">
         <h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold tracking-[-0.015em]">{t('taskbar.dex_ayarlari')}</h2>
-        <span
-          data-tooltip={t('taskbar.bu_cihazin_destekleyebildigi_bagimsiz')}
-          data-tooltip-wrap=""
-          data-tooltip-position="bottom"
-          data-tooltip-align="end"
-          className="shrink-0 rounded-full bg-muted px-2 text-[10px] font-semibold leading-5 tabular-nums text-muted-foreground"
-        >
-          {t('taskbar.16_vd')}
-        </span>
         {/* Every setting of OpenDeX, not of one app: in the header, not among the app's own rows. */}
         <IconButton label={t('taskbar.tum_opendex_ayarlarini_ac')} tooltipPosition="bottom" tooltipAlign="end" onClick={() => openAll()}>
           <Settings />
@@ -145,7 +136,7 @@ function Scope() {
       data-tooltip-wrap=""
       data-tooltip-position="bottom"
       data-tooltip-align="start"
-      className="flex h-5 w-fit shrink-0 cursor-default items-center gap-1 px-1 text-[10.5px] font-semibold text-muted-foreground"
+      className="flex h-5 w-fit shrink-0 cursor-default items-center gap-1 px-1 text-[11px] font-semibold text-muted-foreground"
     >
       {t('taskbar.tum_pencereler')}
       <Info className="size-3" strokeWidth={2} aria-hidden="true" />

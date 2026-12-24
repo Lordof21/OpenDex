@@ -45,7 +45,7 @@ describe('syncStatus', () => {
   it('an old phone helper is named as the reason, whatever the apps do', () => {
     const status = syncStatus({ supported: false }, { a: both() });
     expect(status.tone).toBe('warn');
-    expect(status.text).toMatch(/build\.py/);
+    expect(status.text).toMatch(/en son sürüme güncelle/);
   });
 });
 

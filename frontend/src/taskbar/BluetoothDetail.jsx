@@ -80,7 +80,7 @@ function DeviceRow({ device, busy, hidden, readonly, onAction }) {
             <span className="truncate text-[11px] font-medium">{name}</span>
             <ChevronDown className={cn('size-3 shrink-0 text-muted-foreground transition-transform', open && 'rotate-180')} />
           </span>
-          <span className="flex items-center gap-2 text-[10.5px] text-muted-foreground">
+          <span className="flex items-center gap-2 text-[11px] text-muted-foreground">
             <span className={cn(device.connected && 'text-status-active')}>
               {status}
               {device.connected && profilesLabel(device.profiles) ? ` · ${profilesLabel(device.profiles)}` : ''}
@@ -195,7 +195,7 @@ export default function BluetoothDetail({ enabled }) {
     );
     return (
       <div className="flex h-full flex-col gap-2 py-2">
-        {readonly && <p className="shrink-0 rounded-2xl bg-muted/45 px-3 py-2 text-[10.5px] leading-snug text-muted-foreground" role="note">{t('taskbar.salt_okunur_liste_bterrortext', { btErrorText: btErrorText(bt.error) })}</p>}
+        {readonly && <p className="shrink-0 rounded-2xl bg-muted/45 px-3 py-2 text-[11px] leading-snug text-muted-foreground" role="note">{t('taskbar.salt_okunur_liste_bterrortext', { btErrorText: btErrorText(bt.error) })}</p>}
         {!readonly && (connected.length
           ? <div className="flex shrink-0 flex-col gap-1.5">{connected.map(card)}</div>
           : <p className="shrink-0 rounded-2xl border border-dashed border-border/70 px-3 py-3 text-center text-[11px] text-muted-foreground">{t('taskbar.bagli_cihaz_yok')}</p>)}
@@ -205,7 +205,7 @@ export default function BluetoothDetail({ enabled }) {
             {paired.length ? paired.map(card) : <EmptyNote>{t('taskbar.eslesmis_baska_cihaz_yok')}</EmptyNote>}
           </div>
         </section>
-        <p className="shrink-0 px-2 text-[10.5px] leading-snug text-muted-foreground">
+        <p className="shrink-0 px-2 text-[11px] leading-snug text-muted-foreground">
           {bt.name && `${t('taskbar.telefonun_gorunen_adi_name', { name: bt.name })}. `}{t('taskbar.yeni_cihaz_eslestirmek_icin_telefonun')}
         </p>
       </div>
@@ -215,11 +215,11 @@ export default function BluetoothDetail({ enabled }) {
   return (
     <div className="pb-1">
       {readonly && (
-        <p className="mt-2 rounded-xl bg-muted/45 px-2 py-1.5 text-[10.5px] leading-snug text-muted-foreground" role="note">
+        <p className="mt-2 rounded-xl bg-muted/45 px-2 py-1.5 text-[11px] leading-snug text-muted-foreground" role="note">
           {t('taskbar.salt_okunur_liste_bterrortext', { btErrorText: btErrorText(bt.error) })}
         </p>
       )}
-      {bt.name && <p className="mt-2 px-1 text-[10.5px] text-muted-foreground">{t('taskbar.telefonun_gorunen_adi_name', { name: bt.name })}</p>}
+      {bt.name && <p className="mt-2 px-1 text-[11px] text-muted-foreground">{t('taskbar.telefonun_gorunen_adi_name', { name: bt.name })}</p>}
 
       {!readonly && (
         <>
@@ -231,7 +231,7 @@ export default function BluetoothDetail({ enabled }) {
       <SectionLabel>{t('taskbar.eslesmis_cihazlar')}</SectionLabel>
       <Card className="py-0.5">{paired.length ? rows(paired) : <EmptyNote>{t('taskbar.eslesmis_baska_cihaz_yok')}</EmptyNote>}</Card>
 
-      <p className="mt-2 px-1 text-[10.5px] leading-snug text-muted-foreground">
+      <p className="mt-2 px-1 text-[11px] leading-snug text-muted-foreground">
         {t('taskbar.yeni_cihaz_eslestirmek_icin_telefonun')}
       </p>
     </div>
@@ -258,7 +258,7 @@ function PanelDevice({ device, busy, hidden, readonly, onAction, open, onToggle 
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[12px] font-semibold leading-4">{name}</span>
-          <span className={cn('block truncate text-[10.5px] leading-[14px]', quiet)}>{label}</span>
+          <span className={cn('block truncate text-[11px] leading-[14px]', quiet)}>{label}</span>
         </span>
         {device.battery >= 0 && <span className="shrink-0 text-[12px] font-semibold tabular-nums" aria-label={t('taskbar.pil_yuzde_battery', { battery: device.battery })}>%{device.battery}</span>}
         <ChevronDown className={cn('size-3.5 shrink-0 transition-transform duration-200', quiet, open && 'rotate-180')} />
@@ -267,7 +267,7 @@ function PanelDevice({ device, busy, hidden, readonly, onAction, open, onToggle 
         {open && (
           <motion.div key="actions" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.22 }} className="overflow-hidden">
             <div className="px-1.5 pb-1.5 pt-1">
-              {facts && <p className={cn('truncate text-[10.5px] leading-[14px]', quiet)} title={facts}>{facts}</p>}
+              {facts && <p className={cn('truncate text-[11px] leading-[14px]', quiet)} title={facts}>{facts}</p>}
               {canAct && (
                 <div className="mt-1.5 flex justify-end gap-1.5">
                   {!hidden[verb] && <button type="button" className={pill} onClick={() => onAction(device.address, verb)}>{ink ? t('taskbar.baglantiyi_kes') : t('common.baglan')}</button>}

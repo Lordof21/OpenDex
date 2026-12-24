@@ -15,7 +15,7 @@ export default function ShortcutsDialog({ winId }) {
         {SHORTCUTS.map(([keys, label]) => (
           <div key={keys} className="flex items-center justify-between gap-3 py-1.5 text-xs">
             <dt className="text-muted-foreground">{label}</dt>
-            <dd><kbd className="rounded-sm border border-border/70 bg-background px-1.5 py-0.5 font-mono text-[10px]">{keys}</kbd></dd>
+            <dd><kbd className="rounded-sm border border-border/70 bg-background px-1.5 py-0.5 font-mono text-[11px]">{keys}</kbd></dd>
           </div>
         ))}
       </dl>

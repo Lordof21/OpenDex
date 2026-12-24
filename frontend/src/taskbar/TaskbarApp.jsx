@@ -45,9 +45,9 @@ export function TaskbarApp({
   const label = badgeLabel(badge);
 
   const state = [
-    onPhone ? 'telefonda' : null,
+    onPhone ? t('taskbar.durum_telefonda') : null,
     isMinimized ? t('taskbar.kucultulmus') : isOpen ? t('common.acik') : null,
-    label !== null ? `${badge} bildirim` : null,
+    label !== null ? t('taskbar.durum_bildirim', { count: badge }) : null,
   ].filter(Boolean).join(', ');
 
   return (
@@ -120,7 +120,7 @@ export function TaskbarApp({
           <span
             aria-hidden="true"
             data-testid="taskbar-badge"
-            className="pointer-events-none absolute right-px top-0 grid h-[14px] min-w-[14px] place-items-center rounded-full bg-primary px-[3px] text-[9px] font-bold leading-none text-primary-foreground ring-[1.5px] ring-taskbar"
+            className="pointer-events-none absolute right-px top-0 grid h-[14px] min-w-[14px] place-items-center rounded-full bg-primary px-[3px] text-[10px] font-bold leading-none text-primary-foreground ring-[1.5px] ring-taskbar"
           >
             {label}
           </span>

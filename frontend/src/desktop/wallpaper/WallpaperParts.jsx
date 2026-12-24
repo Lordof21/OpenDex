@@ -81,7 +81,7 @@ export function Tile({ name, caption, selected, focusable, onSelect, actions, ch
           </span>
         )}
       </button>
-      <span aria-hidden="true" className="mt-1 block truncate px-0.5 text-[10.5px] leading-4 text-muted-foreground">{caption ?? name}</span>
+      <span aria-hidden="true" className="mt-1 block truncate px-0.5 text-[11px] leading-4 text-muted-foreground">{caption ?? name}</span>
       {actions}
     </div>
   );

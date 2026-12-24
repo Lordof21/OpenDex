@@ -41,6 +41,12 @@ export const isSection = (id) => Object.prototype.hasOwnProperty.call(SECTIONS, 
  * `description` tek cümlelik özet; uzun teknik ayrıntı ilgili bölümde "Ayrıntılar" altında durur.
  */
 export const SETTING_ITEMS = {
+  profiles: {
+    section: 'overview',
+    title: t('settings.hazir_profiller'),
+    description: t('settings.tek_dokunusla_yayin_kalitesini'),
+    keywords: ['profil', 'profile', 'kalite', 'pil', 'denge'],
+  },
   realResolution: {
     section: 'display',
     title: t('settings.yeniden_boyutlandirmada_gercek'),
@@ -63,13 +69,13 @@ export const SETTING_ITEMS = {
     section: 'display',
     title: t('settings.ozel_dpi_icerik_yogunlugu'),
     description: t('settings.ekrandaki_metin_ikon_ve_icerik'),
-    keywords: ['dpi', t('settings.yogunluk'), 'metin boyutu', t('settings.olcek'), t('settings.buyuk_yazi'), t('settings.erisilebilirlik')],
+    keywords: ['özel dpi', 'içerik yoğunluğu', t('settings.yogunluk'), 'metin boyutu', t('settings.olcek'), t('settings.buyuk_yazi'), t('settings.erisilebilirlik')],
   },
   targetDp: {
     section: 'display',
     title: t('settings.mantiksal_dp_alan_pazarligi_target_dp'),
     description: t('settings.android_e_iletilen_mantiksal_calisma'),
-    keywords: ['dp', 'target', 'sw600', t('settings.tablet_duzeni'), t('settings.calisma_alani'), 'smallest width'],
+    keywords: ['target dp', 'mantıksal dp', 'sw600', t('settings.tablet_duzeni'), t('settings.calisma_alani'), 'smallest width'],
   },
   fitMode: {
     section: 'display',
@@ -131,12 +137,6 @@ export const SETTING_ITEMS = {
     description: t('settings.ikisi_rotasinda_telefon_ve_dex_sesini'),
     keywords: ['senkron', 'gecikme', 'hizalama', 'ince ayar', 'eko', 'sync'],
   },
-  audioCodec: {
-    section: 'audio',
-    title: t('settings.ses_kodlayici_audio_codec'),
-    description: t('settings.ses_iletimi_icin_kodlayici_ham_pcm'),
-    keywords: ['pcm', 'opus', 'codec', 'gecikme'],
-  },
   windowingMode: {
     section: 'windows',
     title: t('common.varsayilan_pencereleme_davranisi'),
@@ -154,6 +154,12 @@ export const SETTING_ITEMS = {
     title: t('common.uygulama_telefonda_kapatilinca'),
     description: t('settings.telefondan_kapatilan_uygulamanin_2'),
     keywords: [t('settings.son_kullanilanlar'), 'kapat', t('settings.yeniden_ac'), 'rozet'],
+  },
+  closeAction: {
+    section: 'windows',
+    title: t('closing.setting'),
+    description: t('closing.setting_desc'),
+    keywords: ['x', 'çarpı', 'kapat', 'çık', 'tepsi', 'close', 'quit', 'tray'],
   },
   windowClose: {
     section: 'windows',
@@ -214,6 +220,18 @@ export const SETTING_ITEMS = {
     title: t('settings.sert_yenileme_sureci_yeniden_baslat'),
     description: t('settings.yalnizca_nazik_yenileme_yetmiyorsa_2'),
     keywords: [t('settings.surec'), 'restart', 'zorla', 'arka plan servisi'],
+  },
+  language: {
+    section: 'appearance',
+    title: t('settings.language'),
+    description: t('settings.language_desc'),
+    keywords: ['dil', 'language', 'türkçe', 'english', 'sprache', 'langue', 'idioma'],
+  },
+  interfaceSize: {
+    section: 'appearance',
+    title: t('settings.interface_size'),
+    description: t('settings.interface_size_desc'),
+    keywords: ['yazı', 'büyük', 'küçük', 'ölçek', 'zoom', 'scale', 'font', t('settings.erisilebilirlik')],
   },
   palette: {
     section: 'appearance',
@@ -291,11 +309,23 @@ export const SETTING_ITEMS = {
     description: t('wintoast.hide_desc'),
     keywords: ['bildirim', 'notification', 'gizlilik', 'privacy', 'gizle', 'hide', 'mesaj'],
   },
+  showHotkey: {
+    section: 'power',
+    title: t('keys.show'),
+    description: t('keys.show_desc'),
+    keywords: ['kısayol', 'shortcut', 'hotkey', 'tuş', 'klavye', 'öne getir', 'gizle', 'f1'],
+  },
   panicHotkey: {
     section: 'power',
     title: t('presence.hotkey_title'),
     description: t('presence.hotkey_desc'),
     keywords: ['panik', 'panic', 'gizle', 'hide', 'gizlilik', 'privacy', 'kisayol', 'hotkey'],
+  },
+  autoConnect: {
+    section: 'power',
+    title: t('settings.auto_connect'),
+    description: t('settings.auto_connect_desc'),
+    keywords: ['kablosuz', 'wifi', 'wireless', 'otomatik', 'auto', 'baglan', 'connect', 'telefon'],
   },
   usbStability: {
     section: 'power',
@@ -444,6 +474,12 @@ export function searchSettings(query, { limit = 12, items = SETTING_ITEMS, optio
   return results.slice(0, limit);
 }
 
+/** The first page of Settings (sections/basic.jsx): at most twelve. The rest is behind "Advanced". */
+export const BASIC_ITEMS = [
+  'profiles', 'customDpi', 'audioRoute', 'clipboardMode', 'autoConnect', 'dimPhone',
+  'windowsNotifications', 'closeAction', 'theme', 'language', 'showHotkey', 'captureFolders',
+];
+
 // ───────────────────────────────────────────────────────────────────────────────────────── Seçenekler
 
 export const RESOLUTION_OPTIONS = [
@@ -517,11 +553,6 @@ export const FIT_OPTIONS = [
   { value: 'cover', label: FIT_MODES.cover.label, description: t('settings.uzatmadan_yakinlasir_kenardaki'), tag: t('settings.zoom_kirpma') },
 ];
 
-export const AUDIO_CODEC_OPTIONS = [
-  { value: 'pcm', label: t('settings.ham_pcm'), description: t('settings.sifir_gecikmeli_dogrudan_islenebilir'), tag: t('settings.sifir_gecikme') },
-  { value: 'opus', label: t('settings.opus'), description: t('settings.dusuk_bant_genisligi_kullanan'), tag: t('settings.dusuk_veri') },
-];
-
 export const AUDIO_ROUTE_TEXT = {
   phone: { description: t('settings.sesler_telefonun_hoparlorunden_ya_da'), tag: t('settings.telefonda_cal') },
   pc: { description: t('settings.android_sesleri_bilgisayara_dex'), tag: t('common.onerilen') },
@@ -580,6 +611,20 @@ export const PANIC_HOTKEY_OPTIONS = [
   { value: 'off', label: t('presence.hotkey_off'), description: t('presence.hotkey_off_hint') },
 ];
 
+/** The key that brings OpenDeX in front from anywhere, and puts it away again (src-tauri/presence.rs). */
+export const SHOW_HOTKEY_OPTIONS = [
+  { value: 'ctrl_alt_shift_o', label: 'Ctrl + Alt + Shift + O', description: t('presence.hotkey_default_hint'), tag: t('common.varsayilan') },
+  { value: 'ctrl_shift_f11', label: 'Ctrl + Shift + F11', description: t('presence.hotkey_f12_hint') },
+  { value: 'off', label: t('presence.hotkey_off'), description: t('presence.hotkey_off_hint') },
+];
+
+/** The X of the DeX desktop (shell/closeAction.js; kept on this computer, not in the backend's settings). */
+export const CLOSE_ACTION_OPTIONS = [
+  { value: 'ask', label: t('closing.ask'), description: t('closing.ask_hint'), tag: t('common.varsayilan') },
+  { value: 'tray', label: t('closing.tray'), description: t('closing.tray_hint') },
+  { value: 'quit', label: t('closing.quit'), description: t('closing.quit_hint') },
+];
+
 /** The password-less 5555 port when leaving (backend `adb_tcpip_on_exit`). */
 export const TCPIP_EXIT_OPTIONS = [
   { value: 'ask', label: t('wifisafety.onexit_ask'), description: t('wifisafety.onexit_ask_hint'), tag: t('common.varsayilan') },
@@ -616,7 +661,6 @@ export const SETTING_OPTIONS = {
   bitrate: BITRATE_OPTIONS,
   windowLimit: WINDOW_LIMIT_OPTIONS,
   audioRoute: AUDIO_ROUTE_SEARCH_OPTIONS,
-  audioCodec: AUDIO_CODEC_OPTIONS,
   windowingMode: WINDOWING_MODE_OPTIONS,
   handoffWindowing: HANDOFF_OPTIONS,
   handoffPrelanding: PRELANDING_OPTIONS,
@@ -624,6 +668,8 @@ export const SETTING_OPTIONS = {
   windowClose: WINDOW_CLOSE_OPTIONS,
   tcpipOnExit: TCPIP_EXIT_OPTIONS,
   panicHotkey: PANIC_HOTKEY_OPTIONS,
+  showHotkey: SHOW_HOTKEY_OPTIONS,
+  closeAction: CLOSE_ACTION_OPTIONS,
   clipboardMode: CLIPBOARD_OPTIONS,
   palette: PALETTE_OPTIONS,
   theme: THEME_OPTIONS,

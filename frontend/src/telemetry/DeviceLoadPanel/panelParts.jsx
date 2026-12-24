@@ -35,7 +35,7 @@ export function SeverityChip({ severity, className }) {
   const Icon = SEVERITY_ICON[severity] || Info;
   if (!meta) return null;
   return (
-    <span className={cn('inline-flex items-center gap-1 rounded-full bg-background px-1.5 py-0.5 text-[10px] font-semibold text-foreground ring-1 ring-border/70', className)}>
+    <span className={cn('inline-flex items-center gap-1 rounded-full bg-background px-1.5 py-0.5 text-[11px] font-semibold text-foreground ring-1 ring-border/70', className)}>
       <Icon className="size-3" style={{ color: meta.color }} strokeWidth={2.4} aria-hidden="true" />
       {meta.label}
     </span>
@@ -69,7 +69,7 @@ export const Section = React.forwardRef(function Section({ title, icon: Icon, as
 });
 
 export function Aside({ children }) {
-  return <span className="shrink-0 text-[10.5px] text-muted-foreground">{children}</span>;
+  return <span className="shrink-0 text-[11px] text-muted-foreground">{children}</span>;
 }
 
 /** The CPU legend is a control: hover (or focus) brings an owner's band forward, a click hides / shows it. */
@@ -90,7 +90,7 @@ export function Legend({ items, values, hidden, onHighlight, onToggle }) {
               onBlur={() => onHighlight(null)}
               onClick={() => onToggle(it.key)}
               className={cn(
-                'flex cursor-pointer items-center gap-1.5 rounded-xl px-1.5 py-0.5 text-[10.5px] outline-none transition-colors hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring',
+                'flex cursor-pointer items-center gap-1.5 rounded-xl px-1.5 py-0.5 text-[11px] outline-none transition-colors hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring',
                 off ? 'text-muted-foreground/60' : 'text-muted-foreground',
               )}
             >
@@ -118,7 +118,7 @@ export function StatTile({ icon: Icon, label, value, unit, sub, trend, onClick }
       aria-label={t('telemetry.bolume_git', { name: label })}
       className="group flex min-w-0 cursor-pointer flex-col justify-between gap-1 rounded-2xl border border-border/70 bg-card p-3 shadow-xs text-left outline-none transition-colors hover:border-border hover:bg-card focus-visible:ring-2 focus-visible:ring-ring"
     >
-      <span className="flex items-center gap-1.5 text-[10.5px] font-medium text-muted-foreground">
+      <span className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
         <Icon className="size-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
         <span className="truncate">{label}</span>
         <ArrowDown className="ml-auto size-3 shrink-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" aria-hidden="true" />
@@ -130,7 +130,7 @@ export function StatTile({ icon: Icon, label, value, unit, sub, trend, onClick }
         </span>
         {trend && <Sparkline values={trend} />}
       </span>
-      <span className="truncate text-[10.5px] text-muted-foreground">{sub}</span>
+      <span className="truncate text-[11px] text-muted-foreground">{sub}</span>
     </button>
   );
 }
@@ -139,7 +139,7 @@ export function StatTile({ icon: Icon, label, value, unit, sub, trend, onClick }
  *  they wrap and the last one stretches across. A "normal" finding is one line. */
 export function Findings({ insights, onGo }) {
   if (!insights.length) {
-    return <p className="text-[10.5px] text-muted-foreground">{t('telemetry.ilk_olcumler_bekleniyor')}</p>;
+    return <p className="text-[11px] text-muted-foreground">{t('telemetry.ilk_olcumler_bekleniyor')}</p>;
   }
   const cols = findingColumns(insights.length);
   return (
@@ -155,7 +155,7 @@ export function Findings({ insights, onGo }) {
               <p className="min-w-0 text-[11px] leading-4 text-foreground">
                 <span className="sr-only">{SEVERITY[f.severity]?.label}: </span>
                 <span className="font-semibold">{f.title}</span>
-                {f.detail && <span className="text-[10.5px] text-muted-foreground"> · {f.detail}</span>}
+                {f.detail && <span className="text-[11px] text-muted-foreground"> · {f.detail}</span>}
               </p>
             ) : (
               <div className="min-w-0">
@@ -163,7 +163,7 @@ export function Findings({ insights, onGo }) {
                   <span className="sr-only">{SEVERITY[f.severity]?.label}: </span>
                   {f.title}
                 </p>
-                <p className="mt-0.5 text-[10.5px] leading-[15px] text-muted-foreground">{f.detail}</p>
+                <p className="mt-0.5 text-[11px] leading-[15px] text-muted-foreground">{f.detail}</p>
               </div>
             )}
             {target && <ArrowDown className="ml-auto mt-0.5 size-3 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" aria-hidden="true" />}
@@ -197,7 +197,7 @@ export function Findings({ insights, onGo }) {
 /** Lowest / mean / highest of a range under a chart's title. The peak is a button: it selects THAT moment on every chart. */
 export function RangeStats({ stats, unit, digits = 1, onPeak }) {
   if (stats.max == null) return null;
-  const chip = 'inline-flex items-center gap-1 rounded-full bg-background px-2 py-0.5 text-[10px] ring-1 ring-border/60';
+  const chip = 'inline-flex items-center gap-1 rounded-full bg-background px-2 py-0.5 text-[11px] ring-1 ring-border/60';
   return (
     <div className="mb-1 flex flex-wrap items-center gap-1" data-testid="range-stats">
       <span className={chip}>
@@ -216,7 +216,7 @@ export function RangeStats({ stats, unit, digits = 1, onPeak }) {
       >
         <span className="text-muted-foreground">{t('telemetry.tepe')}</span>
         <span className="font-semibold tabular-nums text-foreground">{fmt(stats.max, digits)}{unit}</span>
-        <span className="font-mono text-[10.5px] tabular-nums text-muted-foreground">{fmtClock(stats.maxT)}</span>
+        <span className="font-mono text-[11px] tabular-nums text-muted-foreground">{fmtClock(stats.maxT)}</span>
       </button>
     </div>
   );
@@ -227,7 +227,7 @@ export function RangeStats({ stats, unit, digits = 1, onPeak }) {
 export function DataTable({ columns, rows, caption, empty = t('telemetry.veri_yok'), maxHeight = 'max-h-[260px]', fixed = false, sort, onSort, onRowHover }) {
   return (
     <div className={cn('dex-scroll rounded-2xl ring-1 ring-border/60', fixed ? 'overflow-x-hidden overflow-y-auto' : 'overflow-auto', maxHeight)}>
-      <table className={cn('w-full border-collapse text-[10.5px]', fixed && 'table-fixed')}>
+      <table className={cn('w-full border-collapse text-[11px]', fixed && 'table-fixed')}>
         <caption className="sr-only">{caption}</caption>
         <thead className="sticky top-0 z-[1] bg-card">
           <tr>
@@ -294,7 +294,7 @@ export function MoreToggle({ open, hiddenCount, onToggle, moreLabel }) {
       type="button"
       onClick={onToggle}
       aria-expanded={open}
-      className="mt-1.5 inline-flex cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold text-muted-foreground outline-none transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+      className="mt-1.5 inline-flex cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold text-muted-foreground outline-none transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
     >
       {open ? t('telemetry.daralt') : moreLabel}
       <ChevronDown className={cn('size-3 transition-transform duration-300', open && 'rotate-180')} aria-hidden="true" />

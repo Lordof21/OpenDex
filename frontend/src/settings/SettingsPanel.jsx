@@ -45,6 +45,7 @@ import { Chip, Highlight, SETTINGS_CARD, SettingsUiProvider } from './controls.j
 import { useSettingsController } from './useSettingsController.js';
 import { useLiveSettings } from './liveSettings.js';
 import {
+  BASIC_ITEMS,
   DEFAULT_SECTION,
   SECTIONS,
   SECTION_GROUPS,
@@ -54,6 +55,7 @@ import {
   searchSettings,
   sectionSummary,
 } from './settingsModel.js';
+import { BasicSection } from './sections/basic.jsx';
 import { OverviewSection } from './sections/overview.jsx';
 import { DisplaySection } from './sections/display.jsx';
 import { AudioSection, StreamSection } from './sections/stream.jsx';
@@ -81,6 +83,11 @@ const SECTION_ICONS = {
   power: BatteryCharging,
   advanced: Stethoscope,
   about: Info,
+};
+
+const ADVANCED_KEY = 'opendex.settings.advanced';
+const readAdvanced = () => {
+  try { return window.localStorage.getItem(ADVANCED_KEY) === '1'; } catch { return false; }
 };
 
 const MIN_W = 460;
@@ -115,8 +122,9 @@ function defaultFrame() {
 
 // Denetleyici (pencere deposuna abone) yalnız pencere AÇIKKEN bağlanır: kapalı ayarlar penceresi her pencere
 // hareketinde yeniden çizilmez.
-function ControlledSection({ section, go }) {
+function ControlledSection({ section, go, onAdvanced }) {
   const ctl = useSettingsController();
+  if (onAdvanced) return <BasicSection ctl={ctl} onAdvanced={onAdvanced} />;
   return <SectionBody section={section} ctl={ctl} go={go} />;
 }
 
@@ -170,7 +178,7 @@ function SearchField({ value, onChange, inputRef, onSubmit, compact = false, aut
           <X className="size-3" />
         </button>
       ) : (
-        !compact && <kbd className="pointer-events-none absolute right-2.5 rounded-full bg-background/80 px-1.5 font-mono text-[10px] font-semibold leading-4 text-muted-foreground">{t('settings.ctrl_k')}</kbd>
+        !compact && <kbd className="pointer-events-none absolute right-2.5 rounded-full bg-background/80 px-1.5 font-mono text-[11px] font-semibold leading-4 text-muted-foreground">{t('settings.ctrl_k')}</kbd>
       )}
     </label>
   );
@@ -234,13 +242,13 @@ function SearchResults({ query, results, onOpen, onSuggest }) {
                       {result.options.slice(0, OPTION_CHIPS_SHOWN).map((option) => (
                         <span
                           key={String(option.value)}
-                          className="inline-flex items-center rounded-full bg-muted px-2 py-px text-[10.5px] font-semibold leading-[15px] text-foreground"
+                          className="inline-flex items-center rounded-full bg-muted px-2 py-px text-[11px] font-semibold leading-[15px] text-foreground"
                         >
                           <Highlight text={option.label} query={query} />
                         </span>
                       ))}
                       {result.options.length > OPTION_CHIPS_SHOWN && (
-                        <span className="text-[10.5px] text-muted-foreground">+{result.options.length - OPTION_CHIPS_SHOWN}</span>
+                        <span className="text-[11px] text-muted-foreground">+{result.options.length - OPTION_CHIPS_SHOWN}</span>
                       )}
                     </span>
                   )}
@@ -281,7 +289,7 @@ function NavButton({ id, active, layout, badge, onSelect }) {
       {badge > 0 && (
         <span
           className={cn(
-            'relative grid min-w-4 place-items-center rounded-full bg-warning px-1 text-[10px] font-bold leading-4 text-warning-foreground',
+            'relative grid min-w-4 place-items-center rounded-full bg-warning px-1 text-[11px] font-bold leading-4 text-warning-foreground',
             rail && 'absolute -right-0.5 -top-0.5',
           )}
           aria-label={t('settings.badge_oneri', { badge })}
@@ -362,7 +370,7 @@ function SideNav({ layout, section, tipCount, onSelect }) {
         </div>
       ))}
       {layout === 'wide' && (
-        <p className="mt-auto px-2.5 pt-2 text-[10.5px] leading-[14px] text-muted-foreground/80">{t('settings.opendex_engine_v4_2_scrcpy_v4_1')}</p>
+        <p className="mt-auto px-2.5 pt-2 text-[11px] leading-[14px] text-muted-foreground/80">{t('settings.opendex_engine_v4_2_scrcpy_v4_1')}</p>
       )}
     </nav>
   );
@@ -429,6 +437,14 @@ export default function SettingsPanel() {
   const tips = useMemo(() => recommendations(live), [live]);
 
   const [section, setSection] = useState(DEFAULT_SECTION);
+  // Basic (one page) or everything. The user's own choice is kept; being taken to an advanced setting opens the rest for this visit.
+  const [advanced, setAdvanced] = useState(readAdvanced);
+  const chooseAdvanced = (on) => {
+    try { window.localStorage.setItem(ADVANCED_KEY, on ? '1' : '0'); } catch { /* for this session only */ }
+    setAdvanced(on);
+    setQuery('');
+    setSection(DEFAULT_SECTION);
+  };
   const [mobileScreen, setMobileScreen] = useState('list'); // narrow: 'list' | 'detail'
   const [query, setQuery] = useState('');
   const [flashId, setFlashId] = useState(null);
@@ -452,6 +468,7 @@ export default function SettingsPanel() {
     openSettings();
     restoreSettings();
     focusSettings();
+    setAdvanced(readAdvanced());
     setSection(DEFAULT_SECTION);
     setMobileScreen('list');
     setQuery('');
@@ -606,6 +623,7 @@ export default function SettingsPanel() {
   const go = useCallback((id, itemId = null, optionValues = null) => {
     if (!isSection(id)) return;
     setQuery('');
+    if (!BASIC_ITEMS.includes(itemId)) setAdvanced(true);
     setSection(id);
     setMobileScreen('detail');
     setFlashId(itemId);
@@ -698,10 +716,11 @@ export default function SettingsPanel() {
   };
 
   const narrow = layout === 'narrow';
-  const showList = narrow && mobileScreen === 'list' && !searching;
+  const basic = !advanced && !searching;
+  const showList = narrow && advanced && mobileScreen === 'list' && !searching;
   // Which way the page arrives: by the section's place in the side bar (or list ⇄ detail on a narrow window).
   const order = useMemo(() => SECTION_GROUPS.flatMap((group) => group.sections), []);
-  const shownPage = searching ? 'search' : showList ? 'list' : section;
+  const shownPage = searching ? 'search' : basic ? 'basic' : showList ? 'list' : section;
   const lastPage = useRef(shownPage);
   const entrance = useMemo(() => {
     const from = lastPage.current;
@@ -753,7 +772,7 @@ export default function SettingsPanel() {
               </span>
               <div className={cn('min-w-0 select-none', narrow ? 'flex-1' : layout === 'rail' ? 'w-[110px] shrink-0' : 'w-[170px] shrink-0')}>
                 <p className="truncate text-[12.5px] font-semibold leading-none text-foreground">{narrow ? t('common.ayarlar') : t('common.opendex_ayarlari')}</p>
-                {!narrow && <p className="mt-1 truncate text-[10.5px] leading-none text-muted-foreground">{t('settings.zero_apk_saf_adb_koprusu')}</p>}
+                {!narrow && <p className="mt-1 truncate text-[11px] leading-none text-muted-foreground">{t('settings.zero_apk_saf_adb_koprusu')}</p>}
               </div>
               {!narrow && (
                 <div className="flex min-w-0 flex-1 justify-center">
@@ -761,11 +780,23 @@ export default function SettingsPanel() {
                 </div>
               )}
               {layout === 'wide' && (
-                <span className="hidden shrink-0 items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-[10px] font-semibold text-muted-foreground lg:inline-flex">
+                <span className="hidden shrink-0 items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-[11px] font-semibold text-muted-foreground lg:inline-flex">
                   <span className={cn('size-1.5 rounded-full', connected ? 'bg-status-active' : 'bg-muted-foreground')} />
                   {connected ? t('common.bagli') : t('settings.bagli_degil')}
                 </span>
               )}
+              <button
+                type="button"
+                aria-pressed={advanced}
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={() => chooseAdvanced(!advanced)}
+                className={cn(
+                  'h-8 shrink-0 cursor-pointer rounded-full px-3 text-[11.5px] font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
+                  advanced ? 'bg-primary text-primary-foreground hover:bg-primary/90' : 'bg-muted text-foreground hover:bg-accent',
+                )}
+              >
+                {t('settings.advanced')}
+              </button>
               <div className="flex shrink-0 items-center">
                 <IconButton label={t('common.simge_durumuna_kucult')} size="sm" tooltipPosition="bottom" onClick={minimizeSettings}>
                   <Minus />
@@ -788,12 +819,12 @@ export default function SettingsPanel() {
             </header>
 
             <div className="flex min-h-0 flex-1 flex-row">
-              {!narrow && <SideNav layout={layout} section={section} tipCount={tips.length} onSelect={go} />}
+              {!narrow && advanced && <SideNav layout={layout} section={section} tipCount={tips.length} onSelect={go} />}
 
               <div className="flex min-h-0 min-w-0 flex-1 flex-col">
                 {narrow && (
                   <div className="shrink-0 space-y-2 px-3 pb-2">
-                    {!showList && !searching && (
+                    {!showList && !searching && !basic && (
                       <div className="flex items-center gap-2.5">
                         <GlassBack label={t('settings.ayarlar')} onClick={() => setMobileScreen('list')} />
                         <h2 className="min-w-0 flex-1 truncate text-[16px] font-semibold tracking-[-0.01em]">{SECTIONS[section].label}</h2>
@@ -811,7 +842,7 @@ export default function SettingsPanel() {
                     {/* Yalnız giriş: çıkış beklenmez, geçiş anında yanıt verir. Listede aşağıdaki bölüm aşağıdan, yukarıdaki yukarıdan
                         gelir; dar pencerede ayrıntı sağdan, liste soldan (telefon gibi). Opaklık sıfırdan değil: gelen sayfa yolda görünür. */}
                     <motion.div
-                      key={searching ? 'search' : showList ? 'list' : section}
+                      key={searching ? 'search' : basic ? 'basic' : showList ? 'list' : section}
                       initial={reduceMotion ? { opacity: 0 } : entrance}
                       animate={{ opacity: 1, x: 0, y: 0 }}
                       transition={{ duration: 0.34, ease: EASE.enter }}
@@ -821,7 +852,7 @@ export default function SettingsPanel() {
                       ) : showList ? (
                         <MobileList live={live} tipCount={tips.length} onSelect={go} />
                       ) : (
-                        <ControlledSection section={section} go={go} />
+                        <ControlledSection section={section} go={go} onAdvanced={basic ? () => chooseAdvanced(true) : null} />
                       )}
                     </motion.div>
                   </SettingsUiProvider>

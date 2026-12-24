@@ -195,7 +195,7 @@ export function Scrubber({
         )}
         {seekable && preview !== null && (
           <span
-            className="pointer-events-none absolute bottom-full z-10 mb-1 -translate-x-1/2 rounded-md border border-border/60 bg-popover px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-popover-foreground shadow-md"
+            className="pointer-events-none absolute bottom-full z-10 mb-1 -translate-x-1/2 rounded-md border border-border/60 bg-popover px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-popover-foreground shadow-md"
             style={{ left: `clamp(22px, ${preview}%, calc(100% - 22px))` }}
           >
             {formatTime((preview / 100) * durationMs)}

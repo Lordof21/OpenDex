@@ -61,7 +61,7 @@ export default function InlineRename({ entry, onCommit, onCancel, centered = fal
         )}
       />
       {error && (
-        <span role="alert" className="absolute left-0 top-full z-10 mt-1 w-max max-w-64 rounded-md border border-destructive/40 bg-popover px-2 py-1 text-[10px] text-destructive shadow-xs">
+        <span role="alert" className="absolute left-0 top-full z-10 mt-1 w-max max-w-64 rounded-md border border-destructive/40 bg-popover px-2 py-1 text-[11px] text-destructive shadow-xs">
           {error}
         </span>
       )}

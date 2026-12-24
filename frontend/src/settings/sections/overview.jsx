@@ -68,7 +68,7 @@ function DeviceHero({ profileLabel }) {
 
 /** A chip on the ink block. */
 function InkChip({ children }) {
-  return <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-primary-foreground/12 px-2 py-0.5 text-[10px] font-semibold leading-[14px]">{children}</span>;
+  return <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-primary-foreground/12 px-2 py-0.5 text-[11px] font-semibold leading-[14px]">{children}</span>;
 }
 
 function SummaryTiles({ live, go }) {
@@ -122,9 +122,8 @@ export function OverviewSection({ ctl, go }) {
       <DeviceHero profileLabel={profile ? profile.label : t('common.ozel')} />
 
       <ChoiceGroup
+        item="profiles"
         icon={Activity}
-        title={t('settings.hazir_profiller')}
-        subtitle={t('settings.tek_dokunusla_yayin_kalitesini')}
         options={PROFILES.map((p) => ({ value: p.id, label: p.label, description: p.description, tag: p.tagline }))}
         optionIcons={PROFILE_ICONS}
         value={profileId}

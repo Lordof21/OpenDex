@@ -67,8 +67,8 @@ describe('searchSettings', () => {
   });
 
   it('birden çok sözcük VE ile birleşir', () => {
-    const ids = searchSettings('ses codec').map((r) => r.id);
-    expect(ids).toContain('audioCodec');
+    const ids = searchSettings('ses senkron').map((r) => r.id);
+    expect(ids).toContain('audioSync');
     expect(searchSettings('ses zzzzqq')).toEqual([]);
   });
 
@@ -87,9 +87,9 @@ describe('searchSettings', () => {
   });
 
   it('ayarın kendisi daha iyi eşleşiyorsa seçenek taşımaz; yalnız seçeneğin açıklamasında geçen sözcük kartı öne çıkarmaz', () => {
-    const custom = searchSettings('özel dpi').find((r) => r.id === 'customDpi');
+    const custom = searchSettings('yazı öğe').find((r) => r.id === 'customDpi');
     expect(custom.options).toBeUndefined();
-    expect(searchSettings('özel dpi')[0].id).toBe('customDpi');
+    expect(searchSettings('yazı öğe')[0].id).toBe('customDpi');
     // "zayıf ağ için" yalnız 2 Mbps kartının açıklamasında: kart vurgulanmaz
     expect(searchSettings('zayif').find((r) => r.id === 'bitrate')).toBeUndefined();
   });

@@ -121,7 +121,7 @@ export default function Breadcrumbs({ winId, pi, layoutMode }) {
           onBlur={() => { if (!error) setEditing(false); }}
           className={cn('h-8 w-full rounded-md border bg-background px-2.5 font-mono text-xs text-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring', error ? 'border-destructive' : 'border-ring')}
         />
-        {error && <p role="alert" className="absolute left-0 top-full z-40 mt-1 rounded-md border border-destructive/40 bg-popover px-2 py-1 text-[10px] text-destructive shadow-xs">{error}</p>}
+        {error && <p role="alert" className="absolute left-0 top-full z-40 mt-1 rounded-md border border-destructive/40 bg-popover px-2 py-1 text-[11px] text-destructive shadow-xs">{error}</p>}
       </div>
     );
   }

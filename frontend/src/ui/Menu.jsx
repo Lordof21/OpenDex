@@ -67,7 +67,7 @@ export function MenuItem({ icon, label, hint, active, destructive, right, onClic
     >
       {icon && <span className="grid size-4 shrink-0 place-items-center text-muted-foreground">{icon}</span>}
       <span className="min-w-0 flex-1 truncate">{label}</span>
-      {hint && <span className="max-w-[96px] shrink-0 truncate text-[10.5px] text-muted-foreground">{hint}</span>}
+      {hint && <span className="max-w-[96px] shrink-0 truncate text-[11px] text-muted-foreground">{hint}</span>}
       {right}
       {active && <Check className="size-3.5 shrink-0 text-primary" />}
     </button>

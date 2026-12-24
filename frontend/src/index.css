@@ -1055,12 +1055,8 @@
   .settings-flash-option { animation: none; box-shadow: 0 0 0 2px color-mix(in oklab, var(--primary) 60%, transparent); }
 }
 
-/* Tuval katmanları (window/canvas-overlays): yalnız transform/opacity/stroke-dashoffset animasyonları — video yüzeyinin altındaki
-   pahalı blur'lar yok. Hareket azaltma açıksa hepsi durur; durumu anlatan ögeler (halka, adım) sabit kalarak yine okunur. */
-@keyframes ov-countdown {
-  from { stroke-dashoffset: 0; }
-  to { stroke-dashoffset: var(--ov-ring-length); }
-}
+/* Tuval katmanları (window/canvas-overlays): yalnız transform/opacity animasyonları — video yüzeyinin altındaki
+   pahalı blur'lar yok. Hareket azaltma açıksa hepsi durur; durumu anlatan ögeler sabit kalarak yine okunur. */
 @keyframes ov-flow {
   0% { transform: translateX(-120%); opacity: 0; }
   20%, 80% { opacity: 1; }
@@ -1074,12 +1070,10 @@
   0%, 100% { transform: scale(1); opacity: 0.5; }
   50% { transform: scale(1.14); opacity: 0.15; }
 }
-.ov-countdown-ring { animation: ov-countdown var(--ov-ring-duration, 15s) linear forwards; }
 .ov-flow-dot { animation: ov-flow 2.2s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
 .ov-sweep-bar { animation: ov-sweep 1.15s ease-in-out infinite; }
 .ov-breathe { animation: ov-breathe 2.6s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) {
-  .ov-countdown-ring { animation: none; }
   .ov-flow-dot, .ov-sweep-bar, .ov-breathe { animation: none; }
   .ov-flow-dot { opacity: 1; transform: translateX(160%); }
   .ov-sweep-bar { transform: translateX(80%); }

@@ -70,7 +70,7 @@ function SectionHeader({ bucket, count }) {
     <div className="flex h-6 items-center gap-2 px-1 pb-1">
       <span className="text-[11.5px] font-semibold text-muted-foreground">{BUCKET_LABEL[bucket]()}</span>
       <span className="h-px flex-1 bg-border/70" aria-hidden="true" />
-      <span className="rounded-full bg-muted px-1.5 text-[10.5px] font-semibold leading-4 tabular-nums text-muted-foreground">{count}</span>
+      <span className="rounded-full bg-muted px-1.5 text-[11px] font-semibold leading-4 tabular-nums text-muted-foreground">{count}</span>
     </div>
   );
 }

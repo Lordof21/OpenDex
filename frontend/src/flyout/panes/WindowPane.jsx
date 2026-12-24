@@ -153,7 +153,7 @@ function Sound({ target }) {
           <ChevronRight className="size-3" />
         </button>
       )}
-      {error && <p className="truncate px-2 pt-1 text-[10.5px] text-destructive" title={app.error}>{error}</p>}
+      {error && <p className="truncate px-2 pt-1 text-[11px] text-destructive" title={app.error}>{error}</p>}
     </div>
   );
 }

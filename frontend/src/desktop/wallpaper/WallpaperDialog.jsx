@@ -62,7 +62,7 @@ function Field({ title, hint, children }) {
     <section className="space-y-1.5">
       <div className="flex items-baseline justify-between gap-2">
         <h3 className="text-[12px] font-semibold">{title}</h3>
-        {hint && <span className="truncate text-[10.5px] text-muted-foreground">{hint}</span>}
+        {hint && <span className="truncate text-[11px] text-muted-foreground">{hint}</span>}
       </div>
       {children}
     </section>
@@ -142,7 +142,7 @@ function ImagesTab({ prefs, images, thumbs, persistent, busy, problems, onPick, 
             {full ? t('desktop.yeni_eklemek_icin_bir_resmi_silin') : t('desktop.secin_buraya_surukleyip_birakin_ya_da')}
           </span>
         </span>
-        <span className="shrink-0 rounded-full bg-muted px-2 text-[10px] font-semibold leading-5 tabular-nums text-muted-foreground">{images.length} / {MAX_IMAGES}</span>
+        <span className="shrink-0 rounded-full bg-muted px-2 text-[11px] font-semibold leading-5 tabular-nums text-muted-foreground">{images.length} / {MAX_IMAGES}</span>
       </button>
 
       {problems.length > 0 && (
@@ -159,7 +159,7 @@ function ImagesTab({ prefs, images, thumbs, persistent, busy, problems, onPick, 
       )}
 
       {!persistent && images.length > 0 && (
-        <p className="text-[10.5px] text-warning">{t('desktop.bu_ortamda_tarayici_depolamasi_kapali')}</p>
+        <p className="text-[11px] text-warning">{t('desktop.bu_ortamda_tarayici_depolamasi_kapali')}</p>
       )}
 
       {images.length === 0 ? (
@@ -369,7 +369,7 @@ function WallpaperBody({ onClose }) {
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <p className="truncate text-xs font-semibold" data-testid="wallpaper-current">{wallpaper.name}</p>
-                <p className="truncate text-[10px] text-muted-foreground">
+                <p className="truncate text-[11px] text-muted-foreground">
                   {wallpaper.kind === 'image' ? t('desktop.resimlerim_2') : wallpaper.kind === 'solid' ? wallpaper.color.toUpperCase() : wallpaper.themed ? t('desktop.temayi_izler') : wallpaper.variant === 'dark' ? t('desktop.koyu_gorunum') : t('desktop.acik_gorunum')}
                 </p>
               </div>
@@ -416,7 +416,7 @@ function WallpaperBody({ onClose }) {
               )}
             </div>
             {prefs.slideshow.enabled && prefs.slideshow.source === 'images' && images.length === 0 && (
-              <p className="text-[10.5px] text-warning">{t('desktop.slayt_gosterisi_icin_once_resimlerim')}</p>
+              <p className="text-[11px] text-warning">{t('desktop.slayt_gosterisi_icin_once_resimlerim')}</p>
             )}
           </Field>
           </div>

@@ -111,7 +111,7 @@ export function AdvancedSection({ ctl }) {
             {logState === 'busy' ? t('settings.hazirlaniyor') : t('settings.loglari_kopyala')}
           </Button>
           {(logState === 'done' || logState === 'failed') && (
-            <span className="flex items-center gap-1.5 rounded-full bg-background px-2.5 py-1 text-[10.5px] font-medium text-muted-foreground" role="status">
+            <span className="flex items-center gap-1.5 rounded-full bg-background px-2.5 py-1 text-[11px] font-medium text-muted-foreground" role="status">
               {logState === 'done' && <Check className="size-3 text-status-active" />} {logInfo}
             </span>
           )}
@@ -153,7 +153,7 @@ export function AdvancedSection({ ctl }) {
             )}
           </Button>
           {testState === 'done' && (
-            <span className="flex items-center gap-1.5 rounded-full bg-background px-2.5 py-1 text-[10.5px] font-medium text-muted-foreground" role="status">
+            <span className="flex items-center gap-1.5 rounded-full bg-background px-2.5 py-1 text-[11px] font-medium text-muted-foreground" role="status">
               <Check className="size-3 text-status-active" /> {' '}{t('settings.test_tamamlandi')}
             </span>
           )}
@@ -183,7 +183,7 @@ function Metric({ value, label, hint }) {
     <div className="rounded-xl bg-muted p-3 text-center">
       <p className="text-[22px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-foreground">{value}</p>
       <p className="mt-1.5 text-[11px] font-semibold text-foreground">{label}</p>
-      <p className="mt-0.5 text-[10.5px] text-muted-foreground">{hint}</p>
+      <p className="mt-0.5 text-[11px] text-muted-foreground">{hint}</p>
     </div>
   );
 }
@@ -265,7 +265,7 @@ export function AboutSection() {
             <div key={block.heading} className="rounded-xl bg-muted p-3">
               <p className="text-[11.5px] font-semibold leading-[15px] text-foreground">{block.heading}</p>
               <p className="mt-1 text-[11px] leading-[16px] text-muted-foreground">{block.body}</p>
-              <p className="mt-2 rounded-xl bg-muted px-2 py-1 text-[10.5px] leading-[14px] text-foreground/80">{block.footnote}</p>
+              <p className="mt-2 rounded-xl bg-muted px-2 py-1 text-[11px] leading-[14px] text-foreground/80">{block.footnote}</p>
             </div>
           ))}
         </div>

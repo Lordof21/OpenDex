@@ -37,7 +37,7 @@ export default function DesktopLoadingSkeleton({ deviceLabel = t('common.android
             <span>{deviceLabel}</span>
             <span className="inline-block h-1.5 w-1.5 rounded-full bg-primary animate-ping" />
           </div>
-          <span className="text-[10.5px] font-medium text-muted-foreground">
+          <span className="text-[11px] font-medium text-muted-foreground">
             {t('desktop.uygulamalar_ve_ikon_duzeni_taraniyor')}
           </span>
         </div>

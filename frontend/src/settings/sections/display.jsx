@@ -55,9 +55,9 @@ export function DisplaySection({ ctl }) {
           value={v.dpi}
           onChange={a.setDpi}
           columns={3}
-          readout={v.dpi === 'auto' ? `Oto · ${liveEffectiveDpi} DPI` : `${v.dpi} DPI`}
+          readout={v.dpi === 'auto' ? t('settings.oto_deger', { value: `${liveEffectiveDpi} DPI` }) : `${v.dpi} DPI`}
         />
-        <SliderField title={t('settings.hassas_dpi_yogunluk_ayari')} readout={v.dpi === 'auto' ? `Otomatik (${liveEffectiveDpi} DPI)` : `${v.dpi} DPI`}>
+        <SliderField title={t('settings.hassas_dpi_yogunluk_ayari')} readout={v.dpi === 'auto' ? t('window.otomatik_parantez', { value: `${liveEffectiveDpi} DPI` }) : `${v.dpi} DPI`}>
           <PrecisionSlider
             value={v.dpi === 'auto' ? liveEffectiveDpi : Number(v.dpi)}
             min={130}

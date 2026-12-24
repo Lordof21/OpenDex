@@ -53,7 +53,7 @@ export const FileRow = memo(function FileRow({
                   {entry.name}
                 </span>
               )}
-              {entry._where && <span className="min-w-0 shrink-[3] truncate text-[10px] text-muted-foreground">{entry._where}</span>}
+              {entry._where && <span className="min-w-0 shrink-[3] truncate text-[11px] text-muted-foreground">{entry._where}</span>}
             </span>
           )}
           {compact && !renaming && (

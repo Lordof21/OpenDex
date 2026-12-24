@@ -49,7 +49,7 @@ export default function LoadPanelHeader({
             onClick={() => setZoom(null)}
             title={t('telemetry.yakinlastirmayi_sifirla')}
             aria-label={`${fmtSpan(zoomed[0], zoomed[1])} — ${t('telemetry.yakinlastirmayi_sifirla')}`}
-            className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full bg-primary/10 px-3 text-[10px] font-semibold tabular-nums text-foreground ring-1 ring-border/70 transition-colors hover:bg-accent/60"
+            className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full bg-primary/10 px-3 text-[11px] font-semibold tabular-nums text-foreground ring-1 ring-border/70 transition-colors hover:bg-accent/60"
           >
             <ZoomIn className="size-3" aria-hidden="true" />
             {fmtSpan(zoomed[0], zoomed[1])}

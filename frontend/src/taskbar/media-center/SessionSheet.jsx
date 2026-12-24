@@ -26,7 +26,7 @@ export function SessionSheet({ sessions, showPauseAll, onSelect, onToggle, onSee
       <div className="flex h-6 items-center justify-between">
         <h3 className="flex items-center gap-2 text-[11.5px] font-semibold text-muted-foreground">
           {t('taskbar.diger_akislar')}
-          <span className="grid h-4 min-w-4 place-items-center rounded-full bg-foreground/[0.08] px-1 text-[10px] tracking-normal text-foreground/70">{sessions.length}</span>
+          <span className="grid h-4 min-w-4 place-items-center rounded-full bg-foreground/[0.08] px-1 text-[11px] tracking-normal text-foreground/70">{sessions.length}</span>
         </h3>
         {showPauseAll && (
           <button

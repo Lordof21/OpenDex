@@ -29,7 +29,7 @@ export function PillTabs({ tabs, active, onChange, idPrefix, label, stacked = fa
   const columns = { gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` };
   const item = cn(
     'relative flex min-w-0 items-center justify-center font-semibold',
-    stacked ? 'h-11 flex-col gap-0.5 rounded-xl px-1 text-[10px] leading-3' : 'h-8 gap-1.5 rounded-full px-2 text-[11px]',
+    stacked ? 'h-11 flex-col gap-0.5 rounded-xl px-1 text-[11px] leading-3' : 'h-8 gap-1.5 rounded-full px-2 text-[11px]',
   );
 
   const onKeyDown = (event) => {

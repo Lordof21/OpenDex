@@ -31,16 +31,16 @@ describe('Density — dynamic DP', () => {
     const { container } = mount({ mode: 'auto' });
     expect(container.querySelector('[data-dynamic-dp]')).toBeNull();
     expect(screen.queryByRole('status')).toBeNull();
-    expect(screen.queryByText("Dinamik DP'yi aç")).toBeNull();
+    expect(screen.queryByText("İçeriği sığdırmayı aç")).toBeNull();
     expect(screen.queryByText('Dinamik DP açık')).toBeNull();
   });
 
-  it('off (Manual): says "Dinamik DP kapalı" with the fixed DPI, and a button that turns it on', () => {
+  it('off (Manual): says "İçeriği sığdırma kapalı" with the fixed DPI, and a button that turns it on', () => {
     const { container } = mount({ mode: 'custom', dpi: 164 });
     expect(container.querySelector('[data-dynamic-dp="off"]')).not.toBeNull();
-    expect(screen.getByRole('status')).toHaveTextContent('Dinamik DP kapalı');
+    expect(screen.getByRole('status')).toHaveTextContent('İçeriği sığdırma kapalı');
     expect(screen.getByText(/164 DPI/)).toBeInTheDocument();
-    fireEvent.click(screen.getByText("Dinamik DP'yi aç"));
+    fireEvent.click(screen.getByText("İçeriği sığdırmayı aç"));
     expect(setWindowDpiPolicy).toHaveBeenCalledTimes(1);
     expect(setWindowDpiPolicy.mock.calls[0][1].mode).toBe('auto');
   });
@@ -73,7 +73,7 @@ describe('Density — dynamic DP', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Telefon' }));
     fireEvent.click(screen.getByText('Vazgeç'));
     expect(setWindowDpiPolicy).not.toHaveBeenCalled();
-    expect(screen.getByRole('status')).toHaveTextContent('Dinamik DP kapalı');
+    expect(screen.getByRole('status')).toHaveTextContent('İçeriği sığdırma kapalı');
     expect(screen.queryByText('Uygula ve aç')).toBeNull();
   });
 });

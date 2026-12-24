@@ -19,7 +19,6 @@ import UpdateAvailableDialog from './updates/UpdateAvailableDialog.jsx';
 import { useUpdatesStore } from './updates/updatesStore.js';
 import { useDeviceHubStore } from './devices/deviceHubStore.js';
 import Toasts from './ui/Toasts.jsx';
-import NoticeDialog from './ui/NoticeDialog.jsx';
 import ToastContainer from './notifications/ToastContainer.jsx';
 import { useWindowStore } from './window/windowStore.js';
 import { useSystemStore } from './state/systemStore.js';
@@ -27,7 +26,6 @@ import { connectEventStream } from './events/eventStream.js';
 import { installFilesEvents } from './files/filesEvents.js';
 import { focusedAudioWindowId as focusedAudioWindowIdOf } from './window/audioFocus.js';
 import { runStartupChecks, resolveEffectiveVideoCodec } from './startup/capabilityCheck.js';
-import { checkPendingNotices } from './startup/firstRunNotices.js';
 import { getSettings } from './settings/settingsApi.js';
 import { useLiveSettings } from './settings/liveSettings.js';
 import { sessionAudioPlayer } from './media/audioPlayer.js';
@@ -46,9 +44,13 @@ const PipApp = lazy(() => import('./window/PipApp.jsx'));
 const WorkspacePipApp = lazy(() => import('./window/workspacePip/WorkspacePipApp.jsx'));
 import SnapIndicator from './window/SnapIndicator.jsx';
 import AltTabSwitcher from './window/AltTabSwitcher.jsx';
+import ShortcutsDialog from './window/ShortcutsDialog.jsx';
+import CloseQuestionDialog from './shell/CloseQuestionDialog.jsx';
+import { useInterfaceSize } from './shell/interfaceSize.js';
 import { useHeldTrue } from './ui/useHeldTrue.js';
 import { installWebviewMemoryGovernor } from './lib/webviewMemory.js';
 import { useAudioFocusStore } from './state/audioFocusStore.js';
+import { t } from './i18n/index.js';
 
 /**
  * The open windows: the ONE part of the desktop subscribed to the whole window list. A change in one window (focus, fps, its box
@@ -71,13 +73,11 @@ export default function App() {
   const snapSide = useWindowStore((s) => s.snapSide);
   const connectionState = useSystemStore((s) => s.connectionState);
   const settingsOpen = useSystemStore((s) => s.settingsOpen);
-  const deviceIdentity = useSystemStore((s) => s.deviceIdentity);
   const audioMode = useAudioMixerStore((s) => s.mode);
   // The window whose audio "has focus" (ducking): a Workspace container's focused task, a crop window's source task.
   const focusedAudioWindowId = useWindowStore((s) => focusedAudioWindowIdOf(s.windows));
   // Canlı proje ayarları (tek kaynak); backend sağlıklı hâle gelince tazelenir.
   const settings = useLiveSettings(backendHealthy);
-  const [notices, setNotices] = useState([]);
 
   const urlParams = new URLSearchParams(window.location.search);
   const pipWinId = urlParams.get('pip');
@@ -91,11 +91,12 @@ export default function App() {
         const effectiveCodec = resolveEffectiveVideoCodec(projectSettings?.video_codec);
         const kind = effectiveCodec === 'h265' ? 'hevc' : effectiveCodec === 'av1' ? 'av1' : 'h264';
         const codecSupported = codecs[kind];
-        if (!codecSupported) {
+        // "auto" is whatever decodes here; a codec the user chose is replaced by it, and that is worth saying.
+        if (!codecSupported && (!codecs.video || (projectSettings?.video_codec || 'auto') !== 'auto')) {
           const label = { hevc: 'HEVC (H.265)', av1: 'AV1', h264: 'H.264' }[kind];
           useSystemStore
             .getState()
-            .pushToast(`Bu webview (${engine}) ${label} decode desteklemiyor.`);
+            .pushToast(t('startup.codec_yok', { engine, codec: label }));
         }
       },
     );
@@ -149,7 +150,8 @@ export default function App() {
   useEffect(() => (isMainWindow ? installWebviewMemoryGovernor(useWindowStore) : undefined), [isMainWindow]);
 
   useDesktopHost(isMainWindow && backendHealthy);      // the tray panel's windows and commands
-  useAway(isMainWindow && backendHealthy, settings?.panic_hotkey);   // lock, sleep, panic key
+  useAway(isMainWindow && backendHealthy, settings?.panic_hotkey, settings?.show_hotkey);   // lock, sleep, the system-wide keys
+  useInterfaceSize(isMainWindow);
   const dropOver = useAppDrop(isMainWindow && backendHealthy);        // APKs and files dragged from Explorer
   useAppSearchSync(isMainWindow && backendHealthy ? settings?.windows_search_apps : undefined, connectionState === 'connected');
   useWindowsToasts(isMainWindow && backendHealthy, settings?.windows_notifications, settings?.windows_notifications_hide_content);
@@ -161,13 +163,6 @@ export default function App() {
     if (connectionState === 'connected') useAudioFocusStore.getState().load();
     else if (connectionState === 'disconnected') useAudioFocusStore.getState().reset();
   }, [isMainWindow, connectionState]);
-
-  // ---- one-time notices ----------------------------------------------------
-  useEffect(() => {
-    if (deviceIdentity?.android_id) {
-      checkPendingNotices(deviceIdentity.android_id).then(setNotices);
-    }
-  }, [deviceIdentity?.android_id]);
 
   // ---- global keyboard routing & AppLauncher shortcut ---
   useEffect(() => {
@@ -263,11 +258,8 @@ export default function App() {
           <SettingsPanel />
           <Toasts />
           <ToastContainer />
-          <NoticeDialog
-            androidId={deviceIdentity?.android_id}
-            notice={notices[0]}
-            onDone={() => setNotices((n) => n.slice(1))}
-          />
+          <CloseQuestionDialog />
+          <ShortcutsDialog />
           <AltTabSwitcher />
         </>
       )}

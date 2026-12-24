@@ -32,7 +32,7 @@ export default function LoadDetails({
                     <span className="size-2 shrink-0 rounded-xl" style={{ background: groupMeta[r.group]?.color }} aria-hidden="true" />
                     <MarqueeText text={r.label} className="flex-1" />
                     {r.where === 'phone' && (
-                      <span className="shrink-0 rounded-full bg-background px-1.5 py-px text-[10px] font-semibold text-muted-foreground ring-1 ring-border/70" title={t('telemetry.telefonda_ipucu')}>
+                      <span className="shrink-0 rounded-full bg-background px-1.5 py-px text-[11px] font-semibold text-muted-foreground ring-1 ring-border/70" title={t('telemetry.telefonda_ipucu')}>
                         {t('telemetry.telefonda')}
                       </span>
                     )}
@@ -84,18 +84,18 @@ export default function LoadDetails({
           aside={<Aside>{t('telemetry.komut_toplam_dakikada', { total: fmt(totalRate, 0), heavy: fmt(heavyRate, 0) })}</Aside>}
         >
           {adb.length === 0 ? (
-            <p className="text-[10.5px] text-muted-foreground">{t('telemetry.son_1_dakikada_komut_yok')}</p>
+            <p className="text-[11px] text-muted-foreground">{t('telemetry.son_1_dakikada_komut_yok')}</p>
           ) : (
             <ul className="space-y-1.5" aria-label={t('telemetry.komut_hizlari')}>
               {adb.map((r) => (
                 <li key={r.key} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5">
-                  <span className="flex min-w-0 items-center gap-1.5 text-[10.5px] text-foreground">
+                  <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-foreground">
                     <span className="truncate" title={r.label}>{r.label}</span>
                     {r.heavy && (
-                      <span className="shrink-0 rounded-full bg-background px-1.5 py-px text-[10px] font-semibold text-muted-foreground ring-1 ring-border/70">{t('telemetry.agir')}</span>
+                      <span className="shrink-0 rounded-full bg-background px-1.5 py-px text-[11px] font-semibold text-muted-foreground ring-1 ring-border/70">{t('telemetry.agir')}</span>
                     )}
                   </span>
-                  <span className="text-[10.5px] font-semibold tabular-nums text-foreground">{fmt(r.per_min, 0)}</span>
+                  <span className="text-[11px] font-semibold tabular-nums text-foreground">{fmt(r.per_min, 0)}</span>
                   <span className="col-span-2 h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
                     <span className="block h-full rounded-full" style={{ width: `${(r.per_min / maxRate) * 100}%`, background: 'var(--viz-opendex)' }} />
                   </span>
@@ -108,9 +108,9 @@ export default function LoadDetails({
               <p className="pb-1 text-[11.5px] font-semibold text-muted-foreground">{t('telemetry.en_sik_komutlar')}</p>
               <ul className="space-y-0.5" aria-label={t('telemetry.en_sik_komutlar')}>
                 {adbTop.map((c) => (
-                  <li key={`${c.via}|${c.command}`} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-baseline gap-x-2 text-[10.5px]">
-                    <code className="truncate font-mono text-[10.5px] text-foreground" title={c.command}>{c.command}</code>
-                    <span className="rounded-full bg-background px-1.5 py-px text-[10px] font-semibold text-muted-foreground ring-1 ring-border/70" title={c.via === 'daemon' ? t('telemetry.telefondaki_yardimci_calistirdi_adb') : t('telemetry.adb_ile_gonderildi')}>
+                  <li key={`${c.via}|${c.command}`} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-baseline gap-x-2 text-[11px]">
+                    <code className="truncate font-mono text-[11px] text-foreground" title={c.command}>{c.command}</code>
+                    <span className="rounded-full bg-background px-1.5 py-px text-[11px] font-semibold text-muted-foreground ring-1 ring-border/70" title={c.via === 'daemon' ? t('telemetry.telefondaki_yardimci_calistirdi_adb') : t('telemetry.adb_ile_gonderildi')}>
                       {c.via === 'daemon' ? t('telemetry.yardimci') : c.via === 'adb' ? 'adb' : '—'}
                     </span>
                     <span className="font-semibold tabular-nums text-foreground">{fmt(c.per_min, 0)}</span>

@@ -14,11 +14,11 @@ function Tab({ icon: Icon, label, active, badge, onClick }) {
       role="tab"
       aria-selected={active}
       onClick={onClick}
-      className={cn('relative flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring cursor-pointer', active ? 'text-primary' : 'text-muted-foreground hover:text-foreground')}
+      className={cn('relative flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring cursor-pointer', active ? 'text-primary' : 'text-muted-foreground hover:text-foreground')}
     >
       <Icon className="size-5" aria-hidden="true" />
       {label}
-      {badge != null && <span className="absolute right-[28%] top-1.5 grid min-w-4 place-items-center rounded-full bg-primary px-1 text-[9px] font-semibold text-primary-foreground">{badge}</span>}
+      {badge != null && <span className="absolute right-[28%] top-1.5 grid min-w-4 place-items-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">{badge}</span>}
     </button>
   );
 }

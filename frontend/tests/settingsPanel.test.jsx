@@ -40,6 +40,7 @@ async function mount(server = {}) {
 }
 
 beforeEach(() => {
+  localStorage.setItem('opendex.settings.advanced', '1');   // the whole window, not the basic page
   if (!Element.prototype.scrollTo) Element.prototype.scrollTo = () => {};
   if (!Element.prototype.scrollIntoView) Element.prototype.scrollIntoView = () => {};
   resetLiveSettingsForTests();
@@ -218,14 +219,14 @@ describe('arama', () => {
     expect(group.className).not.toContain('settings-flash'); // vurgu kartta; grup sönük
   });
 
-  it('vurgu sönünce sayfa başa geri kaymaz (özel dpi → satıra iner, orada kalır)', async () => {
+  it('vurgu sönünce sayfa başa geri kaymaz (yazı ve öğe boyutu → satıra iner, orada kalır)', async () => {
     vi.useFakeTimers();
     try {
       await mount();
       fireEvent.click(navButton('Görüntü'));
       const scroller = screen.getByRole('searchbox').closest('[role="dialog"]').querySelector('.dex-scroll');
       const scrollTo = vi.spyOn(scroller, 'scrollTo');
-      search('özel dpi');
+      search('yazı öğe');
       fireEvent.keyDown(screen.getByRole('searchbox'), { key: 'Enter' });
       expect(document.querySelector('[data-setting-id="customDpi"]').className).toContain('settings-flash');
       await act(async () => {

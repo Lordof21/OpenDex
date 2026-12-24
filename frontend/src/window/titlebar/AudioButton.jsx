@@ -77,9 +77,9 @@ export default function AudioButton({ windowId, compact = false, onOpenChange })
             className="w-full justify-between"
           />
           {onPhone ? (
-            <p className="mt-2 flex items-center gap-1.5 text-[10.5px] text-muted-foreground">
+            <p className="mt-2 flex items-center gap-1.5 text-[11px] text-muted-foreground">
               <PhoneSoundIcon className="size-3" />
-              {app.on_phone ? 'Uygulama telefona devredildi; sesi telefonda.' : t('window.bu_uygulamanin_sesi_telefonda_caliyor')}
+              {app.on_phone ? t('window.uygulama_telefonda_sesi_orada') : t('window.bu_uygulamanin_sesi_telefonda_caliyor')}
             </p>
           ) : (
             <MixerRow
@@ -93,7 +93,7 @@ export default function AudioButton({ windowId, compact = false, onOpenChange })
               className="mt-1 border-b-0 pb-0"
             />
           )}
-          {errorText && <p className="mt-1.5 text-[10.5px] leading-snug text-destructive">{errorText}</p>}
+          {errorText && <p className="mt-1.5 text-[11px] leading-snug text-destructive">{errorText}</p>}
         </div>
       )}
     </div>

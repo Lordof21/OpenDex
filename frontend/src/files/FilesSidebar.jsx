@@ -25,7 +25,7 @@ function Capacity({ place }) {
       <span className="block h-1 overflow-hidden rounded-full bg-border" aria-hidden="true">
         <span className={cn('block h-full rounded-full', cap.low ? 'bg-destructive' : 'bg-primary/80')} style={{ width: `${cap.used}%` }} />
       </span>
-      <span className="mt-0.5 block text-[10px] text-muted-foreground tabular-nums">{t('files.formatsize_bos_formatsize2', { formatSize: formatSize(cap.free), formatSize2: formatSize(cap.total) })}</span>
+      <span className="mt-0.5 block text-[11px] text-muted-foreground tabular-nums">{t('files.formatsize_bos_formatsize2', { formatSize: formatSize(cap.free), formatSize2: formatSize(cap.total) })}</span>
     </span>
   );
 }
