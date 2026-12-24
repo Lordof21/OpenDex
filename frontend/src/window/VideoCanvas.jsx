@@ -21,6 +21,7 @@ import { useLiveSettings } from '../settings/liveSettings.js';
 import { hasLayout, isGameMode, layoutKey, useKeymapStore } from '../keymapper/keymapStore.js';
 import { handleKeymapperInput, releaseKeymapperInput } from '../keymapper/keymapperEngine.js';
 import { useReleaseWhenHidden } from './useReleaseWhenHidden.js';
+import { useSystemStore } from '../state/systemStore.js';
 import KeymapperOverlay from '../keymapper/KeymapperOverlay.jsx';
 import MouseLookBadge from '../keymapper/MouseLookBadge.jsx';
 import { useMouseLook } from '../keymapper/useMouseLook.js';
@@ -30,6 +31,7 @@ import StealthPhaseOverlay from './canvas-overlays/StealthPhaseOverlay.jsx';
 import FrozenOverlay from './canvas-overlays/FrozenOverlay.jsx';
 import AppLockOverlay from './canvas-overlays/AppLockOverlay.jsx';
 import { appLockHandlers } from './canvas-overlays/appLockActions.js';
+import PhoneLockedOverlay from './canvas-overlays/PhoneLockedOverlay.jsx';
 import WaitingOverlay from './canvas-overlays/WaitingOverlay.jsx';
 import HandoffOverlay from './canvas-overlays/HandoffOverlay.jsx';
 import AppClosedOverlay from './canvas-overlays/AppClosedOverlay.jsx';
@@ -73,6 +75,9 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
   const freezeClearTimerRef = useRef(null);
   const surfaceRef = useRef(null);
   const [hasFrame, setHasFrame] = useState(false);
+  // The phone's screen lock stops only an app behind the phone's APP lock (it asks again); every other window goes on, and gets no card.
+  const asksAgain = useWindowStore((s) => s.appLockEnabled[win.package] === true) || Boolean(win.appLockPending);
+  const phoneLocked = useSystemStore((s) => s.hardwareStates.phone_locked === true) && asksAgain;
   const [isFreezeActive, setIsFreezeActive] = useState(false);
   const [streamSize, setStreamSize] = useState(null); // çözülen karenin boyutu: 1:1 kutusu (pixelExactBox) buna göre
   const [exactBox, setExactBox] = useState(null);
@@ -586,7 +591,7 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
         hasFrame={hasFrame}
       />
 
-      {!hasFrame && !win.appLockPending && !win.handoffToPhone && !win.stealthPhase && <WaitingOverlay />}
+      {!hasFrame && !win.appLockPending && !phoneLocked && !win.handoffToPhone && !win.stealthPhase && <WaitingOverlay />}
       <AnimatePresence>
         {win.stealthPhase && <StealthPhaseOverlay key="stealth-overlay" />}
 
@@ -594,12 +599,14 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
           <FrozenOverlay key="frozen-overlay" reason={win.freezeReason} onRestore={() => useWindowStore.getState().restoreWindow(win.id)} />
         )}
 
-        {win.appLockPending && (
+        {phoneLocked && !win.handoffToPhone && !win.frozen && (
+          <PhoneLockedOverlay key="phone-locked-overlay" onWakeDevice={appLockHandlers(win).onWakeDevice} />
+        )}
+
+        {win.appLockPending && !phoneLocked && (
           <AppLockOverlay
             key="applock-overlay"
             phase={win.appLockPhase || 'waiting'}
-            since={win.appLockSince}
-            dynamic={Boolean(win.appLockDynamic)}
             pkg={win.package}
             title={win.title}
             {...appLockHandlers(win)}

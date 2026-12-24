@@ -11,10 +11,10 @@ describe('overlays carried into a PiP', () => {
     expect(takeOverlayState('w1')).toEqual({});
   });
 
-  it('the app lock prompt that was waiting is still waiting in the PiP, from the same moment', () => {
-    stashOverlayState({ id: 'w1', appLockPending: true, appLockPhase: 'timeout', appLockSince: 1234, appLockDynamic: true, appLockMessage: 'locked' });
+  it('the app lock prompt that was waiting is still waiting in the PiP', () => {
+    stashOverlayState({ id: 'w1', appLockPending: true, appLockPhase: 'timeout', appLockMessage: 'locked' });
     expect(takeOverlayState('w1')).toEqual({
-      appLockPending: true, appLockPhase: 'timeout', appLockSince: 1234, appLockDynamic: true, appLockMessage: 'locked',
+      appLockPending: true, appLockPhase: 'timeout', appLockMessage: 'locked',
     });
   });
 

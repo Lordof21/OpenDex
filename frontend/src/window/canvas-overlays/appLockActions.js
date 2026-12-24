@@ -24,7 +24,7 @@ async function operation(name, fields, run, onError) {
   }
 }
 
-/** The four handlers for `win`'s <AppLockOverlay>. */
+/** The handlers for `win`'s <AppLockOverlay>. */
 export function appLockHandlers(win) {
   const fields = { windowId: win.id, package: win.package };
   return {
@@ -46,6 +46,11 @@ export function appLockHandlers(win) {
         toast(t('window.kilit_yeniden_istenemedi_pencereyi'));
       }
     }, (err) => toast(`⚠️ Kilit yeniden istenemedi: ${err?.message || 'bilinmeyen hata'}`)),
+    // The lock's own page moves to the phone's screen, where a PIN can be typed; the app comes back to the window once it is unlocked.
+    onEnterOnPhone: () => operation('on_phone', fields, async (log, opId) => {
+      const res = await api.post('/api/windows/applock/retry', { window_id: win.id, on_phone: true }, { opId });
+      if (!res?.ok) throw new Error('rejected');
+    }, () => toast(t('window.kilit_yeniden_istenemedi_pencereyi'))),
     onDismiss: () => useWindowStore.getState().setAppLock(win.package, false),
   };
 }

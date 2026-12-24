@@ -1,16 +1,15 @@
 // Uygulama kilidi katmanı. Telefondaki OEM AppLock'u (Xiaomi / Samsung) pencere içinde bir durum olarak anlatır:
-//   waiting   — kilit telefonda soruldu; kullanıcı parmak izini okutacak / şifreyi girecek (backend en çok 15 sn bekler)
+//   waiting   — kilit soruldu; kullanıcı telefonda parmak izini okutacak
 //   cancelled — kilit ekranı jestle / ana ekranla kapatıldı (açılmadı)
-//   timeout   — süre doldu
-// Kullanıcının bu ekranda yapabileceği tek şey "telefona dönmek"tir; bu yüzden metin NEREDE (telefonda) ve NE (parmak izi / şifre)
-// olduğunu söyler, sayaç ne kadar bekleneceğini gösterir, kapalı ekranlar için "ekranı uyandır" bir tık uzakta durur.
+//   timeout   — şifre telefonda girilmek istendi ama girilmedi
+// Kilit pencerenin kendi ekranında durur, telefonda yalnız parmak izi penceresi çıkar. Süre sınırı yoktur: geri sayım gösterilmez.
+// Şifre penceredeki siyah kilit sayfasına yazılamaz; "Şifreyi telefonda gir" o sayfayı telefonun ekranına alır.
 import React from 'react';
-import { Fingerprint, LockKeyhole, RotateCw, Smartphone, TimerOff, X } from 'lucide-react';
+import { Fingerprint, KeyRound, LockKeyhole, RotateCw, Smartphone, TimerOff, X } from 'lucide-react';
 import Button from '../../ui/Button.jsx';
 import { t } from '../../i18n/index.js';
 import { resolveAppDisplayName } from '../../desktop/appRegistry.js';
 import {
-  CountdownGlyph,
   OverlayActions,
   OverlayGlyph,
   OverlayLayer,
@@ -18,29 +17,22 @@ import {
   OverlayStatus,
   OverlayText,
   OverlayTitle,
-  StepTracker,
   useActionSize,
   useBusyAction,
-  useCountdown,
   useOverlaySize,
 } from './overlayKit.jsx';
 
-/** backend wait_for_app_lock_unlock `timeout_s` — sayaç halkası bu süreye göre boşalır. */
-export const APPLOCK_WAIT_S = 15;
-
-function Body({ phase, pkg, title, since, dynamic, onReclaim, onWakeDevice, onRetryPrompt, onDismiss }) {
+function Body({ phase, pkg, title, onReclaim, onWakeDevice, onRetryPrompt, onEnterOnPhone, onDismiss }) {
   const size = useOverlaySize();
   const app = resolveAppDisplayName(pkg, title) || t('overlay.bu_uygulama');
-  const left = useCountdown(APPLOCK_WAIT_S, since);
-  // `dynamic`: pencere AÇIKKEN yeniden sorulan kilit. Backend süre aşımı beklemiyor (olay güdümlü izleyici): geri sayım ve "aktarılıyor"
-  // adımları olmaz; kilit açılınca ya da iptal edilince katman kendiliğinden kapanır / "iptal" hâline geçer.
-  const counting = !dynamic;
   const [wake, waking] = useBusyAction(onWakeDevice, 800);
   const [retry, retrying] = useBusyAction(onRetryPrompt, 800);
+  const [enterOnPhone, entering] = useBusyAction(onEnterOnPhone, 800);
   const [reclaim, reclaiming] = useBusyAction(onReclaim);
   const primarySize = useActionSize(true);
   const actionSize = useActionSize();
   const waiting = phase === 'waiting';
+  const roomy = size !== 'xs';
 
   const copy = {
     waiting: [t('overlay.kilit_baslik_bekleniyor'), t('overlay.kilit_aciklama_bekleniyor', { app })],
@@ -50,49 +42,41 @@ function Body({ phase, pkg, title, since, dynamic, onReclaim, onWakeDevice, onRe
 
   return (
     <OverlayPanel labelledBy="applock-title" describedBy="applock-text">
-      {waiting && counting ? (
-        <CountdownGlyph icon={Fingerprint} seconds={APPLOCK_WAIT_S} runKey={since} tone="ok" />
-      ) : waiting ? (
-        <OverlayGlyph icon={Fingerprint} tone="ok" pulse />
-      ) : (
-        <OverlayGlyph icon={phase === 'timeout' ? TimerOff : LockKeyhole} tone="warn" />
-      )}
+      <OverlayGlyph
+        icon={waiting ? Fingerprint : phase === 'timeout' ? TimerOff : LockKeyhole}
+        tone={waiting ? 'ok' : 'warn'}
+        pulse={waiting}
+      />
 
       <div className="flex flex-col items-center gap-1">
         <OverlayTitle id="applock-title">{copy[0]}</OverlayTitle>
         <OverlayText id="applock-text" hideOnXs>{copy[1]}</OverlayText>
       </div>
 
-      {waiting && (
-        <>
-          <OverlayStatus>
-            {t('overlay.kilit_durum_bekleniyor')}
-            {counting && <span aria-hidden="true" className="ml-1.5 text-foreground">· {t('overlay.kilit_kalan_sure', { seconds: left })}</span>}
-          </OverlayStatus>
-          {counting && (
-            <StepTracker
-              label={t('overlay.kilit_adimlar')}
-              current={0}
-              steps={[
-                { id: 'wait', label: t('overlay.kilit_adim_bekleniyor') },
-                { id: 'verify', label: t('overlay.kilit_adim_dogrulandi') },
-                { id: 'move', label: t('overlay.kilit_adim_aktariliyor') },
-              ]}
-            />
-          )}
-        </>
-      )}
+      {waiting && <OverlayStatus>{t('overlay.kilit_durum_bekleniyor')}</OverlayStatus>}
 
       <OverlayActions>
-        {!waiting && onRetryPrompt && (
-          <Button size={primarySize} loading={retrying} onClick={retry} startIcon={<RotateCw className="size-3.5" />} autoFocus>
-            {phase === 'timeout' ? t('overlay.tekrar_dene') : t('overlay.kilidi_yeniden_iste')}
+        <Button
+          size={waiting ? actionSize : primarySize}
+          variant={waiting ? 'outline' : undefined}
+          loading={retrying}
+          onClick={retry}
+          startIcon={<RotateCw className="size-3.5" />}
+          autoFocus={!waiting}
+        >
+          {phase === 'timeout' ? t('overlay.tekrar_dene') : t('overlay.kilidi_yeniden_iste')}
+        </Button>
+        {roomy && (
+          <Button size={actionSize} variant="outline" loading={entering} onClick={enterOnPhone} startIcon={<KeyRound className="size-3.5" />}>
+            {t('overlay.sifreyi_telefonda_gir')}
           </Button>
         )}
-        <Button size={actionSize} variant="outline" loading={waking} onClick={wake} startIcon={<Smartphone className="size-3.5" />}>
-          {waking ? t('window.uyandiriliyor') : t('window.ekrani_uyandir')}
-        </Button>
-        {waiting && size !== 'xs' && (
+        {roomy && (
+          <Button size={actionSize} variant="ghost" loading={waking} onClick={wake} startIcon={<Smartphone className="size-3.5" />}>
+            {waking ? t('window.uyandiriliyor') : t('window.ekrani_uyandir')}
+          </Button>
+        )}
+        {phase === 'timeout' && roomy && (
           <Button size={actionSize} variant="ghost" loading={reclaiming} onClick={reclaim}>
             {reclaiming ? t('window.kontrol_ediliyor') : t('window.kilidi_actim_devam_et')}
           </Button>
@@ -102,20 +86,20 @@ function Body({ phase, pkg, title, since, dynamic, onReclaim, onWakeDevice, onRe
           variant="ghost"
           onClick={onDismiss}
           className="text-muted-foreground"
-          aria-label={size === 'xs' ? t('common.kapat') : undefined}
-          startIcon={size === 'xs' ? <X className="size-3.5" /> : undefined}
+          aria-label={roomy ? undefined : t('common.kapat')}
+          startIcon={roomy ? undefined : <X className="size-3.5" />}
         >
-          {size === 'xs' ? null : t('common.kapat')}
+          {roomy ? t('common.kapat') : null}
         </Button>
       </OverlayActions>
     </OverlayPanel>
   );
 }
 
-export default function AppLockOverlay({ phase = 'waiting', pkg, title, since, dynamic = false, ...handlers }) {
+export default function AppLockOverlay({ phase = 'waiting', pkg, title, ...handlers }) {
   return (
-    <OverlayLayer tone="veil" data-testid="applock-overlay" data-phase={phase} data-dynamic={dynamic ? 'true' : undefined}>
-      <Body phase={phase} pkg={pkg} title={title} since={since} dynamic={dynamic} {...handlers} />
+    <OverlayLayer tone="veil" data-testid="applock-overlay" data-phase={phase}>
+      <Body phase={phase} pkg={pkg} title={title} {...handlers} />
     </OverlayLayer>
   );
 }

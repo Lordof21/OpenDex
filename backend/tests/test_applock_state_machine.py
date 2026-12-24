@@ -101,8 +101,7 @@ async def test_gesture_cancel_is_NOT_reported_as_unlocked():
     kinds = ev.kinds()
     assert "app_lock_resolved" not in kinds
     assert kinds == ["app_lock_pending", "app_lock_cancelled"]
-    msg = dict(ev.emitted)["app_lock_cancelled"]["message"]
-    assert "Tekrar Dene" in msg
+    assert "reason" not in dict(ev.emitted)["app_lock_cancelled"]  # the user gave up: nothing went wrong
 
 
 @pytest.mark.asyncio
@@ -195,9 +194,11 @@ async def test_focus_on_the_phone_home_screen_is_not_a_cancel_while_the_lock_wai
     """REGRESYON (alan günlüğü 2026-12-13, display 84): odak Display 0'daki ana ekrana geçti, AppLockActivity pencerenin ekranında
     görünür kaldı; bekleyici yine de "iptal" dedi — "Kilidi yeniden iste" hiç çalışmıyor gibiydi."""
     adb, ev = _DumpAdb([LOCK_FOCUS, HOME_FOCUS]), _Events()
-    assert await _run(adb, ev, timeout_s=0.3, fresh=True) is False
-    assert "app_lock_cancelled" not in ev.kinds()
-    assert ev.kinds()[-1] == "app_lock_timeout"
+    session = SimpleNamespace(applock=None, applock_waiters=0)
+    assert await _run(adb, ev, timeout_s=0.3, fresh=True, session=session) is False
+    # the lock still stands in the window: no "timed out" either — AppLockWatcher follows it from here
+    assert ev.kinds() == ["app_lock_pending"]
+    assert session.applock == "waiting" and session.applock_waiters == 0
 
 
 @pytest.mark.asyncio
@@ -266,7 +267,7 @@ async def test_retry_app_lock_starts_a_fresh_waiter_and_supersedes_the_old_one(m
     session = SimpleNamespace(
         state=SimpleNamespace(display_id="7", package=PKG),
         server=SimpleNamespace(sockets=None), dpi=420,
-        applock_gen=0, applock_task=None, lifecycle_task=None,
+        applock_gen=0, applock_task=None, lifecycle_task=None, applock=None, applock_waiters=0,
     )
     mgr._sessions = {"w1": session}
     mgr._serial = "S"
@@ -281,6 +282,10 @@ async def test_retry_app_lock_starts_a_fresh_waiter_and_supersedes_the_old_one(m
     assert captured["fresh"] is True
     assert callable(captured["is_alive"]) and captured["is_alive"]() is True
     assert old_probe() is False                       # eski bekleyici artık geçersiz
+
+    assert await mgr.retry_app_lock("w1", on_phone=True) is True
+    await asyncio.sleep(0)
+    assert captured["fresh"] is False and captured["on_phone"] is True and captured["timeout_s"] == mgr.APPLOCK_ON_PHONE_WAIT_S
 
 
 @pytest.mark.asyncio
@@ -348,16 +353,17 @@ def _starts(adb):
 
 
 @pytest.mark.asyncio
-async def test_the_first_launch_on_display_zero_is_a_start_not_monkey_so_the_rotation_lock_stays(monkeypatch):
+async def test_the_lock_is_shown_on_the_phone_only_on_request_and_without_monkey(monkeypatch):
     """Field log 2026-12-20: `monkey` released the phone's rotation lock (thawRotation) every time it ran — the user's auto-rotate came
-    on by itself after an AppLock start. The relaunch that makes AppLock own Display 0 is an ordinary `am start` now."""
+    on by itself after an AppLock start. Moving the lock's page to the phone ("Şifreyi telefonda gir") is an ordinary `am start`, and stops nothing."""
     _task_on_display(monkeypatch, {"7"})
     adb, ev, daemon = _Adb([LOCK_FOCUS, APP_FOCUS]), _Events(), _Daemon()
     sockets = SimpleNamespace(control=SimpleNamespace(send=lambda data: asyncio.sleep(0)))
     await wait_for_app_lock_unlock(
         adb=adb, events=ev, serial="S", sockets=sockets, wlog=_wlog(),
-        pkg_name=PKG, win_id="w1", disp_id="7", p1_dpi=420, daemon=daemon, timeout_s=5.0,
+        pkg_name=PKG, win_id="w1", disp_id="7", p1_dpi=420, daemon=daemon, timeout_s=5.0, on_phone=True,
     )
+    assert not any("force-stop" in c for c in adb.calls)
     assert not any(c.startswith("monkey") for c in adb.calls)
     launches = [c for c in _starts(adb) if "--display 0" in c]
     assert len(launches) == 1 and PKG in launches[0] and launches[0].endswith("-f 0x10000000")   # a plain new-task start of the app
@@ -368,7 +374,7 @@ async def test_unlock_leaves_the_task_the_applock_restored_alone(monkeypatch):
     """Field log 2026-10-16 (WhatsApp notification): the AppLock re-delivered the tapped conversation after the unlock, and the
     launcher start that followed (`am start -n .Main`, START_APP) reset the task to its home page."""
     _task_on_display(monkeypatch, {"7"})
-    adb, ev, daemon = _Adb([LOCK_FOCUS, APP_FOCUS]), _Events(), _Daemon()
+    adb, ev, daemon = _DumpAdb([LOCK_FOCUS, APP_FOCUS]), _Events(), _Daemon()
     sent = []
     sockets = SimpleNamespace(control=SimpleNamespace(send=lambda data: sent.append(data) or asyncio.sleep(0)))
 
@@ -378,7 +384,7 @@ async def test_unlock_leaves_the_task_the_applock_restored_alone(monkeypatch):
     ) is True
 
     assert daemon.reorder_calls == [("42", True)]       # raised by id, nothing started on the window's own display
-    assert [c for c in _starts(adb) if "--display 7" in c] == [] and sent == []
+    assert _starts(adb) == [] and sent == []            # …nor on the phone: that drew the lock's white page there (2026-12-23)
     assert ev.kinds() == ["app_lock_pending", "app_lock_resolved"]
 
 
@@ -462,4 +468,45 @@ async def test_an_unlock_whose_hand_over_fails_closes_the_overlay_with_a_retry_m
 
     assert await _run(adb, ev, timeout_s=5.0) is False
     assert ev.kinds() == ["app_lock_pending", "app_lock_cancelled"]
-    assert "Tekrar Dene" in dict(ev.emitted)["app_lock_cancelled"]["message"]
+    assert dict(ev.emitted)["app_lock_cancelled"]["reason"] == "handover_failed"
+
+
+# ---------------------------------------------------------------- one lock, one announcement, one state
+@pytest.mark.asyncio
+async def test_a_lock_the_watcher_already_announced_is_not_announced_again():
+    adb, ev = _DumpAdb([LOCK_FOCUS, APP_FOCUS]), _Events()
+    session = SimpleNamespace(applock="waiting", applock_waiters=0)
+
+    assert await _run(adb, ev, timeout_s=5.0, session=session) is True
+    assert ev.kinds() == ["app_lock_resolved"] and session.applock is None and session.applock_waiters == 0
+
+
+@pytest.mark.asyncio
+async def test_a_cancel_is_kept_on_the_session_so_the_next_lock_is_announced():
+    adb, ev = _Adb([LOCK_FOCUS, HOME_FOCUS]), _Events()
+    session = SimpleNamespace(applock=None, applock_waiters=0)
+    assert await _run(adb, ev, timeout_s=5.0, session=session) is False
+    assert session.applock == "cancelled"
+
+
+@pytest.mark.parametrize("how", [{"fresh": True}, {"on_phone": True}])
+@pytest.mark.asyncio
+async def test_asking_again_closes_the_old_lock_page_first_so_the_fingerprint_is_asked_anew(monkeypatch, how):
+    """Device log 2026-12-23 23:10:31: the fingerprint dialog had been dismissed; the start only raised the same page and asked nothing.
+    Another window's lock (display 8) is not ours to close."""
+    from app.device import daemon_registry
+
+    lock = "com.miui.securitycenter/com.miui.applicationlock.AppLockActivity"
+
+    class _Tops:
+        async def top_activities(self):
+            return [{"task": 5796, "display": 7, "visible": True, "top": lock}, {"task": 5800, "display": 8, "visible": True, "top": lock},
+                    {"task": 1, "display": 0, "visible": True, "top": "com.miui.home/.launcher.Launcher"}]
+
+    real_live = daemon_registry.live
+    monkeypatch.setattr(daemon_registry, "live", lambda cap: _Tops() if cap == "top_activities" else real_live(cap))
+    adb, ev = _Adb([LOCK_FOCUS, APP_FOCUS]), _Events()
+    assert await _run(adb, ev, timeout_s=5.0, **how) is True
+
+    assert [c for c in adb.calls if c.startswith("am stack remove")] == ["am stack remove 5796"]
+    assert adb.calls.index("am stack remove 5796") < next(i for i, c in enumerate(adb.calls) if c.startswith("am start"))

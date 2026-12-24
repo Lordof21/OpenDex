@@ -441,12 +441,15 @@ class OpenMixin:
     SEAMLESS_PREDICT_POLL_S = 1.5
     SEAMLESS_PREDICT_RECHECK_S = 6.0
 
-    async def retry_app_lock(self, window_id: str) -> bool:
+    APPLOCK_ON_PHONE_WAIT_S = 180.0            # typing a PIN takes longer than a fingerprint, and nothing else watches Display 0
+
+    async def retry_app_lock(self, window_id: str, *, on_phone: bool = False) -> bool:
         """AppLockOverlay's "Tekrar Dene" button: re-runs the up-to-15s
         unlock-wait sequence (see window_lifecycle_coordinator.wait_for_app_lock_unlock)
         for a window still stuck behind an OEM lock screen, instead of
         forcing the user to close and cold-relaunch the whole app after a
-        failed fingerprint/PIN attempt.
+        failed fingerprint/PIN attempt. ``on_phone``: the lock's page is shown on the phone's own screen instead (to type the PIN); the
+        app is not stopped and comes to the window once it is unlocked.
 
         Fire-and-forget, same as the initial coordinate_window_lifecycle
         call — deliberately NOT under self._lock, since that would block
@@ -465,6 +468,7 @@ class OpenMixin:
             session.applock_task.cancel()
         session.applock_task = asyncio.create_task(
             wait_for_app_lock_unlock(
+                session=session,
                 adb=self._adb,
                 events=self._events,
                 serial=self._serial,
@@ -477,7 +481,9 @@ class OpenMixin:
                 daemon=self._daemon_client,
                 is_alive=applock_alive_probe(self._sessions, window_id),
                 display_of=applock_display_probe(self._sessions, window_id),
-                fresh=True,
+                fresh=not on_phone,
+                on_phone=on_phone,
+                timeout_s=self.APPLOCK_ON_PHONE_WAIT_S if on_phone else 15.0,
             ),
             name=f"window-applock-retry-{window_id}",
         )

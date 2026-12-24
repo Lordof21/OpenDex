@@ -11,8 +11,8 @@ the window is confirmed gone or present again.
     display, or one left with just a launcher, means the app is gone.
   * a Workspace member (shared display): its own package must be there.
   * its package on the phone's display (0) is a handoff, not a close — HandoffManager's business.
-Exempt: internal pseudo-windows, frozen/minimized, handed off / parked, stealth phase, a running lifecycle or app-lock
-coordinator, and a grace period after every (re)placement (new server, new display, new member).
+Exempt: internal pseudo-windows, frozen/minimized, handed off / parked, stealth phase, a running lifecycle coordinator, an app
+lock that has not been answered, a task on its way into or out of the Workspace, and a grace period after every (re)placement (new server, new display, new member).
 
 Behaviour (ProjectSettings.app_closed_behavior): "close" closes the window; "badge" keeps it and lets the user
 reopen — reported once, and `window_app_restored` when the app is back. Workspace members always close (their slot
@@ -52,6 +52,13 @@ def app_present(tasks: list[dict[str, Any]], package: str, display_id: str, *, o
         # A task of unknown package counts as present: never close a window on missing information.
         return any(not is_launcher_package(t.get("package") or "") for t in on_display)
     return False
+
+
+def lock_unanswered(session: Any) -> bool:
+    """The app lock of this window waits for an answer (or for "ask again"): its app is not there because it is locked, not because it
+    was closed (field log 2026-12-23 22:51: a window opened from a notification was closed 8 s into the lock, and the app then
+    opened on the phone)."""
+    return bool(getattr(session, "applock_waiters", 0) or getattr(session, "applock", None))
 
 
 def _running(task: asyncio.Task | None) -> bool:
@@ -108,6 +115,8 @@ class AppPresenceMonitor:
             or (getattr(s, "back_protect_until", 0.0) > time.monotonic())
             or _running(getattr(s, "lifecycle_task", None))
             or _running(getattr(s, "applock_task", None))
+            or lock_unanswered(s)
+            or getattr(s, "teleporting", False) is True
             or (st.workspace_id == "eco" and self._is_parked(st.window_id))
         )
 

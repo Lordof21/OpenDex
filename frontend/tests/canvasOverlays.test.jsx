@@ -13,14 +13,15 @@ vi.mock('../src/lib/api.js', () => ({
 import { handleEvent } from '../src/events/eventStream.js';
 import { useWindowStore } from '../src/window/windowStore.js';
 import { useSystemStore } from '../src/state/systemStore.js';
-import AppLockOverlay, { APPLOCK_WAIT_S } from '../src/window/canvas-overlays/AppLockOverlay.jsx';
+import AppLockOverlay from '../src/window/canvas-overlays/AppLockOverlay.jsx';
+import PhoneLockedOverlay from '../src/window/canvas-overlays/PhoneLockedOverlay.jsx';
 import HandoffOverlay from '../src/window/canvas-overlays/HandoffOverlay.jsx';
 import FrozenOverlay from '../src/window/canvas-overlays/FrozenOverlay.jsx';
 import StealthPhaseOverlay from '../src/window/canvas-overlays/StealthPhaseOverlay.jsx';
 import AppClosedOverlay from '../src/window/canvas-overlays/AppClosedOverlay.jsx';
 import WaitingOverlay, { WAITING_HINT_AFTER_MS, WAITING_SHOW_AFTER_MS } from '../src/window/canvas-overlays/WaitingOverlay.jsx';
 import ParkedOnPhoneOverlay from '../src/window/canvas-overlays/ParkedOnPhoneOverlay.jsx';
-import { overlaySizeClass, useCountdown } from '../src/window/canvas-overlays/overlayKit.jsx';
+import { overlaySizeClass } from '../src/window/canvas-overlays/overlayKit.jsx';
 
 const rectOf = (width, height) => () => ({ width, height, top: 0, left: 0, right: width, bottom: height, x: 0, y: 0, toJSON: () => ({}) });
 let rectSpy;
@@ -55,59 +56,33 @@ describe('overlaySizeClass', () => {
   });
 });
 
-describe('useCountdown', () => {
-  it('gerçek süreden saniye saniye azalır ve resetKey ile baştan başlar', () => {
-    vi.useFakeTimers();
-    const { result, rerender } = renderHook(({ key }) => useCountdown(15, key), { initialProps: { key: 1 } });
-    expect(result.current).toBe(15);
-    act(() => { vi.advanceTimersByTime(3000); });
-    expect(result.current).toBe(12);
-    act(() => { vi.advanceTimersByTime(20_000); });
-    expect(result.current).toBe(0);                    // eksiye düşmez
-    rerender({ key: 2 });
-    expect(result.current).toBe(15);
-  });
-});
-
 describe('AppLockOverlay', () => {
-  const handlers = () => ({ onWakeDevice: vi.fn(), onRetryPrompt: vi.fn(), onReclaim: vi.fn(), onDismiss: vi.fn() });
+  const handlers = () => ({ onWakeDevice: vi.fn(), onRetryPrompt: vi.fn(), onReclaim: vi.fn(), onEnterOnPhone: vi.fn(), onDismiss: vi.fn() });
 
-  it('bekleme: nerede ve ne yapılacağı söylenir, sayaç tam süreden başlar, yeniden-iste yoktur', () => {
-    render(<AppLockOverlay phase="waiting" pkg="com.a" title="Uygulama A" since={1} {...handlers()} />);
+  it('bekleme: nerede ve ne yapılacağı söylenir; süre sınırı olmadığı için sayaç ve adım yoktur', () => {
+    render(<AppLockOverlay phase="waiting" pkg="com.a" title="Uygulama A" {...handlers()} />);
     const dialog = screen.getByRole('alertdialog');
     expect(dialog).toHaveAccessibleName('Kilidi telefonunda aç');
     expect(dialog).toHaveAccessibleDescription(/Uygulama A kilitli.*parmak izini/);
-    expect(screen.getByText(new RegExp(`${APPLOCK_WAIT_S} sn`))).toBeTruthy();
-    expect(screen.getByRole('list', { name: 'Kilit açma adımları' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Kilidi yeniden iste|Tekrar dene/ })).toBeNull();
+    expect(screen.queryByText(/\d+ sn/)).toBeNull();
+    expect(screen.queryByRole('list')).toBeNull();
     expect(screen.getByTestId('applock-overlay').dataset.phase).toBe('waiting');
   });
 
-  it('pencere açıkken yeniden sorulan kilit (dynamic): geri sayım ve aktarım adımları yoktur, eylemler durur', () => {
-    render(<AppLockOverlay phase="waiting" dynamic pkg="com.a" title="Uygulama A" since={1} {...handlers()} />);
-    expect(screen.getByRole('alertdialog')).toHaveAccessibleName('Kilidi telefonunda aç');
-    expect(screen.queryByText(new RegExp(`${APPLOCK_WAIT_S} sn`))).toBeNull();                  // backend süre aşımı beklemiyor: sayaç yalan olurdu
-    expect(screen.queryByRole('list', { name: 'Kilit açma adımları' })).toBeNull();            // "aktarılıyor" yok: uygulama zaten kendi ekranında
-    expect(screen.getByRole('button', { name: /Ekranı Uyandır/ })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Kilidi Açtım/ })).toBeTruthy();
-    expect(screen.getByTestId('applock-overlay').dataset.dynamic).toBe('true');
-  });
-
-  it('bekleme: ekranı uyandır / açtım-devam et / kapat eylemleri bağlıdır', async () => {
+  it('bekleme: yeniden iste / şifreyi telefonda gir / ekranı uyandır / kapat beklerken de vardır', async () => {
     const h = handlers();
-    render(<AppLockOverlay phase="waiting" pkg="com.a" since={1} {...h} />);
+    render(<AppLockOverlay phase="waiting" pkg="com.a" {...h} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Kilidi yeniden iste' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Şifreyi telefonda gir' }));
     fireEvent.click(screen.getByRole('button', { name: /Ekranı Uyandır/ }));
-    fireEvent.click(screen.getByRole('button', { name: /Kilidi Açtım/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Kapat' }));
     await act(async () => {});
-    expect(h.onWakeDevice).toHaveBeenCalledTimes(1);
-    expect(h.onReclaim).toHaveBeenCalledTimes(1);
-    expect(h.onDismiss).toHaveBeenCalledTimes(1);
+    for (const f of [h.onRetryPrompt, h.onEnterOnPhone, h.onWakeDevice, h.onDismiss]) expect(f).toHaveBeenCalledTimes(1);
   });
 
   it('iptal: birincil eylem kilidi yeniden istemek', async () => {
     const h = handlers();
-    render(<AppLockOverlay phase="cancelled" pkg="com.a" since={2} {...h} />);
+    render(<AppLockOverlay phase="cancelled" pkg="com.a" {...h} />);
     expect(screen.getByRole('alertdialog')).toHaveAccessibleName('Kilit iptal edildi');
     fireEvent.click(screen.getByRole('button', { name: 'Kilidi yeniden iste' }));
     await act(async () => {});
@@ -117,7 +92,7 @@ describe('AppLockOverlay', () => {
 
   it('zaman aşımı: "Tekrar dene"', async () => {
     const h = handlers();
-    render(<AppLockOverlay phase="timeout" pkg="com.a" since={3} {...h} />);
+    render(<AppLockOverlay phase="timeout" pkg="com.a" {...h} />);
     expect(screen.getByRole('alertdialog')).toHaveAccessibleName('Kilit zamanında açılmadı');
     fireEvent.click(screen.getByRole('button', { name: 'Tekrar dene' }));
     await act(async () => {});
@@ -127,7 +102,7 @@ describe('AppLockOverlay', () => {
   it('küçük pencerede açıklama, adımlar ve ikincil eylem düşer; kapat yalnız simgedir; birincil eylem kalır', () => {
     sizedAs(260, 180);
     const h = handlers();
-    render(<AppLockOverlay phase="cancelled" pkg="com.a" since={4} {...h} />);
+    render(<AppLockOverlay phase="cancelled" pkg="com.a" {...h} />);
     expect(screen.getByTestId('applock-overlay').dataset.overlaySize).toBe('xs');
     expect(screen.queryByText(/Telefonda kilit ekranı kapatıldı/)).toBeNull();
     expect(screen.getByRole('button', { name: 'Kilidi yeniden iste' })).toBeTruthy();
@@ -140,7 +115,7 @@ describe('AppLockOverlay', () => {
     const parentDown = vi.fn();
     render(
       <div onClick={parentClick} onPointerDown={parentDown}>
-        <AppLockOverlay phase="waiting" pkg="com.a" since={1} {...handlers()} />
+        <AppLockOverlay phase="waiting" pkg="com.a" {...handlers()} />
       </div>,
     );
     fireEvent.click(screen.getByTestId('applock-overlay'));
@@ -271,8 +246,6 @@ describe('kilit evresi olaylardan store\'a geçer', () => {
   it('pending → waiting (+since); cancelled / timeout → kendi evresi; resolved → temizlenir', () => {
     handleEvent({ type: 'app_lock_pending', payload: { window_id: 'w1', package: 'com.a', message: 'x' } });
     expect(win()).toMatchObject({ appLockPending: true, appLockPhase: 'waiting' });
-    const first = win().appLockSince;
-    expect(first).toBeGreaterThan(0);
 
     handleEvent({ type: 'app_lock_cancelled', payload: { window_id: 'w1', package: 'com.a' } });
     expect(win()).toMatchObject({ appLockPending: true, appLockPhase: 'cancelled' });
@@ -280,30 +253,46 @@ describe('kilit evresi olaylardan store\'a geçer', () => {
     handleEvent({ type: 'app_lock_timeout', payload: { window_id: 'w1', package: 'com.a' } });
     expect(win()).toMatchObject({ appLockPending: true, appLockPhase: 'timeout' });
 
-    handleEvent({ type: 'app_lock_pending', payload: { window_id: 'w1', package: 'com.a' } });   // "tekrar dene": yeni bekleme, yeni sayaç
+    handleEvent({ type: 'app_lock_pending', payload: { window_id: 'w1', package: 'com.a' } });   // "tekrar dene": yeni bekleme
     expect(win()).toMatchObject({ appLockPhase: 'waiting' });
-    expect(win().appLockSince).toBeGreaterThanOrEqual(first);
 
     handleEvent({ type: 'app_lock_resolved', payload: { window_id: 'w1', package: 'com.a' } });
     expect(win().appLockPending).toBe(false);
   });
 
-  it('dynamic kilit: katman geri sayımsız açılır; açılınca "pencereye aktarılıyor" bildirimi çıkmaz', () => {
+  it('uygulama pencerenin kendi ekranında açılınca (dynamic) "pencereye aktarılıyor" bildirimi çıkmaz', () => {
     const toasts = [];
     const spy = vi.spyOn(useSystemStore.getState(), 'pushToast').mockImplementation((m) => toasts.push(m));
     handleEvent({ type: 'app_lock_pending', payload: { window_id: 'w1', package: 'com.a', message: 'kilit', dynamic: true } });
-    expect(win()).toMatchObject({ appLockPending: true, appLockPhase: 'waiting', appLockDynamic: true });
+    expect(win()).toMatchObject({ appLockPending: true, appLockPhase: 'waiting' });
 
     const before = toasts.length;
     handleEvent({ type: 'app_lock_resolved', payload: { window_id: 'w1', package: 'com.a', dynamic: true } });
     expect(win().appLockPending).toBe(false);
-    expect(win().appLockDynamic).toBe(false);
     expect(toasts.length).toBe(before);                               // aktarılacak bir şey yok
     spy.mockRestore();
   });
+});
 
-  it('açılıştaki (dynamic olmayan) kilit eskisi gibi sayaçlıdır', () => {
-    handleEvent({ type: 'app_lock_pending', payload: { window_id: 'w1', package: 'com.a', message: 'x' } });
-    expect(win().appLockDynamic).toBe(false);
+describe('PhoneLockedOverlay', () => {
+  it('siyah görüntünün nedenini söyler; ekranı uyandırır, istenirse kapanır', async () => {
+    const onWakeDevice = vi.fn();
+    render(<PhoneLockedOverlay onWakeDevice={onWakeDevice} />);
+    expect(screen.getByRole('status')).toHaveAccessibleName('Telefonun kilitli');
+    fireEvent.click(screen.getByRole('button', { name: /Ekranı Uyandır/ }));
+    await act(async () => {});
+    expect(onWakeDevice).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Kapat' }));
+    expect(screen.queryByTestId('phone-locked-overlay')).toBeNull();
+  });
+
+  it('durum telefonun ittiği olaydan gelir; bağlantı kopunca kilitli kalmaz', () => {
+    const locked = () => useSystemStore.getState().hardwareStates.phone_locked;
+    handleEvent({ type: 'device_states_update', payload: { ok: true, states: { wifi: true, phone_locked: true } } });
+    expect(locked()).toBe(true);
+    handleEvent({ type: 'device_states_update', payload: { states: { screen_on: true } } });   // another part of the state changed
+    expect(locked()).toBe(true);
+    handleEvent({ type: 'device_lost', payload: { reason: 'transport' } });
+    expect(locked()).toBe(false);
   });
 });

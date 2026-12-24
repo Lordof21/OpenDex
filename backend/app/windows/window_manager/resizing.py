@@ -16,6 +16,7 @@ from .. import web_reload
 from ..density_reconciler import RefreshOutcome
 from ..display_ids import is_virtual_display_id, known_display_id
 from ..encoder_stress_test import run_encoder_stress_test
+from ..app_presence import lock_unanswered
 from ..app_restart import AppRestartOutcome, restart_app
 from ..cdp_refresh import (
     capture_window_place,
@@ -228,8 +229,8 @@ class ResizeLaunchMixin:
         it lands on the app's main page ("returns to the home page"). So the intent is sent only when the app has no
         task on this window's display (the user closed it inside the window, or it never started). When that cannot be
         told (the display id is not known yet), the old behaviour stays. A held package (hold_launch) is never launched."""
-        if self._launch_is_held(session.state.package):
-            return
+        if self._launch_is_held(session.state.package) or lock_unanswered(session):
+            return  # a locked app is started by its lock; START_APP here would pull a lock that was sent to the phone back again
         window_id = session.state.window_id
         if window_id in self._launch_checks:
             return  # the same click's other focus call is already asking (one click arrived as two focus requests)

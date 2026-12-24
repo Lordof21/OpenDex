@@ -68,6 +68,7 @@ class RestartAppRequest(BaseModel):
 
 class RetryAppLockRequest(BaseModel):
     window_id: str
+    on_phone: bool = False   # show the lock's page on the phone's own screen (to type the PIN) instead of asking afresh
 
 
 class AdoptPhoneAppRequest(BaseModel):
@@ -231,7 +232,7 @@ async def retry_app_lock(body: RetryAppLockRequest, ctx: AppContextDep):
     avoids forcing the user to close and cold-relaunch the app after a
     failed fingerprint/PIN attempt."""
     log.info("[Window:APPLOCK_RETRY 🔓] win=%s kilit açma tekrar deneniyor", body.window_id)
-    ok = await ctx.window_manager.retry_app_lock(body.window_id)
+    ok = await ctx.window_manager.retry_app_lock(body.window_id, on_phone=body.on_phone)
     return {"ok": ok}
 
 

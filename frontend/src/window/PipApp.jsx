@@ -92,6 +92,7 @@ export default function PipApp({ winId }) {
           const overlays = takeOverlayState(winId);   // what the desktop's window already showed (lock prompt, on the phone, closed there)
           const saved = getSavedAppGeometry(found.package);
 
+          if (found.app_lock_enabled != null) useWindowStore.getState().setAppLockEnabled(found.package, found.app_lock_enabled);
           useWindowStore.setState((s) => {
             if (s.windows.some((w) => w.id === winId)) return s;
             return {

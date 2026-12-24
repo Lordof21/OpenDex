@@ -99,6 +99,7 @@ class WindowManager(
         # none found) for standalone windows, and the Workspace members parked alongside.
         self._switch_windows: dict[str, str | None] | None = None
         self._switch_workspace: list[str] = []
+        self._heal_members: list[str] = []   # Workspace members a link heal still owes a return (healing.py)
         # async () -> bool (ConnectionSupervisor.link_dropped), set by set_link_probe; None: nothing watches the link.
         self._link_probe: Callable[[], Awaitable[bool]] | None = None
 
@@ -157,6 +158,7 @@ class WindowManager(
             density=self._density,
             resize_display=self._resize_display_for_handoff,
         )
+        self._density.page_keeper = self._handoff.playback   # a paused video whose process the settle restarts is reopened
         # Apps parked on the phone by an X on their window are refreshed when the user opens them there (parked_apps.py).
         self._parked_apps = ParkedAppRefresher(
             adb, events, self._density,

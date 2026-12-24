@@ -118,11 +118,10 @@ describe('WorkspacePipApp', () => {
   it('Hub Workspace\'in kendi Hub\'ıdır: pencere eylemleri var, akış/ekran eylemleri yok', async () => {
     await mount();
     fireEvent.click(await screen.findByLabelText('Pencere Hub ayarları'));
-    expect(await screen.findByText('Tam ekran')).toBeInTheDocument();
-    expect(screen.getByText('Üstte tut')).toBeInTheDocument();
-    for (const label of ['Görüntü ölçeği', 'Dinamik DP', 'Ayrı PiP', "Workspace'e gönder"]) {
-      expect(screen.queryByText(label), label).toBeNull();
-    }
+    expect(await screen.findByTestId('hub-fullscreen')).toBeInTheDocument();
+    expect(screen.getByTestId('hub-top')).toBeInTheDocument();
+    expect(screen.queryByTestId('hub-more')).toBeNull();
+    for (const id of ['hub-fit', 'hub-dynamic-dp', 'hub-pip', 'hub-send']) expect(screen.queryByTestId(id), id).toBeNull();
   });
 
   it('başlık kipi "hover" ise başlık görüntünün ÜSTÜNE biner (hızlı üst kenar hareketiyle iner); sabitse kendi satırıdır', async () => {

@@ -308,19 +308,20 @@ describe('Hub varyantı', () => {
   const handlers = { onFitMode: () => {}, onDynamicDp: () => {}, onPip: () => {}, onSend: () => {} };
 
   it('video penceresinde tüm eylemler vardır', () => {
-    const { queryByText } = render(<HubPanel {...handlers} />);
-    for (const label of ['Ölçek', 'Dinamik DP', 'Ayrı PiP', "Workspace'e gönder", 'Tam ekran', 'Üstte tut']) {
-      expect(queryByText(label), label).not.toBeNull();
+    const { queryByTestId } = render(<HubPanel {...handlers} />);
+    for (const id of ['hub-fit', 'hub-dynamic-dp', 'hub-pip', 'hub-send', 'hub-fullscreen', 'hub-top']) {
+      expect(queryByTestId(id), id).not.toBeNull();
     }
   });
 
   it('kırpma penceresinde video/akış eylemleri gizlenir; pencere eylemleri kalır', () => {
-    const { queryByText } = render(<HubPanel variant="workspace-crop" {...handlers} />);
-    for (const label of ['Ölçek', 'Dinamik DP', 'Ayrı PiP', "Workspace'e gönder"]) {
-      expect(queryByText(label), label).toBeNull();
+    const { queryByTestId } = render(<HubPanel variant="workspace-crop" {...handlers} />);
+    expect(queryByTestId('hub-more')).toBeNull();
+    for (const id of ['hub-fit', 'hub-dynamic-dp', 'hub-pip', 'hub-send']) {
+      expect(queryByTestId(id), id).toBeNull();
     }
-    for (const label of ['Tam ekran', 'Üstte tut']) {
-      expect(queryByText(label), label).not.toBeNull();
+    for (const id of ['hub-fullscreen', 'hub-top']) {
+      expect(queryByTestId(id), id).not.toBeNull();
     }
   });
 });

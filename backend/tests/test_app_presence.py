@@ -203,6 +203,18 @@ async def test_a_running_lifecycle_or_app_lock_coordinator_is_exempt():
     s.applock_task.cancel()
 
 
+@pytest.mark.parametrize("lock", [{"applock_waiters": 1}, {"applock": "waiting"}, {"applock": "cancelled"}, {"applock": "timeout"}])
+async def test_a_window_whose_app_lock_is_unanswered_is_not_closed(lock):
+    """Field log 2026-12-23 22:51:53: the lock stood on the phone, the window's display was empty, the window was closed as "closed on
+    the phone" — and the app opened on the phone after the unlock."""
+    s = _session()
+    vars(s).update(lock)
+    h = Harness({"w1": s})
+    for _ in range(12):
+        await h.snapshot([HOME])
+    h.close.assert_not_awaited()
+
+
 async def test_a_new_placement_gets_a_grace_period():
     """Freshly opened (or just unfrozen: a new server) — the app may not be on the display yet."""
     s = _session()
@@ -301,3 +313,20 @@ async def test_an_app_closed_during_the_grace_is_looked_for_again_when_the_grace
     h.close.assert_awaited_once_with("w1")
     assert answered, "no snapshot was asked for after the grace"
     await h.monitor.shutdown()
+
+
+async def test_a_window_on_its_way_into_the_workspace_is_not_judged():
+    """Field log 2026-12-24 00:19:18: the move took 4 s, the session still named the display the task had left, and three snapshots later
+    the window was closed as "closed on the phone"."""
+    s = _session()
+    h = Harness({"w1": s})
+    await h.settle_placement([HOME, ON_VD])
+    s.teleporting = True
+    for _ in range(6):
+        await h.snapshot([HOME, {"id": 5, "display": 30, "package": PKG}])
+    h.close.assert_not_awaited()
+    s.teleporting = False
+    await h.settle_placement([HOME])                 # a fresh grace, then the normal verdict again
+    for _ in range(4):
+        await h.snapshot([HOME])
+    h.close.assert_awaited_once_with("w1")

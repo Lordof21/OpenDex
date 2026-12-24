@@ -44,6 +44,8 @@ const openHub = (win) => {
   render(<Live id={win.id} />);
   fireEvent.click(screen.getByLabelText('Pencere Hub ayarları'));
 };
+/** What does not fit in the Hub's row is behind "Diğer", in the same row. */
+const showRest = () => { const more = screen.queryByTestId('hub-more'); if (more) fireEvent.click(more); };
 const toasts = () => (useSystemStore.getState().toasts || []).map((t) => (typeof t === 'string' ? t : t.message ?? t.text));
 
 let pushToast;
@@ -59,13 +61,16 @@ afterEach(cleanup);
 describe('Hub: "Uygulamayı yeniden başlat" görünürlüğü', () => {
   it('uygulaması olan video penceresinde görünür', () => {
     openHub(VIDEO);
-    expect(screen.getByText('Uygulamayı yeniden başlat')).toBeInTheDocument();
+    showRest();
+    expect(screen.getByRole('button', { name: 'Uygulamayı yeniden başlat' })).toBeInTheDocument();
   });
 
   it('akışı olmayan pencerelerde (Workspace kabı, DeX kırpma, ayna) hiç yok', () => {
     for (const win of [ECO, CROP, MIRROR]) {
       openHub(win);
-      expect(screen.queryByText('Uygulamayı yeniden başlat'), win.id).toBeNull();
+      expect(screen.queryByTestId('hub-restart'), win.id).toBeNull();
+      showRest();
+      expect(screen.queryByTestId('hub-restart'), win.id).toBeNull();
       cleanup();
     }
   });
@@ -76,7 +81,8 @@ describe('Hub: "Uygulamayı yeniden başlat" eylemi', () => {
     api.post.mockResolvedValueOnce({ ok: true, window_id: 'w1', action: 'restarted' });
     openHub(VIDEO);
 
-    fireEvent.click(screen.getByText('Uygulamayı yeniden başlat'));
+    showRest();
+    fireEvent.click(screen.getByTestId('hub-restart'));
 
     await waitFor(() => expect(pushToast).toHaveBeenCalledWith(restartDoneToast({ action: 'restarted' })));
     expect(api.post).toHaveBeenCalledWith('/api/windows/restart-app', { window_id: 'w1' });
@@ -90,10 +96,10 @@ describe('Hub: "Uygulamayı yeniden başlat" eylemi', () => {
     api.post.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
     openHub(VIDEO);
 
-    fireEvent.click(screen.getByText('Uygulamayı yeniden başlat'));
+    showRest();
+    fireEvent.click(screen.getByTestId('hub-restart'));
 
-    const busy = await screen.findByText('Yeniden başlatılıyor…');
-    const button = busy.closest('button');
+    const button = await screen.findByRole('button', { name: 'Yeniden başlatılıyor…' });
     expect(button).toBeDisabled();
     fireEvent.click(button);
     fireEvent.click(button);
@@ -108,14 +114,17 @@ describe('Hub: "Uygulamayı yeniden başlat" eylemi', () => {
     api.post.mockRejectedValueOnce(refusal);
     openHub(VIDEO);
 
-    fireEvent.click(screen.getByText('Uygulamayı yeniden başlat'));
+    showRest();
+    fireEvent.click(screen.getByTestId('hub-restart'));
 
     await waitFor(() => expect(pushToast).toHaveBeenCalledWith(restartFailedToast(refusal)));
     expect(pushToast.mock.calls[0][0]).toContain('Pencere şu an bağlı değil.');
 
     // Hub kapandı, yeniden açılınca düğme tekrar kullanılabilir.
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: "Pencere Hub'ı" })).toBeNull());
     fireEvent.click(screen.getByLabelText('Pencere Hub ayarları'));
-    expect(screen.getByText('Uygulamayı yeniden başlat').closest('button')).not.toBeDisabled();
+    showRest();
+    expect(screen.getByTestId('hub-restart')).not.toBeDisabled();
   });
 });
 

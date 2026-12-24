@@ -48,6 +48,9 @@ class WindowState(BaseModel):
     # yeniden kurar. None: henüz bilinmiyor (görev kimliği bulunana kadar arka planda hesaplanır) — bkz.
     # handoff_manager.HandoffManager.predict_seamless_handoff.
     seamless_handoff: bool | None = None
+    # The user keeps this app behind the phone's own app lock: after the phone's screen lock it asks again, so the window waits for the
+    # phone. None: not known (another maker, an older daemon). windows/applock_watcher.py.
+    app_lock_enabled: bool | None = None
 
     @computed_field  # type: ignore[prop-decorator]
     @property

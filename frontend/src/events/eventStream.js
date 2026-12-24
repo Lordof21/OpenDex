@@ -5,6 +5,7 @@
 import { api, wsUrl } from '../lib/api.js';
 import { useWindowStore } from '../window/windowStore.js';
 import { useSystemStore, registerEventSender } from '../state/systemStore.js';
+import { applyPairingState } from '../wireless/pairingStore.js';
 import { applyDeviceState, syncDeviceState } from '../wireless/deviceState.js';
 
 import { useNotificationStore } from '../state/notificationStore.js';
@@ -65,6 +66,7 @@ function notifyEventListeners(event) {
 const FLOW_EVENT_CATEGORY = {
   app_lock_pending: 'applock',
   app_lock_resolved: 'applock',
+  window_app_lock: 'applock',
   app_lock_timeout: 'applock',
   app_lock_cancelled: 'applock',
   app_handoff_to_phone: 'handoff',
@@ -227,7 +229,7 @@ export function handleEvent(event) {
         systemStore.setConnectionState('reconnecting');
       }
       // Panel state cannot be known while the phone is unreachable; reconnect re-reads it.
-      systemStore.setHardwareStates({ screen_on: null });
+      systemStore.setHardwareStates({ screen_on: null, phone_locked: false });
       // Medya: bekleyen kapak/doğrulama zamanlayıcıları ve sıra sayacı sıfırlanır (yeniden bağlanınca daemon yeni epoch ile başlar).
       notificationStore.resetMediaSync?.();
       break;
@@ -267,6 +269,9 @@ export function handleEvent(event) {
       // Bringing a session up failed and was undone; the backend retries by itself (growing pauses).
       systemStore.pushToast(t('events.telefona_baglanilamadi_yeniden'));
       break;
+    case 'pairing_state':
+      applyPairingState(event.payload);
+      break;
     case 'devices_changed':
       applyDeviceState(event.payload);
       break;
@@ -282,16 +287,14 @@ export function handleEvent(event) {
       );
       break;
     case 'app_lock_pending': {
-      // `dynamic`: pencere açıkken yeniden sorulan kilit (backend/app/windows/applock_watcher.py) — geri sayım yok.
-      const dynamic = Boolean(event.payload?.dynamic);
       const target = event.payload?.window_id || event.payload?.package;
       if (target) {
-        windowStore.setAppLock(target, true, event.payload.message, 'waiting', dynamic);
+        windowStore.setAppLock(target, true, t('events.uygulama_kilitli_lutfen'), 'waiting');
         if (event.payload?.package && target !== event.payload.package) {
-          windowStore.setAppLock(event.payload.package, true, event.payload.message, 'waiting', dynamic);
+          windowStore.setAppLock(event.payload.package, true, t('events.uygulama_kilitli_lutfen'), 'waiting');
         }
       }
-      systemStore.pushToast(event.payload.message || t('events.uygulama_kilitli_lutfen'));
+      systemStore.pushToast(t('events.uygulama_kilitli_lutfen'));
       break;
     }
     case 'app_lock_resolved': {
@@ -302,19 +305,21 @@ export function handleEvent(event) {
           windowStore.setAppLock(event.payload.package, false);
         }
       }
-      // Pencere açıkken açılan kilitte aktarılacak bir şey yok (uygulama zaten kendi ekranında): "aktarılıyor" denmez.
+      // `dynamic`: uygulama pencerenin kendi ekranında açıldı, aktarılacak bir şey yok: "aktarılıyor" denmez.
       if (!event.payload?.dynamic) systemStore.pushToast(t('events.kilit_acildi_pencereye_aktariliyor'));
       break;
     }
+    // Is this window's app behind the phone's app lock (asked when the phone's screen lock comes up)? Only such a window waits for the phone.
+    case 'window_app_lock':
+      windowStore.setAppLockEnabled(event.payload?.package, event.payload?.enabled === true);
+      break;
     case 'app_lock_timeout': {
       // Overlay'i KAPATMIYORUZ: kullanıcı hâlâ parmak izini okutmaya
       // çalışıyor olabilir. "Tekrar Dene" butonuyla yeniden 15sn'lik
       // bekleme başlatabilir ya da "Kapat"a basarak kendi çıkabilir
       //.
       const target = event.payload?.window_id || event.payload?.package;
-      const timeoutMessage =
-        event.payload.message ||
-        t('events.kilit_acma_zaman_asimina_ugradi');
+      const timeoutMessage = t('events.kilit_acma_zaman_asimina_ugradi');
       if (target) {
         windowStore.setAppLock(target, true, timeoutMessage, 'timeout');
         if (event.payload?.package && target !== event.payload.package) {
@@ -328,9 +333,7 @@ export function handleEvent(event) {
       // Kullanıcı kilidi jestle / ana ekranla İPTAL etti (açmadı). Overlay AÇIK kalır: "Tekrar Dene"
       // uygulamayı taze başlatıp kilidi yeniden sorar. ("Kilit açıldı" DENMEZ.)
       const target = event.payload?.window_id || event.payload?.package;
-      const cancelMessage =
-        event.payload?.message ||
-        t('events.kilit_iptal_edildi_uygulamayi_acmak');
+      const cancelMessage = t(event.payload?.reason === 'handover_failed' ? 'events.kilit_acildi_alinamadi' : 'events.kilit_iptal_edildi_uygulamayi_acmak');
       if (target) {
         windowStore.setAppLock(target, true, cancelMessage, 'cancelled');
         if (event.payload?.package && target !== event.payload.package) {
@@ -342,8 +345,9 @@ export function handleEvent(event) {
     }
     case 'app_handoff_to_phone':
       if (event.payload?.package || event.payload?.window_id) {
-        windowStore.setHandoff(event.payload.window_id || event.payload.package, true, event.payload.message);
+        windowStore.setHandoff(event.payload.window_id || event.payload.package, true);
       }
+      if (event.payload?.relaunched) systemStore.pushToast(t('events.telefonda_yeniden_baslatildi'));
       break;
     case 'window_app_closed':
       windowStore.onAppClosedOnPhone(event.payload || {});
@@ -420,6 +424,7 @@ export function connectEventStream() {
       systemStore.fetchHardwareStates();
       systemStore.fetchVolumeStreams();
     }
+    if (isPipWebview()) useSystemStore.getState().fetchHardwareStates();   // is the phone locked? (its windows are black then)
     // Audio events missed while the stream was down (a window closed, a route changed) — re-read the whole state.
     if (!isOwnAppWebview()) useAudioMixerStore.getState().refresh();
   };

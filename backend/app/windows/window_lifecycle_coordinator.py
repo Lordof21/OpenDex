@@ -29,7 +29,6 @@ from typing import TYPE_CHECKING, Any, Callable
 from ..device import android_shell, device_queries
 from ..device.adb import Adb
 from ..events import EventBus
-from .applock_watcher import CANCELLED_MESSAGE, PENDING_MESSAGE
 from .scrcpy_launcher import ScrcpyServer, ScrcpySockets, serialize_start_app
 from .display_ids import is_virtual_display_id
 from .task_movement import move_task_to_display
@@ -83,8 +82,21 @@ def applock_display_probe(sessions: dict[str, "WindowSession"], win_id: str) -> 
     return current
 
 
-async def wait_for_app_lock_unlock(
+async def wait_for_app_lock_unlock(*, session: Any = None, **kwargs: Any) -> bool:
+    """`_wait_for_unlock` with its place on the window's session: while it runs AppLockWatcher stays out of it and AppPresence does not
+    take the missing app for a closed one, and the outcome stays readable there (`WindowSession.applock`)."""
+    if session is None:
+        return await _wait_for_unlock(**kwargs)
+    session.applock_waiters = getattr(session, "applock_waiters", 0) + 1
+    try:
+        return await _wait_for_unlock(session=session, **kwargs)
+    finally:
+        session.applock_waiters -= 1
+
+
+async def _wait_for_unlock(
     *,
+    session: Any = None,
     adb: Adb,
     events: EventBus,
     serial: str,
@@ -98,10 +110,10 @@ async def wait_for_app_lock_unlock(
     timeout_s: float = 15.0,
     is_alive: Callable[[], bool] | None = None,
     fresh: bool = False,
+    on_phone: bool = False,
     display_of: Callable[[], str | None] | None = None,
 ) -> bool:
-    """Wakes the phone, launches the app on Display 0 so AppLock owns the screen, then watches
-    (up to ``timeout_s``) what the user does on the physical phone. Sonuç bir DURUM MAKİNESİdir:
+    """Wakes the phone and watches (up to ``timeout_s``) how the lock is answered. Sonuç bir DURUM MAKİNESİdir:
 
     ==========  ===============================================  ==========================
     Odak        Anlamı                                           Sonuç
@@ -110,12 +122,17 @@ async def wait_for_app_lock_unlock(
     hedef uygulama kilit açıldı                                    ``app_lock_resolved``
     başka (ana ekran…) kilit iptal edildi (jest / geri)            ``app_lock_cancelled``
     —           pencere kapandı / yeni "Tekrar dene" başladı       SESSİZ çıkış (bildirim YOK)
-    —           süre doldu                                         ``app_lock_timeout``
+    —           süre doldu, kilit pencerede duruyor                SESSİZ çıkış: AppLockWatcher izler
+    —           süre doldu, kilit pencerede değil                  ``app_lock_timeout``
     ==========  ===============================================  ==========================
 
     Odak telefonun genelidir; "başka" görülünce pencerenin KENDİ ekranına da bakılır: kilit orada hâlâ duruyorsa beklemeye
     devam, uygulama oradaysa açıldı (alan günlüğü 2026-12-13: odak Display 0'daki ana ekrana geçti, kilit display 84'te
     bekliyordu, bekleyici iki kez yanlışlıkla "iptal" dedi).
+
+    The lock stays on the WINDOW's display: the phone then asks for the fingerprint in its own small dialog and the app opens in
+    the window by itself. It used to be started on Display 0 as well, which pulled the lock's full (white) page onto the phone's
+    screen (field log 2026-12-23 22:51). ``on_phone=True`` does that on request: the page is where a PIN can be typed.
 
     ``fresh=True`` ("Tekrar dene"): uygulama önce ZORLA DURDURULUR. Kilidi jestle iptal ettiyseniz görev
     telefonda arka planda yaşar; yeniden başlatma niyeti onu OEM kilidi TETİKLEMEDEN öne alabilir. Taze
@@ -135,6 +152,13 @@ async def wait_for_app_lock_unlock(
     alive = is_alive or (lambda: True)
     loop = asyncio.get_event_loop()
 
+    def note(state: str | None) -> None:
+        if session is not None:
+            session.applock = state
+
+    def window_display() -> str:
+        return str((display_of() if display_of is not None else None) or disp_id)
+
     with contextlib.suppress(Exception):
         await adb.shell("input keyevent KEYCODE_WAKEUP", serial=serial, timeout_s=1.0)
 
@@ -146,28 +170,42 @@ async def wait_for_app_lock_unlock(
         if not alive():
             return False
 
-    await events.emit(
-        "app_lock_pending",
-        package=pkg_name,
-        window_id=win_id,
-        display_id=str(disp_id),
-        message=PENDING_MESSAGE,
-    )
+    if fresh or on_phone:
+        with contextlib.suppress(Exception):
+            if await device_queries.close_app_lock(adb, serial, {window_display(), "0"}):
+                wlog.info("🔁 [KİLİT: YENİDEN İSTE] eski kilit sayfası kapatıldı; yenisi parmak izini yeniden soracak")
+
+    # The watcher may have announced this very lock a moment ago (its event comes first): one lock is announced once.
+    if getattr(session, "applock", None) != "waiting":
+        note("waiting")
+        await events.emit(
+            "app_lock_pending",
+            package=pkg_name,
+            window_id=win_id,
+            display_id=str(disp_id),
+        )
 
     if fresh:
         # The retry starts the app where its window is: the lock asks there, as it did the first time.
-        target = (display_of() if display_of is not None else None) or disp_id
+        target = window_display()
         try:
             # Full screen, as the window's display shows it (a VD start may otherwise come up as a small freeform window).
             out = await android_shell.bring_to_front(adb, serial, pkg_name, target, windowing_mode=1, timeout_s=3.0)
             wlog.info("🔁 [KİLİT: YENİDEN İSTE] %s Display %s üzerinde taze başlatıldı (%s)", pkg_name, target, (out or "").strip()[:120])
         except Exception as exc:  # noqa: BLE001 — the watch below still decides; the user is told by its outcome
             wlog.warning("🔁 [KİLİT: YENİDEN İSTE] %s Display %s üzerinde başlatılamadı: %s", pkg_name, target, exc)
-    else:
-        # (Re)launch on Display 0 so AppLock definitely owns Display 0. Not with `monkey`: when it finishes it releases the phone's
-        # rotation lock (WindowManager.thawRotation), which switched the user's auto-rotate on after every such start (device log 2026-12-20).
+    elif on_phone:
+        # Not with `monkey`: when it finishes it releases the phone's rotation lock (WindowManager.thawRotation), which switched the
+        # user's auto-rotate on after every such start (device log 2026-12-20).
+        wlog.info("📱 [KİLİT: TELEFONDA] %s için kilit sayfası telefon ekranına alınıyor (şifre girişi)", pkg_name)
         with contextlib.suppress(Exception):
             await android_shell.bring_to_front(adb, serial, pkg_name, 0, windowing_mode=1, timeout_s=3.0)
+    else:
+        # Asked somewhere else (the app was already on the phone)? Then bring it to the window; a lock that is up there is left alone.
+        with contextlib.suppress(Exception):
+            target = window_display()
+            if await device_queries.lock_state_on_display(adb, serial, target, pkg_name, timeout_s=1.5) is None:
+                await android_shell.bring_to_front(adb, serial, pkg_name, target, windowing_mode=1, timeout_s=3.0)
     # Without the lock seen yet, "the lock went away" is only believed after this long: a force-stopped app starts cold.
     unseen_grace_s = 6.0 if fresh else 4.0
 
@@ -215,6 +253,12 @@ async def wait_for_app_lock_unlock(
                     if on_display is not None:
                         state = on_display
                         curr_focus = f"{curr_focus.strip()} (Display {here}: {on_display})"
+            if state == "other" and on_phone:
+                # Asked on the phone: its page may stand behind something else for a moment (a call, the notification shade, the home
+                # screen). As long as it is there the user can still answer it.
+                with contextlib.suppress(Exception):
+                    if await device_queries.app_lock_page_on(adb, serial, "0"):
+                        state = "locked"
         wlog.debug("[KİLİT: YOKLAMA] %s odak=%s durum=%s", pkg_name, curr_focus.strip()[:120], state)
         if state != last_state:
             wlog.info(
@@ -240,6 +284,16 @@ async def wait_for_app_lock_unlock(
     if not alive():
         return False
 
+    if outcome == "timeout" and not on_phone:
+        on_display = None
+        with contextlib.suppress(Exception):
+            on_display = await device_queries.lock_state_on_display(adb, serial, window_display(), pkg_name, timeout_s=1.5)
+        if on_display == "locked":
+            wlog.info("🔒 [KİLİT: BEKLİYOR] %s kilidi pencerede duruyor — bundan sonrasını olaylar izliyor", pkg_name)
+            return False
+        if on_display == "unlocked":
+            outcome = "unlocked"
+
     if outcome == "unlocked":
         # After a successful unlock the OEM AppLock hands the ORIGINAL intent back to the app by itself — the conversation of
         # the notification that was tapped, a deep link — so the task already stands where the user wanted. Starting the
@@ -248,7 +302,8 @@ async def wait_for_app_lock_unlock(
         # id; the launcher start remains for the case where the app has no task at all.
         # The window may stand on ANOTHER display than the one this waiter started with: unlocking restarts the phone's adbd and
         # the supervisor rebuilds the window on a new virtual display (field log 2026-10-16: 76 → 77).
-        disp_id = (display_of() if display_of is not None else None) or disp_id
+        disp_id = window_display()
+        on_target = False
         try:
             target_display = str(disp_id)
             target_task_id = await find_task_id_for_package(adb, pkg_name, display_id=target_display, serial=serial)
@@ -291,28 +346,31 @@ async def wait_for_app_lock_unlock(
         except Exception as exc:  # noqa: BLE001 — the overlay must never be left waiting on a verdict that will not come
             wlog.warning("⚠️ [KİLİT: AÇILDI AMA DEVİR BAŞARISIZ] %s: %s", pkg_name, exc)
             if alive():
+                note("cancelled")
                 await events.emit(
                     "app_lock_cancelled", package=pkg_name, window_id=win_id, display_id=str(disp_id),
-                    message='Kilit açıldı ama uygulama pencereye alınamadı. "Tekrar Dene"ye basın.',
+                    reason="handover_failed",  # it was unlocked, but the app could not be brought into the window
                 )
             return False
 
         if not alive():
             return False
-        await events.emit("app_lock_resolved", package=pkg_name, window_id=win_id, display_id=str(disp_id))
+        note(None)
+        await events.emit("app_lock_resolved", package=pkg_name, window_id=win_id, display_id=str(disp_id), dynamic=on_target)
         await asyncio.sleep(0.3)
         return True
 
     if outcome == "cancelled":
         wlog.info("🚫 [KİLİT İPTAL EDİLDİ] %s için kilit ekranı kapatıldı ama uygulama açılmadı (jest/ana ekran)", pkg_name)
+        note("cancelled")
         await events.emit(
             "app_lock_cancelled", package=pkg_name, window_id=win_id, display_id=str(disp_id),
-            message=CANCELLED_MESSAGE,
         )
         return False
 
     wlog.info("⏳ [KİLİT ZAMAN AŞIMI] %s için kilit açılmadı.", pkg_name)
-    await events.emit("app_lock_timeout", package=pkg_name, window_id=win_id, display_id=str(disp_id), message="Kilit açma zaman aşımına uğradı.")
+    note("timeout")
+    await events.emit("app_lock_timeout", package=pkg_name, window_id=win_id, display_id=str(disp_id))
     return False
 
 
@@ -425,6 +483,7 @@ async def coordinate_window_lifecycle(
                 if warm:
                     changed_at = await density.mark()  # the move onto the window happens inside, after the unlock
                 await wait_for_app_lock_unlock(
+                    session=sessions.get(win_id),
                     adb=adb,
                     events=events,
                     serial=serial,

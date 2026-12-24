@@ -1,7 +1,6 @@
 """Pencere açıkken yeniden sorulan uygulama kilidi (saha: 2026-10-26 19:31, Chrome yeniden kurulunca AppLockActivity sanal ekranda)."""
 from __future__ import annotations
 
-import asyncio
 from types import SimpleNamespace
 
 import pytest
@@ -42,7 +41,7 @@ async def _focus(w, display, package, activity="x.Main"):
 async def test_registers_on_the_pushed_focus_event_only():
     w, events, _ = _watcher(_session())
     w.start()
-    assert list(events.handlers) == ["device_task_focused"]       # olay güdümlü: yoklama / zamanlayıcı yok
+    assert list(events.handlers) == ["device_task_focused", "device_states_update"]   # olay güdümlü: yoklama / zamanlayıcı yok
 
 
 @pytest.mark.asyncio
@@ -84,12 +83,32 @@ async def test_a_focus_without_a_prior_lock_says_nothing():
 
 
 @pytest.mark.asyncio
-async def test_the_open_time_waiter_owns_the_lock_while_it_runs():
-    waiter = asyncio.get_running_loop().create_future()            # done() == False → "çalışıyor"
-    w, events, _ = _watcher(_session(waiter=waiter))
+async def test_a_running_waiter_owns_the_lock():
+    session = _session()
+    session.applock_waiters = 1                                    # açılış, bildirim ya da "Tekrar dene" bekleyicisi
+    w, events, _ = _watcher(session)
     await _focus(w, 218, **LOCK)
     assert events.emitted == []
-    waiter.cancel()
+
+
+@pytest.mark.asyncio
+async def test_a_lock_the_waiter_left_standing_is_followed_to_its_end():
+    """Saha 2026-12-23 22:55:05: bekleyicinin süresi doldu, kilit 2 sn sonra açıldı."""
+    session = _session()
+    session.applock = "waiting"
+    w, events, _ = _watcher(session)
+    await _focus(w, 218, "com.android.chrome")
+    assert [t for t, _ in events.emitted] == ["app_lock_resolved"] and session.applock is None
+
+
+@pytest.mark.asyncio
+async def test_a_lock_that_comes_back_after_a_cancel_is_announced_again():
+    """Saha 2026-12-23 22:54:31: iptalden sonra aynı pencerede yeniden sorulan kilit hiç haber verilmedi."""
+    w, events, _ = _watcher(_session())
+    await _focus(w, 218, **LOCK)
+    await _focus(w, 218, "com.miui.home", "com.miui.home.launcher.Launcher")
+    await _focus(w, 218, **LOCK)
+    assert [t for t, _ in events.emitted] == ["app_lock_pending", "app_lock_cancelled", "app_lock_pending"]
 
 
 @pytest.mark.asyncio
@@ -106,3 +125,35 @@ async def test_a_closed_window_forgets_its_lock():
     table.clear()                                                  # pencere kapandı
     await _focus(w, 218, "com.android.chrome")
     assert [t for t, _ in events.emitted] == ["app_lock_pending"]  # kapanmış pencere için "açıldı" denmez
+
+
+@pytest.mark.asyncio
+async def test_the_phones_lock_list_is_read_when_the_phone_locks_and_only_then():
+    """Only an app behind the phone's app lock asks again after the screen lock: only its window gets the "phone is locked" card."""
+    asked = []
+
+    class _Daemon:
+        async def app_locks(self, packages):
+            asked.append(packages)
+            return {"com.android.chrome": True, "com.android.vending": False}      # com.other: unreadable
+
+    sessions = [_session("w1"), _session("w2", "com.android.vending", "219"), _session("w3", "com.other", "220")]
+    for s in sessions:
+        s.state.app_lock_enabled = None
+    events = _Events()
+    w = AppLockWatcher(events, {s.state.window_id: s for s in sessions}, lambda: _Daemon())
+
+    await w.on_states(states={"wifi": True})
+    await w.on_states(states={"phone_locked": False})
+    w.on_sessions_changed()
+    assert w._refresh.task is None and asked == []
+
+    await w.on_states(states={"phone_locked": True})
+    await w._refresh.task
+    assert asked == [["com.android.chrome", "com.android.vending", "com.other"]]
+    assert [s.state.app_lock_enabled for s in sessions] == [True, False, None]
+    assert [(t, p["window_id"], p["enabled"]) for t, p in events.emitted] == [("window_app_lock", "w1", True), ("window_app_lock", "w2", False)]
+
+    w.on_sessions_changed()                                        # a window opened while locked: asked again, nothing new to tell
+    await w._refresh.task
+    assert len(asked) == 2 and len(events.emitted) == 2

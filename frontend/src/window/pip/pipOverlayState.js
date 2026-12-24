@@ -11,8 +11,6 @@ export function overlayStateOf(win) {
   if (win.appLockPending) {
     state.appLock = {
       phase: win.appLockPhase || 'waiting',
-      since: win.appLockSince || Date.now(),
-      dynamic: Boolean(win.appLockDynamic),
       message: win.appLockMessage || '',
     };
   }
@@ -41,8 +39,6 @@ export function takeOverlayState(id) {
     if (state.appLock) {
       patch.appLockPending = true;
       patch.appLockPhase = state.appLock.phase || 'waiting';
-      patch.appLockSince = state.appLock.since || Date.now();
-      patch.appLockDynamic = Boolean(state.appLock.dynamic);
       patch.appLockMessage = state.appLock.message || '';
     }
     if (state.handoff) {

@@ -39,6 +39,13 @@ export function createContinuitySlice(set, get) {
   return {
     appLockMap: {},
     handoffMap: {},
+    // package → is it behind the phone's own app lock? By package, not on the window: the answer may arrive before the window does.
+    appLockEnabled: {},
+
+    setAppLockEnabled(pkg, enabled) {
+      if (!pkg || get().appLockEnabled[pkg] === enabled) return;
+      set((s) => ({ appLockEnabled: { ...s.appLockEnabled, [pkg]: enabled } }));
+    },
 
     setVdPhase(packageOrId, phase, payload = {}) {
       set((s) => ({
@@ -55,21 +62,18 @@ export function createContinuitySlice(set, get) {
     },
 
     /**
-     * Uygulama kilidi durumu. `phase`: 'waiting' (kilit telefonda soruldu) | 'cancelled' (jestle iptal edildi) | 'timeout' (süre doldu);
-     * `since`: bu evrenin başladığı an (katmanın geri sayımı buradan başlar, "tekrar dene" yeni bir `since` verir).
+     * Uygulama kilidi durumu. `phase`: 'waiting' (kilit telefonda soruldu) | 'cancelled' (jestle iptal edildi) | 'timeout' (şifre telefonda girilmedi).
      */
-    setAppLock(packageOrId, isPending, message = '', phase = 'waiting', dynamic = false) {
-      const since = Date.now();
-      // `dynamic`: pencere AÇIKKEN yeniden sorulan kilit — backend süre aşımı beklemiyor, katmanda geri sayım olmaz.
+    setAppLock(packageOrId, isPending, message = '', phase = 'waiting') {
       set((s) => {
         const appLockMap = { ...s.appLockMap };
-        if (isPending) appLockMap[packageOrId] = { isPending: true, message, phase, since, dynamic };
+        if (isPending) appLockMap[packageOrId] = { isPending: true, message, phase };
         else delete appLockMap[packageOrId];
         return {
           appLockMap,
           windows: s.windows.map((w) =>
             w.package === packageOrId || w.id === packageOrId
-              ? { ...w, appLockPending: isPending, appLockMessage: message, appLockPhase: phase, appLockSince: since, appLockDynamic: Boolean(isPending && dynamic) }
+              ? { ...w, appLockPending: isPending, appLockMessage: message, appLockPhase: phase }
               : w,
           ),
         };

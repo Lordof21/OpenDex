@@ -177,7 +177,7 @@ export default function WorkspaceTaskPipView({ taskWindowId, onRequestClose, emb
   return (
     <div className="group/pip relative flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden bg-video-backdrop text-scrim-foreground select-none">
       {(embedded || atVdLimit) && (
-        <div className="pointer-events-none absolute right-1.5 top-1.5 z-20 flex items-center gap-1 text-[10px]">
+        <div className="pointer-events-none absolute right-1.5 top-1.5 z-20 flex items-center gap-1 text-[11px]">
           {atVdLimit && (
             <span
               className="rounded bg-warning/25 px-1.5 py-0.5 font-semibold text-warning"

@@ -213,6 +213,18 @@ async def test_a_cancelled_app_lock_does_not_fire_the_intent_again(phone, monkey
 
 
 @pytest.mark.asyncio
+async def test_a_lock_still_standing_in_the_window_gets_nothing_started_over_it(phone, monkeypatch):
+    """Field log 2026-12-23 22:51:53: a status-bar click and an `am start` were fired at the lock that was still up."""
+    ctx, waiter, started = await _locked_navigation(phone, monkeypatch, [False] * 40)
+    waiter.return_value = False
+    ctx.window_manager.get_session.return_value.applock = "waiting"
+
+    assert await _execute_deep_navigation(ctx, PKG, DISP, KEY) is True      # it opens the target itself once it is answered
+    phone.launch.assert_awaited_once()
+    started.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 async def test_app_lock_without_a_window_session_does_not_wait(phone, monkeypatch):
     from app.windows import window_lifecycle_coordinator as coordinator
 

@@ -58,6 +58,14 @@ class WindowSession:
     applock_gen: int = 0
     lifecycle_task: asyncio.Task | None = None
     applock_task: asyncio.Task | None = None
+    # The app lock as the user sees it on this window: None (no lock) | "waiting" | "cancelled" | "timeout". One truth for whoever
+    # announces it (the waiter, AppLockWatcher). While it is set the app is legitimately missing from the window's display:
+    # AppPresence must not read that as "closed on the phone", and a click must not start the app again.
+    applock: str | None = None
+    applock_waiters: int = 0                   # running wait_for_app_lock_unlock calls (open, notification, "ask again")
+    # Its task is on the way between its own display and the Workspace (TaskTeleporter): until the move is booked the session still names
+    # the display the task has left, so AppPresence must not look for it there.
+    teleporting: bool = False
     # When this window's server was last asked for a keyframe (monotonic; SessionReconfigurer.request_keyframe).
     keyframe_requested_at: float = float("-inf")
     # The app locks the display orientation: a landscape resize comes back rotated (see SessionReconfigurer._resolve_resize_ack).

@@ -120,17 +120,19 @@ async def _is_package_on_display(ctx: Any, pkg_name: str, display_id: str | None
 _TARGET_GONE = ("notification_not_found", "no_content_intent")
 
 
-async def _wait_for_app_lock(ctx: Any, pkg: str, disp_id: str) -> bool:
+async def _wait_for_app_lock(ctx: Any, pkg: str, disp_id: str) -> str:
     """An OEM AppLock blocked the start on the virtual display: waits with the SAME state machine a window uses
     (window_lifecycle_coordinator.wait_for_app_lock_unlock: wake, prompt, cancel/timeout detection, move onto the window's
-    display, app_lock_* events carrying window_id). True when the app was unlocked."""
+    display, app_lock_* events carrying window_id). "unlocked" | "waiting" (the lock still stands in the window; AppLockWatcher follows
+    it) | "ended" (cancelled, timed out, window closed) | "no_window"."""
     from ..windows.window_lifecycle_coordinator import wait_for_app_lock_unlock  # windows → device dependency direction
 
     session = ctx.window_manager.get_session_by_package(pkg) if ctx.window_manager else None
     if not ctx.serial or session is None:
-        return False
+        return "no_window"
     win_id = session.state.window_id
-    return await wait_for_app_lock_unlock(
+    unlocked = await wait_for_app_lock_unlock(
+        session=session,
         adb=ctx.adb,
         events=ctx.event_bus,
         serial=ctx.serial,
@@ -144,6 +146,10 @@ async def _wait_for_app_lock(ctx: Any, pkg: str, disp_id: str) -> bool:
         is_alive=lambda: ctx.window_manager.get_session(win_id) is session,
         display_of=lambda: str(session.state.display_id) if getattr(session.state, "display_id", None) else None,
     )
+    if unlocked:
+        return "unlocked"
+    still_there = ctx.window_manager.get_session(win_id) is session
+    return "waiting" if still_there and getattr(session, "applock", None) == "waiting" else "ended"
 
 
 async def _landed_on_display(ctx: Any, pkg: str, disp_id: str, *, attempts: int = 12) -> bool:
@@ -245,7 +251,11 @@ async def _execute_deep_navigation(ctx: Any, pkg: str, disp_id: str | None, targ
         landed = await _landed_on_display(ctx, pkg, disp_id, attempts=8)
         if not landed and await device_queries.app_lock_visible(ctx.adb, ctx.serial, timeout_s=1.5):
             log.info("🔒 [BİLDİRİM HEDEFİ] %s telefonda kilitli; AppLock bekleyicisi devreye giriyor", pkg)
-            if await _wait_for_app_lock(ctx, pkg, disp_id):
+            lock = await _wait_for_app_lock(ctx, pkg, disp_id)
+            if lock in ("waiting", "ended"):
+                # Nothing is started over an unanswered lock: it holds the tapped target itself and opens it after the unlock.
+                return lock == "waiting"
+            if lock == "unlocked":
                 # The AppLock hands the original intent back after the unlock: the tapped notification's target is
                 # already open (and the app has usually dismissed the notification itself). Sending the PendingIntent again
                 # — or, when it is gone, the safe launch below — would only start the app over at its home page.
