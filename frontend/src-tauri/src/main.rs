@@ -6,6 +6,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app_links;
+mod arrival;
 mod capture;
 #[cfg(not(windows))]
 mod clipboard;
@@ -27,8 +28,11 @@ mod remote;
 mod restart;
 #[cfg(unix)]
 mod shell_link;
+#[cfg(windows)]
+mod run_key;
 mod sidecar;
 mod standby;
+mod start;
 mod texts;
 mod taskbar;
 mod tray;
@@ -56,6 +60,9 @@ fn main() {
         // forward (it may be sitting in the tray).
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             let args = args.get(1..).unwrap_or_default();
+            if start::is_quiet(args) {
+                return; // the start with Windows, and OpenDeX is already there
+            }
             if standby::active() {
                 standby::wake(app, args.to_vec());
             } else if !launch::receive(app, args) {
@@ -143,7 +150,12 @@ fn main() {
             remote::set_remote_autostart,
             standby::standby_hotkey,
             standby::standby_wake,
-            standby::standby_exit
+            standby::standby_exit,
+            standby::standby_close_panel,
+            standby::standby_phone,
+            start::start_options,
+            start::set_start_option,
+            tray::set_tray_note
         ])
         .setup(move |app| {
             texts::load(app.handle());
@@ -154,17 +166,20 @@ fn main() {
                 shell_link::serve(app.handle());
             }
             sidecar::init(app.handle());
-            sidecar::spawn_backend(app.handle().clone());
-            if let Err(err) = flyout::window(app.handle()) {
-                log::warn!("[flyout] could not create the panel: {err}"); // the tray click tries again
-            }
             app_links::remove_send_to(app.handle()); // a "Send to" entry left by a run that was killed
             app_links::refresh_shortcuts(app.handle());
-            presence::watch(app.handle());
             win_toasts::init(app.handle());
             #[cfg(windows)]
-            remote::init(app.handle());
-            file_dialog::watch(app.handle());
+            {
+                start::init(app.handle());
+                remote::init(app.handle());
+            }
+            if start::starts_quietly(&args) {
+                standby::begin(app.handle());
+                return Ok(());
+            }
+            sidecar::spawn_backend(app.handle().clone());
+            standby::open_windows(app.handle())?;
             // The main window starts hidden (tauri.conf.json): started from an app shortcut it stays in the tray.
             if launch::receive(app.handle(), &args) {
                 launch::show_if_not_taken(app.handle());
@@ -180,6 +195,7 @@ fn main() {
             match window.label() {
                 "main" => desktop::on_window_event(window, event),
                 flyout::LABEL => flyout::on_window_event(window, event),
+                standby::PANEL => standby::on_window_event(window, event),
                 _ => {}
             }
             // Only the MAIN window ends the app. The PiP windows (`os-window-*`, `ws-pip-*`) are opened and closed all the time; their

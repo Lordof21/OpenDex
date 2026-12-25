@@ -1,21 +1,30 @@
-// "Release the phone and wait" leaves only the tray icon behind: the backend ends and every window is destroyed (and WebView2 with them),
-// so nothing runs that costs memory, battery or the phone's time. It starts again with a click on the tray icon, from the
-// global shortcut, or by opening OpenDeX the usual way. (There used to be a panel with a Start button in between: a webview
-// built on the click, which could fail to appear or lose its focus and destroy itself, and the click then did nothing.)
-// "Quit" (leave) does the same clean-up and then ends the process.
+// "Close OpenDeX" leaves only the tray icon behind: the backend ends and every window is destroyed (and WebView2 with them), so
+// nothing runs that costs memory, battery or the phone's time. After a sign-in OpenDeX begins like this, too (start.rs). It starts
+// when the last phone turns up (arrival.rs), from the small panel that a click on the icon opens, from the global shortcut, or by
+// opening OpenDeX the usual way. "Quit completely" (leave) does the same clean-up and then ends the process.
 
 #[cfg(windows)]
 use std::sync::atomic::AtomicU32;
 use std::sync::atomic::{AtomicBool, Ordering};
-#[cfg(windows)]
-use std::time::Duration;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use tauri::menu::{Menu, MenuItem};
-use tauri::{AppHandle, Manager, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, Rect, WebviewUrl, WebviewWindowBuilder, Window};
 
 use crate::texts::text;
 
 pub const HOTKEY_LABEL: &str = "Ctrl+Alt+Shift+O";
+
+pub const PANEL: &str = "standby";
+const PANEL_SIZE: (f64, f64) = (320.0, 176.0);
+/// A click on the icon first takes the panel's focus, which closes it, and then arrives as a click that means "close".
+const REOPEN_GUARD: Duration = Duration::from_millis(300);
+/// A window that is just being built may lose the focus before it is seen.
+const COMING_UP: Duration = Duration::from_millis(1500);
+/// When the panel was opened, and when it was closed.
+static OPENED: Mutex<Option<Instant>> = Mutex::new(None);
+static CLOSED: Mutex<Option<Instant>> = Mutex::new(None);
 
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 #[cfg(windows)]
@@ -36,7 +45,16 @@ pub fn enter(app: &AppHandle) {
         set_tray(&app, true);
         wind_down(&app);
         listen(&app);
+        crate::arrival::begin(&app, true);
     });
+}
+
+/// The start with Windows: nothing has run yet, so nothing has to end.
+pub fn begin(app: &AppHandle) {
+    ACTIVE.store(true, Ordering::SeqCst);
+    set_tray(app, true);
+    listen(app);
+    crate::arrival::begin(app, false);
 }
 
 /// The same clean-up, and then the process ends.
@@ -68,31 +86,53 @@ fn wind_down(app: &AppHandle) {
 
 /// Everything starts again, as at a first start. `args`: what a shortcut or the taskbar menu asked for meanwhile.
 pub fn wake(app: &AppHandle, args: Vec<String>) {
+    start(app, args, false);
+}
+
+/// The last phone is here. The user may be busy with something else: only the icon changes, unless they chose otherwise.
+#[cfg(windows)]
+pub fn wake_for_phone(app: &AppHandle) {
+    start(app, Vec::new(), true);
+}
+
+fn start(app: &AppHandle, args: Vec<String>, for_phone: bool) {
     if !ACTIVE.swap(false, Ordering::SeqCst) {
         return;
     }
     let app = app.clone();
     // Its own thread: building a webview inside an event handler or a command deadlocks on Windows.
     std::thread::spawn(move || {
+        crate::arrival::end();
         stop_listening(&app); // here: the shortcut's own handler may be what called us
         crate::desktop::reset_quit();
-        crate::sidecar::rearm();
+        crate::sidecar::rearm(for_phone);
         crate::sidecar::spawn_backend(app.clone());
         if let Err(err) = open_windows(&app) {
             log::error!("[standby] could not start again: {err}");
             enter(&app);
             return;
         }
+        close_panel(&app); // only now: without any window the app would end
         set_tray(&app, false);
         if crate::launch::receive(&app, &args) {
             crate::launch::show_if_not_taken(&app);
-        } else {
+        } else if !for_phone || opens_desktop(&app) {
             crate::desktop::show(&app, None);
         }
     });
 }
 
-fn open_windows(app: &AppHandle) -> tauri::Result<()> {
+fn opens_desktop(app: &AppHandle) -> bool {
+    #[cfg(windows)]
+    return crate::start::load(app).open;
+    #[cfg(not(windows))]
+    {
+        let _ = app;
+        true
+    }
+}
+
+pub fn open_windows(app: &AppHandle) -> tauri::Result<()> {
     if app.get_webview_window("main").is_none() {
         let config = app.config().app.windows.first().cloned().ok_or(tauri::Error::WindowNotFound)?;
         WebviewWindowBuilder::from_config(app, &config)?.build()?;
@@ -103,6 +143,84 @@ fn open_windows(app: &AppHandle) -> tauri::Result<()> {
     crate::presence::watch(app);
     crate::file_dialog::watch(app);
     Ok(())
+}
+
+// --- the panel while OpenDeX is closed ---
+
+/// The tray icon was clicked at `icon`.
+pub fn toggle_panel(app: &AppHandle, icon: Rect) {
+    if app.get_webview_window(PANEL).is_some() {
+        return close_panel(app);
+    }
+    if CLOSED.lock().unwrap().is_some_and(|at| at.elapsed() < REOPEN_GUARD) {
+        return;
+    }
+    let app = app.clone();
+    // Its own thread: building a webview inside an event handler deadlocks on Windows.
+    std::thread::spawn(move || {
+        if let Err(err) = open_panel(&app, icon) {
+            log::error!("[standby] no panel, so the click starts OpenDeX: {err}");
+            wake(&app, Vec::new());
+        }
+    });
+}
+
+fn open_panel(app: &AppHandle, icon: Rect) -> tauri::Result<()> {
+    *OPENED.lock().unwrap() = Some(Instant::now());
+    let panel = WebviewWindowBuilder::new(app, PANEL, WebviewUrl::App("index.html?standby=1".into()))
+        .title("OpenDeX")
+        .inner_size(PANEL_SIZE.0, PANEL_SIZE.1)
+        .resizable(false)
+        .maximizable(false)
+        .minimizable(false)
+        .decorations(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .shadow(true)
+        .visible(false)
+        .build()?;
+    crate::flyout::position(app, &panel, Some(icon), PANEL_SIZE)?;
+    panel.show()?;
+    panel.set_focus()
+}
+
+fn close_panel(app: &AppHandle) {
+    if let Some(panel) = app.get_webview_window(PANEL) {
+        *CLOSED.lock().unwrap() = Some(Instant::now());
+        let _ = panel.destroy();
+    }
+}
+
+/// It goes when the user turns to something else.
+pub fn on_window_event(window: &Window, event: &tauri::WindowEvent) {
+    match event {
+        tauri::WindowEvent::Focused(false) => {
+            let left = OPENED.lock().unwrap().map_or(Duration::ZERO, |at| COMING_UP.saturating_sub(at.elapsed()));
+            if left.is_zero() {
+                return close_panel(window.app_handle());
+            }
+            let window = window.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(left);
+                if !window.is_focused().unwrap_or(true) {
+                    close_panel(window.app_handle());
+                }
+            });
+        }
+        tauri::WindowEvent::CloseRequested { .. } => *CLOSED.lock().unwrap() = Some(Instant::now()),
+        _ => {}
+    }
+}
+
+#[tauri::command]
+pub fn standby_close_panel(app: AppHandle) {
+    close_panel(&app);
+}
+
+/// The phone OpenDeX waits for; None: there is none, or it does not wait.
+#[tauri::command]
+pub fn standby_phone() -> Option<crate::arrival::Shown> {
+    crate::arrival::shown()
 }
 
 /// The tray menu again, in the words there are now (texts.rs).

@@ -6,10 +6,10 @@ export const shellTexts = () => ({
   panel: t('shell.panel'),
   dex: t('shell.dex'),
   settings: t('common.ayarlar'),
-  wait: t('shell.wait'),
-  quit: t('shell.quit'),
+  wait: t('closing.close'),
+  quit: t('closing.quit'),
   start: t('shell.start'),
-  off: t('shell.off'),
+  off: t('standby.title'),
   // For the icon of the remote control process (backend/opendex_remote/tray.py), which fills in the names itself.
   remote_connected: t('shell.remote_connected', { name: '{name}' }),
   remote_cut: t('shell.remote_cut'),

@@ -5,7 +5,7 @@
 // Windows only; elsewhere there is no such process and the commands say so.
 
 #[cfg(windows)]
-use windows::core::{w, PCWSTR};
+const ENTRY: crate::run_key::Entry = crate::run_key::Entry(windows::core::w!("OpenDeX Remote"));
 
 /// Starts the process. False: it is not part of this build, or could not be started.
 #[tauri::command(async)]
@@ -23,7 +23,7 @@ pub fn ensure_remote(app: tauri::AppHandle) -> bool {
 #[tauri::command]
 pub fn remote_autostart() -> Option<bool> {
     #[cfg(windows)]
-    return Some(win::entry().is_some() && !win::switched_off());
+    return Some(ENTRY.is_on());
     #[cfg(not(windows))]
     None
 }
@@ -33,9 +33,9 @@ pub fn remote_autostart() -> Option<bool> {
 pub fn set_remote_autostart(app: tauri::AppHandle, on: bool) -> Option<bool> {
     #[cfg(windows)]
     if !on {
-        win::remove_entry();
+        ENTRY.remove();
     } else if let Some(exe) = win::program(&app) {
-        win::write_entry(&quoted(&exe));
+        ENTRY.write(&quoted(&exe));
     }
     #[cfg(not(windows))]
     let _ = (app, on);
@@ -46,10 +46,7 @@ pub fn set_remote_autostart(app: tauri::AppHandle, on: bool) -> Option<bool> {
 #[cfg(windows)]
 pub fn init(app: &tauri::AppHandle) {
     let Some(exe) = win::program(app) else { return };
-    let wanted = quoted(&exe);
-    if win::entry().is_some_and(|entry| entry != wanted) {
-        win::write_entry(&wanted); // the portable OpenDeX was moved to another folder
-    }
+    ENTRY.follow(&quoted(&exe));
     if is_paired(app) {
         win::start(&exe);
     }
@@ -83,18 +80,7 @@ mod win {
     use std::process::{Command, Stdio};
 
     use tauri::Manager;
-    use windows::Win32::System::Registry::{
-        RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_BINARY, RRF_RT_REG_SZ,
-    };
     use windows::Win32::System::Threading::CREATE_NO_WINDOW;
-
-    use super::{w, PCWSTR};
-
-    const RUN: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Run");
-    /// Where the Task Manager and Settings keep "off" for an entry that stays in RUN.
-    const APPROVED: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run");
-    const NAME: PCWSTR = w!("OpenDeX Remote");
-    const LONGEST: usize = 1024;
 
     pub fn program(app: &tauri::AppHandle) -> Option<PathBuf> {
         let exe = app.path().resource_dir().ok()?.join("remote").join("opendex-remote.exe");
@@ -114,39 +100,6 @@ mod win {
             log::warn!("[remote] could not start: {err}");
         }
         started.is_ok()
-    }
-
-    pub fn entry() -> Option<String> {
-        let mut text = [0u16; LONGEST];
-        let mut size = std::mem::size_of_val(&text) as u32;
-        let read = unsafe {
-            RegGetValueW(HKEY_CURRENT_USER, RUN, NAME, RRF_RT_REG_SZ, None, Some(text.as_mut_ptr().cast()), Some(&mut size))
-        };
-        read.is_ok().then(|| String::from_utf16_lossy(&text).trim_end_matches('\0').to_string())
-    }
-
-    pub fn switched_off() -> bool {
-        let mut state = [0u8; 12];
-        let mut size = state.len() as u32;
-        let read = unsafe {
-            RegGetValueW(HKEY_CURRENT_USER, APPROVED, NAME, RRF_RT_REG_BINARY, None, Some(state.as_mut_ptr().cast()), Some(&mut size))
-        };
-        read.is_ok() && state[0] & 1 == 1
-    }
-
-    pub fn write_entry(command: &str) {
-        let wide: Vec<u16> = command.encode_utf16().chain([0]).collect();
-        let written = unsafe {
-            RegSetKeyValueW(HKEY_CURRENT_USER, RUN, NAME, REG_SZ.0, Some(wide.as_ptr().cast()), (wide.len() * 2) as u32)
-        };
-        if written.is_err() {
-            log::warn!("[remote] could not be entered into the startup programs: {written:?}");
-        }
-        let _ = unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, APPROVED, NAME) }; // "on" here means on
-    }
-
-    pub fn remove_entry() {
-        let _ = unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN, NAME) }; // not there: that is what was asked for
     }
 }
 

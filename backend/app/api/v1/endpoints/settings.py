@@ -51,8 +51,11 @@ async def put_settings(body: ProjectSettings, ctx: AppContextDep):
     if (body.update_check_enabled, body.update_channel) != (previous.update_check_enabled, previous.update_channel):
         ctx.updates.settings_changed()      # the update schedule looks at its switches again now
 
+    if body.auto_connect_wireless != previous.auto_connect_wireless:
+        await ctx.note_last_phone()
+
     if body.phone_over_lock != previous.phone_over_lock:
-        spawn_background(ctx.companion.tell_over_lock(), "companion-over-lock")     # the door opens the app, which takes a moment
+        spawn_background(ctx.companion.tell_app(), "companion-over-lock")     # the door opens the app, which takes a moment
 
     serial = ctx.serial or (await ctx.ensure_device())
     if body.enable_audio and body.audio_output_mode in ("pc", "both"):

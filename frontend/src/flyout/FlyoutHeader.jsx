@@ -1,6 +1,6 @@
 // The same on every tab: which phone, over what link, the one primary action (DeX) and the ⋯ menu.
 import React, { useRef, useState } from 'react';
-import { ChevronDown, Coffee, Download, Ellipsis, LayoutDashboard, Power, Settings, Settings2, Smartphone, Unplug } from 'lucide-react';
+import { ChevronDown, Download, Ellipsis, LayoutDashboard, Power, Settings, Settings2, Smartphone, Unplug } from 'lucide-react';
 import { useSystemStore } from '../state/systemStore.js';
 import { useUpdatesStore } from '../updates/updatesStore.js';
 import { hasUpdateBadge } from '../updates/updatesModel.js';
@@ -119,9 +119,8 @@ function MoreMenu({ connected }) {
           />
           {connected && <MenuItem icon={<Unplug className="size-3.5" />} label={t('flyout.baglantiyi_kes')} onClick={pick(disconnectPhone)} />}
           <MenuSeparator />
-          <MenuItem label={t('flyout.carpiyla_cik')} active={quitOnClose} aria-checked={quitOnClose} onClick={toggleQuitOnClose} />
-          <MenuItem icon={<Coffee className="size-3.5" />} label={t('shell.wait')} onClick={pick(() => invokeShell('quit_app', { standby: true }))} />
-          <MenuItem icon={<Power className="size-3.5" />} label={t('flyout.opendexten_cik')} destructive onClick={pick(() => invokeShell('quit_app', { standby: false }))} />
+          <MenuItem label={t('flyout.carpiyla_kapat')} active={quitOnClose} aria-checked={quitOnClose} onClick={toggleQuitOnClose} />
+          <MenuItem icon={<Power className="size-3.5" />} label={t('closing.close')} destructive onClick={pick(() => invokeShell('quit_app', { standby: true }))} />
         </MenuSurface>
       )}
     </div>

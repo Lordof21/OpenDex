@@ -25,6 +25,8 @@ pub struct BackendProcess(pub Mutex<Option<CommandChild>>);
 static SHUTTING_DOWN: AtomicBool = AtomicBool::new(false);
 // The sidecar we started has ended (its Terminated event arrived).
 static EXITED: AtomicBool = AtomicBool::new(false);
+// Started because the last phone turned up (arrival.rs): the backend may then try the way it came last.
+static FOR_PHONE: AtomicBool = AtomicBool::new(false);
 // Long enough for the backend's own cleanup (closing windows, stopping the phone's servers); then it is killed.
 const GRACEFUL_EXIT: Duration = Duration::from_secs(8);
 // Where the backend listens (backend/app/config.py HTTP_PORT, frontend/src/lib/apiToken.js).
@@ -35,7 +37,8 @@ pub fn init(app: &AppHandle) {
 }
 
 /// Starting again after a shutdown that did not end the app (standby.rs).
-pub fn rearm() {
+pub fn rearm(for_phone: bool) {
+    FOR_PHONE.store(for_phone, Ordering::SeqCst);
     SHUTTING_DOWN.store(false, Ordering::SeqCst);
 }
 
@@ -97,6 +100,9 @@ fn spawn_backend_attempt(app: AppHandle, is_retry: bool) {
 
     // The backend watches this PID and ends itself when the shell is gone without asking (crash, Task Manager).
     let mut sidecar = sidecar.env("OPENDEX_PARENT_PID", std::process::id().to_string());
+    if FOR_PHONE.load(Ordering::SeqCst) {
+        sidecar = sidecar.env("OPENDEX_RETURNING", "1");
+    }
     // Off Windows the bundle keeps its resources apart from its programs, and neither place may be written to.
     if cfg!(not(windows)) {
         if let Ok(resources) = app.path().resource_dir() {

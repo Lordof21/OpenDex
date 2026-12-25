@@ -14,6 +14,7 @@
     "windows": [
       {
         "title": "OpenDeX",
+        "create": false,
         "width": 1440,
         "height": 900,
         "minWidth": 960,

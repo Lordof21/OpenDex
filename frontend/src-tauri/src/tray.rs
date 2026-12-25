@@ -20,6 +20,15 @@ pub fn running_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     Menu::with_items(app, &[&panel, &dex, &settings, &wait, &quit])
 }
 
+/// Which phone is connected, or nothing: what the icon says when the mouse rests on it.
+#[tauri::command]
+pub fn set_tray_note(app: AppHandle, note: Option<String>) {
+    let note: String = note.unwrap_or_default().chars().filter(|c| !c.is_control()).take(80).collect();
+    if let Some(tray) = app.tray_by_id(ID).filter(|_| !standby::active()) {
+        let _ = tray.set_tooltip(Some(if note.is_empty() { "OpenDeX" } else { &note }));
+    }
+}
+
 pub fn build_tray(app: &App) -> tauri::Result<()> {
     let menu = running_menu(app.handle())?; // on Linux the only thing a click on the icon opens
     let mut tray = TrayIconBuilder::with_id(ID)
@@ -38,9 +47,8 @@ pub fn build_tray(app: &App) -> tauri::Result<()> {
         })
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, rect, .. } = event {
-                // While OpenDeX is off the icon IS the start button (its tooltip says so).
                 if standby::active() {
-                    standby::wake(tray.app_handle(), Vec::new());
+                    standby::toggle_panel(tray.app_handle(), rect);
                 } else {
                     flyout::toggle(tray.app_handle(), rect);
                 }

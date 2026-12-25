@@ -6,7 +6,7 @@ import {
   APP_CLOSED_BEHAVIOR, BITRATE_OPTIONS, CANVAS_FIT, CODECS, FPS_OPTIONS, HANDOFF_WINDOWING, PRELANDING_CHOICES, RESOLUTION_OPTIONS,
   WINDOW_CLOSE_ACTIONS, WINDOW_MODES,
 } from '../taskbar/dexOptions.js';
-import { Globe, Lock as Locked, LockOpen, MousePointer2, Pin, ZoomIn } from 'lucide-react';
+import { Globe, Lock as Locked, LockOpen, MousePointer2, Pin } from 'lucide-react';
 import {
   BACKEND_FIT, FIT_MODES, HEADER_MODE_LABELS, HEADER_MODES, globalFitFromBackend, normalizeFitMode, normalizeHeaderMode, normalizePrelanding,
   normalizeWindowOverrides, prelandingModeOf,
@@ -80,7 +80,7 @@ export function windowRows({ win, live, setFit, setHeader, setPrelanding, setOve
   const defaultFit = live.video_fit_mode ? globalFitFromBackend(live.video_fit_mode) : 'fill';
   const rows = [{
     id: 'win-fit', icon: Maximize2, title: t('common.goruntu_sigdirma'), cols: 3, setting: 'video_fit_mode',
-    options: [follow('auto', FIT_MODES[defaultFit]?.label ?? ''), ...WINDOW_FIT.map((option) => ({ ...option, name: option.label, icon: FIT_ICONS[option.value] ?? ZoomIn }))],
+    options: [follow('auto', FIT_MODES[defaultFit]?.label ?? ''), ...WINDOW_FIT.map((option) => ({ ...option, name: option.label, icon: FIT_ICONS[option.value] }))],
     current: normalizeFitMode(win.videoFitMode),
     pick: setFit,
   }];

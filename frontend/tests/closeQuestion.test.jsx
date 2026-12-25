@@ -30,8 +30,8 @@ describe('the first X', () => {
   it('quits once without keeping it when the box is cleared', () => {
     ask();
     fireEvent.click(screen.getByRole('checkbox'));
-    fireEvent.click(screen.getByText('Tamamen çık'));
-    expect(calls.map(([c]) => c)).toEqual(['close_ack', 'quit_app']);
+    fireEvent.click(screen.getByText("OpenDeX'i kapat"));
+    expect(calls).toEqual([['close_ack', undefined], ['quit_app', { standby: true }]]);   // the icon stays
     expect(localStorage.getItem(CLOSE_ACTION_KEY)).toBeNull();
   });
 

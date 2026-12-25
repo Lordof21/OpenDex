@@ -1,4 +1,5 @@
-// What the X of the DeX desktop does: 'tray' (OpenDeX goes on in the tray), 'quit', or 'ask' (nobody has chosen yet). The shell
+// What the X of the DeX desktop does: 'tray' (OpenDeX goes on in the tray), 'quit' (it closes; the icon
+// stays), or 'ask' (nobody has chosen yet). The shell
 // decides at the moment of the click (src-tauri/desktop.rs), so it is told whenever the choice is known or changes. The tray
 // panel is another webview with the same storage: the `storage` event keeps the two in step.
 import { create } from 'zustand';
@@ -36,7 +37,8 @@ export const useCloseAction = create((set, get) => ({
     set({ asking: false });
     if (!action) return;                       // Esc: the window stays
     if (remember) get().choose(action);
-    invokeShell(action === 'quit' ? 'quit_app' : 'hide_desktop');
+    if (action === 'quit') invokeShell('quit_app', { standby: true });
+    else invokeShell('hide_desktop');
   },
 }));
 

@@ -1,21 +1,37 @@
-// The only page while OpenDeX is off (src-tauri/standby.rs): no backend, no phone, no stores — a Start button.
+// The only page while OpenDeX is closed (src-tauri/standby.rs): no backend and no stores. Which phone it waits for, whether that one is
+// there, and a Start button.
 import { useEffect, useState } from 'react';
-import { Play, Power } from 'lucide-react';
+import { Cable, Play, Power, Wifi } from 'lucide-react';
 import { t } from '../i18n/index.js';
-import { invokeShell } from '../lib/tauriShell.js';
+import { invokeShell, listenShell } from '../lib/tauriShell.js';
 import { InkBadge } from '../ui/DialogKit.jsx';
+
+const PHONE_EVENT = 'opendex://standby-phone';   // src-tauri/arrival.rs
+
+/** `phone`: { name, usb, wifi } or null when there is nobody to wait for. */
+export function phoneLine(phone) {
+  if (!phone?.name) return t('standby.desc');
+  if (phone.usb) return t('standby.usb', { name: phone.name });
+  return t(phone.wifi ? 'standby.wifi' : 'standby.waiting', { name: phone.name });
+}
 
 export default function StandbyPanel() {
   const [hotkey, setHotkey] = useState(null);
+  const [phone, setPhone] = useState(null);
   const [starting, setStarting] = useState(false);
 
   useEffect(() => {
+    const stop = listenShell(PHONE_EVENT, setPhone);
+    invokeShell('standby_phone').then(setPhone);
     invokeShell('standby_hotkey').then(setHotkey);
     const onKeyDown = (e) => {
       if (e.key === 'Escape') invokeShell('standby_close_panel');
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      stop();
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, []);
 
   const start = () => {
@@ -23,13 +39,14 @@ export default function StandbyPanel() {
     invokeShell('standby_wake');
   };
 
+  const icon = phone?.usb ? Cable : phone?.wifi ? Wifi : Power;
   return (
     <div className="flex h-screen w-screen select-none flex-col justify-between gap-3 overflow-hidden bg-popover p-3 text-popover-foreground">
       <div className="flex items-center gap-3 px-1 pt-1">
-        <InkBadge icon={Power} />
+        <InkBadge icon={icon} />
         <div className="min-w-0">
           <h1 className="text-[13px] font-semibold leading-[17px] tracking-[-0.01em]">{t('standby.title')}</h1>
-          <p className="text-[11px] leading-snug text-muted-foreground">{t('standby.desc')}</p>
+          <p className="truncate text-[11px] leading-snug text-muted-foreground" aria-live="polite">{phoneLine(phone)}</p>
         </div>
       </div>
       <div className="flex flex-col gap-2">
@@ -46,13 +63,7 @@ export default function StandbyPanel() {
           </span>
           <span className="flex-1 text-[12.5px] font-semibold">{starting ? t('standby.starting') : t('standby.start')}</span>
         </button>
-        <div className="flex items-center justify-between gap-2 px-1 text-[11px] text-muted-foreground">
-          <span>{hotkey ? t('standby.hotkey', { key: hotkey }) : ''}</span>
-          <button type="button" className="flex h-7 cursor-pointer items-center gap-1 rounded-full px-2 outline-none transition-colors hover:bg-muted hover:text-destructive focus-visible:ring-2 focus-visible:ring-ring" onClick={() => invokeShell('standby_exit')}>
-            <Power className="size-3" />
-            {t('standby.exit')}
-          </button>
-        </div>
+        <p className="h-4 px-1 text-[11px] leading-4 text-muted-foreground">{hotkey ? t('standby.hotkey', { key: hotkey }) : ''}</p>
       </div>
     </div>
   );

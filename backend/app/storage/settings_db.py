@@ -255,6 +255,11 @@ async def save_project_settings(settings: ProjectSettings) -> None:
         await db.commit()
 
 
+def folder() -> Path:
+    """Where the settings live, and the small files beside them."""
+    return Path(_require_path()).parent
+
+
 async def get_known_devices() -> list[KnownDevice]:
     """Returns remembered devices (Cihaz Geçiş Planı §3.4), most recently seen first."""
     async with aiosqlite.connect(_require_path()) as db:

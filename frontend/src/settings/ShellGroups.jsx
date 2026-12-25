@@ -1,20 +1,36 @@
-// Settings of OpenDeX itself on this computer, shown on the basic page and in their own sections: the X, the system-wide key, the
+// Settings of OpenDeX itself on this computer, shown on the basic page and in their own sections: the X, its start, the system-wide key, the
 // interface's language and size.
-import React from 'react';
-import { Keyboard, Languages, MonitorSmartphone, X, ZoomIn } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { AppWindow, Keyboard, Languages, MonitorSmartphone, PlugZap, Power, X, ZoomIn } from 'lucide-react';
 import Button from '../ui/Button.jsx';
 import { useSystemStore } from '../state/systemStore.js';
 import { useCloseAction } from '../shell/closeAction.js';
 import { INTERFACE_SIZES, useInterfaceSizeStore } from '../shell/interfaceSize.js';
 import { inTauri } from '../lib/isTauri.js';
+import { invokeShell } from '../lib/tauriShell.js';
 import { currentLanguage, changeLanguage, describeLanguages, t } from '../i18n/index.js';
-import { ChoiceGroup, SETTINGS_CARD, useSettingsUi } from './controls.jsx';
+import { ChoiceGroup, Group, SETTINGS_CARD, ToggleRow, useSettingsUi } from './controls.jsx';
 import { CLOSE_ACTION_OPTIONS, SETTING_ITEMS, SHOW_HOTKEY_OPTIONS } from './settingsModel.js';
 import { cn } from '../lib/utils.js';
 
 export function CloseActionGroup() {
   const action = useCloseAction((s) => s.action);
   return <ChoiceGroup item="closeAction" icon={X} options={CLOSE_ACTION_OPTIONS} value={action} onChange={(next) => useCloseAction.getState().choose(next)} columns={3} />;
+}
+
+/** Starting with Windows and with the phone (src-tauri/start.rs). Nothing where the system cannot do it. */
+export function StartGroup() {
+  const [options, setOptions] = useState(null);
+  useEffect(() => { invokeShell('start_options').then(setOptions); }, []);
+  if (!options) return null;
+  const toggle = (name) => async () => setOptions((await invokeShell('set_start_option', { name, on: !options[name] })) ?? options);
+  return (
+    <Group title={t('start.title')}>
+      <ToggleRow item="autostart" icon={Power} checked={options.autostart} onToggle={toggle('autostart')} />
+      <ToggleRow item="startWatch" icon={PlugZap} checked={options.watch} onToggle={toggle('watch')} detail={t('start.watch_note')} />
+      {options.watch && <ToggleRow item="startOpen" icon={AppWindow} checked={options.open} onToggle={toggle('open')} />}
+    </Group>
+  );
 }
 
 export function ShowHotkeyGroup({ values: v, actions: a }) {

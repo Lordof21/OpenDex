@@ -277,6 +277,10 @@ class Settings(BaseSettings):
     UPDATE_FIRST_DELAY_S: float = 30.0    # the first automatic look after start-up (the boot is never slowed down by it)
     UPDATE_INTERVAL_S: float = 86400.0    # then once a day while the app stays open
 
+    # --- Started by an arriving phone ---
+    # The desktop shell sets it when the last phone turned up and OpenDeX was started for it (src-tauri/arrival.rs).
+    RETURNING: bool = False
+
     # --- Phone app ---
     # The package name of OpenDeX's own, optional phone app. A development build of the app is another package.
     PHONE_APP_PACKAGE: str = "com.opendex.phone"

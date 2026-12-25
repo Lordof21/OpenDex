@@ -1,6 +1,6 @@
 // The main window is "the DeX desktop". Closing it keeps OpenDeX in the tray (the panel stays usable and the phone stays
-// connected) unless the user chose to quit on close; quitting is explicit (tray, panel, or the X once
-// the user chose so) and ends the process; "release the phone and wait" leaves the tray icon (standby.rs).
+// connected) unless the user chose that it closes OpenDeX. "Close OpenDeX" releases the phone and leaves the tray icon (standby.rs);
+// only "quit completely" in the icon's menu ends the process.
 
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::time::Duration;
@@ -29,7 +29,7 @@ const HIDE: u8 = 0;
 const QUIT: u8 = 1;
 const ASK: u8 = 2;
 
-/// How far "quit" goes: the whole program, or everything but the tray icon (standby.rs: the phone is released, OpenDeX waits).
+/// How far it goes: the whole program, or everything but the tray icon (standby.rs: the phone is released, OpenDeX waits).
 static QUIT_TO_STANDBY: AtomicBool = AtomicBool::new(false);
 static CLOSE_ACKED: AtomicBool = AtomicBool::new(false);
 static QUIT_PENDING: AtomicBool = AtomicBool::new(false);
@@ -121,7 +121,7 @@ pub fn on_window_event(window: &Window, event: &tauri::WindowEvent) {
     if let tauri::WindowEvent::CloseRequested { api, .. } = event {
         api.prevent_close();
         match ON_CLOSE.load(Ordering::SeqCst) {
-            QUIT => request_quit(window.app_handle(), false),
+            QUIT => request_quit(window.app_handle(), true),
             ASK => ask_what_close_means(window.app_handle()),
             _ => hide(window.app_handle()),
         }

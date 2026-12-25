@@ -16,6 +16,7 @@ import { inTauri } from '../lib/isTauri.js';
 import { logger } from '../lib/logger.js';
 import { useCloseAction } from '../shell/closeAction.js';
 import { sendShellTexts } from '../shell/shellTexts.js';
+import { t } from '../i18n/index.js';
 import { zoomFactor } from '../shell/interfaceSize.js';
 import {
   CLOSE_REQUEST_EVENT,
@@ -230,7 +231,15 @@ export function useDesktopHost(ready) {
     invokeShell('desktop_visible').then((visible) => {
       if (visible === false) onDesktop = false;
     });
+    let note;
+    const tellTray = ({ connectionState, activeDevice }) => {
+      const name = connectionState === 'connected' && (activeDevice?.alias || activeDevice?.model);
+      const next = name ? t('shell.remote_connected', { name: name.replaceAll('_', ' ') }) : null;
+      if (next !== note) invokeShell('set_tray_note', { note: note = next });
+    };
+    tellTray(useSystemStore.getState());
     const stops = [
+      useSystemStore.subscribe(tellTray),
       connectLaunches(open),
       connectTaskbar(),
       useLaunchStore.subscribe(publishSoon),

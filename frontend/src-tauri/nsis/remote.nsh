@@ -50,4 +50,9 @@
 
 !macro NSIS_HOOK_POSTUNINSTALL
   !insertmacro DELETE_REMOTE_RULES
+  ; An update runs this, too: what starts with Windows is only forgotten when OpenDeX goes for good.
+  ${If} $UpdateMode <> 1
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "OpenDeX"
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "OpenDeX Remote"
+  ${EndIf}
 !macroend

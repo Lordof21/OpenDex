@@ -15,10 +15,10 @@ const DEFAULTS: [(&str, &str); 7] = [
     ("panel", "Open panel"),
     ("dex", "Open DeX"),
     ("settings", "Settings"),
-    ("wait", "Release the phone and wait"),
-    ("quit", "Quit"),
+    ("wait", "Close OpenDeX"),
+    ("quit", "Quit completely"),
     ("start", "Start OpenDeX"),
-    ("off", "OpenDeX is off. Click to start"),
+    ("off", "OpenDeX is closed"),
 ];
 
 /// Words of the remote control process, which shows its own icon and reads them from the same file (opendex_remote/tray.py).
@@ -88,6 +88,6 @@ mod tests {
 
     #[test]
     fn a_menu_is_never_empty_before_the_page_speaks() {
-        assert_eq!(text("quit"), "Quit");
+        assert_eq!(text("quit"), "Quit completely");
     }
 }
