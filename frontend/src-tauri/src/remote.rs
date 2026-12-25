@@ -45,16 +45,22 @@ pub fn set_remote_autostart(app: tauri::AppHandle, on: bool) -> Option<bool> {
 /// Once, when OpenDeX starts: whoever has no paired phone never gets this process.
 #[cfg(windows)]
 pub fn init(app: &tauri::AppHandle) {
-    use tauri::Manager;
     let Some(exe) = win::program(app) else { return };
     let wanted = quoted(&exe);
     if win::entry().is_some_and(|entry| entry != wanted) {
         win::write_entry(&wanted); // the portable OpenDeX was moved to another folder
     }
-    let pairs = app.path().home_dir().ok().map(|home| home.join(".opendex").join("remote").join("pairs.json"));
-    if pairs.and_then(|path| std::fs::read(path).ok()).is_some_and(|text| has_phones(&text)) {
+    if is_paired(app) {
         win::start(&exe);
     }
+}
+
+/// Is there a phone that may use this PC?
+#[cfg(windows)]
+pub fn is_paired(app: &tauri::AppHandle) -> bool {
+    use tauri::Manager;
+    let pairs = app.path().home_dir().ok().map(|home| home.join(".opendex").join("remote").join("pairs.json"));
+    pairs.and_then(|path| std::fs::read(path).ok()).is_some_and(|text| has_phones(&text))
 }
 
 /// A command line Windows can split again, whatever the folder is called.

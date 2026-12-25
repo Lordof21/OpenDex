@@ -10,6 +10,7 @@ import errno
 import hashlib
 import logging
 import re
+import secrets
 import shutil
 import time
 import unicodedata
@@ -36,6 +37,7 @@ LONGEST_NAME, LONGEST_ENDING = 150, 20
 REMEMBERED = 100
 READ = 1024 * 1024
 LOOK_S = 1.0
+PICK_S = 120.0                                 # to choose something on the phone, and to send it
 
 _RESERVED = re.compile(r"(con|prn|aux|nul|conin\$|conout\$|(com|lpt)[0-9¹²³])", re.IGNORECASE)
 _FULL = (errno.ENOSPC, errno.EDQUOT)
@@ -65,6 +67,16 @@ class Incoming:
     offset: int
     channel: Channel | None = None
     over: asyncio.Event = field(default_factory=asyncio.Event)
+
+
+@dataclass
+class Pick:
+    """Something that a program on this PC waits for, and that the user chooses on the phone."""
+
+    phone: str
+    end: Callable[[list[Path]], None]
+    timer: asyncio.TimerHandle
+    files: list[str] | None = None             # None until the phone has said what was chosen
 
 
 def safe_name(name: str) -> str:
@@ -101,6 +113,7 @@ class Files:
         self._expected: dict[str, Incoming] = {}                 # by phone
         self._done: OrderedDict[str, Path | None] = OrderedDict()    # by number
         self._waiting: set[asyncio.Task[None]] = set()           # for the lock to be opened
+        self._picks: dict[str, Pick] = {}
 
     async def folder(self) -> Path:
         if self._folder is None:
@@ -119,6 +132,8 @@ class Files:
     def stop(self) -> None:
         for task in self._waiting:
             task.cancel()
+        for pick in self._picks.values():
+            pick.timer.cancel()
 
     # --- a file's way ---
 
@@ -201,6 +216,7 @@ class Files:
         self._done[file.number] = place
         while len(self._done) > REMEMBERED:
             self._done.popitem(last=False)
+        self._look_at_picks()
 
     def _put(self, file: Incoming) -> Path:
         """Under its own name, and never in the place of another file."""
@@ -250,6 +266,7 @@ class Files:
 
     async def cancel(self, phone: str, number: str) -> None:
         """The user changed their mind, so the part goes too."""
+        self.give_up(number)
         file = self._expected.get(phone)
         if file is not None and file.number == number:
             await self._end(phone)
@@ -263,6 +280,42 @@ class Files:
         if place is None or not place.exists():
             raise Problem("source_lost")
         await asyncio.to_thread(self._explorer.show, place)
+
+
+    # --- what a program on this PC waits for ---
+
+    def pick(self, phone: str, end: Callable[[list[Path]], None]) -> str:
+        """The number of a new request. `end` gets the files once all of them are here, in the order
+        in which they were chosen; nothing when the user chose none, or took too long. What comes
+        later is an ordinary file."""
+        number = secrets.token_hex(8)
+        timer = asyncio.get_running_loop().call_later(PICK_S, self._end_pick, number, [])
+        self._picks[number] = Pick(phone, end, timer)
+        return number
+
+    def chosen(self, phone: str, number: str, files: list[str]) -> None:
+        pick = self._picks.get(number)
+        if pick is not None and pick.phone == phone:
+            pick.files = files
+            self._look_at_picks()
+
+    def give_up(self, number: str) -> None:
+        """This file will not come. Whoever waits gets the others."""
+        for pick in self._picks.values():
+            if pick.files and number in pick.files:
+                pick.files.remove(number)
+        self._look_at_picks()
+
+    def _look_at_picks(self) -> None:
+        for number, pick in list(self._picks.items()):
+            if pick.files is not None and all(file in self._done for file in pick.files):
+                places = [self._done[file] for file in pick.files]
+                self._end_pick(number, [place for place in places if place is not None])
+
+    def _end_pick(self, number: str, files: list[Path]) -> None:
+        pick = self._picks.pop(number)
+        pick.timer.cancel()
+        pick.end(files)
 
 
 def is_web(link: str) -> bool:

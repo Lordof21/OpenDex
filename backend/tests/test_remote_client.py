@@ -143,3 +143,15 @@ async def test_the_first_phone_can_come_by_qr(pc, client):
     await _until(lambda: client.status["phones"] and client.status["pairing"] is None)
     with pytest.raises(RemoteError, match="pair_closed"):
         await client.call("pair.qr_answer", accept=True)
+
+
+async def test_what_the_user_chose_on_the_phone_arrives(pc, client):
+    await _pair(client)
+    picked = []
+    client.on_picked = lambda pick, paths: picked.append((pick, paths))
+    client.watch(lambda: None)
+    await _until(lambda: client.status)
+    asked = await client.call("pick", android_id="a1", accept="any", multiple=True)
+    pc.remote.files.chosen(PHONE, asked["pick"], [])
+    await _until(lambda: picked)
+    assert picked == [(asked["pick"], [])]

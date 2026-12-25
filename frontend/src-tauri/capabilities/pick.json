@@ -1,0 +1,10 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "pick",
+  "description": "The button beside Windows' \"Open\" window: hears about that window and changes its own height",
+  "windows": ["pick"],
+  "permissions": [
+    "core:event:default",
+    "core:window:allow-set-size"
+  ]
+}

@@ -407,6 +407,11 @@ _ASKED: dict[str, dict[str, Field]] = {
     "unpair": {**_RID, **_PHONE},
     "permission": {**_RID, **_PHONE, "on": Field(_flag)},
     "cut": {**_RID, **_PHONE, "reason": Field(_one("cut", "replaced"))},
+    "pick": {
+        **_RID,
+        "android_id": Field(_text(1, 64)),
+        "accept": Field(_one("image", "any")), "multiple": Field(_flag),
+    },
 }
 HOST = "0" * 16         # `phone` in the backend's hello
 

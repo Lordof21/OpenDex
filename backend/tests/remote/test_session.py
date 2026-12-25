@@ -136,6 +136,25 @@ async def test_a_pairing_that_cannot_be_written_does_not_count(
     assert (await backend.data("status"))["phones"] == []
 
 
+# --- a file from the phone ---
+
+async def test_the_backend_asks_the_phone_for_a_file(pc: Pc, backend: Backend) -> None:
+    wish: dict[str, Any] = {"android_id": "a1", "accept": "image", "multiple": False}
+    assert (await backend.ask("pick", **wish))["code"] == "unknown_phone"
+    key = bytes.fromhex(await backend.pair())
+    asked = await backend.data("pick", **wish)
+    assert asked["told"] is False and asked["pc"] == pc.store.pc
+    phone = PhoneEnd(pc.port, ONE, key)
+    await phone.connect()
+    asked = await backend.data("pick", **wish)
+    assert asked["told"] is True
+    heard = await phone.hears("pick")
+    assert heard == {"t": "pick", "pick": asked["pick"], "accept": "image", "multiple": False}
+    phone.tell("pick.done", pick=asked["pick"], files=[])
+    result = await backend.end.hears("pick.result")
+    assert result == {"t": "pick.result", "pick": asked["pick"], "paths": []}
+
+
 # --- what a phone may do ---
 
 DOCS = Path(__file__).resolve().parents[3] / "docs"
@@ -148,7 +167,7 @@ SAID = {
     and not example.get("greeting") and "json" in example and example["json"]["t"] != "bye"
 }
 # Written down here a second time, by hand: a new message has to be put into one of the three.
-ALWAYS = {"ping", "surface", "file.cancel", "view.close", "view.key"}
+ALWAYS = {"ping", "surface", "file.cancel", "pick.done", "view.close", "view.key"}
 WITH_PERMISSION = {
     "volume", "seek", "media", "power", "devret.list", "devret.move", "go", "file.offer",
     "opendex.start", "update.ask", "view.resize", "view.set",

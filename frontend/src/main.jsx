@@ -71,6 +71,18 @@ if (params.has('pipghost')) {
         </ThemeProvider>,
       );
     });
+} else if (params.has('pick')) {
+  // The button beside Windows' "Open" window: a few words and a menu, in a window of their own.
+  start()
+    .catch(() => {})
+    .then(() => import('./pick/PickApp.jsx'))
+    .then(({ default: PickApp }) => {
+      createRoot(document.getElementById('root')).render(
+        <ThemeProvider>
+          <PickApp />
+        </ThemeProvider>,
+      );
+    });
 } else if (params.has('flyout')) {
   // The tray quick panel: its own small page, without the desktop, the video decoders or the keymapper.
   start()

@@ -7957,6 +7957,60 @@
         }
       }
     },
+    "/api/v1/companion/pick": {
+      "post": {
+        "tags": [
+          "companion"
+        ],
+        "summary": "Pick",
+        "description": "Opens the camera or the picker on the phone. What the user chooses comes to this PC and is named in a `phone_pick_result` event.",
+        "operationId": "pick_api_v1_companion_pick_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PickRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PickNumber"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForeignOrigin"
+          },
+          "411": {
+            "$ref": "#/components/responses/LengthRequired"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          }
+        }
+      }
+    },
     "/api/v1/companion/cut": {
       "post": {
         "tags": [
@@ -10264,6 +10318,41 @@
           "phone"
         ],
         "title": "PhoneRequest"
+      },
+      "PickNumber": {
+        "properties": {
+          "pick": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{16}$",
+            "title": "Pick",
+            "description": "Named again in the `phone_pick_result` event, at most two minutes later"
+          }
+        },
+        "type": "object",
+        "required": [
+          "pick"
+        ],
+        "title": "PickNumber"
+      },
+      "PickRequest": {
+        "properties": {
+          "accept": {
+            "type": "string",
+            "enum": [
+              "image",
+              "any"
+            ],
+            "title": "Accept",
+            "default": "any"
+          },
+          "multiple": {
+            "type": "boolean",
+            "title": "Multiple",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "PickRequest"
       },
       "PopoutWindowRequest": {
         "properties": {

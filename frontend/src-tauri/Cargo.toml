@@ -27,7 +27,8 @@ serde_json = "1"
 webview2-com = "0.39"
 # Win32_UI_*: the PiP asks whether the mouse button is still down (src/pointer.rs). UI_Notifications and the registry / clipboard
 # features: the phone's notifications as Windows notifications (src/win_toasts.rs). The rest: shortcuts and window identity
-# (src/app_links.rs). The crate itself is already built for tao.
+# (src/app_links.rs). Accessibility, HiDpi and Security: the button beside Windows' "Open" window (src/file_dialog.rs). The crate itself
+# is already built for tao.
 windows = { version = "0.62", features = [
   "Data_Xml_Dom",
   "Foundation",
@@ -35,6 +36,7 @@ windows = { version = "0.62", features = [
   "UI_Notifications",
   "Win32_Graphics_Dwm",
   "Win32_Graphics_Gdi",
+  "Win32_Security",
   "Win32_System_DataExchange",
   "Win32_System_Memory",
   "Win32_System_Registry",
@@ -43,9 +45,12 @@ windows = { version = "0.62", features = [
   "Win32_Storage_FileSystem",
   "Win32_System_Com",
   "Win32_System_Com_StructuredStorage",
+  "Win32_System_Ole",
   "Win32_System_RemoteDesktop",
   "Win32_System_Threading",
   "Win32_System_Variant",
+  "Win32_UI_Accessibility",
+  "Win32_UI_HiDpi",
   "Win32_UI_Input_KeyboardAndMouse",
   "Win32_UI_Shell",
   "Win32_UI_Shell_Common",

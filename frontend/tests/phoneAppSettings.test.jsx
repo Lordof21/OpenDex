@@ -93,6 +93,17 @@ describe('the app in Settings', () => {
     expect(row).toHaveAttribute('aria-pressed', 'true');
   });
 
+  it('lets the button beside the file window be switched off', async () => {
+    invokeShell.mockImplementation(async (command, args) => (command === 'file_dialog_enabled' ? true : args?.on ?? null));
+    render(<PhoneAppGroup />);
+    await tell(SAME);
+    const row = screen.getByRole('button', { name: /Dosya seçerken/ });
+    expect(row).toHaveAttribute('aria-pressed', 'true');
+    await press(/Dosya seçerken/);
+    expect(invokeShell).toHaveBeenCalledWith('set_file_dialog_enabled', { on: false });
+    expect(row).toHaveAttribute('aria-pressed', 'false');
+  });
+
   it('is removed after one question', async () => {
     render(<PhoneAppGroup />);
     await tell(SAME);

@@ -17,8 +17,12 @@ export const isPipWebview = () => {
 export const isOwnAppWebview = () =>
   typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('app');
 
+/** Is this page the button beside Windows' "Open" window (`/?pick=1`)? */
+const isPickWebview = () =>
+  typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('pick');
+
 /** Any secondary WebView2 window (not the main DeX desktop). */
-export const isSecondaryWebview = () => isFlyoutWebview() || isPipWebview() || isOwnAppWebview();
+export const isSecondaryWebview = () => isFlyoutWebview() || isPipWebview() || isOwnAppWebview() || isPickWebview();
 
 /** A shell command (src-tauri). Resolves null when there is no shell or the command fails. */
 export async function invokeShell(command, args) {

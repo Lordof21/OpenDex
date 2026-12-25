@@ -6,12 +6,13 @@ import org.json.JSONObject;
 
 /**
  * Something on its way to a PC. {@code pc} is the one that it was meant for. {@code source} is a content address, or
- * the text itself; {@code copied} says that the outbox holds the content. {@code time} is when it got its state,
- * {@code sent} counts bytes and is not stored: the PC knows better where to go on.
+ * the text itself; {@code copied} says that the outbox holds the content. {@code pick} is the number of the PC's
+ * request that it answers, or empty. {@code time} is when it got its state, {@code sent} counts bytes and is not
+ * stored: the PC knows better where to go on.
  */
 public record Item(
-    String id, String pc, String name, long size, String mime, String kind, String source, boolean copied, State state,
-    String code, long time, long sent) {
+    String id, String pc, String name, long size, String mime, String kind, String source, boolean copied, String pick,
+    State state, String code, long time, long sent) {
 
     enum State { QUEUED, SENDING, DONE, ASK, FAILED }
 
@@ -28,19 +29,19 @@ public record Item(
     /** {@code why}: with FAILED, the name of the reason. */
     Item now(State next, String why) {
         return new Item(
-            id, pc, name, size, mime, kind, source, copied, next, why, System.currentTimeMillis(), sent);
+            id, pc, name, size, mime, kind, source, copied, pick, next, why, System.currentTimeMillis(), sent);
     }
 
     Item to(String other) {
-        return new Item(id, other, name, size, mime, kind, source, copied, state, code, time, 0);
+        return new Item(id, other, name, size, mime, kind, source, copied, pick, state, code, time, 0);
     }
 
     Item at(long bytes) {
-        return new Item(id, pc, name, size, mime, kind, source, copied, state, code, time, bytes);
+        return new Item(id, pc, name, size, mime, kind, source, copied, pick, state, code, time, bytes);
     }
 
     Item kept(long bytes) {
-        return new Item(id, pc, name, bytes, mime, kind, source, true, state, code, time, sent);
+        return new Item(id, pc, name, bytes, mime, kind, source, true, pick, state, code, time, sent);
     }
 
     /** {@code whole}: for the disk; the screens get neither the address nor a text. */
@@ -49,7 +50,8 @@ public record Item(
             .put("id", id).put("name", name).put("size", size).put("kind", kind).put("state", state.name())
             .put("code", code).put("time", time);
         if (!whole) return json.put("sent", sent);
-        return json.put("pc", pc).put("mime", mime).put("source", source).put("copied", copied);
+        return json.put("pc", pc).put("mime", mime).put("source", source).put("copied", copied)
+            .put("pick", pick);
     }
 
     /** Whatever was being sent when the process ended waits again. */
@@ -58,6 +60,7 @@ public record Item(
         return new Item(
             json.getString("id"), json.getString("pc"), json.getString("name"), json.getLong("size"),
             json.getString("mime"), json.getString("kind"), json.getString("source"), json.getBoolean("copied"),
-            state == State.SENDING ? State.QUEUED : state, json.getString("code"), json.getLong("time"), 0);
+            json.optString("pick"), state == State.SENDING ? State.QUEUED : state, json.getString("code"),
+            json.getLong("time"), 0);
     }
 }

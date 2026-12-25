@@ -23,6 +23,7 @@ PRIVATE_KEYS = frozenset({
     "artist", "album", "album_artist", "subtitle", "description", "content_description", "page_title",
     "message", "reply_text", "reply", "reply_hint", "reply_choices",     # an answer, and what the messaging app offers for one
     "chat", "conversation", "shortcut",     # whom one talks to: a name, or a number that holds the phone number
+    "paths",        # what the user chose on the phone: names of their files
     "web_url",      # the page a notification or a copied link stands for: a reading history
 })
 

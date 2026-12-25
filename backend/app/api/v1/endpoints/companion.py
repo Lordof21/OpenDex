@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import contextlib
 from collections.abc import Iterator
+from typing import Literal
 
 from fastapi import APIRouter
 from pydantic import BaseModel
@@ -16,6 +17,7 @@ from app.schemas.companion import (
     CompanionJob,
     CompanionStatus,
     PhoneNumber,
+    PickNumber,
     QrCode,
     ReplyAccess,
 )
@@ -61,6 +63,11 @@ class PhoneRequest(BaseModel):
 
 class ReplyAccessRequest(BaseModel):
     on: bool
+
+
+class PickRequest(BaseModel):
+    accept: Literal["image", "any"] = "any"
+    multiple: bool = False
 
 
 class PermissionRequest(PhoneRequest):
@@ -126,6 +133,13 @@ async def reply_access(ctx: AppContextDep, body: ReplyAccessRequest):
     """Whether the app may answer notifications. Android calls this notification access, and it covers all of them."""
     with _answered():
         return ReplyAccess(result=await ctx.companion.set_reply_access(body.on))
+
+
+@router.post("/pick", response_model=PickNumber)
+async def pick(ctx: AppContextDep, body: PickRequest):
+    """Opens the camera or the picker on the phone. What the user chooses comes to this PC and is named in a `phone_pick_result` event."""
+    with _answered():
+        return PickNumber(pick=await ctx.companion.pick(body.accept, body.multiple))
 
 
 @router.post("/cut", status_code=204)

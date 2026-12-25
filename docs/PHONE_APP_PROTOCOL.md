@@ -306,6 +306,10 @@ may change freely and is not in the examples. After `ready`, which has no fields
 | `unpair` | `phone` | After the last one the process ends |
 | `permission` | `phone` · `on` bool | |
 | `cut` | `phone` · `reason`: `cut`, `replaced` | |
+| `pick` | `android_id` · `accept`: `image`, `any` · `multiple` bool | `pick`, the number of the request, `pc`, and `told`: whether the phone was connected and has got it. Otherwise OpenDeX opens the app's `PickActivity` over adb, with the number |
+
+After a `pick` the same connection gets one `pick.result`: `pick` and `paths`, the files on this PC in the order in which they were chosen. `paths` is
+empty when the user chose nothing, or when they had not arrived after 2 minutes; what comes later is an ordinary file.
 
 A `phone` that is not paired is `unknown_phone`, a pairing that cannot be stored is `write_failed`.
 

@@ -60,6 +60,7 @@ class HostChannel:
             "unpair": self._unpair,
             "permission": self._permission,
             "cut": self._cut,
+            "pick": self._pick,
         }
 
     async def run(self) -> None:
@@ -148,3 +149,14 @@ class HostChannel:
 
     async def _cut(self, asked: dict[str, Any]) -> None:
         self._remote.cut(self._phone(asked), asked["reason"])
+
+    async def _pick(self, asked: dict[str, Any]) -> dict[str, Any]:
+        """The files follow as `pick.result` on this connection, which the backend keeps open."""
+        number = ""
+
+        def end(files: list[Path]) -> None:
+            self._channel.tell("pick.result", pick=number, paths=[str(file) for file in files])
+
+        number, is_told = self._remote.pick(
+            asked["android_id"], asked["accept"], asked["multiple"], end)
+        return {"pick": number, "pc": self._remote.store.pc, "told": is_told}

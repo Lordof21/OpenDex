@@ -23,8 +23,10 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -41,6 +43,9 @@ import org.json.JSONObject;
 public final class FileSender implements LinkCore.Listener {
     /** Something that an app shares. With {@code uri} a file, without one {@code text} is the content. */
     public record Draft(String kind, @Nullable Uri uri, String name, String mime, String text) {}
+
+    /** What a program on a PC waits for: the number that this has there, and which PC it is. */
+    public record Request(String pick, String pc) {}
 
     /** Called on the thread of the files, so it must be quick. */
     public interface Watcher {
@@ -61,8 +66,12 @@ public final class FileSender implements LinkCore.Listener {
     private static final int LONGEST_NAME = 200;
     private static final int COURTESY = 4;      // chunks, before it looks whether a finger needs the line
     private static final long COURTESY_MS = 5;
+    /** The PC waits no longer for what was chosen. */
+    static final long PICK_MS = 120_000;
     /** Not about the file: it waits until the PC wants it. */
     private static final Set<String> LATER = Set.of("permission_off", "pc_locked");
+
+    private record Chosen(String pc, Set<String> ids) {}
 
     @Nullable private static FileSender instance;
 
@@ -76,6 +85,8 @@ public final class FileSender implements LinkCore.Listener {
     @Nullable private volatile Item now;         // written by the thread of the files alone
     @Nullable private Channel channel;
     private boolean again;                       // the one try after a digest that did not fit
+    /** By the number of the request: what the PC has not been told yet. */
+    private final Map<String, Chosen> chosen = new HashMap<>();
     private boolean isAllowed = true;            // the PC's permission for this phone
     private long told;
 
@@ -129,7 +140,8 @@ public final class FileSender implements LinkCore.Listener {
         watchers.remove(watcher);
     }
 
-    public void send(List<Draft> drafts, Taken taken) {
+    /** {@code request}: the drafts are the answer to it, and so is none at all. It goes to its PC, not to the last used. */
+    public void send(List<Draft> drafts, @Nullable Request request, Taken taken) {
         paused = false;
         files.post(() -> {
             Pair target;
@@ -137,6 +149,11 @@ public final class FileSender implements LinkCore.Listener {
             try {
                 target = link.current();
                 all = link.pairs();
+                if (request != null) {
+                    all = all.stream().filter(pair -> pair.pc().equals(request.pc())).toList();
+                    target = all.isEmpty() ? null : all.get(0);
+                    if (target != null) link.usePc(target.pc());
+                }
             } catch (IOException slow) {
                 target = null;
                 all = List.of();
@@ -147,11 +164,17 @@ public final class FileSender implements LinkCore.Listener {
             }
             Set<String> ids = new LinkedHashSet<>();
             for (Draft draft : drafts) {
-                Item item = itemOf(draft, target.pc());
+                Item item = itemOf(draft, target.pc(), request == null ? "" : request.pick());
                 ids.add(item.id());
                 box.add(item);
             }
             taken.on(target, all, ids);
+            if (request != null) {
+                chosen.put(request.pick(), new Chosen(target.pc(), ids));
+                files.postDelayed(() -> {
+                    if (chosen.remove(request.pick()) != null) hold();
+                }, PICK_MS);
+            }
             next();
         });
     }
@@ -254,6 +277,9 @@ public final class FileSender implements LinkCore.Listener {
                 });
             } else if (message.optString("t").startsWith("file.")) {
                 files.post(() -> answered(message));
+            } else if (message.optString("t").equals("pick") && link.isInFront()) {
+                String asking = pc;              // when the app is not in front, the PC opens it over adb
+                if (asking != null) PickActivity.open(app, message, asking);
             }
         } catch (JSONException ours) {
             Log.w(TAG, "a message without its fields");
@@ -271,6 +297,7 @@ public final class FileSender implements LinkCore.Listener {
     /** Sends what the connected PC may have, and gives the rest a little time before it is copied. */
     private void next() {
         String there = pc;
+        if (there != null) tellChosen(there);    // before the files, so that the PC knows how many to wait for
         if (now == null && there != null && isAllowed && !paused) {
             now = box.next(there);
             if (now != null) offer();
@@ -283,6 +310,15 @@ public final class FileSender implements LinkCore.Listener {
         }
         tell();
         hold();
+    }
+
+    private void tellChosen(String there) {
+        chosen.entrySet().removeIf(entry -> {
+            if (!entry.getValue().pc().equals(there)) return false;
+            JSONArray ids = new JSONArray(entry.getValue().ids());
+            link.send(Wire.message("pick.done", "pick", entry.getKey(), "files", ids));
+            return true;
+        });
     }
 
     /** It waits for a PC that is not there, on a right to read that will not last. */
@@ -303,8 +339,14 @@ public final class FileSender implements LinkCore.Listener {
         }
         now = now.now(State.SENDING);
         box.put(now);
-        link.send(Wire.message("file.offer", "file", now.id(), "name", now.name(), "size", now.size(),
-            "mime", now.mime(), "kind", now.kind()));
+        JSONObject offer = Wire.message("file.offer", "file", now.id(), "name", now.name(), "size", now.size(),
+            "mime", now.mime(), "kind", now.kind());
+        try {
+            if (!now.pick().isEmpty()) offer.put("pick", now.pick());
+        } catch (JSONException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+        link.send(offer);
         files.postDelayed(unanswered, ANSWER_MS);
     }
 
@@ -404,7 +446,7 @@ public final class FileSender implements LinkCore.Listener {
     }
 
     private boolean isBusy() {
-        if (now != null) return true;
+        if (now != null || !chosen.isEmpty()) return true;
         for (Item item : box.list()) {
             if (canGo(item) || mustBeKept(item)) return true;
         }
@@ -420,7 +462,7 @@ public final class FileSender implements LinkCore.Listener {
 
     // --- sources ---
 
-    private Item itemOf(Draft draft, String pc) {
+    private Item itemOf(Draft draft, String pc, String pick) {
         String id = UUID.randomUUID().toString().replace("-", "").substring(0, 16);
         String name = draft.name();
         long size = draft.text().getBytes(UTF_8).length;
@@ -446,7 +488,8 @@ public final class FileSender implements LinkCore.Listener {
             name = name.substring(name.offsetByCodePoints(name.length(), -LONGEST_NAME));
         }
         long time = System.currentTimeMillis();
-        return new Item(id, pc, name, size, draft.mime(), draft.kind(), source, false, State.QUEUED, "", time, 0);
+        return new Item(
+            id, pc, name, size, draft.mime(), draft.kind(), source, false, pick, State.QUEUED, "", time, 0);
     }
 
     private InputStream open(Item item) throws IOException {

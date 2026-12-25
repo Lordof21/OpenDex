@@ -76,6 +76,29 @@
             </intent-filter>
         </activity>
 
+        <!-- "From the phone", asked for by a program on the PC. DUMP: the PC's adb shell may open it, other apps may not. -->
+        <activity
+            android:name="com.opendex.phone.files.PickActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|uiMode"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="@string/opendex_pick"
+            android:launchMode="singleTask"
+            android:permission="android.permission.DUMP"
+            android:taskAffinity=""
+            android:theme="@style/OpenDexShare" />
+
+        <!-- Lends the camera app the one file that the photo goes into. -->
+        <provider
+            android:name="com.opendex.phone.files.PickActivity$Lender"
+            android:authorities="${applicationId}.picked"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
         <service
             android:name="com.opendex.phone.files.TransferService"
             android:exported="false"

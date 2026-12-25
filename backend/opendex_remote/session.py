@@ -43,6 +43,9 @@ FORBIDDEN = GATED | {
     "opendex.start", "update.ask", "view.resize", "view.set",
 }
 
+# After these the phone sends the same file once more, now or later.
+SENT_AGAIN = frozenset(("permission_off", "pc_locked", "hash_mismatch"))
+
 # What Windows' own touchpads do. The desktops move with the fingers: the next is on the right.
 SWIPES = {
     (3, "up"): ("tab", ("win",)), (3, "down"): ("d", ("win",)),
@@ -126,6 +129,8 @@ class Session:
             "file.offer": lambda message: self._later(self._offered(message)),
             "file.cancel": lambda message: self._later(
                 remote.files.cancel(phone.id, message["file"])),
+            "pick.done": lambda message: remote.files.chosen(
+                phone.id, message["pick"], message["files"]),
         }
         # What has a `rid`, and so gets an answer: it may take a while, and the pointer must not.
         self._works: dict[str, Work] = {
@@ -519,8 +524,14 @@ class Session:
         """`end` is `done` or the name of what went wrong."""
         if end == "done":
             self._channel.tell("file.state", file=number, state="done")
-        else:
-            self._channel.tell("file.state", file=number, state="failed", code=end)
+            return
+        self._channel.tell("file.state", file=number, state="failed", code=end)
+        if end not in SENT_AGAIN:
+            self._remote.files.give_up(number)
+
+    def ask_for_files(self, number: str, accept: str, multiple: bool) -> None:
+        if not self._closed:
+            self._channel.tell("pick", pick=number, accept=accept, multiple=multiple)
 
     def _tell_sources(self) -> None:
         """Names of programs are for a phone that may control this PC."""

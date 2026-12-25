@@ -59,6 +59,10 @@ class QrCode(BaseModel):
     seconds: int = Field(description="How long it is valid; a newer one ends it at once")
 
 
+class PickNumber(BaseModel):
+    pick: str = Field(pattern=r"^[0-9a-f]{16}$", description="Named again in the `phone_pick_result` event, at most two minutes later")
+
+
 class ReplyAccess(BaseModel):
     result: Literal["done", "open_on_phone"] = Field(
         description="`open_on_phone`: the phone refused; its own page for this is open there now")

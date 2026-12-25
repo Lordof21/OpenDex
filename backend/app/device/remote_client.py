@@ -37,8 +37,8 @@ class RemoteLine:
     """One proven connection. Answers may arrive in any order; a pairing lives and dies with it."""
 
     def __init__(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter, port: int,
-                 on_status: Callable[[dict[str, Any]], None]) -> None:
-        self._reader, self._writer, self._on_status = reader, writer, on_status
+                 on_news: Callable[[dict[str, Any]], None]) -> None:
+        self._reader, self._writer, self._on_news = reader, writer, on_news
         self.port = port
         self._rid = 0
         self._waiting: dict[int, asyncio.Future[dict[str, Any]]] = {}
@@ -65,9 +65,9 @@ class RemoteLine:
         try:
             while (frame := await protocol.read_frame(self._reader, "host")) is not None:
                 message = protocol.decode_json(frame[1])
-                if message["t"] == "status":
-                    self._on_status({name: value for name, value in message.items() if name != "t"})
-                elif message["t"] == "result" and (answer := self._waiting.get(message.get("rid", 0))) and not answer.done():
+                if message["t"] != "result":
+                    self._on_news(message)
+                elif (answer := self._waiting.get(message.get("rid", 0))) and not answer.done():
                     answer.set_result(message)
         except protocol.Problem as problem:
             log.warning("[Remote] the control process sent something unreadable: %s", problem.code)
@@ -89,6 +89,7 @@ class RemoteClient:
         self._wake = asyncio.Event()
         self._expecting = 0.0                      # until when a phone may come by QR (time.monotonic)
         self._on_change: Callable[[], None] = lambda: None
+        self.on_picked: Callable[[str, list[str]], None] = lambda _pick, _paths: None
         self.status: dict[str, Any] | None = None  # None: the process is not running, or nobody is paired
 
     @property
@@ -119,13 +120,13 @@ class RemoteClient:
         if self._line is not None and not self._line.reading.done():
             yield self._line
             return
-        line = await self._dial(lambda _status: None)
+        line = await self._dial(lambda _news: None)
         try:
             yield line
         finally:
             await line.close()
 
-    async def _dial(self, on_status: Callable[[dict[str, Any]], None]) -> RemoteLine:
+    async def _dial(self, on_news: Callable[[dict[str, Any]], None]) -> RemoteLine:
         for port in protocol.TCP_PORTS:
             try:
                 async with asyncio.timeout(PORT_TIMEOUT_S):
@@ -135,7 +136,7 @@ class RemoteClient:
             try:
                 async with asyncio.timeout(protocol.GREETING_MS / 1000):
                     await self._greet(reader, writer, port)
-                return RemoteLine(reader, writer, port, on_status)
+                return RemoteLine(reader, writer, port, on_news)
             except (protocol.Problem, OSError, TimeoutError, KeyError):   # another program, or a process that cannot read our token
                 writer.close()
         raise RemoteError("remote_off")
@@ -186,7 +187,7 @@ class RemoteClient:
                 await self._wake.wait()
                 continue
             try:
-                self._line = await self._dial(self._set)
+                self._line = await self._dial(self._hear)
                 self._set(await self._line.ask("watch"))
                 failures = 0
                 await asyncio.wait([self._line.reading])
@@ -202,6 +203,12 @@ class RemoteClient:
             failures += 1
             with contextlib.suppress(asyncio.TimeoutError):
                 await asyncio.wait_for(self._wake.wait(), pause)
+
+    def _hear(self, message: dict[str, Any]) -> None:
+        if message["t"] == "status":
+            self._set({name: value for name, value in message.items() if name != "t"})
+        elif message["t"] == "pick.result":
+            self.on_picked(message["pick"], message["paths"])
 
     def _set(self, status: dict[str, Any] | None) -> None:
         if status != self.status:

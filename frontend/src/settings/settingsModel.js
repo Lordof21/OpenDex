@@ -275,6 +275,12 @@ export const SETTING_ITEMS = {
     description: t('companion.typing_hint'),
     keywords: ['türkçe', 'harf', 'klavye', 'yazma', 'pano', 'ğ', 'ş', 'ı', 'keyboard', 'letters', 'typing', 'clipboard'],
   },
+  phonePick: {
+    section: 'phone',
+    title: t('companion.pick_button'),
+    description: t('companion.pick_button_hint'),
+    keywords: ['telefondan', 'dosya seç', 'fotoğraf', 'kamera', 'galeri', 'ekle', 'open', 'file', 'photo', 'camera', 'attach'],
+  },
   phoneAutostart: {
     section: 'phone',
     title: t('companion.autostart'),

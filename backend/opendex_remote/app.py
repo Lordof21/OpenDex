@@ -266,6 +266,21 @@ class Remote:
         if session is not None:
             session.close(reason)
 
+    def pick(
+        self, android_id: str, accept: str, multiple: bool, end: Callable[[list[Path]], None],
+    ) -> tuple[str, bool]:
+        """The number of the request, and whether the phone was told: one that is not connected has
+        to be opened by whoever can (OpenDeX, over adb)."""
+        phones = self.store.all()
+        phone = next((phone for phone in phones if phone.android_id == android_id), None)
+        if phone is None:
+            raise Problem("unknown_phone")
+        number = self.files.pick(phone.id, end)
+        session = self._sessions.get(phone.id)
+        if session is not None:
+            session.ask_for_files(number, accept, multiple)
+        return number, session is not None
+
     def open_opendex(self, *arguments: str) -> None:
         """Starts it, or brings the one that runs in front. Raises `opendex_off` where it is not
         installed."""

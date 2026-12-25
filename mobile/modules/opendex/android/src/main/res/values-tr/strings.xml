@@ -16,6 +16,11 @@
     <string name="opendex_files">PC\'den gelen dosyalar</string>
     <string name="opendex_arrived">PC\'den geldi</string>
     <string name="opendex_cancel">İptal</string>
+    <string name="opendex_pick">PC\'ye ekle</string>
+    <string name="opendex_pick_camera">Fotoğraf çek</string>
+    <string name="opendex_pick_gallery">Galeriden seç</string>
+    <string name="opendex_pick_file">Dosya seç</string>
+    <string name="opendex_pick_none">Telefonda bunu yapacak uygulama yok</string>
     <string name="opendex_keyboard">OpenDeX, PC\'den yazma</string>
     <string name="opendex_keyboard_on">OpenDeX\'ten yazılıyor</string>
     <string name="opendex_keyboard_back">Klavyeme dön</string>

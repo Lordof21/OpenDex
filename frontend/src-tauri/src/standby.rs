@@ -60,6 +60,7 @@ fn wind_down(app: &AppHandle) {
     crate::presence::reset(app);
     crate::capture::forget_all(app);
     crate::pip_ghost::hide_now(app);
+    crate::file_dialog::stop(app);
     for (_, window) in app.webview_windows() {
         let _ = window.destroy();
     }
@@ -100,6 +101,7 @@ fn open_windows(app: &AppHandle) -> tauri::Result<()> {
         log::warn!("[flyout] could not create the panel: {err}");
     }
     crate::presence::watch(app);
+    crate::file_dialog::watch(app);
     Ok(())
 }
 

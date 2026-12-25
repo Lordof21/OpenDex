@@ -2,7 +2,7 @@
 
 # API reference
 
-All 174 operations of the public OpenAPI document ([`openapi.json`](openapi.json), OpenAPI 3.1.0), grouped by tag. Conventions that apply to every operation — authentication, the Origin/Host guard, limits, error shapes — are in [API.md](../API.md); the WebSocket channels and the event types are there too.
+All 175 operations of the public OpenAPI document ([`openapi.json`](openapi.json), OpenAPI 3.1.0), grouped by tag. Conventions that apply to every operation — authentication, the Origin/Host guard, limits, error shapes — are in [API.md](../API.md); the WebSocket channels and the event types are there too.
 
 Paths are relative to `http://127.0.0.1:8710/api/v1` (every operation is also served under `/api`, unversioned). **Auth** `token` = needs the API token; **Device** = answers `409` while no phone is bound.
 
@@ -18,7 +18,7 @@ Paths are relative to `http://127.0.0.1:8710/api/v1` (every operation is also se
 | [audio](#audio) | 8 |
 | [clipboard](#clipboard) | 6 |
 | [links](#links) | 5 |
-| [companion](#companion) | 11 |
+| [companion](#companion) | 12 |
 | [input](#input) | 5 |
 | [notifications](#notifications) | 11 |
 | [diagnostics](#diagnostics) | 6 |
@@ -1519,6 +1519,7 @@ OpenDeX's own, optional phone app: whether it is installed and fits, installing 
 | `POST` | `/companion/qr/answer` | Pairs the waiting phone, or ends the code and turns the phone away. | token |  |
 | `PUT` | `/companion/permission` | Whether the phone may act on this PC. Counts at once, also for a button that it holds down. | token |  |
 | `PUT` | `/companion/reply-access` | Whether the app may answer notifications. Android calls this notification access, and it covers all of them. | token |  |
+| `POST` | `/companion/pick` | Opens the camera or the picker on the phone. What the user chooses comes to this PC and is named in a `phon… | token |  |
 | `POST` | `/companion/cut` | Ends the phone's connection; it comes back when the user asks for it there. | token |  |
 | `POST` | `/companion/update-asked` | "Update" was pressed on the phone; the remote control process passes it on. `need_adb`: this phone is not c… | token |  |
 
@@ -1622,6 +1623,21 @@ Whether the app may answer notifications. Android calls this notification access
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `on` | boolean | yes |  |
+
+**Responses:** `200` Successful Response · `422` Validation Error · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
+
+### `POST /companion/pick`
+
+Opens the camera or the picker on the phone. What the user chooses comes to this PC and is named in a `phone_pick_result` event.
+
+*token required*
+
+**Request body** (JSON, `PickRequest`)
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `accept` | `"image"` \| `"any"` | no | default `"any"` |
+| `multiple` | boolean | no | default `false` |
 
 **Responses:** `200` Successful Response · `422` Validation Error · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
 

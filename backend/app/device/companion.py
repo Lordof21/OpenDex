@@ -37,6 +37,7 @@ from .remote_client import RemoteClient, RemoteError
 log = logging.getLogger(__name__)
 
 APK_ON_PHONE = "/data/local/tmp/opendex-mobile.apk"
+PICKER = "com.opendex.phone.files.PickActivity"
 NEEDED_BYTES = 250_000_000
 OLDEST_ANDROID = 29
 INSTALL_TIMEOUT_S = 300.0      # some phones scan the app, or wait for a press on their own screen
@@ -200,6 +201,7 @@ class Companion:
 
     def start(self) -> None:
         if self.supported:
+            self._remote.on_picked = self._picked
             self._remote.watch(self._remote_status_changed)
 
     @property
@@ -641,6 +643,35 @@ class Companion:
         if uri is not None:
             name = posixpath.basename(path)
             await self._ask_app("arrived", name=name[:200], uri=uri, mime=mimetypes.guess_type(name)[0] or "")
+
+    async def pick(self, accept: Literal["image", "any"], multiple: bool) -> str:
+        """Has the user choose something on the phone, for a program that waits for a file here. The number of the request; the files
+        follow as `phone_pick_result`."""
+        serial, android_id = self._phone()
+        if android_id not in self._remote.paired():
+            serial, android_id = None, self._any_connected()
+        if android_id is None:
+            raise NotNow("no_device")
+        asked = await self._remote.call("pick", android_id=android_id, accept=accept, multiple=multiple)
+        # The app opens it itself when it is connected. Asked for twice, it still opens once.
+        is_open = asked["told"]
+        if serial is not None:
+            with contextlib.suppress(AdbError):
+                out = await self._adb.shell(
+                    f"am start -n {shlex.quote(self._app)}/{PICKER} --es pick {asked['pick']} --es pc {asked['pc']}"
+                    f" --es accept {accept} --ez multiple {str(multiple).lower()} 2>&1", serial=serial)
+                is_open = is_open or "Error" not in out
+        if not is_open:
+            raise NotNow("no_device")
+        return asked["pick"]
+
+    def _any_connected(self) -> str | None:
+        """A paired phone may be here without adb, over its own line."""
+        phones = (self._remote.status or {}).get("phones", [])
+        return next((phone["android_id"] for phone in phones if phone["connected"]), None)
+
+    def _picked(self, pick: str, paths: list[str]) -> None:
+        spawn_background(self._bus.emit("phone_pick_result", pick=pick, paths=paths), "companion-picked")
 
     async def set_reply_access(self, on: bool) -> Literal["done", "open_on_phone"]:
         """Gives the app access to notifications, or takes it back. A phone that refuses this over adb shows its own page for it."""

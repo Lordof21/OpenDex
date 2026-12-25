@@ -33,6 +33,50 @@
             android:textColor="@color/opendex_muted"
             android:textSize="15sp" />
 
+        <!-- PickActivity shows the ways that fit. -->
+        <LinearLayout
+            android:id="@+id/opendex_choices"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <Button
+                android:id="@+id/opendex_camera"
+                style="@android:style/Widget.Material.Button.Borderless"
+                android:layout_width="match_parent"
+                android:layout_height="56dp"
+                android:gravity="start|center_vertical"
+                android:text="@string/opendex_pick_camera"
+                android:textAllCaps="false"
+                android:textColor="@color/opendex_text"
+                android:textSize="17sp"
+                android:visibility="gone" />
+
+            <Button
+                android:id="@+id/opendex_gallery"
+                style="@android:style/Widget.Material.Button.Borderless"
+                android:layout_width="match_parent"
+                android:layout_height="56dp"
+                android:gravity="start|center_vertical"
+                android:text="@string/opendex_pick_gallery"
+                android:textAllCaps="false"
+                android:textColor="@color/opendex_text"
+                android:textSize="17sp"
+                android:visibility="gone" />
+
+            <Button
+                android:id="@+id/opendex_file"
+                style="@android:style/Widget.Material.Button.Borderless"
+                android:layout_width="match_parent"
+                android:layout_height="56dp"
+                android:gravity="start|center_vertical"
+                android:text="@string/opendex_pick_file"
+                android:textAllCaps="false"
+                android:textColor="@color/opendex_text"
+                android:textSize="17sp"
+                android:visibility="gone" />
+        </LinearLayout>
+
         <Button
             android:id="@+id/opendex_button"
             style="@android:style/Widget.Material.Button.Borderless"

@@ -265,6 +265,8 @@ class Remote:
             return {"pc": "c" * 16, "name": "Desk", "link_key": "d" * 64, "endpoint": "", "addrs": [], "mac": [], "broadcast": ""}
         if work == "pair.finish":
             self.pairs[fields["android_id"]] = fields["phone"]
+        if work == "pick":
+            return {"pick": "e" * 16, "pc": "c" * 16, "told": self.connected}
         if work == "unpair":
             self.pairs = {a: p for a, p in self.pairs.items() if p != fields["phone"]}
         return {}
@@ -664,6 +666,39 @@ async def test_a_file_that_stays_on_the_phone_is_named_to_the_app(pc, phone):
     await pc.companion.check()
     await pc.companion.file_left("CABLE", "/storage/emulated/0/Download/OpenDeX/a (2).jpg")
     assert phone.arrived == [{"name": "a (2).jpg", "uri": "content://media/external/file/42", "mime": "image/jpeg"}]
+
+
+# ---------------------------------------------------------------- a file from the phone
+
+
+async def test_the_phone_is_asked_for_a_file(pc, phone):
+    pc.remote.pairs = {"a1": PHONE}
+    assert await pc.companion.pick("image", True) == "e" * 16
+    assert phone.ran == [
+        f"am start -n {APP}/com.opendex.phone.files.PickActivity --es pick {'e' * 16} --es pc {'c' * 16}"
+        " --es accept image --ez multiple true 2>&1"]
+    picked = []
+    pc.bus.on("phone_pick_result", lambda **result: picked.append(result))
+    pc.remote.on_picked("e" * 16, ["C:\\a.jpg"])
+    await asyncio.sleep(0.01)
+    assert picked == [{"pick": "e" * 16, "paths": ["C:\\a.jpg"]}]
+
+
+async def test_a_phone_without_adb_is_asked_over_its_own_line(pc, phone):
+    with pytest.raises(NotNow, match="no_device"):
+        await pc.companion.pick("any", False)
+    pc.remote.pairs, pc.bound = {"b2": PHONE}, (None, None)
+    with pytest.raises(NotNow, match="no_device"):
+        await pc.companion.pick("any", False)
+    pc.remote.connect()
+    assert await pc.companion.pick("any", False) == "e" * 16
+    assert phone.ran == []
+
+
+async def test_a_phone_that_nothing_reaches(pc, phone):
+    pc.remote.pairs, phone.there = {"a1": PHONE}, False
+    with pytest.raises(NotNow, match="no_device"):
+        await pc.companion.pick("any", False)
 
 
 # ---------------------------------------------------------------- answering notifications

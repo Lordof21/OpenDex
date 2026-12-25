@@ -17,6 +17,11 @@
     <string name="opendex_files">Files from the PC</string>
     <string name="opendex_arrived">From the PC</string>
     <string name="opendex_cancel">Cancel</string>
+    <string name="opendex_pick">Add to the PC</string>
+    <string name="opendex_pick_camera">Take a photo</string>
+    <string name="opendex_pick_gallery">Choose from the gallery</string>
+    <string name="opendex_pick_file">Choose a file</string>
+    <string name="opendex_pick_none">No app on this phone can do that</string>
     <string name="opendex_keyboard">OpenDeX, typing from the PC</string>
     <string name="opendex_keyboard_on">Typing from OpenDeX</string>
     <string name="opendex_keyboard_back">Back to my keyboard</string>

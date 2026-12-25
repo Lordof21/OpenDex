@@ -264,3 +264,74 @@ async def test_over_the_wireless_line(pc: Pc) -> None:
     line.writer.write(protocol.encode(protocol.FILE_END, hashlib.sha256(CONTENT).digest()))
     assert (await phone.hears("file.state"))["state"] == "done"
     assert (pc.explorer.folder / "OpenDeX" / "a.bin").read_bytes() == CONTENT
+
+
+# --- what a program on the PC waits for ---
+
+class Asked:
+    """OpenDeX's side: the number of a request, and what has come of it."""
+
+    def __init__(self, pc: Pc, phone: PhoneEnd) -> None:
+        self.ends: list[list[str]] = []
+        self.number = pc.remote.files.pick(phone.phone, self._end)
+
+    def _end(self, files: list[Path]) -> None:
+        self.ends.append([file.name for file in files])
+
+
+async def test_the_files_come_in_the_order_of_the_choice(
+    pc: Pc, phone: PhoneEnd, sender: Sender,
+) -> None:
+    asked = Asked(pc, phone)
+    phone.tell("pick.done", pick=asked.number, files=["1" * 16, "2" * 16])
+    await sender.whole(b"b", "2" * 16, name="b.jpg", pick=asked.number)
+    assert asked.ends == []
+    await sender.whole(b"a", "1" * 16, name="a.jpg", pick=asked.number)
+    assert asked.ends == [["a.jpg", "b.jpg"]]
+    phone.tell("pick.done", pick=asked.number, files=["1" * 16])
+    await sender.whole(b"c", "3" * 16)
+    assert len(asked.ends) == 1, "it ends once"
+
+
+async def test_the_list_may_come_after_its_files(pc: Pc, phone: PhoneEnd, sender: Sender) -> None:
+    asked = Asked(pc, phone)
+    await sender.whole(b"a", "1" * 16, name="a.jpg", pick=asked.number)
+    phone.tell("pick.done", pick=asked.number, files=["1" * 16])
+    await pc.until(lambda: asked.ends == [["a.jpg"]])
+
+
+async def test_nothing_was_chosen(pc: Pc, phone: PhoneEnd) -> None:
+    asked = Asked(pc, phone)
+    phone.tell("pick.done", pick="f" * 16, files=[])
+    phone.tell("pick.done", pick=asked.number, files=[])
+    await pc.until(lambda: asked.ends == [[]])
+
+
+async def test_a_file_that_does_not_come_is_not_waited_for(
+    pc: Pc, phone: PhoneEnd, sender: Sender,
+) -> None:
+    asked = Asked(pc, phone)
+    phone.tell("pick.done", pick=asked.number, files=["1" * 16, "2" * 16, "3" * 16])
+    await sender.whole(b"a", "1" * 16, name="a.jpg")
+    sender.offer(files.LARGEST + 1, "2" * 16)
+    assert (await phone.hears("file.state"))["code"] == "too_big"
+    assert asked.ends == []
+    phone.tell("file.cancel", file="3" * 16)
+    await pc.until(lambda: asked.ends == [["a.jpg"]])
+
+
+async def test_who_takes_too_long(
+    pc: Pc, phone: PhoneEnd, sender: Sender, folder: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(files, "PICK_S", 0.05)
+    asked = Asked(pc, phone)
+    phone.tell("pick.done", pick=asked.number, files=["1" * 16])
+    await pc.until(lambda: asked.ends == [[]])
+    await sender.whole(b"a", "1" * 16, name="late.jpg", pick=asked.number)
+    assert (folder / "late.jpg").exists() and len(asked.ends) == 1
+
+
+async def test_another_phone_does_not_answer_for_it(pc: Pc, phone: PhoneEnd) -> None:
+    asked = Asked(pc, phone)
+    pc.remote.files.chosen("9" * 16, asked.number, [])
+    assert asked.ends == []

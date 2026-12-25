@@ -1,7 +1,7 @@
 // OpenDeX's own phone app in Settings: whether it is there and fits, what each paired phone may do, and how to get rid of it. The
 // basic page shows its first row only (`only="app"`): a state with one button, not a setting.
 import React, { useEffect, useState } from 'react';
-import { Keyboard, LockOpen, MessageSquareReply, MousePointer2, Power, Smartphone } from 'lucide-react';
+import { ImagePlus, Keyboard, LockOpen, MessageSquareReply, MousePointer2, Power, Smartphone } from 'lucide-react';
 import Button from '../ui/Button.jsx';
 import { stateLine } from '../devices/companionModel.js';
 import { useCompanionStore } from '../devices/companionStore.js';
@@ -23,7 +23,8 @@ export default function PhoneAppGroup({ only }) {
       {status.installed && <RepliesRow on={status.reply_access} />}
       {status.installed && <SavedRow item="phoneOverLock" icon={LockOpen} field="phone_over_lock" />}
       {status.installed && <SavedRow item="phoneTyping" icon={Keyboard} field="phone_direct_typing" />}
-      {status.phones.length > 0 && <AutostartRow />}
+      {status.phones.length > 0 && <ShellRow item="phonePick" icon={ImagePlus} read="file_dialog_enabled" write="set_file_dialog_enabled" />}
+      {status.phones.length > 0 && <ShellRow item="phoneAutostart" icon={Power} read="remote_autostart" write="set_remote_autostart" />}
       <QrRow />
       {status.installed && <RemoveRow />}
     </Group>
@@ -79,12 +80,13 @@ function SavedRow({ item, icon, field }) {
   return <ToggleRow item={item} icon={icon} checked={on} onToggle={toggle} />;
 }
 
-function AutostartRow() {
+/** A choice that the desktop shell keeps. Where there is none, or not this one, the row is not there. */
+function ShellRow({ item, icon, read, write }) {
   const [on, setOn] = useState(null);
-  useEffect(() => { invokeShell('remote_autostart').then(setOn); }, []);
-  if (on === null) return null;                          // no desktop shell: nothing could start with Windows
-  const toggle = async () => setOn((await invokeShell('set_remote_autostart', { on: !on })) ?? on);
-  return <ToggleRow item="phoneAutostart" icon={Power} checked={on} onToggle={toggle} />;
+  useEffect(() => { invokeShell(read).then(setOn); }, [read]);
+  if (on === null) return null;
+  const toggle = async () => setOn((await invokeShell(write, { on: !on })) ?? on);
+  return <ToggleRow item={item} icon={icon} checked={on} onToggle={toggle} />;
 }
 
 /** For a phone that never sees a cable. The code is asked for when it is wanted, and ends when the row closes. */

@@ -10,6 +10,7 @@ mod capture;
 #[cfg(not(windows))]
 mod clipboard;
 mod desktop;
+mod file_dialog;
 mod files;
 mod flyout;
 mod gpu;
@@ -91,6 +92,12 @@ fn main() {
             files::fs_shell_token,
             files::fs_pick_folder,
             files::fs_pick_files,
+            file_dialog::file_dialog_show,
+            file_dialog::file_dialog_ask,
+            file_dialog::file_dialog_fill,
+            file_dialog::file_dialog_hide,
+            file_dialog::file_dialog_enabled,
+            file_dialog::set_file_dialog_enabled,
             flyout::flyout_show,
             flyout::flyout_hide,
             desktop::show_desktop,
@@ -157,6 +164,7 @@ fn main() {
             win_toasts::init(app.handle());
             #[cfg(windows)]
             remote::init(app.handle());
+            file_dialog::watch(app.handle());
             // The main window starts hidden (tauri.conf.json): started from an app shortcut it stays in the tray.
             if launch::receive(app.handle(), &args) {
                 launch::show_if_not_taken(app.handle());
