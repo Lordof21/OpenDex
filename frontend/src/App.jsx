@@ -37,6 +37,7 @@ import { useAway } from './presence/away.js';
 import { useAppDrop } from './drops/appDrop.js';
 import DropHint from './drops/DropHint.jsx';
 import SetupDialog from './setup/SetupDialog.jsx';
+import CompanionSurface from './devices/CompanionPanel.jsx';
 import WallpaperLayer from './desktop/wallpaper/WallpaperLayer.jsx';
 import SharpenFilters from './window/SharpenFilters.jsx';
 import { useWallpaper, useWallpaperSlideshow } from './desktop/wallpaper/useWallpaper.js';
@@ -254,6 +255,7 @@ export default function App() {
           <DropHint over={dropOver} />
           <SetupDialog />
           <UpdateAvailableDialog />
+          <CompanionSurface />
 
           <SettingsPanel />
           <Toasts />

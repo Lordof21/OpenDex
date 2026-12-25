@@ -13,6 +13,7 @@ import { useAudioMixerStore } from '../state/audioMixerStore.js';
 import { useAudioFocusStore } from '../state/audioFocusStore.js';
 import { useConnectivityStore } from '../state/connectivityStore.js';
 import { useDeviceLoadStore } from '../telemetry/deviceLoadStore.js';
+import { useCompanionStore } from '../devices/companionStore.js';
 import { useDeviceHubStore } from '../devices/deviceHubStore.js';
 import { useUpdatesStore } from '../updates/updatesStore.js';
 import { useCopiedLinkStore } from '../links/copiedLinks.js';
@@ -208,6 +209,10 @@ export function handleEvent(event) {
     // A newer OpenDeX than the one running (backend app/updates/, announced once per version): one toast + the icon's dot.
     case 'update_available':
       useUpdatesStore.getState().onAvailable(event.payload || {});
+      break;
+    // OpenDeX's own phone app: installed or not, an installation in progress, the paired phones. Asked about in the main window only.
+    case 'companion_state':
+      if (!isSecondaryWebview()) useCompanionStore.getState().onEvent(event.payload);
       break;
     // A link was copied on the phone (backend clipboard/sync.py): offered as "PC'de aç" on the window it was copied in. The main window
     // only — the panels and the PiP have no header to put it in.
@@ -416,7 +421,10 @@ export function connectEventStream() {
     reconnectAttempt = 0;
     notifyEventListeners({ type: '__stream_open', payload: {} });
     const secondary = isSecondaryWebview();
-    if (!secondary) useWindowStore.getState().syncWindowsWithBackend();
+    if (!secondary) {
+      useWindowStore.getState().syncWindowsWithBackend();
+      useCompanionStore.getState().load();
+    }
     if (!isPipWebview() && !isOwnAppWebview()) {
       syncDeviceState(); // device list + connection state missed while the stream was down
       const systemStore = useSystemStore.getState();
