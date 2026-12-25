@@ -34,6 +34,8 @@ type Live = {
   refused: Reason | null;
 };
 
+const density = () => Math.round(PixelRatio.get() * 160);
+
 const NONE = { window: null, step: 'waiting', opened: null, hasFrame: false } as const;
 
 export const useView = create<Live>(() => ({ ...NONE, mode: { mobile: false, input: 'mouse' }, poster: null, refused: null }));
@@ -63,7 +65,7 @@ export async function openView(w: number, h: number): Promise<void> {
   try {
     const what = window.id === 'screen' ? { kind: 'screen' as const } : { kind: 'window' as const, id: window.id };
     const view = await openPicture({
-      t: 'view.open', ...what, w, h, density: Math.round(PixelRatio.get() * 160), mobile });
+      t: 'view.open', ...what, w, h, density: density(), mobile });
     if (mine !== turn) {
       send({ t: 'view.close', view });         // the user has left meanwhile
     } else if (offered?.view === view) {
@@ -85,6 +87,7 @@ export function applyViewOpened(opened: Opened): void {
 }
 
 export function applyViewClosed(view: number, code: Reason): void {
+  if (useLens.getState().view === view) useLens.setState({ view: 0, refused: code });
   if (useView.getState().opened?.view !== view) return;
   if (code === 'lost') loseView();
   else closeView(code);
@@ -116,6 +119,38 @@ export function closeView(refused: Reason | null = null): void {
   turn++;
   if (step === 'live' && opened) send({ t: 'view.close', view: opened.view });
   useView.setState({ ...NONE, refused });
+}
+
+// --- the lens ---
+
+/** Over the pad while a finger rests there. A live picture too, but no window is looked at. `view` 0: not there yet. */
+type Lens = { isHeld: boolean; view: number; refused: Reason | null };
+
+const DOWN: Lens = { isHeld: false, view: 0, refused: null };
+
+export const useLens = create<Lens>(() => DOWN);
+
+let lensTurn = 0;
+
+/** `w`, `h`: its size in pixels. */
+export async function openLens(w: number, h: number): Promise<void> {
+  const mine = ++lensTurn;
+  useLens.setState({ ...DOWN, isHeld: true });
+  try {
+    const view = await openPicture({ t: 'view.open', kind: 'lens', w, h, density: density(), mobile: false });
+    if (mine === lensTurn) useLens.setState({ view });
+    else send({ t: 'view.close', view });      // the finger was faster
+  } catch (error) {
+    if (mine === lensTurn) useLens.setState({ refused: reasonOf(error) });
+  }
+}
+
+export function closeLens(): void {
+  const { isHeld, view } = useLens.getState();
+  if (!isHeld) return;
+  lensTurn++;
+  if (view !== 0) send({ t: 'view.close', view });
+  useLens.setState(DOWN);
 }
 
 // --- what the user has chosen, program by program ---

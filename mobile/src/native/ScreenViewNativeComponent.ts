@@ -21,6 +21,8 @@ export interface NativeProps extends ViewProps {
   view?: CodegenTypes.WithDefault<CodegenTypes.Int32, 0>;
   /** As a mouse all of the view is a pad; as a touch screen the picture is one. */
   input?: CodegenTypes.WithDefault<'mouse' | 'touch', 'mouse'>;
+  /** A lens: a piece of the picture, large, with the pointer in the middle. */
+  follow?: CodegenTypes.WithDefault<boolean, false>;
 
   // As the pad's.
   enabled?: CodegenTypes.WithDefault<boolean, false>;

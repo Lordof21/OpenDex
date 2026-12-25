@@ -35,6 +35,8 @@ export interface NativeProps extends ViewProps {
   tapDrag?: CodegenTypes.WithDefault<boolean, true>;
   dragLock?: CodegenTypes.WithDefault<boolean, false>;
   gameMode?: CodegenTypes.WithDefault<boolean, false>;
+  /** A finger that rests tells `lens_start` and, whatever it does then, `lens_end`. */
+  lens?: CodegenTypes.WithDefault<boolean, false>;
   sideStrip?: CodegenTypes.WithDefault<'off' | 'right' | 'left', 'off'>;
   threeTap?: CodegenTypes.WithDefault<'middle' | 'none' | 'search', 'middle'>;
   /** JSON list of `{id, x, y, w, h}` in dp: the areas where a still finger is a button. */

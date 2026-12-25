@@ -18,6 +18,8 @@ export type Settings = {
   gameMode: boolean;
   /** What snaps, can be dropped or has come to its end on the PC is felt here. */
   feelDesktop: boolean;
+  /** A finger that rests on the pad shows what is under the pointer, large. */
+  lens: boolean;
 };
 
 export const RANGE = { pointerSpeed: [0.4, 2.5], scrollSpeed: [0.3, 3] } as const;
@@ -38,6 +40,7 @@ export const START: Settings = {
   dragLock: false,
   gameMode: false,
   feelDesktop: false,
+  lens: false,
 };
 const KEY = 'settings.v1';
 

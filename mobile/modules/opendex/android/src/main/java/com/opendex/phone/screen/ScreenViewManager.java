@@ -57,4 +57,9 @@ public final class ScreenViewManager extends PadManager<ScreenView>
     public void setInput(ScreenView view, @Nullable String value) {
         view.setTouch("touch".equals(value));
     }
+
+    @Override
+    public void setFollow(ScreenView view, boolean value) {
+        view.setFollow(value);
+    }
 }

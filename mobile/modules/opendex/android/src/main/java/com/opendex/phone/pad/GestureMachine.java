@@ -7,7 +7,8 @@ import androidx.annotation.Nullable;
  * class and no clock, so GestureMachineTest can play every situation. After a down, an up or a whole sample the caller
  * asks {@link #nextDeadline} and calls {@link #tick} then.
  *
- * <p>One rule stands above the table of states: whatever path leaves a gesture, a button that was pressed is released.
+ * <p>One rule stands above the table of states: whatever path leaves a gesture, a button that was pressed is released
+ * and a lens that was opened is closed.
  */
 final class GestureMachine {
     enum State {
@@ -40,6 +41,9 @@ final class GestureMachine {
         void key(String key, String modifier);
 
         void button(String id);
+
+        /** A finger rests to look closer at what the pointer is on; it may go on moving the pointer. */
+        void lens(boolean open);
 
         void haptic(String kind);
 
@@ -78,7 +82,8 @@ final class GestureMachine {
 
     record Config(
         double width, double height, Button[] buttons,
-        String sideStrip, String threeTap, boolean tapDrag, boolean dragLock, @Nullable Adjust adjust) {}
+        String sideStrip, String threeTap, boolean tapDrag, boolean dragLock, boolean lens,
+        @Nullable Adjust adjust) {}
 
     static final long TAP_MS = 240;
     static final double TAP_MM = 2;
@@ -97,12 +102,14 @@ final class GestureMachine {
     static final long JOIN_MS = 100;           // a further finger of the same hand lands within this
     static final double BUTTON_MM = 3;
     static final double STRIP_MM = 12;
+    static final long LENS_MS = 500;
+    static final double LENS_MM = 1;
 
     private static final int MOST = 10;
     private static final long NEVER = -1;
 
     private final Sink sink;
-    private Config config = new Config(0, 0, new Button[0], "off", "none", true, false, null);
+    private Config config = new Config(0, 0, new Button[0], "off", "none", true, false, false, null);
 
     private State state = State.IDLE;
     private long deadline = NEVER;
@@ -125,6 +132,7 @@ final class GestureMachine {
     private boolean strip;
     private boolean named;                     // a move told its name
     private Button button;
+    private boolean looking;                   // through the lens
     private boolean fresh;                     // DRAG began with a second tap and not after a lift
     private double pushX;                      // -1, 0 or 1: a drag leans against this edge
     private double pushY;
@@ -235,7 +243,6 @@ final class GestureMachine {
             config.adjust().one(y);
             return;
         }
-        enter(State.ONE, NEVER);
         since = time;
         travel = 0;
         named = false;
@@ -247,6 +254,8 @@ final class GestureMachine {
             case "right" -> x > config.width() - STRIP_MM;
             default -> false;
         };
+        boolean mayLook = config.lens() && config.adjust() == null && button == null && !strip && !edge;
+        enter(State.ONE, mayLook ? time + LENS_MS : NEVER);
     }
 
     /** Where one finger is now. {@link #moved} follows once every finger of the sample is told. */
@@ -277,7 +286,7 @@ final class GestureMachine {
             case ONE -> {
                 if (travel <= (button == null ? START_MM : BUTTON_MM)) return;
                 // The way up to here is dropped: the pointer starts from rest instead of jumping.
-                enter(strip ? State.SCROLL : State.MOVE, NEVER);
+                enter(strip ? State.SCROLL : State.MOVE, deadline);
                 if (strip) sink.gesture("strip");
             }
             case MOVE -> {
@@ -482,6 +491,12 @@ final class GestureMachine {
         }
         if (deadline == NEVER || time < deadline) return;
         switch (state) {
+            case ONE, MOVE -> {
+                deadline = NEVER;
+                if (travel > LENS_MM) return;
+                looking = true;
+                sink.lens(true);
+            }
             case TAP_HELD, DRAG_LIFTED -> release();
             case DRAG_READY -> drag();
             case DRAG -> {
@@ -560,6 +575,10 @@ final class GestureMachine {
     private void enter(State next, long until) {
         state = next;
         deadline = until;
+        if (looking && next != State.MOVE) {
+            looking = false;
+            sink.lens(false);
+        }
     }
 
     // --- fingers ---

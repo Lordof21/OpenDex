@@ -60,6 +60,7 @@ public final class PadInput implements GestureMachine.Sink, QuickAdjust.Out {
         boolean tapDrag = true;
         boolean dragLock;
         boolean gameMode;
+        boolean lens;
         String sideStrip = "off";
         String threeTap = "middle";
         /** JSON list of {@code {id, x, y, w, h}} in dp. */
@@ -206,7 +207,7 @@ public final class PadInput implements GestureMachine.Sink, QuickAdjust.Out {
         double wide = width * mmPerPixelX;
         double high = height * mmPerPixelY;
         machine.configure(new GestureMachine.Config(wide, high, buttons, settings.sideStrip, settings.threeTap,
-            settings.tapDrag, settings.dragLock, quick.forGesture(wide, high)));
+            settings.tapDrag, settings.dragLock, settings.lens, quick.forGesture(wide, high)));
         ballistics.pointerSpeed = settings.pointerSpeed;
         ballistics.linear = settings.linear;
         pointerMode = settings.gameMode ? RAW : POINTER;
@@ -387,6 +388,11 @@ public final class PadInput implements GestureMachine.Sink, QuickAdjust.Out {
     @Override
     public void button(String id) {
         screen.padButton(id);
+    }
+
+    @Override
+    public void lens(boolean open) {
+        screen.padGesture(open ? "lens_start" : "lens_end");
     }
 
     @Override

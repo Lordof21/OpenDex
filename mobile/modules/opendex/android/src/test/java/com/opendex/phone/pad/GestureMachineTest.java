@@ -32,7 +32,11 @@ public class GestureMachineTest {
     }
 
     private void settings(String strip, String threeTap, boolean tapDrag, boolean dragLock) {
-        machine.configure(new Config(70, 150, new Button[] {KEYBOARD}, strip, threeTap, tapDrag, dragLock, null));
+        machine.configure(new Config(70, 150, new Button[] {KEYBOARD}, strip, threeTap, tapDrag, dragLock, false, null));
+    }
+
+    private void withLens() {
+        machine.configure(new Config(70, 150, new Button[] {KEYBOARD}, "right", "middle", true, false, true, null));
     }
 
     // --- one finger ---
@@ -134,6 +138,81 @@ public class GestureMachineTest {
         move(0, 3, 60);
         move(0, 6, 60);
         assertSaid("pointer 3.00 0.00");
+    }
+
+    // --- the lens ---
+
+    @Test
+    public void aRestingFingerOpensTheLensAndMovesThePointerOn() {
+        withLens();
+        down(0, 30, 60);
+        rest(499);
+        assertSaid();
+        rest(1);
+        assertSaid("lens on");
+        move(0, 32, 60);
+        move(0, 33, 60);
+        assertSaid("pointer 1.00 0.00");
+        up(0);
+        assertSaid("end", "lens off");
+        assertEquals(State.IDLE, machine.state());
+    }
+
+    @Test
+    public void aFingerThatOnlyTremblesStillRestsAndOneThatMovesDoesNot() {
+        withLens();
+        down(0, 30, 60);
+        move(0, 31, 60);
+        rest(500);
+        assertSaid("lens on");
+        machine.cancel();
+        up(0);
+        said.clear();
+        down(0, 30, 60);
+        move(0, 31.1, 60);
+        rest(2_000);
+        up(0);
+        assertSaid("end");
+    }
+
+    @Test
+    public void noLensFromAButtonTheStripTheEdgeOrWithoutTheSetting() {
+        withLens();
+        for (double[] at : new double[][] {{55, 135}, {60, 60}, {2, 60}, {30, 148}}) {
+            down(0, at[0], at[1]);
+            rest(2_000);
+            assertSaid();
+            machine.cancel();
+            up(0);
+            said.clear();
+        }
+        settings("off", "middle", true, false);
+        down(0, 30, 60);
+        assertEquals(-1, machine.nextDeadline());
+        rest(2_000);
+        assertSaid();
+    }
+
+    @Test
+    public void whateverEndsTheGestureClosesTheLens() {
+        List<Runnable> ends = List.of(
+            () -> down(1, 45, 60), () -> machine.cancel(), () -> machine.forget(),
+            () -> {
+                machine.move(0, 30, 60, 20);
+                machine.moved(now);
+            });
+        for (Runnable end : ends) {
+            withLens();
+            down(0, 30, 60);
+            rest(500);
+            assertSaid("lens on");
+            end.run();
+            assertEquals("lens off", said.get(said.size() - 1));
+            machine.cancel();
+            up(0);
+            up(1);
+            said.clear();
+        }
     }
 
     // --- tap, hold, drag ---
@@ -641,7 +720,9 @@ public class GestureMachineTest {
     public void nothingStaysPressedAfterRandomFingers() {
         for (int seed = 0; seed < 20; seed++) {
             Random random = new Random(seed);
-            settings(random.nextBoolean() ? "right" : "off", "middle", random.nextInt(4) > 0, random.nextInt(4) == 0);
+            String strip = random.nextBoolean() ? "right" : "off";
+            machine.configure(new Config(70, 150, new Button[] {KEYBOARD}, strip, "middle", random.nextInt(4) > 0,
+                random.nextInt(4) == 0, random.nextBoolean(), null));
             boolean[] on = new boolean[12];
             double[] x = new double[on.length];
             double[] y = new double[on.length];
@@ -679,6 +760,7 @@ public class GestureMachineTest {
                 }
                 State state = machine.state();
                 if (state == State.IDLE || state == State.DEAD) assertEquals("held in " + state, 0, recorder.held);
+                assertTrue("a lens in " + state, !recorder.looking || state == State.ONE || state == State.MOVE);
             }
             for (int id = 0; id < on.length; id++) {
                 if (on[id]) machine.up(id, now);
@@ -866,6 +948,7 @@ public class GestureMachineTest {
         int releases;
         int switches;
         int switchEnds;
+        boolean looking;
 
         @Override
         public void pointer(double dx, double dy, long dt) {
@@ -930,6 +1013,13 @@ public class GestureMachineTest {
         @Override
         public void button(String id) {
             say("button %s", id);
+        }
+
+        @Override
+        public void lens(boolean open) {
+            assertTrue("opened twice or closed twice", open != looking);
+            looking = open;
+            say(open ? "lens on" : "lens off");
         }
 
         @Override

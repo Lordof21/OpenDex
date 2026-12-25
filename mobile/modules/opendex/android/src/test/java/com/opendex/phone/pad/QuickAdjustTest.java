@@ -74,7 +74,8 @@ public class QuickAdjustTest {
 
     private void open(String json) throws JSONException {
         quick.setTarget(json, now, 1);
-        machine.configure(new Config(70, 150, new Button[0], "off", "middle", true, false, quick.forGesture(70, 150)));
+        machine.configure(
+            new Config(70, 150, new Button[0], "off", "middle", true, false, true, quick.forGesture(70, 150)));
     }
 
     private void land(double x, double y) {

@@ -37,7 +37,7 @@ import { startBridge } from '../src/bridge';
 import { inside, onGlass } from '../src/lib/fit';
 import { useLink } from '../src/state/link';
 import {
-  closeView, hydrateViews, loseView, openView, resizeView, setViewMode, showView, useView,
+  closeLens, closeView, hydrateViews, loseView, openLens, openView, resizeView, setViewMode, showView, useLens, useView,
 } from '../src/state/view';
 
 const NOTES: PcWindow = {
@@ -229,4 +229,41 @@ test('all of a picture is shown, at the top of a phone that stands', () => {
   expect(inside(0.5, { x: 10, y: 0, width: 160, height: 100 })).toEqual({ x: 65, y: 0, width: 50, height: 100 });
   expect(onGlass(2, { x: 0, y: 30, width: 400, height: 800 })).toEqual({ x: 0, y: 30, width: 400, height: 200 });
   expect(onGlass(2, { x: 0, y: 0, width: 800, height: 600 })).toEqual({ x: 0, y: 100, width: 800, height: 400 });
+});
+
+describe('the lens', () => {
+  afterEach(closeLens);
+
+  test('is a picture that is over with the finger, and no window', async () => {
+    void openLens(900, 900);
+    expect(mockNative.asked.at(-1)).toEqual(
+      ['view.open', expect.objectContaining({ kind: 'lens', w: 900, h: 900, mobile: false })]);
+    await answer(9);
+    expect(useLens.getState()).toEqual({ isHeld: true, view: 9, refused: null });
+    expect(now().window).toBeNull();
+    mockNative.sent = [];
+    closeLens();
+    closeLens();
+    expect(mockNative.sent).toEqual([['view.close', { view: 9 }]]);
+  });
+
+  test('a finger that was faster than the PC leaves no picture behind', async () => {
+    void openLens(900, 900);
+    closeLens();
+    mockNative.sent = [];
+    await answer(9);
+    expect(useLens.getState()).toEqual({ isHeld: false, view: 0, refused: null });
+    expect(mockNative.sent).toEqual([['view.close', { view: 9 }]]);
+  });
+
+  test('says why there is none, until the finger is up', async () => {
+    void openLens(900, 900);
+    await refuse('busy');
+    expect(useLens.getState()).toEqual({ isHeld: true, view: 0, refused: 'busy' });
+    closeLens();
+    void openLens(900, 900);
+    await answer(9);
+    closed(9, 'view_failed');
+    expect(useLens.getState()).toMatchObject({ view: 0, refused: 'view_failed' });
+  });
 });

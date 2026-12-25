@@ -25,6 +25,7 @@ export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () =>
       <Choice name="sideStrip" title="set.strip" />
       <Header title="set.extras" />
       <Switch name="feelDesktop" title="set.feel" under="set.feel_how" needs="haptics" />
+      <Switch name="lens" title="set.lens" under="set.lens_how" />
       <Header title="set.advanced" />
       <Switch name="linear" title="set.linear" under="set.linear_how" />
       <Switch name="tapDrag" title="set.tap_drag" under="set.tap_drag_how" />

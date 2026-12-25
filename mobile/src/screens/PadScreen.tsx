@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { setMode } from '../bridge';
 import { KeyboardPanel, useKeyboard } from '../components/KeyboardPanel';
+import { Lens, useLensGesture } from '../components/Lens';
 import { PadChrome, useButtonAreas } from '../components/PadChrome';
 import { QuickAdjust, useQuickAdjust } from '../components/QuickAdjust';
 import PadView from '../native/PadViewNativeComponent';
@@ -10,6 +11,7 @@ import { reasonOf } from '../protocol';
 import { canControl, useLink } from '../state/link';
 import { usePadProps } from '../state/settings';
 import { currentTip, noteGesture, noteShortcut, useTips } from '../state/tips';
+import { useLens } from '../state/view';
 import { colors } from '../theme';
 
 // Behind a condition and not an import: the release bundle then has neither the bar nor what it needs.
@@ -38,14 +40,17 @@ export function PadScreen({ isActive, isCovered, reserved }: ScreenProps) {
   const [isSpoken, setSpoken] = useState(false);
   const quick = useQuickAdjust({ isUsable: enabled && !keyboard.panel.open, isSpoken });
   const isAdjusting = quick.kind !== null;
+  const noteLens = useLensGesture(enabled);
+  const isLooking = useLens((lens) => lens.isHeld);
   const hasTip = useTips((tips) => currentTip(tips) !== null);
   // The phone's keyboard is another window, so nobody would hear of the fingers there.
-  useIdle(enabled && !isCovered && !isSpoken && !hasTip && !keyboard.panel.open && !isAdjusting);
+  useIdle(enabled && !isCovered && !isSpoken && !hasTip && !keyboard.panel.open && !isAdjusting && !isLooking);
 
   const onGesture = (name: string) => {
     noteGesture(name);
     keyboard.noteGesture(name);
     quick.noteGesture(name);
+    noteLens(name);
   };
   const onButton = (id: string) => {
     noteGesture(id);
@@ -74,6 +79,7 @@ export function PadScreen({ isActive, isCovered, reserved }: ScreenProps) {
         <PadChrome areas={areas} isSpoken={isSpoken} isAdjusting={isAdjusting} onButton={onButton} />
       )}
       <QuickAdjust quick={quick} corner={corner} mirrored={mirrored} />
+      <Lens />
       <TrialBar />
       <KeyboardPanel {...keyboard.panel} />
     </View>

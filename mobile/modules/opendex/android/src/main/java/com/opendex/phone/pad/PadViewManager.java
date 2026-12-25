@@ -42,4 +42,9 @@ public final class PadViewManager extends PadManager<PadView> implements OpenDex
     public void setButtons(PadView view, @Nullable String value) {
         view.input.settings.buttons = value == null ? "" : value;
     }
+
+    @Override
+    public void setLens(PadView view, boolean value) {
+        view.input.settings.lens = value;
+    }
 }

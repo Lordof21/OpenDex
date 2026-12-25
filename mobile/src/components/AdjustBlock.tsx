@@ -27,7 +27,7 @@ const OUT_MM = { width: 20, height: 8 } as const;
 const NAMED_MS = 1_000;
 
 /** Millimetres to dp, down and across. */
-function useMillimetres() {
+export function useMillimetres() {
   return useMemo(() => {
     const { xdpi, ydpi } = snapshot().screen;
     const ratio = PixelRatio.get();

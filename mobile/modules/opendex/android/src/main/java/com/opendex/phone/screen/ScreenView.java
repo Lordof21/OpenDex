@@ -2,6 +2,8 @@ package com.opendex.phone.screen;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.graphics.Rect;
+import android.graphics.Region;
 import android.view.MotionEvent;
 import android.view.Surface;
 import android.view.SurfaceHolder;
@@ -42,6 +44,7 @@ public final class ScreenView extends ViewGroup implements SurfaceHolder.Callbac
     private int pictureWidth;
     private int pictureHeight;
     @Nullable private Cursor cursor;
+    private boolean isLens;
     private boolean isTouch;
     private boolean isUsable;
     private boolean isChanging;                // what the finger would touch is about to be somewhere else
@@ -85,6 +88,14 @@ public final class ScreenView extends ViewGroup implements SurfaceHolder.Callbac
         cancelFingers();
         isTouch = on;
         drawPointer();
+    }
+
+    /** A small piece of the picture, large, around the pointer. */
+    void setFollow(boolean on) {
+        isLens = on;
+        place.setLens(on);
+        clip();
+        arrange();
     }
 
     void setUsable(boolean on) {
@@ -148,8 +159,20 @@ public final class ScreenView extends ViewGroup implements SurfaceHolder.Callbac
         super.onSizeChanged(width, height, oldWidth, oldHeight);
         input.resized(width, height);
         cancelFingers();
-        Fingers.claimBorders(this, width, height);
+        clip();
+        if (!isLens) Fingers.claimBorders(this, width, height);
         arrange();
+    }
+
+    /** A lens is smaller than the screen, and its picture reaches past it on every side. */
+    private void clip() {
+        setClipBounds(isLens ? new Rect(0, 0, getWidth(), getHeight()) : null);
+    }
+
+    /** The system would leave out the window wherever the picture is, so also beside the lens. */
+    @Override
+    public boolean gatherTransparentRegion(@Nullable Region region) {
+        return isLens || super.gatherTransparentRegion(region);
     }
 
     private void arrange() {

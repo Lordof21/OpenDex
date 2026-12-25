@@ -507,6 +507,23 @@ test('the PC says what can be felt only when that was chosen, and never to a pho
   expect(screen.getByRole('switch', { name: 'Hissedilen masaüstü' })).toBeDisabled();
 });
 
+test('a finger that rests opens the lens, and lifting it closes it', async () => {
+  const say = (name: string) => fireEvent(screen.getByTestId('pad'), 'padGesture', { nativeEvent: { name } });
+  await connect({});
+  mockNative.request.mockImplementationOnce(async () => JSON.stringify({ ok: true, data: { view: 9 } }));
+  await say('lens_start');
+  expect(screen.getByTestId('lens').props).toMatchObject({ view: 9, follow: true });
+  expect(mockNative.send).not.toHaveBeenCalledWith('surface', { name: 'view' });
+  await say('lens_end');
+  expect(screen.queryByTestId('lens')).toBeNull();
+  expect(mockNative.send).toHaveBeenLastCalledWith('view.close', { view: 9 });
+
+  mockNative.request.mockImplementationOnce(async () => JSON.stringify({ ok: true, data: { view: 10 } }));
+  await say('lens_start');
+  await connect({ link: 'RECONNECTING' });
+  expect(screen.queryByTestId('lens')).toBeNull();
+});
+
 test('a setting counts at once', async () => {
   await connect({});
   await fireEvent.press(screen.getByText('Desk'));

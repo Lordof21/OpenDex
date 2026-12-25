@@ -147,6 +147,20 @@ public class ScreenMathTest {
     }
 
     @Test
+    public void inALensThePointerIsInTheMiddleAlsoAtTheBorder() {
+        place.setLens(true);
+        place.fit(960, 960, 1920, 1080);
+        assertEquals("two dots of glass for one of the picture", 2 * 1920, place.width(), NEAR);
+        for (double[] at : new double[][] {{0.5, 0.5}, {0, 0}, {1, 1}}) {
+            place.follow(at[0], at[1]);
+            assertEquals(480, place.left() + at[0] * place.width(), NEAR);
+            assertEquals(480, place.top() + at[1] * place.height(), NEAR);
+        }
+        place.fit(960, 960, 3840, 2160);
+        assertEquals(2 * 3840, place.width(), NEAR);
+    }
+
+    @Test
     public void thePictureMovesOnlyWhenThePointerNearsTheBorder() {
         sideways();
         place.zoomBy(2, 0.5, 0.5);
