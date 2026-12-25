@@ -16,7 +16,7 @@ export const signatureOf = (item) =>
   JSON.stringify([item.title, item.text, item.kind || 'normal', item.progress?.value ?? null, item.progress?.max ?? null, item.web_url || null, Boolean(item.can_reply)]);
 
 /** Is this a notification that belongs on Windows at all (whether or not it is new)? */
-function belongs(item) {
+export function belongs(item) {
   if (item.category === 'media' || item.category === 'sys') return false;
   if (ringingKind(item)) return true;
   return !item.is_ongoing || Boolean(item.progress); // running services stay out, a download is one card
@@ -47,13 +47,15 @@ function replyFor(item, kind, ctx) {
 
 /**
  * The notification's own "..." menu (and its right-click menu) on Windows: "open the page on this PC", for a notification that stands
- * for one. Not a button — the buttons under the text stay the phone's own. The site is named unless the content is hidden.
+ * for one, and "no more of this app here", where one is annoyed by it. Not a button — the buttons under the text stay the phone's own. The site is named unless the content is hidden.
  */
-function menuFor(item, kind, hide) {
-  if (kind !== 'normal' || item.progress || item.is_ongoing) return [];
-  if (typeof item.web_url !== 'string' || !/^https:\/\//i.test(item.web_url)) return [];
+function menuFor(item, kind, hide, appName) {
+  if (kind !== 'normal') return [];
+  const mute = { id: 'mute_app', label: t('wintoast.mute_app', { app: appName }) };
+  if (item.progress || item.is_ongoing) return [mute];
+  if (typeof item.web_url !== 'string' || !/^https:\/\//i.test(item.web_url)) return [mute];
   const host = hostOfUrl(item.web_url);
-  return [{ id: 'open_pc', label: hide || !host ? t('links.pc_de_ac') : t('links.pc_de_ac_site', { host }) }];
+  return [{ id: 'open_pc', label: hide || !host ? t('links.pc_de_ac') : t('links.pc_de_ac_site', { host }) }, mute];
 }
 
 function wordsFor(item, kind, hide, appName) {
@@ -65,13 +67,13 @@ function wordsFor(item, kind, hide, appName) {
 
 /**
  * `shown`: the record of this notification's Windows card, if one is up ({ kind, sig, soundAt }).
- * `ctx`: { appName, hideContent, canReply, soundEnabled, now, quietIfFocused, backfill } — backfill: the notification is already on the
+ * `ctx`: { appName, allowed (false: the user does not want this one here, toastRules.js), hideContent, canReply, soundEnabled, now, quietIfFocused, backfill } — backfill: the notification is already on the
  * phone and only joins Windows' notification center (no banner, no sound).
  * Returns null (do nothing), { op: 'remove' } or { op: 'show', spec, record }.
  */
 export function planFor(item, shown, ctx) {
   const kind = ringingKind(item) || 'normal';
-  if (!belongs(item)) return shown ? { op: 'remove' } : null;
+  if (!belongs(item) || ctx.allowed === false) return shown ? { op: 'remove' } : null;
   // It stopped ringing (answered on the phone): the conversation's own notification is not a card.
   if (shown && shown.kind !== 'normal' && kind === 'normal') return { op: 'remove' };
   if (ctx.backfill) {
@@ -107,7 +109,7 @@ export function planFor(item, shown, ctx) {
       dismissible: kind === 'normal' && !item.is_ongoing,
       buttons: buttonsFor(item, kind, hide, reply ? MAX_BUTTONS - 1 : MAX_BUTTONS),
       reply,
-      contextActions: menuFor(item, kind, hide),
+      contextActions: menuFor(item, kind, hide, ctx.appName),
       copy: kind === 'normal' && item.otp ? item.otp : null,
       progress: progress
         ? { value: progress.max > 0 ? progress.value / progress.max : 0, indeterminate: Boolean(progress.indeterminate) }

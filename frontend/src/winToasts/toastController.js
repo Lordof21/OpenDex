@@ -24,7 +24,7 @@ const SESSION_ENDED = new Set(['user_disconnect', 'switch_failed', 'device_switc
 /**
  * deps: invoke(command, args) → Promise (rejects on failure), context(item) → the ctx of planFor without `now`,
  *       prepare(package) → Promise (the app's icon file), listNotifications() → Promise<items>,
- *       open(item), openOnPc(item), dismissOnPhone(id), press(id, actionId), answerCall(id, action) → Promise, callFailed(item),
+ *       open(item), openOnPc(item), muteApp(package), dismissOnPhone(id), press(id, actionId), answerCall(id, action) → Promise, callFailed(item),
  *       reply(item, text), isOwnEcho(item) → whether it only shows the user's own answer,
  *       onError(what, err), now() → ms
  */
@@ -247,6 +247,8 @@ export function createToastController(deps) {
         deps.open(item);
       } else if (action === 'open_pc') {
         deps.openOnPc(item); // the page, in this computer's browser: no DeX window
+      } else if (action === 'mute_app') {
+        deps.muteApp(item.package); // the notification itself stays on the phone and in OpenDeX
       } else if (action === 'reply') {
         if (text?.trim()) deps.reply(item, text);
       } else if (action === 'answer' || action === 'decline') {
@@ -260,6 +262,12 @@ export function createToastController(deps) {
       } else if (/^a-\d+$/.test(action || '')) {
         deps.press(id, Number(action.slice(2)));
       }
+    },
+
+    /** The user has changed which apps may show something here: what may not goes, what may joins the list quietly. */
+    retune() {
+      for (const [id, { item }] of [...shown]) if (deps.context(item).allowed === false) takeDown(id);
+      return sync();
     },
 
     sync,

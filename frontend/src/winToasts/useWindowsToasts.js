@@ -16,7 +16,11 @@ import { setExternalAnnouncer, useNotificationStore } from '../state/notificatio
 import { isOwnEcho } from '../state/replyDrafts.js';
 import { useWindowStore } from '../window/windowStore.js';
 import { t } from '../i18n/index.js';
+import { getLiveSettings, updateSettings } from '../settings/liveSettings.js';
+import { noteArrival } from './appTally.js';
 import { createToastController } from './toastController.js';
+import { belongs } from './toastModel.js';
+import { choiceFor, isAllowed } from './toastRules.js';
 
 export const TOAST_EVENT = 'opendex://toast';
 
@@ -48,6 +52,7 @@ export function controllerFor(hideContent) {
     prepare: (pkg) => ensureIcon(pkg),
     context: (item) => ({
       appName: resolveAppDisplayName(item.package, item.app_name),
+      allowed: isAllowed(getLiveSettings(), item),
       hideContent: hideContent.current || useNotificationStore.getState().privacyMode,
       canReply: replyGate(useCompanionStore.getState().status) === 'ok',
       soundEnabled: useNotificationStore.getState().soundEnabled,
@@ -66,6 +71,9 @@ export function controllerFor(hideContent) {
           else logger.warn('wintoast', 'sayfa tarayıcıda açılamadı');
         })
         .catch((err) => logger.warn('wintoast', 'sayfa tarayıcıda açılamadı', err));
+    },
+    muteApp: (pkg) => {
+      updateSettings(choiceFor(getLiveSettings(), pkg, 'off')).catch((err) => logger.warn('wintoast', 'uygulama seçimi kaydedilemedi', err));
     },
     dismissOnPhone: (id) => useNotificationStore.getState().removeNotification(id),
     press: (id, actionId) => useNotificationStore.getState().invokeAction(id, actionId).catch(() => {}),
@@ -88,8 +96,15 @@ export function controllerFor(hideContent) {
   });
 }
 
-/** `enabled` undefined: the settings are not read yet, nothing is touched. */
-export function useWindowsToasts(ready, enabled, hideContent) {
+/** One for each new message or notice; a download that goes on and a song are none. */
+function count(event) {
+  const item = event.payload;
+  if (event.type === 'notification_received' && item?.fresh && !item.progress && belongs(item)) noteArrival(item.package);
+}
+
+/** `enabled` undefined: the settings are not read yet, nothing is touched. `rules`: changes when the user lets other apps through. */
+export function useWindowsToasts(ready, enabled, hideContent, rules = '') {
+  const running = useRef(null);
   const hide = useRef(hideContent);
   hide.current = Boolean(hideContent);
   const active = Boolean(ready && enabled && inTauri());
@@ -97,6 +112,7 @@ export function useWindowsToasts(ready, enabled, hideContent) {
   useEffect(() => {
     if (!active) return undefined;
     const controller = controllerFor(hide);
+    running.current = controller;
     // With Windows announcing a notification, OpenDeX's own chime would be the second sound for one message.
     let windowsOn = false;
     const readSwitch = () => {
@@ -106,7 +122,10 @@ export function useWindowsToasts(ready, enabled, hideContent) {
     window.addEventListener('focus', readSwitch);
     setExternalAnnouncer(() => windowsOn && !document.hasFocus());
     const stops = [
-      subscribeToBackendEvents((event) => controller.onBackendEvent(event)),
+      subscribeToBackendEvents((event) => {
+        count(event);
+        controller.onBackendEvent(event);
+      }),
       listenShell(TOAST_EVENT, (payload) => controller.onShellEvent(payload || {})),
       listenShell(PRESENCE_EVENT, (report) => controller.onPresence(report || {})),
     ];
@@ -115,8 +134,16 @@ export function useWindowsToasts(ready, enabled, hideContent) {
       stops.forEach((stop) => stop());
       window.removeEventListener('focus', readSwitch);
       setExternalAnnouncer(null);
+      running.current = null;
       controller.clearAll(); // switched off (or the page is going): nothing of ours stays behind
       controller.dispose();
     };
   }, [active]);
+
+  const known = useRef(rules);
+  useEffect(() => {
+    if (known.current === rules) return;
+    known.current = rules;
+    running.current?.retune();
+  }, [rules]);
 }

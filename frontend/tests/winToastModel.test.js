@@ -190,18 +190,19 @@ describe('buttons', () => {
 });
 
 describe('the "..." menu: open the page on this PC', () => {
+  const MUTE = { id: 'mute_app', label: 'WhatsApp burada çıkmasın' };
   const page = 'https://www.reddit.com/r/hukuk/comments/1ypd3o1/bunu_kullanmak_legal_mi/';
 
   it('a notification that stands for a page gets it, naming the site, and keeps its buttons', () => {
     const actions = [{ action_id: 0, title: 'Go to Community' }, { action_id: 1, title: 'Mute Community' }];
     const s = spec(message({ web_url: page, actions }), undefined);
-    expect(s.contextActions).toEqual([{ id: 'open_pc', label: "PC'de aç (reddit.com)" }]);
+    expect(s.contextActions).toEqual([{ id: 'open_pc', label: "PC'de aç (reddit.com)" }, MUTE]);
     expect(s.buttons.map((b) => b.id)).toEqual(['a-0', 'a-1']);
   });
 
   it('the site is not named while the content is hidden', () => {
     const s = spec(message({ web_url: page }), undefined, { hideContent: true });
-    expect(s.contextActions).toEqual([{ id: 'open_pc', label: "PC'de aç" }]);
+    expect(s.contextActions).toEqual([{ id: 'open_pc', label: "PC'de aç" }, MUTE]);
     expect(JSON.stringify(s)).not.toMatch(/reddit/i);
   });
 
@@ -210,8 +211,8 @@ describe('the "..." menu: open the page on this PC', () => {
     ['an address that is not https', { web_url: 'http://www.reddit.com/a' }],
     ['something that is not an address', { web_url: 'javascript:alert(1)' }],
     ['a running download', { web_url: page, is_ongoing: true, progress: { value: 5, max: 100, indeterminate: false } }],
-  ])('nothing for %s', (_name, over) => {
-    expect(spec(message(over), undefined).contextActions).toEqual([]);
+  ])('only the way to silence the app for %s', (_name, over) => {
+    expect(spec(message(over), undefined).contextActions).toEqual([MUTE]);
   });
 
   it('never on a call or an alarm', () => {

@@ -39,6 +39,8 @@
     "windows_search_apps": false,
     "windows_notifications": false,
     "windows_notifications_hide_content": false,
+    "windows_notifications_level": "important",
+    "windows_notifications_apps": {},
     "panic_hotkey": "ctrl_alt_shift_h",
     "show_hotkey": "ctrl_alt_shift_o",
     "clipboard_mode": "links",

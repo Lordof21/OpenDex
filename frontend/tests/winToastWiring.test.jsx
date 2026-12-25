@@ -46,7 +46,7 @@ afterEach(() => {
 
 describe('"PC\'de aç" in the notification\'s "..." menu', () => {
   const page = 'https://www.reddit.com/r/hukuk/comments/1ypd3o1/x/';
-  const reddit = { ...item, id: 'r1', package: 'com.reddit.frontpage', app_name: 'Reddit', category: 'generic', kind: 'normal', actions: [], fresh: true, web_url: page };
+  const reddit = { ...item, id: 'r1', package: 'com.reddit.frontpage', app_name: 'Reddit', category: 'msg', kind: 'normal', actions: [], fresh: true, web_url: page };
   let openItem;
 
   beforeEach(() => {
@@ -67,7 +67,7 @@ describe('"PC\'de aç" in the notification\'s "..." menu', () => {
   it('is put up with the entry, and choosing it opens the page in the browser and reads the notification', async () => {
     const controller = await up();
     const shown = invoke.mock.calls.find(([command]) => command === 'win_toast_show')[1].spec;
-    expect(shown.contextActions).toEqual([{ id: 'open_pc', label: "PC'de aç (reddit.com)" }]);
+    expect(shown.contextActions).toEqual([{ id: 'open_pc', label: "PC'de aç (reddit.com)" }, { id: 'mute_app', label: 'Reddit burada çıkmasın' }]);
     await controller.onShellEvent({ id: 'r1', action: 'open_pc' });
     await vi.advanceTimersByTimeAsync(0);
     expect(openExternal).toHaveBeenCalledWith(page);

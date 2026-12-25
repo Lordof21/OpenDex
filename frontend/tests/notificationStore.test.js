@@ -385,4 +385,17 @@ describe('Notification System & Store Architecture', () => {
     handleEvent({ type: 'notification_received', payload: { id: 'wa_10', package: 'com.whatsapp', title: 'Grup', text: 'Tekrar' } });
     expect(playNotificationEarcon).toHaveBeenCalledTimes(1);                     // the main window does
   });
+
+  it('connecting shows only the last minutes; the rest of the shade goes silently into the list', () => {
+    const post = (id, minutes, fresh) => handleEvent({
+      type: 'notification_received', payload: { id, package: 'com.app', title: id, text: 'x', fresh, timestamp: Date.now() / 1000 - minutes * 60 },
+    });
+    post('old', 9 * 60, false);
+    post('recent', 3, false);
+    post('live', 9 * 60, true);     // an app may date its message back: it was posted just now all the same
+    const state = useNotificationStore.getState();
+    expect(state.activeToasts.map((n) => n.id)).toEqual(['live', 'recent']);
+    expect(state.notifications.map((n) => n.id).sort()).toEqual(['live', 'old', 'recent']);
+    expect(playNotificationEarcon).toHaveBeenCalledTimes(2);
+  });
 });

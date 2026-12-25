@@ -28,13 +28,13 @@ export const LATER = { old_ok: 'later', foreign: 'later', old_broken: 'later_bro
 export const mustWait = (busy) => ['screen', 'window', 'files', 'call', 'question'].find((reason) => busy[reason]) ?? null;
 
 /**
- * Whether a notification can be answered here: 'ok', what is missing before it can ('need_app' | 'need_update' |
- * 'need_access'), or 'none' where nothing the user does would help.
+ * Whether a notification can be answered here: 'ok', what is missing before it can ('need_update' |
+ * 'need_access'), or 'none': without OpenDeX's app on the phone there is no "Reply" at all, and nothing advertises it.
  */
 export function replyGate(status) {
   if (!status?.supported || !status.state || HOPELESS.has(status.obstacle)) return 'none';
   if (status.state === 'old_broken') return 'need_update';
-  if (!status.installed || status.state === 'foreign') return 'need_app';
+  if (!status.installed || status.state === 'foreign') return 'none';
   return status.reply_access ? 'ok' : 'need_access';
 }
 

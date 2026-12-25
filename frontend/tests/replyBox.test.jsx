@@ -228,8 +228,14 @@ describe('the chat', () => {
 });
 
 describe('what is missing', () => {
+  it("the phone's app: nothing on the card speaks of answering", () => {
+    useCompanionStore.setState({ status: { ...READY, answers: {}, state: 'not_installed', installed: null } });
+    render(<Card />);
+    expect(screen.queryByRole('button', { name: 'Yanıtla' })).toBeNull();
+  });
+
   it.each([
-    [{ state: 'not_installed', installed: null }, 'Cevap için telefon uygulamasını kur'], [{ state: 'old_broken' }, 'Uygulamayı güncelle'],
+    [{ state: 'old_broken' }, 'Uygulamayı güncelle'],
   ])('%o: the panel', async (change, words) => {
     useCompanionStore.setState({ status: { ...READY, answers: {}, ...change } });
     await start();

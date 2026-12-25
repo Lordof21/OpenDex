@@ -15,7 +15,7 @@ import { t } from '../../i18n/index.js';
 const PROFILE_ICONS = { balanced: Scale, clarity: Sparkles, battery: BatteryCharging, lowdata: Wifi };
 const THEME_ICONS = { light: Sun, dark: Moon };
 
-export function BasicSection({ ctl, onAdvanced }) {
+export function BasicSection({ ctl, go, onAdvanced }) {
   const { live, values: v, actions: a } = ctl;
   const profileId = activeProfileId(live);
   return (
@@ -37,7 +37,7 @@ export function BasicSection({ ctl, onAdvanced }) {
         <ToggleRow item="autoConnect" icon={Wifi} checked={v.autoConnect} onToggle={() => a.toggle('auto_connect_wireless', v.autoConnect)} />
         <ToggleRow item="dimPhone" icon={Monitor} checked={v.dimPhone} onToggle={() => a.toggle('screen_off_while_mirroring', v.dimPhone)} />
       </Group>
-      <WindowsGroup values={v} actions={a} only="notifications" />
+      <WindowsGroup values={v} actions={a} onApps={() => go('notifications', 'windowsNotificationsLevel')} />
       <PhoneAppGroup only="app" />
       <CloseActionGroup />
       <ChoiceGroup item="theme" icon={Palette} options={THEME_OPTIONS} optionIcons={THEME_ICONS} value={v.theme} onChange={a.setTheme} columns={2} />

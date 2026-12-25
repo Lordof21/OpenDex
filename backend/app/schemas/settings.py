@@ -104,6 +104,10 @@ class ProjectSettings(BaseModel):
     # Telefona gelen bildirimler Windows bildirimi olarak da gösterilsin mi (masaüstü uygulaması); gizliyken yalnız uygulamanın adı yazar.
     windows_notifications: bool = False
     windows_notifications_hide_content: bool = False
+    # Hangi bildirimler bilgisayarda çıkar: "all" hepsi, "important" yalnız mesaj/arama/alarm/doğrulama kodu, "off" hiçbiri. Genel seçim,
+    # kendi seçimi olmayan uygulamalar içindir; `_apps` paket → düzey ve genel seçimin önüne geçer.
+    windows_notifications_level: Literal["all", "important", "off"] = "important"
+    windows_notifications_apps: dict[str, Literal["all", "important", "off"]] = Field(default_factory=dict)
     # Panik tuşu (her yerden): OpenDeX pencerelerini gizler, sesi susturur, görüntüyü durdurur; yeniden basınca geri getirir.
     panic_hotkey: Literal["off", "ctrl_alt_shift_h", "ctrl_shift_f12"] = "ctrl_alt_shift_h"
     # OpenDeX'i her yerden öne getiren / gizleyen tuş.

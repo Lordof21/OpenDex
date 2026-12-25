@@ -23,7 +23,8 @@ const stop = (event) => event.stopPropagation();
 export default function Reply({ model, privacy, onOpen, className }) {
   const gate = useCompanionStore((s) => replyGate(s.status));
   const draft = useNotificationStore((s) => s.drafts[model.id]);
-  const shown = model.canReply && !privacy && gate !== 'none';
+  // A text that was begun is not taken away when the app is removed meanwhile: the phone's answer then says why it cannot go.
+  const shown = model.canReply && !privacy && (gate !== 'none' || Boolean(draft?.open));
   const root = useRef(null);
 
   // The card around this is dragged by framer-motion, which listens on the element itself, before React hears of the press.
@@ -45,7 +46,7 @@ export default function Reply({ model, privacy, onOpen, className }) {
     );
   } else if (RESULTS.has(draft.state)) {
     content = <Result model={model} draft={draft} onOpen={onOpen} />;
-  } else if (gate !== 'ok') {
+  } else if (gate !== 'ok' && gate !== 'none') {
     content = <ReplyGate gate={gate} />;
   } else {
     content = <ReplyBox model={model} draft={draft} />;
@@ -177,7 +178,7 @@ function ReplyGate({ gate }) {
   const { show, allowReplies } = useCompanionStore.getState();
   const [busy, setBusy] = useState(false);
   if (gate !== 'need_access') {
-    return <Button size="sm" onClick={show}>{gate === 'need_app' ? t('reply.need_app') : t('reply.need_update')}</Button>;
+    return <Button size="sm" onClick={show}>{t('reply.need_update')}</Button>;
   }
   const allow = async () => {
     setBusy(true);

@@ -4,6 +4,7 @@ import React from 'react';
 import {
   AppWindow,
   BatteryCharging,
+  Bell,
   Blocks,
   Cpu,
   GripHorizontal,
@@ -16,6 +17,7 @@ import {
   Palette,
   RefreshCw,
   RotateCw,
+  Search,
   ShieldCheck,
   Wifi,
   PlaneLanding,
@@ -28,8 +30,10 @@ import {
 } from 'lucide-react';
 import Button from '../../ui/Button.jsx';
 import CaptureFoldersGroup from '../CaptureFoldersGroup.jsx';
-import { CloseActionGroup, InterfaceSizeGroup, LanguageGroup, ShowHotkeyGroup } from '../ShellGroups.jsx';
+import { CloseActionGroup, StartGroup, InterfaceSizeGroup, LanguageGroup, ShowHotkeyGroup } from '../ShellGroups.jsx';
+import NotificationApps from '../NotificationApps.jsx';
 import WindowsGroup from '../WindowsGroup.jsx';
+import { systemName } from '../../lib/platform.js';
 import { openSetup } from '../../setup/SetupDialog.jsx';
 import { Callout, ChoiceGroup, Group, Page, PrecisionSlider, SliderField, ToggleRow } from '../controls.jsx';
 import { MOUSE_SENSITIVITY_RANGE, useKeymapStore } from '../../keymapper/keymapStore.js';
@@ -140,6 +144,7 @@ export function WindowsSection({ ctl }) {
             {t('settings.bu_secim_yalniz_telefona_aktar')}
           </p>
         </ChoiceGroup>
+        <StartGroup />
         <CloseActionGroup />
         <ChoiceGroup item="windowClose" icon={Blocks} options={WINDOW_CLOSE_OPTIONS} value={v.windowClose} onChange={a.setWindowClose} columns={2}>
           <p className="mt-2 text-[11px] leading-[15px] text-muted-foreground">{t('settings.x_kapsam_notu')}</p>
@@ -193,6 +198,17 @@ export function WindowsSection({ ctl }) {
 
       {/* Screenshots and videos of a window: where they are saved (desktop app only). */}
       <CaptureFoldersGroup />
+    </Page>
+  );
+}
+
+/** Which notifications of the phone come up on this computer. Without the main switch the rest has nothing to say. */
+export function NotificationsSection({ ctl }) {
+  const { live, values: v, actions: a } = ctl;
+  return (
+    <Page icon={Bell} title={SECTIONS.notifications.label} subtitle={SECTIONS.notifications.subtitle}>
+      <WindowsGroup values={v} actions={a} />
+      {v.windowsNotifications && <NotificationApps live={live} actions={a} />}
     </Page>
   );
 }
@@ -259,7 +275,9 @@ export function PowerSection({ ctl }) {
       <Group title={t('presence.group')}>
         <ToggleRow item="pauseWhenLocked" icon={Lock} checked={v.pauseWhenLocked} onToggle={() => a.toggle('pause_when_locked', v.pauseWhenLocked)} />
       </Group>
-      <WindowsGroup values={v} actions={a} />
+      <Group title={systemName()}>
+        <ToggleRow item="windowsSearch" icon={Search} checked={v.windowsSearch} onToggle={() => a.toggle('windows_search_apps', v.windowsSearch)} />
+      </Group>
       <ChoiceGroup item="clipboardMode" icon={ClipboardList} options={CLIPBOARD_OPTIONS} value={v.clipboardMode} onChange={a.setClipboardMode} columns={3} />
       <ShowHotkeyGroup values={v} actions={a} />
       <ChoiceGroup item="panicHotkey" icon={EyeOff} options={PANIC_HOTKEY_OPTIONS} value={v.panicHotkey} onChange={a.setPanicHotkey} columns={3} />

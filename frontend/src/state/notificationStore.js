@@ -145,6 +145,11 @@ function capNotifications(list) {
 }
 
 const MAX_TOASTS = 3;
+const RECENT_MS = 5 * 60_000;
+
+/** Connecting brings along everything that lies in the phone's shade. Only what came in the last minutes is worth a card and a
+ *  sound; the rest goes straight into the list. `fresh`: it was posted while OpenDeX was already listening. */
+const isOldNews = (item) => item.fresh === false && Date.now() - (item.timestamp || 0) * 1000 > RECENT_MS;
 
 /** The heads-up cards with `toast` on them: the newest in front, unless an answer is being written. That card stays where it is. */
 function withToast(toasts, toast, drafts) {
@@ -782,7 +787,7 @@ export const useNotificationStore = create((set, get) => ({
       // If new, or if content (text/title/post_time) changed, trigger full addNotification
       // so screen toast appears, chime plays, and unread state is set!
       const isContentChanged = !existing || existing.text !== item.text || existing.title !== item.title;
-      if (isContentChanged && !isOwnEcho(get().drafts[item.id], item)) {
+      if (isContentChanged && !isOldNews(item) && !isOwnEcho(get().drafts[item.id], item)) {
         get().addNotification(item);
       } else {
         get().updateNotification(item);

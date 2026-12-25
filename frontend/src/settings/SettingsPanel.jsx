@@ -15,6 +15,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   AppWindow,
   BatteryCharging,
+  Bell,
   ChevronRight,
   Info,
   LayoutDashboard,
@@ -59,7 +60,7 @@ import { BasicSection } from './sections/basic.jsx';
 import { OverviewSection } from './sections/overview.jsx';
 import { DisplaySection } from './sections/display.jsx';
 import { AudioSection, StreamSection } from './sections/stream.jsx';
-import { AppearanceSection, PowerSection, WindowsSection } from './sections/windows.jsx';
+import { AppearanceSection, NotificationsSection, PowerSection, WindowsSection } from './sections/windows.jsx';
 import { AboutSection, AdvancedSection } from './sections/system.jsx';
 import { PhoneSection } from './sections/phone.jsx';
 import { t } from '../i18n/index.js';
@@ -78,6 +79,7 @@ const SECTION_ICONS = {
   stream: Radio,
   audio: Speaker,
   windows: AppWindow,
+  notifications: Bell,
   appearance: Palette,
   phone: ShieldCheck,
   power: BatteryCharging,
@@ -124,7 +126,7 @@ function defaultFrame() {
 // hareketinde yeniden çizilmez.
 function ControlledSection({ section, go, onAdvanced }) {
   const ctl = useSettingsController();
-  if (onAdvanced) return <BasicSection ctl={ctl} onAdvanced={onAdvanced} />;
+  if (onAdvanced) return <BasicSection ctl={ctl} go={go} onAdvanced={onAdvanced} />;
   return <SectionBody section={section} ctl={ctl} go={go} />;
 }
 
@@ -134,6 +136,7 @@ function SectionBody({ section, ctl, go }) {
     case 'stream': return <StreamSection ctl={ctl} />;
     case 'audio': return <AudioSection ctl={ctl} />;
     case 'windows': return <WindowsSection ctl={ctl} />;
+    case 'notifications': return <NotificationsSection ctl={ctl} />;
     case 'appearance': return <AppearanceSection ctl={ctl} />;
     case 'phone': return <PhoneSection />;
     case 'power': return <PowerSection ctl={ctl} />;

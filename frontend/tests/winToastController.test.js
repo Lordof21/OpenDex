@@ -34,6 +34,7 @@ beforeEach(() => {
     listNotifications: vi.fn(async () => []),
     open: vi.fn(),
     openOnPc: vi.fn(),
+    muteApp: vi.fn(),
     dismissOnPhone: vi.fn(),
     press: vi.fn(),
     reply: vi.fn(),
@@ -198,7 +199,7 @@ describe('what the user does to the Windows notification', () => {
 
   it('chooses "PC\'de aç" in the menu: the page opens on the PC, no DeX window, nothing deleted', async () => {
     await put(message({ web_url: 'https://www.reddit.com/r/hukuk/comments/1ypd3o1/x/' }));
-    expect(shows()[0].contextActions).toEqual([{ id: 'open_pc', label: "PC'de aç (reddit.com)" }]);
+    expect(shows()[0].contextActions).toEqual([{ id: 'open_pc', label: "PC'de aç (reddit.com)" }, { id: 'mute_app', label: 'WhatsApp burada çıkmasın' }]);
     await c.onShellEvent({ id: 'a1', action: 'open_pc' });
     expect(deps.openOnPc).toHaveBeenCalledWith(expect.objectContaining({ id: 'a1', web_url: 'https://www.reddit.com/r/hukuk/comments/1ypd3o1/x/' }));
     expect(deps.open).not.toHaveBeenCalled();
@@ -564,5 +565,27 @@ describe('failures', () => {
     updated(message({ text: 'ikinci' }));
     await wait(SETTLE_MS);
     expect(shows().map((s) => s.body)).toEqual(['Selam', 'ikinci']);
+  });
+});
+
+describe('which apps may come up', () => {
+  it('one that may not is never put up, and its card goes when the user decides so', async () => {
+    await put(message());
+    expect(shows()).toHaveLength(1);
+    deps.context = (item) => ({ appName: 'WhatsApp', allowed: item.package !== 'com.whatsapp', hideContent: false, soundEnabled: true });
+    deps.listNotifications.mockResolvedValue([message(), message({ id: 'b1', package: 'com.bank' })]);
+    await c.retune();
+    expect(removes()).toEqual(['a1']);
+    expect(shows().map(({ id }) => id)).toEqual(['a1', 'b1']);
+    await put(message({ id: 'a2' }));
+    expect(shows()).toHaveLength(2);
+  });
+
+  it('the menu of a card silences its app, and the notification stays on the phone', async () => {
+    await put(message());
+    expect(shows()[0].contextActions).toEqual([{ id: 'mute_app', label: 'WhatsApp burada çıkmasın' }]);
+    await c.onShellEvent({ id: 'a1', action: 'mute_app' });
+    expect(deps.muteApp).toHaveBeenCalledWith('com.whatsapp');
+    expect(deps.dismissOnPhone).not.toHaveBeenCalled();
   });
 });

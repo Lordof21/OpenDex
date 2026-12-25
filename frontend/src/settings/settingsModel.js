@@ -13,7 +13,7 @@ import { t, activeLocale } from '../i18n/index.js';
 /** Sol menü sırası. `label` boş = grup başlığı gösterilmez. */
 export const SECTION_GROUPS = [
   { id: 'start', label: '', sections: ['overview'] },
-  { id: 'experience', label: t('settings.deneyim'), sections: ['display', 'stream', 'audio', 'windows', 'appearance'] },
+  { id: 'experience', label: t('settings.deneyim'), sections: ['display', 'stream', 'audio', 'windows', 'notifications', 'appearance'] },
   { id: 'device', label: t('settings.cihaz_sistem'), sections: ['phone', 'power', 'advanced', 'about'] },
 ];
 
@@ -23,6 +23,7 @@ export const SECTIONS = {
   stream: { id: 'stream', label: t('settings.yayin'), subtitle: t('settings.kodlayici_kare_hizi_ve_bant_genisligi') },
   audio: { id: 'audio', label: t('common.ses'), subtitle: t('settings.yonlendirme_ve_ses_kodlayici') },
   windows: { id: 'windows', label: t('settings.pencereler_gecis'), subtitle: t('settings.pencere_davranisi_ve_telefon_pc_gecisi') },
+  notifications: { id: 'notifications', label: t('settings.notifications'), subtitle: t('settings.notifications_sub') },
   appearance: { id: 'appearance', label: t('common.gorunum'), subtitle: t('settings.tema_ve_arka_plan') },
   phone: { id: 'phone', label: t('footprint.baslik'), subtitle: t('footprint.bolum_alt_baslik') },
   power: { id: 'power', label: t('settings.guc_cihaz'), subtitle: t('settings.pil_tasarrufu_ve_cihaz_hafizasi') },
@@ -160,6 +161,24 @@ export const SETTING_ITEMS = {
     title: t('closing.setting'),
     description: t('closing.setting_desc'),
     keywords: ['x', 'çarpı', 'kapat', 'çık', 'tepsi', 'close', 'quit', 'tray'],
+  },
+  autostart: {
+    section: 'windows',
+    title: t('start.autostart'),
+    description: t('start.autostart_hint'),
+    keywords: ['başlangıç', 'açılış', 'otomatik', 'windows', 'startup', 'autostart', 'boot'],
+  },
+  startWatch: {
+    section: 'windows',
+    title: t('start.watch'),
+    description: t('start.watch_hint'),
+    keywords: ['otomatik', 'bağlan', 'usb', 'kablo', 'wifi', '5555', 'auto connect'],
+  },
+  startOpen: {
+    section: 'windows',
+    title: t('start.open'),
+    description: t('start.open_hint'),
+    keywords: ['masaüstü', 'otomatik', 'desktop', 'startup'],
   },
   windowClose: {
     section: 'windows',
@@ -346,13 +365,25 @@ export const SETTING_ITEMS = {
     keywords: ['arama', 'ara', 'search', 'windows', 'başlat', 'start', 'menü', 'kısayol', 'uygulama'],
   },
   windowsNotifications: {
-    section: 'power',
+    section: 'notifications',
     title: t('wintoast.title'),
     description: t('wintoast.desc'),
     keywords: ['bildirim', 'notification', 'windows', 'arama', 'call', 'kod', 'otp', 'code', 'whatsapp', 'sms'],
   },
+  windowsNotificationsLevel: {
+    section: 'notifications',
+    title: t('notify_apps.level_title'),
+    description: t('notify_apps.level_desc'),
+    keywords: ['bildirim', 'notification', 'önemli', 'important', 'çok', 'azalt', 'sessiz', 'reklam', 'spam', 'mesaj', 'kod'],
+  },
+  windowsNotificationsApps: {
+    section: 'notifications',
+    title: t('notify_apps.title'),
+    description: t('notify_apps.desc'),
+    keywords: ['bildirim', 'notification', 'uygulama', 'app', 'sustur', 'mute', 'kapat', 'whatsapp', 'instagram', 'hangi'],
+  },
   windowsNotificationsHide: {
-    section: 'power',
+    section: 'notifications',
     title: t('wintoast.hide_title'),
     description: t('wintoast.hide_desc'),
     keywords: ['bildirim', 'notification', 'gizlilik', 'privacy', 'gizle', 'hide', 'mesaj'],
@@ -645,6 +676,13 @@ export const WINDOW_CLOSE_OPTIONS = [
   { value: 'close', label: t('common.uygulama_kapansin'), description: t('settings.x_kapansin_aciklama') },
 ];
 
+/** Which of the phone's notifications come up on this computer (winToasts/toastRules.js). `short`: on the row of one app. */
+export const NOTIFICATION_LEVEL_OPTIONS = [
+  { value: 'all', label: t('notify_apps.all'), short: t('notify_apps.all'), description: t('notify_apps.all_hint') },
+  { value: 'important', label: t('notify_apps.important'), short: t('notify_apps.important_short'), description: t('notify_apps.important_hint'), tag: t('common.onerilen') },
+  { value: 'off', label: t('notify_apps.off'), short: t('notify_apps.off_short'), description: t('notify_apps.off_hint') },
+];
+
 /** The clipboard between the PC and the phone (backend `clipboard_mode`). */
 export const CLIPBOARD_OPTIONS = [
   { value: 'manual', label: t('clipboard.off'), description: t('clipboard.manual_hint') },
@@ -670,7 +708,7 @@ export const SHOW_HOTKEY_OPTIONS = [
 export const CLOSE_ACTION_OPTIONS = [
   { value: 'ask', label: t('closing.ask'), description: t('closing.ask_hint'), tag: t('common.varsayilan') },
   { value: 'tray', label: t('closing.tray'), description: t('closing.tray_hint') },
-  { value: 'quit', label: t('closing.quit'), description: t('closing.quit_hint') },
+  { value: 'quit', label: t('closing.close'), description: t('closing.close_hint') },
 ];
 
 /** The password-less 5555 port when leaving (backend `adb_tcpip_on_exit`). */
@@ -719,6 +757,7 @@ export const SETTING_OPTIONS = {
   showHotkey: SHOW_HOTKEY_OPTIONS,
   closeAction: CLOSE_ACTION_OPTIONS,
   clipboardMode: CLIPBOARD_OPTIONS,
+  windowsNotificationsLevel: NOTIFICATION_LEVEL_OPTIONS,
   palette: PALETTE_OPTIONS,
   theme: THEME_OPTIONS,
   gpuPreference: GPU_OPTIONS,
@@ -740,6 +779,8 @@ const DEFAULTS = {
   windowing_mode: 'hybrid_auto',
   phone_handoff_windowing: 'fullscreen',
   density_refresh_hard: false,
+  windows_notifications: false,
+  windows_notifications_level: 'important',
   audio_sync_offset_ms: 0,
 };
 
@@ -764,6 +805,8 @@ export function sectionSummary(sectionId, live) {
       const mode = { eco: t('settings.eko'), independent: t('settings.bagimsiz_2'), hybrid_auto: t('settings.hibrit') }[get('windowing_mode')] || t('settings.hibrit');
       return `${mode} · ${get('phone_handoff_windowing') === 'freeform' ? t('settings.serbest_aktarim') : t('settings.tam_ekran_aktarim')}`;
     }
+    case 'notifications':
+      return get('windows_notifications') ? labelOf(NOTIFICATION_LEVEL_OPTIONS, get('windows_notifications_level')) : t('common.kapali_2');
     case 'appearance':
       return SECTIONS.appearance.subtitle;
     case 'power':
