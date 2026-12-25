@@ -73,3 +73,16 @@ async def test_four_fingers_change_the_window(pc: Pc, phone: PhoneEnd, told: lis
     phone.tell("swipe", fingers=4, dir="up")
     await settled(pc, phone)
     assert told == [("act", {"act": "smaller"}), ("act", {"act": "larger"})] and pc.win.events == []
+
+
+async def test_the_fingers_are_the_pads_while_it_is_in_front(pc: Pc, phone: PhoneEnd, told: list[Any]) -> None:
+    name = pc.remote.store.all()[0].android_id = "a1"
+    phone.tell("prefs", feel=False, own=True)
+    phone.tell("prefs", feel=False, own=True)
+    await settled(pc, phone)
+    assert told == [("own", {"phones": [name]})]
+    phone.tell("prefs", feel=False)
+    phone.tell("prefs", feel=False, own=True)
+    phone.tell("bye")
+    await pc.until(lambda: len(told) == 4)
+    assert [more["phones"] for _, more in told] == [[name], [], [name], []]

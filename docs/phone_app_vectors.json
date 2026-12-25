@@ -117,6 +117,7 @@
     {"name": "pick.done with nothing", "dir": "up", "channel": "control", "json": {"t": "pick.done", "pick": "fedcba9876543210", "files": []}},
     {"name": "pick.done with a bad file", "dir": "up", "channel": "control", "json": {"t": "pick.done", "pick": "fedcba9876543210", "files": ["a1b2c3d4e5f60718", 5]}, "error": "bad_message"},
     {"name": "prefs", "dir": "up", "channel": "control", "json": {"t": "prefs", "feel": true}},
+    {"name": "prefs with the pad in front", "dir": "up", "channel": "control", "json": {"t": "prefs", "feel": false, "own": true}},
     {"name": "prefs with a word", "dir": "up", "channel": "control", "json": {"t": "prefs", "feel": "yes"}, "error": "bad_message"},
     {"name": "update.ask", "dir": "up", "channel": "control", "json": {"t": "update.ask", "rid": 12}},
     {"name": "a name from the future", "dir": "up", "channel": "control", "json": {"t": "teleport", "rid": 13}, "error": "ignored"},

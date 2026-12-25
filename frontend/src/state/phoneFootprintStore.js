@@ -12,7 +12,7 @@ import { logger } from '../lib/logger.js';
 import { getLiveSettings, updateSettings } from '../settings/liveSettings.js';
 
 export const FOOTPRINT_GROUPS = [
-  { id: 'look', label: 'footprint.grup_gorunum', items: ['caption'] },
+  { id: 'look', label: 'footprint.grup_gorunum', items: ['caption', 'three_fingers'] },
   { id: 'power', label: 'footprint.grup_guc', items: ['stay_awake', 'transition_animation'] },
   { id: 'multiwindow', label: 'footprint.grup_coklu_pencere', items: ['freeform_support', 'resizable_apps', 'non_resizable_multi_window', 'display_defaults'] },
   { id: 'link', label: 'footprint.grup_baglanti', items: ['usb_guard', 'multi_audio_focus'] },

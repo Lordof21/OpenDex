@@ -22,6 +22,7 @@ from ..device.device_manager import DeviceManager
 from ..device.device_tracker import DeviceTracker
 from ..device.display_power import DisplayPowerController
 from ..device.freeform_caption import FreeformCaptionLease
+from ..device.three_fingers import ThreeFingerLease
 from ..device.multi_audio_focus import MultiAudioFocusService
 from ..device.phone_awake import PhoneAwakeLease
 from ..device.phone_footprint import PhoneFootprint
@@ -207,6 +208,9 @@ class AppContext(SessionMixin, TransportMixin):
         self.window_manager.subscribe_sessions(self.freeform_caption.request_sync)
         for event in ("app_handoff_to_phone", "app_handoff_resolved", "app_reclaim_result"):
             self.event_bus.on(event, self.freeform_caption.request_sync)
+        # Three fingers are a screenshot to HyperOS and the desktop to the phone app's pad: off while that is in front (/ws/pad).
+        self.three_fingers = ThreeFingerLease(
+            self.adb, lambda: self.serial, lambda: self.android_id, lambda: self.phone_footprint.allows("three_fingers"))
         # The phone's "several apps play at once" flag: read on demand, set only when the user agreed (or the policy says
         # "always"), undone with the last window (device/multi_audio_focus.py).
         self.multi_audio_focus = MultiAudioFocusService(
@@ -531,6 +535,7 @@ class AppContext(SessionMixin, TransportMixin):
         """The user changed who owns a leased setting: the leases re-decide at once (a released one gives the value back)."""
         self.phone_awake.request_sync()
         self.freeform_caption.request_sync()
+        self.three_fingers.request_sync()
 
     async def _multi_audio_focus_policy(self) -> str:
         """"ask" | "always" | "never": what the user chose for the phone's several-apps-at-once flag."""
@@ -623,6 +628,7 @@ class AppContext(SessionMixin, TransportMixin):
         await self._step("multi_audio_focus.release", self.multi_audio_focus.release(self.serial), 3.5)
         await self._step("phone_awake.release", self.phone_awake.release(self.serial), 1.5)
         await self._step("freeform_caption.release", self.freeform_caption.release(self.serial), 1.5)
+        await self._step("three_fingers.release", self.three_fingers.release(), 1.5)
         await self._step("app_audio.shutdown", self.app_audio.shutdown(), 1.0)
         await self._step("session_audio.stop_session_audio", self.session_audio.stop_session_audio(), 1.5)
         await self._stop_monitors(timeout=1.2)

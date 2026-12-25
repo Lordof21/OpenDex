@@ -83,6 +83,7 @@ class SessionMixin:
             profile = await self.window_manager.bind_device(serial, self.android_id)
             self.phone_awake.request_sync()  # also hands back a value a crashed earlier session left behind
             self.freeform_caption.request_sync()  # same for the HyperOS caption flag
+            self.three_fingers.request_sync()  # and for its shortcuts with three fingers
             self.multi_audio_focus.request_sync(refresh=True)  # same for the several-apps flag; and a fresh read for the Sound card
             # Before device_connected: the frontend reads the profile (phone_scale metrics) right after that event.
             await self._optional("telefon ölçüleri", self.capability_probe.refresh_phone_metrics(serial, profile))
@@ -157,6 +158,7 @@ class SessionMixin:
         await self._stop_services()
         await self._step("phone_awake.release", self.phone_awake.release(serial))
         await self._step("freeform_caption.release", self.freeform_caption.release(serial))
+        await self._step("three_fingers.release", self.three_fingers.release())
         await self._step("multi_audio_focus.release", self.multi_audio_focus.release(serial))
         await self._step("app_audio.on_device_unbound", self.app_audio.on_device_unbound())
         await self._step("session_audio.stop_session_audio", self.session_audio.stop_session_audio())
@@ -334,6 +336,7 @@ class SessionMixin:
         await self._step("typer.release", self.typer.release(), 1.5)
         await self._step("multi_audio_focus.release", self.multi_audio_focus.release(serial), 3.5)
         await self._step("freeform_caption.release", self.freeform_caption.release(serial))
+        await self._step("three_fingers.release", self.three_fingers.release())
         await self._step("companion.end_session", self.companion.end_session(), 2.0)
         android_id = self.android_id
         self.serial = None

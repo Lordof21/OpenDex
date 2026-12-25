@@ -397,6 +397,15 @@ class Adb:
             stderr=asyncio.subprocess.STDOUT,
         )
 
+    async def hold_shell(self, command: str, serial: str | None = None) -> asyncio.subprocess.Process:
+        """`adb shell <command>` that lives until its input is closed — by us, or by the end of the connection, whatever ends it.
+        For what the phone has to undo by itself then (device/three_fingers.py). Not daemon-routed for the same reason."""
+        await self._ensure_server()
+        return await asyncio.create_subprocess_exec(
+            *self._build(["shell", command], serial),
+            stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
+        )
+
     @property
     def adb_path(self) -> str:
         return self._adb

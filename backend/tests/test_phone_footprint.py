@@ -11,9 +11,11 @@ from app.device.phone_footprint import PhoneFootprint
 from app.windows.transition_gate import TransitionGate
 
 
-def _read_output(global_lines: list[str], secure_lines: list[str], usb_lines: list[str] | None = None) -> str:
+def _read_output(
+    global_lines: list[str], secure_lines: list[str], usb_lines: list[str] | None = None, system_lines: list[str] | None = None,
+) -> str:
     sep = f"\n{fp._SEPARATOR}\n"
-    return sep.join(["\n".join(global_lines), "\n".join(secure_lines), "\n".join(usb_lines or [])])
+    return sep.join(["\n".join(global_lines), "\n".join(secure_lines), "\n".join(system_lines or []), "\n".join(usb_lines or [])])
 
 
 class _Adb:
@@ -93,6 +95,7 @@ async def test_a_snapshot_reads_the_phone_once_and_reports_values_original_and_c
         ["stay_on_while_plugged_in=7", "opendex_stay_on_original=0", "enable_freeform_support=1", "transition_animation_scale=1.0"],
         ["disable_decoration_dot=1", "opendex_decoration_dot_original=unset"],
         ["  current_functions=mtp", "  connected=false"],
+        ["three_gesture_down=screen_shot", "three_gesture_long_press=partial_screen_shot"],
     ))
     footprint = _footprint(adb, multi_focus_snapshot=lambda: {"state": "on", "owner": "phone"})
     snap = await footprint.snapshot()
@@ -102,6 +105,7 @@ async def test_a_snapshot_reads_the_phone_once_and_reports_values_original_and_c
     assert snap["connected"] is True and snap["read"] is True
     assert items["stay_awake"]["state"] == "held" and items["stay_awake"]["original"] == "0"
     assert items["caption"]["state"] == "held" and items["caption"]["original"] == "unset"
+    assert items["three_fingers"]["state"] == "custom" and items["three_fingers"]["toggleable"] is False
     assert items["freeform_support"]["state"] == "ours"
     assert items["transition_animation"]["state"] == "default"
     assert items["usb_guard"]["state"] == "custom"           # MTP left on: lock/unlock would restart adbd

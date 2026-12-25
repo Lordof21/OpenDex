@@ -43,7 +43,7 @@ def understand(kind: int, body: bytes):
     return {"type": "chunk" if kind == protocol.FILE_CHUNK else "end", "data": body.hex()}
 
 
-OPTIONAL = {("file.offer", "pick"), ("ping", "at"), ("ping", "heard")}
+OPTIONAL = {("prefs", "own"), ("file.offer", "pick"), ("ping", "at"), ("ping", "heard")}
 
 
 def outcome(example: dict):

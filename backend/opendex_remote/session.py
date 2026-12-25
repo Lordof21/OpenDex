@@ -97,6 +97,7 @@ class Session:
         self._volumes = -1                     # the number of its last wish
         self._surface = "none"                 # what it shows
         self._wants_to_feel = False
+        self._owns_fingers = False             # its touchpad is in front: the phone's own shortcuts are off
         self._devret: dict[str, Any] | None = None         # the list of apps that it has
         self._icons: set[str] = set()          # and the pictures
         self._listing = asyncio.Lock()
@@ -423,11 +424,14 @@ class Session:
 
     def _on_prefs(self, message: dict[str, Any]) -> None:
         self._wants_to_feel = message["feel"]
+        self._owns_fingers = message.get("own", False)
         self._feel_or_not()
 
     def _feel_or_not(self) -> None:
         wants = self._wants_to_feel and self._surface == "pad" and not self._closed
         self._remote.feel.want(self.phone.id, self._tell_feel if wants else None)
+        if self.phone.android_id:
+            self._remote.pad.own(self.phone.android_id, self._owns_fingers and not self._closed)
 
     def _tell_feel(self, kind: str) -> None:
         if self._open():

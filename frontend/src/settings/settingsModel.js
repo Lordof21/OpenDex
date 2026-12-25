@@ -317,7 +317,7 @@ export const SETTING_ITEMS = {
     title: t('footprint.baslik'),
     description: t('footprint.bolum_alt_baslik'),
     keywords: [
-      t('footprint.caption_baslik'), t('footprint.stay_awake_baslik'), t('footprint.transition_animation_baslik'),
+      t('footprint.caption_baslik'), t('footprint.three_fingers_baslik'), t('footprint.stay_awake_baslik'), t('footprint.transition_animation_baslik'),
       t('footprint.resizable_apps_baslik'), 'geri al', 'varsayılan', 'sıfırla', 'caption', 'başlık çubuğu', 'uyanık',
       'geliştirici seçenekleri', 'developer', 'animasyon', 'global',
     ],

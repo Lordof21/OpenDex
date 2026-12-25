@@ -393,7 +393,9 @@ _FIELDS: dict[str, dict[str, Field]] = {
     "file.cancel": _FILE,
     "file.show": {**_RID, **_FILE},
     "pick.done": {"pick": Field(_HEX16), "files": Field(_list(_HEX16, 0, 100))},
-    "prefs": {"feel": Field(_flag)},
+    # `own`: the pad or a live picture is in front, so three fingers are its own and not the phone's shortcut.
+    # `own`: a touchpad is in front, so three fingers are its own and not a shortcut of the phone.
+    "prefs": {"feel": Field(_flag), "own": Field(_flag, optional=True)},
     "update.ask": _RID,
 }
 

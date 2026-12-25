@@ -70,6 +70,13 @@ ITEMS: tuple[FootprintItem, ...] = (
         xiaomi_only=True,
     ),
     FootprintItem(
+        "three_fingers", "lease",
+        knobs=(Knob("system", "three_gesture_down", "none", "null"), Knob("system", "three_gesture_long_press", "none", "null")),
+        backup=Knob("secure", "opendex_three_fingers_original", ""),
+        xiaomi_only=True,
+        toggle=False,                    # a shell on the phone holds it, and only while the pad is in front
+    ),
+    FootprintItem(
         "stay_awake", "lease",
         knobs=(Knob("global", "stay_on_while_plugged_in", "7", "0"),),
         backup=Knob("global", "opendex_stay_on_original", ""),
@@ -114,6 +121,7 @@ ITEMS_BY_ID: dict[str, FootprintItem] = {item.id: item for item in ITEMS}
 OWN_POLICY_IDS: tuple[str, ...] = tuple(item.id for item in ITEMS if item.kind not in ("guard", "policy"))
 
 _SEPARATOR = "@@opendex@@"
+_NAMESPACES = ("global", "secure", "system")
 _USB_PROBE = "dumpsys usb | grep -E '^ *(current_functions|screen_unlocked_functions|connected)='"
 
 
@@ -197,8 +205,8 @@ WORKSPACE_ITEMS: tuple[str, ...] = ("resizable_apps", "non_resizable_multi_windo
 
 def read_script() -> str:
     keys = {ns: sorted({k.key for item in ITEMS for k in (*item.knobs, *((item.backup,) if item.backup else ())) if k.namespace == ns})
-            for ns in ("global", "secure")}
-    parts = [f"settings list {ns} | grep -E '^({'|'.join(re.escape(k) for k in keys[ns])})='" for ns in ("global", "secure")]
+            for ns in _NAMESPACES}
+    parts = [f"settings list {ns} | grep -E '^({'|'.join(re.escape(k) for k in keys[ns])})='" for ns in _NAMESPACES]
     return f"; echo {_SEPARATOR}; ".join([*parts, _USB_PROBE]) + "; true"
 
 
@@ -206,12 +214,12 @@ def parse_read(output: str) -> tuple[dict[str, str], str]:
     """`settings list` çıktıları → {"global/key": değer}; ayrıca `dumpsys usb` satırları."""
     sections = (output or "").split(_SEPARATOR)
     values: dict[str, str] = {}
-    for ns, text in zip(("global", "secure"), sections[:2]):
+    for ns, text in zip(_NAMESPACES, sections[:len(_NAMESPACES)]):
         for line in text.splitlines():
             key, sep, value = line.strip().partition("=")
             if sep and key:
                 values[f"{ns}/{key}"] = value.strip()
-    usb = sections[2] if len(sections) > 2 else ""
+    usb = sections[len(_NAMESPACES)] if len(sections) > len(_NAMESPACES) else ""
     return values, usb
 
 

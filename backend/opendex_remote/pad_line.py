@@ -27,6 +27,7 @@ class PadLine:
         self._backend = backend
         self._desk = desk
         self._aimed = False                    # the pointer is on the picture of an app
+        self._owns: set[str] = set()           # the phones whose pad is in front
         self._out: asyncio.Queue[dict[str, Any]] | None = None
         self._running: asyncio.Task[None] | None = None
         backend.listeners.append(self)
@@ -39,6 +40,13 @@ class PadLine:
     def tell(self, name: str, **fields: Any) -> None:
         if self._out is not None:
             self._out.put_nowait({"t": name, **fields})
+
+    def own(self, phone: str, does: bool) -> None:
+        """Three fingers on that phone (its android id) are the pad's, and not a screenshot."""
+        if does == (phone in self._owns):
+            return
+        (self._owns.add if does else self._owns.discard)(phone)
+        self.tell("own", phones=sorted(self._owns))
 
     # --- what the backend's events say ---
 
@@ -67,6 +75,8 @@ class PadLine:
 
                     sending = asyncio.create_task(send())
                     self._out = out
+                    if self._owns:
+                        self.tell("own", phones=sorted(self._owns))
                     try:
                         async for text in line:
                             self._aimed = bool(json.loads(text)["aimed"])

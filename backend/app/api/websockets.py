@@ -247,7 +247,8 @@ def _aim_of(window_id: str, msg: dict) -> Aim:
 @ws_router.websocket("/ws/pad")
 async def ws_pad(ws: WebSocket) -> None:
     """The phone app's touchpad on the window under the mouse pointer. Server → client `{"aimed": bool}`: whether there is one.
-    Client → server `scroll` (`g`, `x`, `y`), `zoom` (`g`, `log`), `stop`, `end` and `act` (`act`: `smaller`, `larger`)."""
+    Client → server `scroll` (`g`, `x`, `y`), `zoom` (`g`, `log`), `stop`, `end`, `act` (`act`: `smaller`, `larger`)
+    and `own` (`phones`: the android ids of the phones whose pad is in front, for device/three_fingers.py)."""
     await ws.accept()
     ctx = ws.app.state.ctx
     aim = ctx.pad_aim
@@ -274,6 +275,8 @@ async def ws_pad(ws: WebSocket) -> None:
                         await hand.zoom(int(msg["g"]), float(msg["log"]), aim.now)
                     case "stop":
                         await hand.stop(aim.now)
+                    case "own":
+                        ctx.three_fingers.claim(ws, frozenset(str(phone) for phone in msg["phones"]))
                     case "end":
                         await hand.end()
                     case "act" if msg.get("act") in PAD_SHORTCUTS and aim.now is not None:
@@ -285,6 +288,7 @@ async def ws_pad(ws: WebSocket) -> None:
     except (WebSocketDisconnect, asyncio.CancelledError, RuntimeError):
         pass
     finally:
+        ctx.three_fingers.claim(ws, frozenset())
         aim.watchers.discard(news.set)
         await cancel_and_wait(telling)
         with contextlib.suppress(OSError):

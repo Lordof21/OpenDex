@@ -114,7 +114,7 @@ TRACE_CATEGORIES: dict[str, tuple[str, ...]] = {
         "app.windows.surfaceflinger_probe",
     ),
     "applock": ("app.windows.window_lifecycle_coordinator", "app.windows.applock_watcher", "app.device.deep_navigator"),
-    "workspace": ("app.windows.eco_workspace", "app.windows.workspace_slots", "app.device.freeform_caption"),
+    "workspace": ("app.windows.eco_workspace", "app.windows.workspace_slots", "app.device.freeform_caption", "app.device.three_fingers"),
     "windows": (
         "app.windows.window_manager", "app.windows.session_reconfigure", "app.windows.budget_reallocator",
         "app.windows.transition_gate",

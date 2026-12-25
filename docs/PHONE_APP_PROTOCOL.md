@@ -190,7 +190,7 @@ All of them are JSON on `control`. ↑ phone to PC, ↓ PC to phone. The name is
 | `file.cancel` | `file` | The user gave up |
 | `file.show` | `rid` · `file` | A finished file is tapped |
 | `pick.done` | `pick` 16 hex · `files` up to 100 file numbers, empty when nothing was chosen | Camera or picker closed |
-| `prefs` | `feel` bool | After connecting and when it changes |
+| `prefs` | `feel` bool · optional `own` bool: a touchpad is in front, so OpenDeX switches the phone's shortcuts for three fingers off (`device/three_fingers.py`) | After connecting and when it changes |
 | `update.ask` | `rid` | "Update" on the phone |
 
 Source ids are 1 to 300 characters, window ids are `w` and 1 to 16 hex digits.
