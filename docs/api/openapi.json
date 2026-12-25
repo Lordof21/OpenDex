@@ -478,6 +478,58 @@
         }
       }
     },
+    "/api/v1/device/app-line": {
+      "post": {
+        "tags": [
+          "devices"
+        ],
+        "summary": "Switch To App Line",
+        "description": "The session onto the end-to-end encrypted line of OpenDeX's phone app, with the open windows; also from another wireless\nlink, and on the phone's own hotspot. 502 with a `code` when it did not work (`app_missing`, `app_old`, `app_silent`, `open_app`,\n`needs_cable`, `no_network`, `remote_off`); the session then stays where it was.",
+        "operationId": "switch_to_app_line_api_v1_device_app_line_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppLineRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForeignOrigin"
+          },
+          "411": {
+            "$ref": "#/components/responses/LengthRequired"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          }
+        }
+      }
+    },
     "/api/v1/device/bind": {
       "post": {
         "tags": [
@@ -8277,6 +8329,25 @@
         "title": "AppLayoutEntry",
         "description": "One desktop cell. `package` is an Android package, or a `custom-…` id whose content is in `custom`."
       },
+      "AppLineRequest": {
+        "properties": {
+          "android_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Android Id",
+            "description": "A phone that is not connected but has the app open; none: the bound one"
+          }
+        },
+        "type": "object",
+        "title": "AppLineRequest"
+      },
       "AppVersion": {
         "properties": {
           "version_code": {
@@ -10630,6 +10701,28 @@
             "title": "Windows Notifications Hide Content",
             "default": false
           },
+          "windows_notifications_level": {
+            "type": "string",
+            "enum": [
+              "all",
+              "important",
+              "off"
+            ],
+            "title": "Windows Notifications Level",
+            "default": "important"
+          },
+          "windows_notifications_apps": {
+            "additionalProperties": {
+              "type": "string",
+              "enum": [
+                "all",
+                "important",
+                "off"
+              ]
+            },
+            "type": "object",
+            "title": "Windows Notifications Apps"
+          },
           "panic_hotkey": {
             "type": "string",
             "enum": [
@@ -10938,6 +11031,12 @@
             "type": "boolean",
             "title": "Moved",
             "description": "It has moved the pointer since it connected"
+          },
+          "android_id": {
+            "type": "string",
+            "title": "Android Id",
+            "description": "Which of the remembered phones it is; empty when that is not known yet",
+            "default": ""
           }
         },
         "type": "object",

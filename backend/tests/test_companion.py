@@ -120,6 +120,7 @@ class Phone:
         self.given = 0
         self.pair_answer = None
         self.over_lock = None              # what the app was told
+        self.sessions = []                 # and of which session, 0 for its end
         self.arrived = []
         self.on_open = lambda: None
 
@@ -127,7 +128,8 @@ class Phone:
     async def shell(self, command, serial=None, timeout_s=20.0):
         if not self.there:
             raise AdbError(["shell", command], 1, "error: device offline")
-        self.ran.append(command)
+        if not command.startswith("ip "):   # where it is; asked beside everything else
+            self.ran.append(command)
         out = await self._do(command)
         if self.unplug_at and self.unplug_at in command:
             self.unplug_at, self.there = None, False
@@ -154,6 +156,8 @@ class Phone:
             self.door["reply_ready"] = self.more["reply_access"] and self.given >= self.starts
         elif command.startswith("am start"):
             self.on_open()
+        elif command.startswith("ip -4"):
+            return "1: wlan0    inet 192.168.1.5/24 brd 192.168.1.255 scope global wlan0\n2: rmnet    inet 10.1.2.3/8 scope global rmnet\n"
         elif command.startswith("content query"):
             return "Row: 0 _id=42\n"
         return ""
@@ -176,6 +180,7 @@ class Phone:
             self.stored = None
         if method == "setting":
             self.over_lock = data["lock_screen"]
+            self.sessions.append(data["session"])
         if method == "arrived":
             self.arrived.append(data)
         return {"ok": True, "data": self.door if method == "state" else {}}
@@ -265,6 +270,8 @@ class Remote:
             return {"pc": "c" * 16, "name": "Desk", "link_key": "d" * 64, "endpoint": "", "addrs": [], "mac": [], "broadcast": ""}
         if work == "pair.finish":
             self.pairs[fields["android_id"]] = fields["phone"]
+        if work == "known":
+            self.pairs = {fields["android_id"]: fields["phone"]}
         if work == "pick":
             return {"pick": "e" * 16, "pc": "c" * 16, "told": self.connected}
         if work == "unpair":
@@ -355,7 +362,7 @@ async def test_first_installation(pc, phone):
     status = pc.told[-1]
     assert status["state"] == "same" and status["installed"]["version_code"] == 20 and status["remote"] == "running"
     assert status["phones"] == [{"phone": PHONE, "name": "M", "model": "M", "connected": True, "line": "usb", "control": True,
-                                 "moved": False, "this_device": True}]
+                                 "moved": False, "android_id": "a1", "this_device": True}]
     assert phone.stored == "c" * 16 and phone.copied == b"", "the copy is not left behind"
     assert phone.reversed[:2] == [(28120, "CABLE"), (28121, "CABLE")], "the next port when one is taken; the cable, not Wi-Fi"
     assert "d" * 64 not in json.dumps(pc.told) and not any("d" * 64 in command for command in phone.ran)
@@ -647,9 +654,43 @@ async def test_the_line_is_laid_when_the_phone_is_on_a_cable_and_paired(pc, phon
     assert phone.reversed == [], "never for a wireless serial"
 
 
+async def test_a_phone_paired_by_qr_code_is_recognized_over_adb(pc, phone):
+    phone.app = (20, 5, OURS)
+    pc.remote.pairs = {"": PHONE}
+    pc.companion._remote_status_changed()
+    await asyncio.sleep(0.4)
+    assert "known" not in pc.remote.asked, "the app has not said who it is"
+    phone.door["phone"] = PHONE
+    await pc.companion.on_ready("CABLE")
+    assert pc.remote.pairs == {"a1": PHONE}
+    assert phone.reversed and phone.sessions[-1] > 0, "from here on like one that was made over adb"
+
+
+async def test_another_phones_qr_pairing_stays_unnamed(pc, phone):
+    phone.app, phone.door["phone"] = (20, 5, OURS), "f" * 16
+    pc.remote.pairs = {"": PHONE}
+    await pc.companion.on_ready("CABLE")
+    assert pc.remote.pairs == {"": PHONE} and phone.sessions == []
+
+
+async def test_the_control_process_hears_where_the_phone_is(pc, phone):
+    told = []
+
+    async def call(work, **fields):
+        told.append((work, fields))
+        return {}
+
+    pc.remote.call = call
+    await pc.companion.tell_place("a1")
+    assert told == [("near", {"android_id": "a1", "addrs": ["192.168.1.5", "10.1.2.3"]})]
+    phone.current = lambda: []
+    await pc.companion.tell_place("a1")
+    assert told[-1][1]["addrs"] == [], "the phone is gone"
+
+
 async def test_the_app_hears_whether_it_may_open_over_the_lock_screen(pc, phone):
     phone.app = (20, 5, OURS)
-    await pc.companion.tell_over_lock()
+    await pc.companion.tell_app()
     assert phone.over_lock is None, "an app that is paired with nobody is asked nothing"
     await pc.run("install")
     assert phone.over_lock is False
@@ -657,6 +698,34 @@ async def test_the_app_hears_whether_it_may_open_over_the_lock_screen(pc, phone)
     await settings_db.save_project_settings(settings.model_copy(update={"phone_over_lock": True}))
     await pc.find_again()
     assert phone.over_lock is True
+
+
+async def test_the_app_shows_the_session_and_may_end_it(pc, phone, monkeypatch):
+    phone.app = (20, 5, OURS)
+    await pc.run("install")
+    press = {"package": APP, "tag": "opendex.disconnect"}
+    assert phone.sessions == [0] and not pc.companion.asks_to_disconnect(press), "no session yet"
+    monkeypatch.setattr(module, "TELL_EVERY_S", 0.01)
+    await pc.companion.on_ready("CABLE")
+    for _ in range(100):
+        if len(phone.sessions) > 3:
+            break
+        await asyncio.sleep(0.01)
+    assert phone.sessions[-1] > 0 and len(set(phone.sessions[1:])) == 1, "told again and again, always the same session"
+    assert pc.companion.asks_to_disconnect(press)
+    assert not pc.companion.asks_to_disconnect({**press, "package": "com.example"}), "another app may not"
+    assert not pc.companion.asks_to_disconnect({**press, "tag": "opendex.live"})
+    await pc.companion.end_session()
+    told = list(phone.sessions)
+    assert told[-1] == 0
+    await asyncio.sleep(0.05)
+    await pc.companion.on_unbound()
+    assert phone.sessions == told, "its end is said once, and nothing after it"
+
+
+async def test_a_development_build_is_never_replaced_by_the_release(pc):
+    pc.companion._app = APP + ".dev"
+    assert await pc.companion.bundled() is None
 
 
 async def test_a_file_that_stays_on_the_phone_is_named_to_the_app(pc, phone):
@@ -746,3 +815,72 @@ async def test_no_access_without_an_app_or_during_a_job(pc, phone, quick):
         await pc.companion.set_reply_access(True)
     assert busy.value.code == "not_allowed"
     await pc.companion.cancel()
+
+
+def _tunnel(pc, phone, *, here, told=False, says="Starting service"):
+    """The control process with an encrypted line, and what the phone's shell answers. Returns the commands that ran there."""
+    ran = []
+
+    async def call(work, **fields):
+        pc.remote.asked.append(work)
+        return {"port": 28130, "pc": "c" * 16, "addrs": ["10.0.0.2:28120"], "told": told, "here": here[0]} if fields.get("on") else {}
+
+    async def shell(command, serial=None, **_):
+        if "TunnelService" in command:
+            ran.append((serial, command))
+            here[0] = "Error" not in says
+        return says
+
+    pc.remote.pairs, pc.remote.call, phone.shell = {"a1": PHONE}, call, shell
+    status = type(pc.remote).status.fget
+    pc.companion._line_of = lambda _id: {**status(pc.remote)["phones"][0], "tunnel": 28130, "tunnel_here": here[0]}
+    return ran
+
+
+async def test_the_encrypted_line_is_started_over_the_adb_that_is_left(pc, phone):
+    ran = _tunnel(pc, phone, here=[False])
+    assert await pc.companion.open_tunnel("a1", 41234, "CABLE") == "127.0.0.1:28130"
+    ((serial, command),) = ran
+    assert serial == "CABLE" and "--ei port 41234" in command and "10.0.0.2:28120" in command
+
+
+@pytest.mark.parametrize(("says", "code"), [("Error: Not found; no service started.", "app_old"), ("Error: other", "app_silent")])
+async def test_an_app_that_cannot_carry_it(pc, phone, says, code):
+    _tunnel(pc, phone, here=[False], says=says)
+    with pytest.raises(NotNow) as refused:
+        await pc.companion.open_tunnel("a1", 5555, "CABLE")
+    assert refused.value.code == code
+
+
+async def test_without_adb_the_app_has_to_be_open(pc, phone):
+    _tunnel(pc, phone, here=[False])
+    with pytest.raises(NotNow) as refused:
+        await pc.companion.open_tunnel("a1", 5555, None)
+    assert refused.value.code == "open_app"
+
+
+async def test_an_app_that_was_ended_is_started_again_over_the_cable(pc, phone):
+    here = [False]
+    ran = _tunnel(pc, phone, here=here)
+    assert not await pc.companion.renew_tunnel("a1")
+    assert len(ran) == 1 and await pc.companion.renew_tunnel("a1")
+    assert len(ran) == 1, "once it is there nothing is started"
+
+
+async def test_the_notice_goes_when_this_pc_sleeps_and_comes_back_with_it(pc, phone, monkeypatch):
+    told = []
+
+    async def ask(method, **fields):
+        told.append(fields["session"])
+        return {}
+
+    pc.companion._ask_app, pc.companion._session = ask, 1234
+    pc.remote.pairs = {"a1": PHONE}
+    now = {"phones": [], "asleep": True}
+    monkeypatch.setattr(Remote, "status", property(lambda _self: now))
+    for now in ({"phones": [], "asleep": True}, None, {"phones": [], "asleep": False}):
+        pc.companion._remote_status_changed()
+        await asyncio.sleep(0.02)
+        if now is None:
+            assert told == [0], "a control process that has ended takes nothing back"
+    assert told == [0, 1234]

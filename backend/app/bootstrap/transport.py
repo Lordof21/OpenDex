@@ -6,7 +6,9 @@ import contextlib
 import logging
 import time
 
-from ..device.adb import is_wireless
+from ..device.adb import is_through_app, is_wireless
+from ..device.companion import NotNow
+from ..device.remote_client import RemoteError
 from ..events import spawn_background
 from ..schemas import (
     DeviceState,
@@ -30,6 +32,7 @@ class TransportSwitchError(RuntimeError):
 
 # Android's own address as a Wi-Fi hotspot (tethering default) — tried last when the phone reports no Wi-Fi IP.
 HOTSPOT_DEFAULT_IP = "192.168.43.1"
+PLAIN_PORT = 5555
 
 
 class TransportMixin:
@@ -208,6 +211,104 @@ class TransportMixin:
         finally:
             self.transport_switching = False
 
+    async def switch_to_app(self) -> str:
+        """The session, windows included, onto the encrypted line of OpenDeX's phone app: from the cable or from another wireless
+        link. adb runs inside that line and ends at the phone's own adbd, so adbd has to listen: on its encrypted port where
+        Android's wireless debugging is on, otherwise on 5555, which then carries nothing over the network itself. Opening 5555 needs the
+        cable once per start of the phone. Raises TransportSwitchError; the session is then where it was."""
+        before, android_id = self.serial, self.android_id
+        if before is None or android_id is None:
+            raise TransportSwitchError("Bağlı cihaz yok.", code="no_device")
+        if is_through_app(before):
+            return before
+        if not self.companion.can_tunnel(android_id):
+            raise TransportSwitchError("Telefon uygulaması eşleşmiş değil.", code="app_missing")
+        self.transport_switching = True
+        quiesced = False
+        try:
+            listed = self.device_manager.current()
+            over = before if any(d.serial == before and d.state == DeviceState.DEVICE for d in listed) else None
+            # Over a link that is down nothing can be asked or opened: only an app on the phone's screen still helps.
+            port = await self._adb_listens_on(before) if over else PLAIN_PORT
+            if port is None:
+                if is_wireless(before):
+                    raise TransportSwitchError("Kabloyu bir kez takın.", code="needs_cable")
+                await self.supervisor.stop()
+                await self.window_manager.quiesce_for_transport_switch()
+                quiesced = True
+                port = PLAIN_PORT
+                await self.adb.tcpip(port, serial=before)
+                await self._wait_for_device(before, timeout_s=8.0)
+            serial = await self._connect_through_app(android_id, port, over)
+            await self.switch_transport(serial)
+            if is_wireless(before):
+                with contextlib.suppress(Exception):
+                    await self.adb.disconnect(before)      # nothing goes over the open network any more
+            return serial
+        except BaseException:
+            if self.serial == before:
+                await self.companion.close_tunnel(android_id)
+            if quiesced and self.serial == before:
+                with contextlib.suppress(Exception):
+                    await self._wait_for_device(before, timeout_s=5.0)
+                    await self.window_manager.rebuild_after_transport_switch()
+                with contextlib.suppress(Exception):
+                    await self.supervisor.start(before, android_id)
+            raise
+        finally:
+            self.transport_switching = False
+
+    async def connect_through_app(self, android_id: str) -> str:
+        """A phone that no adb connection reaches, but whose app is open: adbd still listens since the last session, or it does not."""
+        if self.serial is not None and self.android_id == android_id:
+            return await self.switch_to_app()
+        try:
+            serial = await self._connect_through_app(android_id, PLAIN_PORT, None)
+            await self.connect_device(serial)
+        except BaseException:
+            if self.android_id != android_id:
+                await self.companion.close_tunnel(android_id)
+            raise
+        return serial
+
+    async def _connect_through_app(self, android_id: str, port: int, over: str | None) -> str:
+        try:
+            serial = await self.companion.open_tunnel(android_id, port, over)
+        except (NotNow, RemoteError) as exc:
+            raise TransportSwitchError("Telefon uygulamasına ulaşılamadı.", code=exc.code) from exc
+        local = int(serial.rpartition(":")[2])
+        for attempt in range(3):
+            with contextlib.suppress(Exception):
+                await self.adb.connect("127.0.0.1", local, timeout_s=5.0)
+                if await self._wait_for_device(serial, timeout_s=4.0):
+                    if await self.device_manager.get_android_id(serial) == android_id:
+                        return serial
+                    break
+            await asyncio.sleep(0.4 * (attempt + 1))
+        with contextlib.suppress(Exception):
+            await self.adb.disconnect(serial)
+        raise TransportSwitchError("Telefon adb'ye yanıt vermedi; kabloyu bir kez takın.", code="needs_cable")
+
+    async def _redial_app(self, serial: str) -> None:
+        """The encrypted line was gone for a moment. The app comes back by itself; adb is told to, and a control process that has been
+        restarted meanwhile hears again that the line is wanted."""
+        android_id = self.android_id
+        if android_id is None or not is_through_app(serial):
+            return
+        try:
+            if await self.companion.renew_tunnel(android_id):
+                await self.adb.connect("127.0.0.1", int(serial.rpartition(":")[2]), timeout_s=3.0)
+        except Exception as exc:  # noqa: BLE001: the supervisor asks again
+            log.debug("[ADB App] %s not back yet: %s", serial, exc)
+
+    async def _adb_listens_on(self, serial: str) -> int | None:
+        for name in ("service.adb.tls.port", "service.adb.tcp.port"):
+            with contextlib.suppress(Exception):
+                port = int((await self.adb.shell(f"getprop {name}", serial=serial, timeout_s=2.0)).strip())
+                if port > 0:
+                    return port
+        return None
+
     async def _adb_tcp_port(self, serial: str) -> int | None:
         with contextlib.suppress(Exception):
             return int((await self.adb.shell("getprop service.adb.tcp.port", serial=serial, timeout_s=2.0)).strip())
@@ -219,7 +320,7 @@ class TransportMixin:
         port = await self._adb_tcp_port(serial)
         if not port or port <= 0:
             return None
-        if ":" in serial and serial.rpartition(":")[2] != str(port):
+        if ":" in serial and not is_through_app(serial) and serial.rpartition(":")[2] != str(port):
             return None
         return port
 

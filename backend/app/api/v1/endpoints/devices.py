@@ -9,6 +9,7 @@ from fastapi import APIRouter, HTTPException, Path
 from pydantic import BaseModel, Field
 
 from app.api.deps import ActiveSerialDep, ApiProblem, AppContextDep, RequireDevice, no_device
+from app.device.adb import is_through_app
 from app.device import bluetooth, hotspot_link, quick_controls, wifi
 from app.schemas import DeviceInfo, DeviceProfile, EncoderStressTestResult, KnownDeviceInfo
 from app.storage import settings_db
@@ -151,6 +152,26 @@ async def switch_device_tcpip(ctx: AppContextDep, port: int = 5555):
     }
 
 
+class AppLineRequest(BaseModel):
+    android_id: str | None = Field(None, max_length=64, description="A phone that is not connected but has the app open; none: the bound one")
+
+
+@router.post("/device/app-line")
+async def switch_to_app_line(ctx: AppContextDep, body: AppLineRequest):
+    """The session onto the end-to-end encrypted line of OpenDeX's phone app, with the open windows; also from another wireless
+    link, and on the phone's own hotspot. 502 with a `code` when it did not work (`app_missing`, `app_old`, `app_silent`, `open_app`,
+    `needs_cable`, `no_network`, `remote_off`); the session then stays where it was."""
+    android_id = body.android_id or ctx.android_id
+    if android_id is None:
+        raise no_device()
+    try:
+        serial = await ctx.connect_through_app(android_id)
+    except Exception as exc:
+        log.warning("[ADB App] the switch failed: %s (%s)", exc, getattr(exc, "code", type(exc).__name__))
+        raise ApiProblem(502, getattr(exc, "code", "failed"), str(exc) or "Güvenli bağlantı kurulamadı.") from exc
+    return {"ok": True, "serial": serial}
+
+
 @router.post("/device/bind")
 async def bind_specific_device(body: BindDeviceRequest, ctx: AppContextDep):
     """Makes the given adb link (USB or Wi-Fi) the session — the user's pick in the Device Center. With no session it binds;
@@ -197,7 +218,7 @@ async def connect_known_device(android_id: str, ctx: AppContextDep):
     known = await settings_db.get_known_device(android_id)
     if not known:
         raise ApiProblem(404, "known_device_not_found", "Kayıtlı cihaz bulunamadı.")
-    if known.last_transport == "usb":
+    if known.last_transport == "usb" and not known.last_known_ip:
         raise ApiProblem(409, "usb_only", "Bu cihaz USB üzerinden bağlanır — kabloyu takın.")
 
     ip, port = known.last_known_ip, known.last_known_port
@@ -228,20 +249,22 @@ async def connect_known_device(android_id: str, ctx: AppContextDep):
 
 
 @router.patch("/devices/known/{android_id}", response_model=KnownDeviceInfo)
-async def update_known_device(android_id: str, body: KnownDeviceUpdate):
+async def update_known_device(android_id: str, body: KnownDeviceUpdate, ctx: AppContextDep):
     """Renames a remembered device (`alias`; empty = the model name again)."""
     known = await settings_db.get_known_device(android_id)
     if not known:
         raise ApiProblem(404, "known_device_not_found", "Kayıtlı cihaz bulunamadı.")
     known.alias = (body.alias or "").strip() or None
     await settings_db.upsert_known_device(known)
+    await ctx.note_last_phone()
     return KnownDeviceInfo(**known.model_dump())
 
 
 @router.delete("/devices/known/{android_id}")
-async def forget_known_device(android_id: str):
+async def forget_known_device(android_id: str, ctx: AppContextDep):
     """Removes a device from the remembered list (does not touch an active session)."""
     await settings_db.delete_known_device(android_id)
+    await ctx.note_last_phone()
     return {"ok": True, "android_id": android_id}
 
 
@@ -446,7 +469,7 @@ async def disconnect_wifi(ctx: AppContextDep, serial: ActiveSerialDep):
         phone_ip = status.get("ip")
     except Exception:  # noqa: BLE001 — can't tell which network carries the session: don't risk it
         phone_ip = host
-    if host is not None and phone_ip == host:
+    if host is not None and (phone_ip == host or is_through_app(serial) and phone_ip):
         raise ApiProblem(
             409, "wifi_in_use",
             "OpenDeX bu Wi-Fi üzerinden bağlı — bağlantıyı kesmek oturumu da koparır. Önce USB'ye geçin.",

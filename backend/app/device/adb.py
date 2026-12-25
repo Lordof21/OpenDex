@@ -24,6 +24,8 @@ import time
 from dataclasses import dataclass
 from typing import Protocol
 
+from opendex_remote.protocol import TUNNEL_PORTS
+
 from ..logging_config import BackoffLogLimiter
 from ..privacy import mask_user_paths
 from .daemon_auth import TOKEN_ENV
@@ -120,6 +122,13 @@ _UNGATED = frozenset({"devices", "connect", "disconnect", "pair", "reconnect", "
 def is_wireless(serial: str) -> bool:
     """A network transport: `ip:port` (adb connect) or an mDNS name (`adb-<serial>-…._adb-tls-connect._tcp`, no colon)."""
     return ":" in serial or serial.startswith("adb-")
+
+
+def is_through_app(serial: str) -> bool:
+    """The phone behind its own app's encrypted line: a port of this PC that the control process listens on
+    (opendex_remote/tunnel.py). The address says nothing about where the phone is."""
+    host, _, port = serial.rpartition(":")
+    return host == "127.0.0.1" and port.isdigit() and int(port) in TUNNEL_PORTS
 
 
 def _tcp_spec(local: int | str) -> str:

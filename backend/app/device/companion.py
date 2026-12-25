@@ -12,8 +12,10 @@ import json
 import logging
 import mimetypes
 import posixpath
+import re
 import secrets
 import shlex
+import socket
 import sys
 import time
 from collections.abc import Callable
@@ -29,7 +31,7 @@ from ..fs.adb_sync import AdbSync
 from ..fs.errors import FsError
 from ..schemas.companion import CompanionAction, CompanionAnswer, CompanionJob, CompanionStatus
 from ..storage import settings_db
-from .adb import Adb, AdbError, is_wireless
+from .adb import Adb, AdbError, is_through_app, is_wireless
 from .device_daemon_client import DeviceDaemonClient
 from .device_manager import DeviceManager
 from .remote_client import RemoteClient, RemoteError
@@ -37,15 +39,19 @@ from .remote_client import RemoteClient, RemoteError
 log = logging.getLogger(__name__)
 
 APK_ON_PHONE = "/data/local/tmp/opendex-mobile.apk"
+RELEASE_APP = "com.opendex.phone"
 PICKER = "com.opendex.phone.files.PickActivity"
+DISCONNECT_TAG = "opendex.disconnect"     # LiveNotice.java
 NEEDED_BYTES = 250_000_000
 OLDEST_ANDROID = 29
 INSTALL_TIMEOUT_S = 300.0      # some phones scan the app, or wait for a press on their own screen
 GREETING_TIMEOUT_S = 15.0
 LISTENER_TIMEOUT_S = 5.0
+TUNNEL_TIMEOUT_S = 12.0
 WAIT_LIMIT_S = 600.0           # for the user to unlock the phone, or for a file that the app is sending
 LATER_S = 24 * 3600
 CHUNK = 256 * 1024
+TELL_EVERY_S = 40.0            # the app takes its notice about the session away after 100 s without a word
 # These refuse an installation from a PC until a switch in the developer options is on, and then ask on their own screen,
 # which they cannot do while it is locked.
 ASKS_ON_ITS_SCREEN = frozenset({"xiaomi", "redmi", "poco"})
@@ -189,6 +195,8 @@ class Companion:
         self._package: tuple[tuple[int, int], Package | None] | None = None      # (time, size) of the .apk that was hashed
         self._facts: dict[str, Any] | None = None
         self._state: str | None = None
+        self._session = 0                      # when it began, in seconds; 0: there is none
+        self._session_task: asyncio.Task | None = None
         self._answers: dict[str, Any] = {}
         self._job: Job | None = None
         self._cancelled = False
@@ -197,6 +205,10 @@ class Companion:
         self._remote_changed = asyncio.Event()
         self._told: dict[str, Any] | None = None
         self._paired: frozenset[str] = frozenset()
+        self._strangers: tuple[Any, ...] | None = None    # the pairings that this phone's app has been compared with
+        self._asleep = False
+        self._tunnel_port = 5555               # where the phone's adbd listens, for the app's encrypted line
+        self._was_running = False              # the control process, at the last news of it
         self._follow_remote = Coalescer(self._on_remote, "companion-remote")
 
     def start(self) -> None:
@@ -215,13 +227,17 @@ class Companion:
 
     async def stop(self) -> None:
         self._follow_remote.cancel()
+        await self._stop_telling()
         if self._job is not None:
             await cancel_and_wait(self._job.task)
 
     # --- what is there ---
 
     async def bundled(self) -> Package | None:
-        """None when the .apk is missing or is not the one that the information file describes."""
+        """None when the .apk is missing or is not the one that the information file describes. A development build of the app
+        is never compared with it, or OpenDeX would offer to replace the one with the other."""
+        if self._app != RELEASE_APP:
+            return None
         apk = self._vendor / "opendex-mobile.apk"
         try:
             stat = apk.stat()
@@ -294,9 +310,116 @@ class Companion:
         _, android_id = self._phone()
         if android_id is None:
             return
+        self._strangers = None             # the app may be another one by now
+        await self._recognize(android_id)
         await self.on_line(android_id)
+        await self.tell_place(android_id)
         await self._resume(serial, android_id)
-        await self.tell_over_lock()
+        await self._stop_telling()
+        self._session = int(time.time())
+        await self.tell_app()
+        self._session_task = spawn_background(self._keep_telling(), "companion-session")
+
+    async def _recognize(self, android_id: str) -> None:
+        """A phone that was paired by QR code is known by its app alone, and not which phone it is. The app says over adb who it is,
+        and from then on the pairing counts for this phone like one that was made over adb."""
+        unnamed = {phone["phone"] for phone in (self._remote.status or {}).get("phones", []) if not phone["android_id"]}
+        strangers = android_id, frozenset(unnamed)
+        if not unnamed or strangers == self._strangers:
+            return
+        app = (await self._ask_app("state")).get("phone")
+        if app is None:                    # no app, or not reachable yet
+            return
+        self._strangers = strangers
+        if app not in unnamed:
+            return
+        try:
+            await self._remote.call("known", phone=app, android_id=android_id)
+        except RemoteError as exc:
+            self._strangers = None
+            log.info("[Companion] the phone paired by QR code was not recognized: %s", exc.code)
+            return
+        self._remote.look_again()
+        await self.on_line(android_id)
+        await self.tell_place(android_id)
+        await self.tell_app()
+
+    async def tell_place(self, android_id: str) -> None:
+        """Where the phone is in the network, for the app's own wireless line: the control process opens the way from this side
+        (opendex_remote/knock.py), as adb does, so that pulling the cable changes nothing. Kept by that process as long as it
+        hears from us, so it is told anew when the phone's lines change and when the process comes back."""
+        if not self.supported or self._remote.status is None:    # nobody is paired, and nobody is about to be
+            return
+        serials = [d.serial for d in self._devices.current() if d.android_id == android_id and self._devices.is_usable(d.serial)]
+        addresses: list[str] = []
+        if serials:
+            try:
+                listed = await self._adb.shell("ip -4 -o addr show scope global", serial=serials[0], timeout_s=5.0)
+                addresses = re.findall(r"\binet (\d+(?:\.\d+){3})/", listed)[:8]
+            except AdbError as exc:
+                log.info("[Companion] the phone does not say where it is: %s", exc)
+                addresses = [s.rpartition(":")[0] for s in serials
+                             if re.fullmatch(r"\d+(\.\d+){3}:\d+", s) and not is_through_app(s)]
+        try:
+            await self._remote.call("near", android_id=android_id, addrs=addresses)
+        except RemoteError as exc:
+            log.info("[Companion] the control process was not told where the phone is: %s", exc.code)
+
+    # --- the phone's windows through the app (opendex_remote/tunnel.py) ---
+
+    def can_tunnel(self, android_id: str | None) -> bool:
+        return self.supported and android_id is not None and android_id in self._remote.paired()
+
+    async def open_tunnel(self, android_id: str, adb_port: int, serial: str | None) -> str:
+        """The serial under which adb finds this phone behind its app, once the app is there. ``serial``: an adb connection that
+        still works, over which the app is started; without one the app has to be on the phone's screen."""
+        if not self.can_tunnel(android_id):
+            raise NotNow("not_installed")
+        await self._remote_is_there()
+        await self.tell_place(android_id)      # so that this PC knocks: its firewall would keep the phone out
+        self._tunnel_port = adb_port
+        way = await self._remote.call("tunnel", android_id=android_id, on=True, port=adb_port)
+        if serial is not None:
+            out = await self._start_tunnel(serial, way["addrs"])
+            if "Error" in out or "Exception" in out:
+                log.warning("[Companion] the app's encrypted line did not start: %s", out.strip()[:200])
+                await self.close_tunnel(android_id)
+                raise NotNow("app_old" if "not found" in out.lower() else "app_silent")
+        elif not way["told"] and not way["here"]:
+            await self.close_tunnel(android_id)
+            raise NotNow("open_app")
+        until = time.monotonic() + TUNNEL_TIMEOUT_S
+        while not (self._line_of(android_id) or {}).get("tunnel_here"):
+            self._remote_changed.clear()
+            try:
+                await asyncio.wait_for(self._remote_changed.wait(), max(0.0, until - time.monotonic()))
+            except asyncio.TimeoutError:
+                await self.close_tunnel(android_id)
+                raise NotNow("app_silent") from None
+        return f"127.0.0.1:{way['port']}"
+
+    async def _start_tunnel(self, serial: str, addrs: list[str]) -> str:
+        return await self._adb.shell(
+            f"am start-foreground-service -n {shlex.quote(self._app)}/com.opendex.phone.link.TunnelService"
+            f" --ei port {int(self._tunnel_port)} --es addrs {shlex.quote(','.join(addrs))} 2>&1; true", serial=serial)
+
+    async def renew_tunnel(self, android_id: str) -> bool:
+        """Whether the app is there again. When it was ended and the phone hangs on a cable too, it is started anew."""
+        line = self._line_of(android_id) or {}
+        if line.get("tunnel_here") or not line:
+            return bool(line)
+        way = await self._remote.call("tunnel", android_id=android_id, on=True, port=self._tunnel_port)
+        other = next((d.serial for d in self._devices.current() if d.android_id == android_id
+                      and not is_through_app(d.serial) and self._devices.is_usable(d.serial)), None)
+        if other is not None and not way["here"]:
+            await self._start_tunnel(other, way["addrs"])
+        return bool(way["here"])
+
+    async def close_tunnel(self, android_id: str) -> None:
+        """The app notices that nobody wants it any more, and ends its part."""
+        if self.can_tunnel(android_id):
+            with contextlib.suppress(RemoteError):
+                await self._remote.call("tunnel", android_id=android_id, on=False, port=0)
 
     async def on_line(self, android_id: str) -> None:
         """The phone is on a cable (again): its ports lead here. The session may well be a wireless one."""
@@ -314,15 +437,52 @@ class Companion:
         except AdbError as exc:
             log.info("[Companion] no line over the cable: %s", exc)
 
+    async def _keep_telling(self) -> None:
+        while True:
+            await asyncio.sleep(TELL_EVERY_S)
+            await self.tell_app()
+
+    async def _stop_telling(self) -> None:
+        self._session = 0
+        task, self._session_task = self._session_task, None
+        if task is not None:
+            await cancel_and_wait(task)
+
+    async def end_session(self) -> None:
+        """The session is about to end; the phone's daemon, through which the app hears of it, is still there."""
+        if self._session:
+            await self._stop_telling()
+            await self.tell_app()
+
+    def asks_to_disconnect(self, notice: dict[str, Any]) -> bool:
+        """ "Disconnect" was pressed in the app's notice. While it is not on the screen the app has no line to this PC, so it says
+        so with a notice of its own, which the phone's daemon sees. Android vouches for the package."""
+        return (
+            bool(self._session) and notice.get("package") == self._app and notice.get("tag") == DISCONNECT_TAG
+            and self._phone()[1] in self._remote.paired()
+        )
+
     async def on_unbound(self) -> None:
         """The session ended. A job cannot go on without it; the next session looks at how far the phone got."""
         job = self._job
         if job is not None and job.running:
             await cancel_and_wait(job.task)
         self._facts = self._state = None
+        await self._stop_telling()
         await self._tell()
 
+    async def _sleeps(self, asleep: bool) -> None:
+        """This PC goes to sleep or is switched off: the notice on the phone must not go on saying "connected". There are two
+        seconds for it, so nothing else is waited for."""
+        if self._session:
+            await self.tell_app(over=asleep)
+
     def _remote_status_changed(self) -> None:
+        status = self._remote.status
+        asleep = self._asleep if status is None else bool(status.get("asleep"))    # its last word before it ended still counts
+        if asleep != self._asleep:
+            self._asleep = asleep
+            spawn_background(self._sleeps(asleep), "companion-sleep")
         self._remote_changed.set()
         self._follow_remote()
 
@@ -332,6 +492,12 @@ class Companion:
         _, android_id = self._phone()
         if android_id in fresh and android_id is not None:
             await self.on_line(android_id)
+        running = self._remote.status is not None
+        if android_id is not None:
+            await self._recognize(android_id)
+        if android_id is not None and running and not self._was_running:
+            await self.tell_place(android_id)
+        self._was_running = running
         if self._facts is None:    # only the line can say which version it is
             self._state = decide(None, await self.bundled(), android_id in paired, self._line_of(android_id))
         await self._tell()
@@ -465,7 +631,7 @@ class Companion:
                 await self._step(job, "checking")
                 return facts
             job.need_bytes, job.free_bytes = (NEEDED_BYTES, facts["free_bytes"]) if name == "no_space" and facts else (None, None)
-            if name not in ("locked", "busy") or time.monotonic() > until:
+            if name not in ("locked", "busy") or time.monotonic() >= until:
                 raise _Stop(name, blocked=True)
             if job.code != name:
                 await self._step(job, "blocked", name, waiting=True)
@@ -566,7 +732,7 @@ class Companion:
                 raise
         self._remote.look_again()
         await self.on_line(job.android_id)
-        await self.tell_over_lock()
+        await self.tell_app()
 
     async def _remote_is_there(self) -> None:
         """The shell starts the control process when an installation begins; it may still be on its way."""
@@ -628,12 +794,13 @@ class Companion:
         self._job = None
         return await self.check()
 
-    async def tell_over_lock(self) -> None:
-        """Whether its touchpad may open over the lock screen. The app keeps the answer, so another phone and a new installation hear it too."""
+    async def tell_app(self, *, over: bool = False) -> None:
+        """Whether its touchpad may open over the lock screen, and the session that its notice is about. The app keeps the first
+        answer, so another phone and a new installation hear it too."""
         _, android_id = self._phone()
         if android_id in self._remote.paired():
             settings = await settings_db.get_project_settings()
-            await self._ask_app("setting", lock_screen=settings.phone_over_lock)
+            await self._ask_app("setting", lock_screen=settings.phone_over_lock, session=0 if over else self._session, pc=socket.gethostname())
 
     async def file_left(self, serial: str, path: str) -> None:
         """A file that nobody has taken lies in the phone's Download folder. The app says so there; without the app nobody does."""

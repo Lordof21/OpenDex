@@ -269,17 +269,17 @@ async def db(tmp_path):
 async def test_a_saved_device_can_be_renamed_and_reset(db):
     await settings_db.upsert_known_device(KnownDevice(android_id="abc", model="Redmi Note 13", last_seen_at=1.0))
 
-    renamed = await ep.update_known_device("abc", ep.KnownDeviceUpdate(alias="  İş telefonu "))
+    renamed = await ep.update_known_device("abc", ep.KnownDeviceUpdate(alias="  İş telefonu "), AsyncMock())
     assert renamed.alias == "İş telefonu"
     assert (await settings_db.get_known_device("abc")).alias == "İş telefonu"
 
-    reset = await ep.update_known_device("abc", ep.KnownDeviceUpdate(alias="   "))
+    reset = await ep.update_known_device("abc", ep.KnownDeviceUpdate(alias="   "), AsyncMock())
     assert reset.alias is None
 
 
 async def test_renaming_an_unknown_device_is_a_404(db):
     with pytest.raises(HTTPException) as err:
-        await ep.update_known_device("missing", ep.KnownDeviceUpdate(alias="x"))
+        await ep.update_known_device("missing", ep.KnownDeviceUpdate(alias="x"), AsyncMock())
     assert err.value.status_code == 404
 
 

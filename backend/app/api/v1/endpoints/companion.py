@@ -87,7 +87,7 @@ async def install(ctx: AppContextDep, body: InstallRequest):
         return (await ctx.companion.install(body.action)).view()
 
 
-@router.post("/cancel", status_code=204)
+@router.post("/cancel", status_code=204, response_model=None)
 async def cancel(ctx: AppContextDep) -> None:
     """Stops a job that has not begun to install, or puts away one that has ended."""
     with _answered():
@@ -114,14 +114,14 @@ async def pair_by_qr(ctx: AppContextDep):
         return await ctx.remote_client.pair_by_qr()
 
 
-@router.post("/qr/answer", status_code=204)
+@router.post("/qr/answer", status_code=204, response_model=None)
 async def answer_qr(ctx: AppContextDep, body: QrAnswerRequest) -> None:
     """Pairs the waiting phone, or ends the code and turns the phone away."""
     with _answered():
         await ctx.remote_client.call("pair.qr_answer", accept=body.accept)
 
 
-@router.put("/permission", status_code=204)
+@router.put("/permission", status_code=204, response_model=None)
 async def permission(ctx: AppContextDep, body: PermissionRequest) -> None:
     """Whether the phone may act on this PC. Counts at once, also for a button that it holds down."""
     with _answered():
@@ -142,7 +142,7 @@ async def pick(ctx: AppContextDep, body: PickRequest):
         return PickNumber(pick=await ctx.companion.pick(body.accept, body.multiple))
 
 
-@router.post("/cut", status_code=204)
+@router.post("/cut", status_code=204, response_model=None)
 async def cut(ctx: AppContextDep, body: PhoneRequest) -> None:
     """Ends the phone's connection; it comes back when the user asks for it there."""
     with _answered():

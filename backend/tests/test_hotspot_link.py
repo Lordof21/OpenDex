@@ -14,10 +14,10 @@ def ap(*points: tuple[str, int]) -> str:
 ADDRESSES = (
     "1: lo    inet 127.0.0.1/8 scope host lo\\       valid_lft forever preferred_lft forever\n"
     "17: ccmni3    inet 10.122.108.239/8 scope global ccmni3\\       valid_lft forever preferred_lft forever\n"
-    "116: ap0    inet 10.39.184.121/24 brd 10.39.184.255 scope global ap0\\       valid_lft forever preferred_lft forever\n"
+    "116: ap0    inet 10.20.30.121/24 brd 10.20.30.255 scope global ap0\\       valid_lft forever preferred_lft forever\n"
 )
 HOME_WIFI = "30: wlan0    inet 192.168.1.34/24 brd 192.168.1.255 scope global wlan0\\       valid_lft forever preferred_lft forever\n"
-OVER_HOTSPOT = "10.39.184.121:5555"
+OVER_HOTSPOT = "10.20.30.121:5555"
 
 
 @pytest.mark.parametrize("mhz,band", [(2412, "2.4"), (2472, "2.4"), (5180, "5"), (5280, "5"), (5805, "5"), (5975, "6"), (0, None)])

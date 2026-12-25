@@ -28,6 +28,7 @@ async def _settled():
 def ctx():
     ctx = AppContext(Settings())
     ctx.companion.on_line = AsyncMock()
+    ctx.companion.tell_place = AsyncMock()
     ctx.companion.on_ready = AsyncMock()
     ctx.companion.on_unbound = AsyncMock()
     return ctx
@@ -66,6 +67,18 @@ async def test_a_daemon_that_came_late_is_asked_once_a_phone_is_bound(ctx):
     ctx.companion.check.assert_awaited_once()
 
 
+async def test_disconnect_in_the_apps_notice_ends_the_session(ctx):
+    ctx.unbind_device = AsyncMock()
+    ctx.companion.asks_to_disconnect = lambda notice: notice.get("tag") == "opendex.disconnect"
+    for item in (None, {"tag": "opendex.live"}):
+        await ctx.daemon_client._notify_subscribers("notification_posted", {"item": item})
+        await _settled()
+    ctx.unbind_device.assert_not_awaited()
+    await ctx.daemon_client._notify_subscribers("notification_posted", {"item": {"tag": "opendex.disconnect"}})
+    await _settled()
+    ctx.unbind_device.assert_awaited_once()
+
+
 # ---------------------------------------------------------------- the cable
 
 
@@ -88,6 +101,25 @@ async def test_the_line_follows_the_cable_also_under_a_wireless_session(ctx):
     _listed(ctx, (WIFI, 1), (USB, 3))                   # pulled and back, or a restarted adb server: `adb reverse` is gone
     await _settled()
     assert ctx.companion.on_line.await_count == 2
+    assert ctx.companion.tell_place.await_count == 4    # each time another line came or went, and not for another phone
+
+
+async def test_after_a_disconnection_only_a_phone_plugged_in_anew_connects(ctx, monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr("app.bootstrap.context.time.monotonic", lambda: now[0])
+    ctx.device_manager._identities = {USB: (2, "a1")}
+    _listed(ctx, (USB, 2))
+    ctx.auto_connect_paused = True
+    now[0] += 60
+    _listed(ctx)
+    now[0] += 1
+    _listed(ctx, (USB, 2))                              # adbd restarted
+    assert ctx.auto_connect_paused
+    now[0] += 60
+    _listed(ctx)
+    now[0] += 10
+    _listed(ctx, (USB, 2))                              # pulled and plugged in
+    assert not ctx.auto_connect_paused
 
 
 # ---------------------------------------------------------------- the routes

@@ -45,6 +45,7 @@ class RemotePhone(BaseModel):
     control: bool = Field(description="Whether it may act on this PC")
     this_device: bool = Field(description="The phone that OpenDeX is connected to")
     moved: bool = Field(description="It has moved the pointer since it connected")
+    android_id: str = Field("", description="Which of the remembered phones it is; empty when that is not known yet")
 
 
 class PairingPhone(BaseModel):

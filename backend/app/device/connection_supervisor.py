@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING, Awaitable, Callable
 from ..config import Settings
 from ..events import EventBus, cancel_and_wait, spawn_background
 from ..schemas import DeviceInfo, DeviceState
-from .adb import is_wireless
+from .adb import is_through_app, is_wireless
 from .device_manager import DeviceManager
 from .usb_presence import phone_on_usb
 
@@ -44,6 +44,8 @@ SLOW_HEAL_EVERY_S = 30.0
 ADB_REPAIR_AFTER_S = (2.0, 20.0, 60.0)
 # How often the link is looked at while a heal runs (a pushed device-list change is seen at once).
 HEAL_WATCH_S = 1.0
+# The app's encrypted line is gone: adb itself would try again only every ten seconds.
+REDIAL_EVERY_S = 1.5
 
 # Stalled-link detection. Video silent this long → ask the phone something small (a static screen sends no frames, so
 # silence alone proves nothing). While it answers but the video stays silent the question repeats rarely; while it does
@@ -62,7 +64,10 @@ class ConnectionSupervisor:
         settings: Settings,
         window_manager: "WindowManager | None" = None,
         phone_ping: Callable[[], Awaitable[bool | None]] | None = None,
+        redial: Callable[[str], Awaitable[None]] | None = None,
     ) -> None:
+        self._redial = redial
+        self._redial_at = 0.0
         # True/False: the daemon answered / did not. None: it cannot be asked (not connected, an old jar) — adb then does.
         self._phone_ping = phone_ping
         self._devices = devices
@@ -202,6 +207,9 @@ class ConnectionSupervisor:
         info = await self._probe()
         alive = self._usable(info)
         now = asyncio.get_event_loop().time()
+        if not alive and self._redial and self._serial and is_through_app(self._serial) and now >= self._redial_at:
+            self._redial_at = now + REDIAL_EVERY_S
+            await self._redial(self._serial)
 
         if self._connected:
             if alive:

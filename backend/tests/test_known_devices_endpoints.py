@@ -20,6 +20,7 @@ def _mock_ctx(live_endpoints=None):
     ctx.mdns = MagicMock()
     ctx.mdns.get_live_connect_endpoints = MagicMock(return_value=live_endpoints or [])
     ctx.connect_and_activate = AsyncMock()
+    ctx.note_last_phone = AsyncMock()
     return ctx
 
 
@@ -138,7 +139,7 @@ async def test_forget_known_device_removes_row():
     await settings_db.upsert_known_device(
         KnownDevice(android_id="abc", last_seen_at=1.0, last_transport="usb")
     )
-    result = await ep.forget_known_device("abc")
+    result = await ep.forget_known_device("abc", _mock_ctx())
     assert result == {"ok": True, "android_id": "abc"}
     assert await settings_db.get_known_device("abc") is None
 

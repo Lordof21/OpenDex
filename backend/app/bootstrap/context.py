@@ -62,6 +62,7 @@ from .session import SessionMixin
 from .transport import TransportMixin
 
 log = logging.getLogger("app.main")  # one logger for the whole composition root (logging_config keys on this name)
+UNPLUGGED_S = 3.0          # shorter, and the phone never left: its adbd restarted
 
 
 class AppContext(SessionMixin, TransportMixin):
@@ -112,6 +113,7 @@ class AppContext(SessionMixin, TransportMixin):
         )
         self.supervisor = ConnectionSupervisor(
             self.device_manager, self.event_bus, settings, self.window_manager, phone_ping=self._ping_phone,
+            redial=self._redial_app,
         )
         self.window_manager.set_link_probe(self.supervisor.link_dropped)
         self.device_manager.on_change(self.supervisor.devices_changed)
@@ -236,6 +238,10 @@ class AppContext(SessionMixin, TransportMixin):
             AdbSync(port=settings.FS_ADB_PORT), app=settings.PHONE_APP_PACKAGE, phone=lambda: (self.serial, self.android_id),
         )
         self._cables: set[tuple[str, int | None]] = set()
+        self._plugged: set[str] = set()                          # ANDROID_IDs on a cable
+        self._unplugged_at: dict[str, float] = {}
+        self._paused_at = 0.0                                    # when the user disconnected
+        self._phone_lines: set[tuple[str, int | None]] = set()    # of the bound phone, also over Wi-Fi
         self.device_manager.on_change(self._on_cables_changed)
         # A daemon that came up later than the session: only now can it say whether the app is there.
         self.event_bus.on("device_daemon_connected", self._on_daemon_there)
@@ -277,6 +283,7 @@ class AppContext(SessionMixin, TransportMixin):
         # The user changed the phone's display size / smallest width while connected: the daemon pushes it, the device
         # profile ("Telefon ölçeği", the frontend's phone metrics) follows at once instead of at the next reconnect.
         self.daemon_client.subscribe("display_update", self._on_phone_display_changed)
+        self.daemon_client.subscribe("notification_posted", self._on_phone_notice)
         # The daemon may have restored the panel by itself while we were away (its screen fail-safe).
         self.event_bus.on("device_daemon_connected", self.display_power.resync)
         # Second source for a window's virtual display id.
@@ -345,6 +352,7 @@ class AppContext(SessionMixin, TransportMixin):
     def auto_connect_paused(self, value: bool) -> None:
         if value != self._auto_connect_paused:
             self._auto_connect_paused = value
+            self._paused_at = time.monotonic()
             log.info("[SESSION] otomatik bağlanma %s", "duraklatıldı (kullanıcı bağlantıyı kesti)" if value else "yeniden etkin")
             self.device_state_changed()
 
@@ -421,8 +429,28 @@ class AppContext(SessionMixin, TransportMixin):
         }
         fresh = cables.keys() - self._cables
         self._cables = set(cables)
+        self._plugged_in_again(set(cables.values()))
         if self.android_id and self.android_id in {cables[cable] for cable in fresh}:
             spawn_background(self.companion.on_line(self.android_id), "companion-line")
+        lines = {
+            (d.serial, d.transport_id) for d in self.device_manager.current()
+            if self.android_id and d.android_id == self.android_id and d.state == DeviceState.DEVICE
+        }
+        if self.android_id and lines != self._phone_lines:
+            spawn_background(self.companion.tell_place(self.android_id), "companion-place")
+        self._phone_lines = lines
+
+    def _plugged_in_again(self, there: set[str]) -> None:
+        """The user disconnected, and later plugs a phone in anew: that is a wish to connect. A phone that never left, or that
+        dropped out for a moment because adbd restarted (closing the 5555 port does that), is not."""
+        now = time.monotonic()
+        for android_id in self._plugged - there:
+            self._unplugged_at[android_id] = now
+        came_back = {i for i in there - self._plugged if now - self._unplugged_at.get(i, -UNPLUGGED_S) >= UNPLUGGED_S}
+        self._plugged = there
+        if came_back and self._auto_connect_paused and now - self._paused_at >= UNPLUGGED_S:
+            self.auto_connect_paused = False
+            self._device_list_changed.set()
 
     async def _on_daemon_there(self, **_payload) -> None:
         if self.serial:
@@ -454,6 +482,12 @@ class AppContext(SessionMixin, TransportMixin):
             if content != self._published_device_state:
                 self._published_device_state = content
                 await self.event_bus.emit("devices_changed", **state)
+
+    def _on_phone_notice(self, data: dict) -> None:
+        if self.companion.asks_to_disconnect(data.get("item") or {}):
+            log.info("the phone app asks to disconnect")
+            # Not here: this runs in the daemon's reader, which the disconnection stops.
+            spawn_background(self.unbind_device(), "companion-disconnect")
 
     async def _on_phone_display_changed(self, snapshot: dict) -> None:
         profile = self.window_manager.profile
@@ -581,6 +615,7 @@ class AppContext(SessionMixin, TransportMixin):
                     await task
 
         # The phone daemon is left running on purpose: the next start reuses it, and it exits by itself after 5 idle minutes.
+        await self._step("companion.end_session", self.companion.end_session(), 1.5)
         await self._step("window_manager.close_all", self.window_manager.close_all(), 2.5)
         await self._step("typer.release", self.typer.release(), 1.5)
         await self._step("multi_audio_focus.release", self.multi_audio_focus.release(self.serial), 3.5)

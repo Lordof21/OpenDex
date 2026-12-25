@@ -80,6 +80,7 @@
   "POST /api/companion/qr/answer",
   "POST /api/companion/remove",
   "POST /api/companion/update-asked",
+  "POST /api/device/app-line",
   "POST /api/device/auto-connect/pause",
   "POST /api/device/bind",
   "POST /api/device/bluetooth/{}/{}",

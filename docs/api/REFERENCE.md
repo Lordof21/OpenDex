@@ -2,14 +2,14 @@
 
 # API reference
 
-All 175 operations of the public OpenAPI document ([`openapi.json`](openapi.json), OpenAPI 3.1.0), grouped by tag. Conventions that apply to every operation — authentication, the Origin/Host guard, limits, error shapes — are in [API.md](../API.md); the WebSocket channels and the event types are there too.
+All 176 operations of the public OpenAPI document ([`openapi.json`](openapi.json), OpenAPI 3.1.0), grouped by tag. Conventions that apply to every operation — authentication, the Origin/Host guard, limits, error shapes — are in [API.md](../API.md); the WebSocket channels and the event types are there too.
 
 Paths are relative to `http://127.0.0.1:8710/api/v1` (every operation is also served under `/api`, unversioned). **Auth** `token` = needs the API token; **Device** = answers `409` while no phone is bound.
 
 | Group | Operations |
 |---|---|
 | [general](#general) | 3 |
-| [devices](#devices) | 37 |
+| [devices](#devices) | 38 |
 | [adb](#adb) | 5 |
 | [pairing](#pairing) | 5 |
 | [apps](#apps) | 5 |
@@ -92,6 +92,7 @@ The bound phone: connection state, battery and its diagnostics, volumes, quick t
 | `GET` | `/device/tcpip/exit-question` | Asked before "Bağlantıyı kes" and before quitting: must the user decide about the open 5555 port? | token |  |
 | `POST` | `/device/tcpip/exit-choice` | The user's answer for the disconnect or quit that follows; `remember` makes it the setting. | token |  |
 | `POST` | `/device/tcpip` | USB -> Wi-Fi (`adb tcpip`) with the open windows. `ok` only once the wireless link is VERIFIED and the sess… | token |  |
+| `POST` | `/device/app-line` | The session onto the end-to-end encrypted line of OpenDeX's phone app, with the open windows; also from ano… | token |  |
 | `POST` | `/device/bind` | Makes the given adb link (USB or Wi-Fi) the session — the user's pick in the Device Center. With no session… | token |  |
 | `GET` | `/devices/known` | Remembered devices for one-click reconnect (Cihaz Geçiş Planı §3), most recently seen first. ``discovered``… | token |  |
 | `POST` | `/devices/known/{android_id}/connect` | Explicit, user-clicked reconnect to a remembered device (Cihaz Geçiş Planı §7.1). The other place a known d… | token |  |
@@ -224,6 +225,22 @@ moved onto it; otherwise 502 and the session stays on USB (see AppContext.switch
 | Parameter | In | Type | Required | Notes |
 |---|---|---|---|---|
 | `port` | query | integer | no | default `5555` |
+
+**Responses:** `200` Successful Response · `422` Validation Error · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
+
+### `POST /device/app-line`
+
+The session onto the end-to-end encrypted line of OpenDeX's phone app, with the open windows; also from another wireless
+link, and on the phone's own hotspot. 502 with a `code` when it did not work (`app_missing`, `app_old`, `app_silent`, `open_app`,
+`needs_cable`, `no_network`, `remote_off`); the session then stays where it was.
+
+*token required*
+
+**Request body** (JSON, `AppLineRequest`)
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `android_id` | string (≤ 64 chars) (nullable) | no | A phone that is not connected but has the app open; none: the bound one |
 
 **Responses:** `200` Successful Response · `422` Validation Error · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
 
@@ -1194,6 +1211,8 @@ Updates settings and applies live quality/audio reconfigurations.
 | `windows_search_apps` | boolean | no | default `false` |
 | `windows_notifications` | boolean | no | default `false` |
 | `windows_notifications_hide_content` | boolean | no | default `false` |
+| `windows_notifications_level` | `"all"` \| `"important"` \| `"off"` | no | default `"important"` |
+| `windows_notifications_apps` | object | no |  |
 | `panic_hotkey` | `"off"` \| `"ctrl_alt_shift_h"` \| `"ctrl_shift_f12"` | no | default `"ctrl_alt_shift_h"` |
 | `show_hotkey` | `"off"` \| `"ctrl_alt_shift_o"` \| `"ctrl_shift_f11"` | no | default `"ctrl_alt_shift_o"` |
 | `clipboard_mode` | `"manual"` \| `"auto"` \| `"links"` | no | default `"links"` |

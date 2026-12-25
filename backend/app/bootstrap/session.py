@@ -6,8 +6,8 @@ import contextlib
 import logging
 import time
 
-from ..device import tools_jar
-from ..device.adb import is_wireless
+from ..device import last_phone, tools_jar
+from ..device.adb import is_through_app, is_wireless
 from ..device.device_daemon_client import HEALTH_CHECK_ATTEMPTS, HEALTH_CHECK_INTERVAL_S
 from ..events import spawn_background
 from ..schemas import (
@@ -19,6 +19,11 @@ from ..storage import settings_db
 from .common import _transport_of
 
 log = logging.getLogger("app.main")  # one logger for the whole composition root (logging_config keys on this name)
+
+
+def _preference(device: DeviceInfo) -> int:
+    """Of several links of the phone the encrypted one first, then any wireless one, then the cable."""
+    return 0 if is_through_app(device.serial) else 1 if is_wireless(device.serial) else 2
 
 
 class SessionMixin:
@@ -38,8 +43,7 @@ class SessionMixin:
             devices = await self.device_manager.list_devices()
             ready = [d for d in devices if d.state == DeviceState.DEVICE]
             if ready:
-                wireless = [d for d in ready if is_wireless(d.serial)]
-                chosen = wireless[0] if wireless else ready[0]
+                chosen = min(ready, key=_preference)
                 await self.bind_device(chosen.serial)
                 return self.serial
         except Exception as exc:
@@ -200,7 +204,7 @@ class SessionMixin:
             wireless = is_wireless(serial)
             ip: str | None = None
             port: int | None = None
-            if wireless:
+            if wireless and not is_through_app(serial):      # that address is this PC's own
                 ip, _, port_str = serial.partition(":")
                 with contextlib.suppress(ValueError):
                     port = int(port_str)
@@ -222,8 +226,33 @@ class SessionMixin:
                 wireless_debugging_paired=paired,
             )
             await settings_db.upsert_known_device(known)
+            own_serial = serial if not wireless else (await self.adb.shell("getprop ro.serialno", serial=serial)).strip()
+            await self.note_last_phone(own_serial or None)
         except Exception as exc:
             log.debug("[KnownDevices] remember_device failed for %s: %s", serial, exc)
+
+    async def note_last_phone(self, serial: str | None = None) -> None:
+        """Keeps the shell's note of the phone to wait for in step with the remembered phones and the settings."""
+        wireless = (await settings_db.get_project_settings()).auto_connect_wireless
+        known = await settings_db.get_known_devices()
+        await asyncio.to_thread(last_phone.write, settings_db.folder(), known, serial=serial, wireless=wireless)
+
+    async def _return_over_the_plain_port(self) -> None:
+        """OpenDeX was started because the last phone answered on its password-less port. Tried once, and dropped again unless it is
+        that very phone. The other wireless way back is wireless/auto_connect.py, and a cable needs neither."""
+        phone = last_phone.latest(await settings_db.get_known_devices())
+        if phone is None or last_phone.wireless_way(phone) != "plain":
+            return
+        if not (await settings_db.get_project_settings()).auto_connect_wireless:
+            return
+        assert phone.last_known_ip and phone.last_known_port     # wireless_way
+        try:
+            device = await self.pairing.connect_manual(phone.last_known_ip, phone.last_known_port)
+            if await self.device_manager.get_android_id(device.serial) != phone.android_id:
+                log.warning("[LastPhone] another device answers at the last phone's address: dropped")
+                await self.adb.disconnect(device.serial)
+        except Exception as exc:  # noqa: BLE001: then OpenDeX waits as at any other start
+            log.info("[LastPhone] not back over Wi-Fi: %s", exc)
 
     async def _ensure_tools_jar_and_daemon(self, serial: str) -> None:
         """Deploys opendex-tools.jar and (re)starts the daemon client.
@@ -305,6 +334,8 @@ class SessionMixin:
         await self._step("typer.release", self.typer.release(), 1.5)
         await self._step("multi_audio_focus.release", self.multi_audio_focus.release(serial), 3.5)
         await self._step("freeform_caption.release", self.freeform_caption.release(serial))
+        await self._step("companion.end_session", self.companion.end_session(), 2.0)
+        android_id = self.android_id
         self.serial = None
         self.android_id = None
         tools_jar.forget(serial)
@@ -319,6 +350,8 @@ class SessionMixin:
         self.tcpip_closed_on_unbind = bool(await self._step("close_tcpip", self.close_tcpip(serial, reason=reason), 10.0))
         if disconnect_adb and is_wireless(serial):
             await self._step("adb.disconnect", self.adb.disconnect(serial))
+        if is_through_app(serial) and android_id is not None:
+            await self._step("companion.close_tunnel", self.companion.close_tunnel(android_id))
         await self.event_bus.emit("device_lost", reason=reason)
         await self.startup.reset("waiting")
         if self.bootstrap_task and not self.bootstrap_task.done():
@@ -343,6 +376,13 @@ class SessionMixin:
                 return state.value
         return "waiting"
 
+    async def _listed(self) -> list[DeviceInfo]:
+        try:
+            return await self.device_manager.list_devices()
+        except Exception as exc:  # noqa: BLE001: the loop asks again
+            log.debug("bootstrap poll failed: %s", exc)
+            return []
+
     async def device_bootstrap(self) -> None:
         """Waits for the first usable device, then binds. Keeps polling quietly if none is attached — the UI meanwhile
         offers QR pairing. A bind that fails (bind_device undid it) is retried with a growing pause: 4 s, 8 s, 15 s."""
@@ -352,17 +392,14 @@ class SessionMixin:
             await self.adb_setup.inspect()
         await self.adb_setup.wait_until_found()
         failures = 0
+        if self.settings.RETURNING and not any(d.state == DeviceState.DEVICE for d in await self._listed()):
+            await self._return_over_the_plain_port()
         while self.serial is None:
             self._device_list_changed.clear()  # before looking: a change from here on wakes the wait below
-            try:
-                devices = await self.device_manager.list_devices()
-            except Exception as exc:
-                log.debug("bootstrap poll failed: %s", exc)
-                devices = []
+            devices = await self._listed()
             ready = [] if self._auto_connect_paused else [d for d in devices if d.state == DeviceState.DEVICE]
             if ready:
-                wireless = [d for d in ready if is_wireless(d.serial)]
-                chosen = wireless[0] if wireless else ready[0]
+                chosen = min(ready, key=_preference)
                 try:
                     await self.bind_device(chosen.serial)
                     return
