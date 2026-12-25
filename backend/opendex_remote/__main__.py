@@ -22,7 +22,7 @@ NO_PORT = 3
 
 
 def main(until: Callable[[], Awaitable[object]] | None = None) -> int:
-    """Runs until Ctrl+C, or until what `until` gives is over."""
+    """Runs until Ctrl+C, until the last phone is unpaired, or until what `until` gives is over."""
     if sys.platform != "win32":
         print("The remote control process runs on Windows only.", file=sys.stderr)
         return 1
@@ -45,7 +45,7 @@ async def _run(until: Callable[[], Awaitable[object]] | None) -> int:
         return NO_PORT
     log.info("started, version %s", __version__)
     try:
-        await (until or asyncio.Event().wait)()
+        await (until or remote.unused.wait)()
     finally:
         await remote.stop()
     return 0

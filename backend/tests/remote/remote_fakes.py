@@ -3,9 +3,13 @@ from __future__ import annotations
 
 import asyncio
 import struct
+from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 from opendex_remote import protocol
+from opendex_remote.app import Remote
+from opendex_remote.store import Phone, Store, new_phone
 from opendex_remote.win_input import Monitor
 
 ONE_MONITOR = (Monitor(0, 0, 1920, 1080, 1.0),)
@@ -91,7 +95,7 @@ class PhoneEnd:
         self.tell("auth", proof=protocol.proof("phone", self.key, theirs, ours, *place))
         return await self.hear()
 
-    def tell(self, name: str, **fields: Any) -> None:
+    def tell(self, name: str, /, **fields: Any) -> None:
         self.writer.write(protocol.encode_json({"t": name, **fields}))
 
     def motion(self, mode: int, gesture: int, seq: int, x: int, y: int, time: int = 0) -> None:
@@ -119,3 +123,26 @@ class PhoneEnd:
         while await self.hear():
             pass
         return True
+
+
+class Pc:
+    """The whole process on a port of its own."""
+
+    def __init__(self, path: Path) -> None:
+        self.win = FakeWin()
+        self.store = Store(path / "pairs.json")
+        self.remote = Remote(self.store, self.win)
+        self.port = 0
+
+    async def pair(self, number: str) -> Phone:
+        phone = new_phone(number, "phone", "model")
+        await self.store.add(phone)
+        return phone
+
+    def phone(self, phone: Phone, **changes: Any) -> PhoneEnd:
+        return PhoneEnd(self.port, phone.id, changes.pop("key", phone.key), **changes)
+
+    async def until(self, true: Callable[[], bool]) -> None:
+        async with asyncio.timeout(5):
+            while not true():
+                await asyncio.sleep(0.005)

@@ -12,6 +12,7 @@ import os
 import platform
 import secrets
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -33,6 +34,8 @@ class Phone:
     model: str
     control: bool = True    # whether it may act on this PC
     added: int = 0          # seconds since 1970
+    android_id: str = ""    # what OpenDeX's backend calls it; stays when the app is reinstalled
+    endpoint: str = ""      # its iroh identity
 
 
 class Store:
@@ -63,11 +66,39 @@ class Store:
     def find(self, phone: str) -> Phone | None:
         return self._phones.get(phone)
 
+    def all(self) -> list[Phone]:
+        return list(self._phones.values())
+
+    # Each of these is over once the file holds it. `write_failed` leaves all as it was.
+
     async def add(self, phone: Phone) -> None:
-        """Replaces an older pairing of the same phone. `write_failed` leaves all as it was."""
+        """Replaces an older pairing of the same phone, also of an app that was reinstalled."""
+        def with_it(phones: dict[str, Phone]) -> dict[str, Phone]:
+            others = {
+                old.id: old for old in phones.values()
+                if not old.android_id or old.android_id != phone.android_id
+            }
+            return {**others, phone.id: phone}
+
+        await self._change(with_it)
+
+    async def remove(self, phone: str) -> None:
+        await self._change(lambda phones: {k: v for k, v in phones.items() if k != phone})
+
+    async def set_control(self, phone: Phone, on: bool) -> None:
+        """Counts at once, and is taken back if it could not be written."""
+        before = phone.control
+        phone.control = on
+        try:
+            await self._change(dict)
+        except Problem:
+            phone.control = before
+            raise
+
+    async def _change(self, change: Callable[[dict[str, Phone]], dict[str, Phone]]) -> None:
         async with self._writing:
             before = self._phones
-            self._phones = {**before, phone.id: phone}
+            self._phones = change(before)
             try:
                 await asyncio.to_thread(self._save, self._text())
             except OSError:
@@ -79,6 +110,7 @@ class Store:
             {
                 "phone": phone.id, "link_key": phone.key.hex(), "name": phone.name,
                 "model": phone.model, "control": phone.control, "added": phone.added,
+                "android_id": phone.android_id, "endpoint": phone.endpoint,
             }
             for phone in self._phones.values()
         ]
@@ -98,6 +130,7 @@ def _phone(entry: dict[str, Any]) -> Phone:
     return Phone(
         id=str(entry["phone"]), key=key, name=str(entry["name"]), model=str(entry["model"]),
         control=bool(entry["control"]), added=int(entry["added"]),
+        android_id=str(entry.get("android_id", "")), endpoint=str(entry.get("endpoint", "")),
     )
 
 

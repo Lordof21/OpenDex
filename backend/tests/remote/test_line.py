@@ -5,49 +5,17 @@ from __future__ import annotations
 import asyncio
 import json
 import socket
-from collections.abc import AsyncIterator, Callable
 from pathlib import Path
 from typing import Any
 
 import pytest
-from remote_fakes import FakeWin, PhoneEnd
+from remote_fakes import FakeWin, Pc
 
 from opendex_remote import app, line_tcp, protocol, session
 from opendex_remote.app import Remote
-from opendex_remote.store import Phone, Store, new_phone
+from opendex_remote.store import Store, new_phone
 
 ONE, TWO, THREE = ("0" * 15 + digit for digit in "123")
-
-
-class Pc:
-    def __init__(self, path: Path) -> None:
-        self.win = FakeWin()
-        self.store = Store(path / "pairs.json")
-        self.remote = Remote(self.store, self.win)
-        self.port = 0
-
-    async def pair(self, number: str) -> Phone:
-        phone = new_phone(number, "phone", "model")
-        await self.store.add(phone)
-        return phone
-
-    def phone(self, phone: Phone, **changes: Any) -> PhoneEnd:
-        return PhoneEnd(self.port, phone.id, changes.pop("key", phone.key), **changes)
-
-    async def until(self, true: Callable[[], bool]) -> None:
-        async with asyncio.timeout(5):
-            while not true():
-                await asyncio.sleep(0.005)
-
-
-@pytest.fixture
-async def pc(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[Pc]:
-    monkeypatch.setattr(protocol, "TCP_PORTS", (0,))   # tests run side by side
-    pc = Pc(tmp_path)
-    await pc.remote.start()
-    pc.port = pc.remote._line._servers[0].sockets[0].getsockname()[1]
-    yield pc
-    await pc.remote.stop()
 
 
 # --- the handshake ---
@@ -117,7 +85,6 @@ async def test_anything_else_is_hung_up_on(pc: Pc, sent: bytes) -> None:
 
 async def test_the_other_channels_do_not_open(pc: Pc) -> None:
     paired = await pc.pair(ONE)
-    assert await pc.phone(paired).connect(ch="host") is None
     assert await pc.phone(paired).connect(ch="video", view=1) is None
 
 

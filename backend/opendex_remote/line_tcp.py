@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from . import protocol
+from .local_api import HostChannel, host_key
 from .protocol import Problem
 from .session import may_talk
 
@@ -34,7 +35,7 @@ class Channel:
     async def read(self) -> tuple[int, bytes] | None:
         return await protocol.read_frame(self._reader, self.kind)
 
-    def tell(self, name: str, **fields: Any) -> None:
+    def tell(self, name: str, /, **fields: Any) -> None:
         """A JSON message; does not wait. After `close` it goes nowhere."""
         self._writer.write(protocol.encode_json({"t": name, **fields}))
 
@@ -48,6 +49,7 @@ class TcpLine:
         self._remote = remote
         self._servers: list[asyncio.Server] = []
         self._waiting = 0
+        self._tasks: set[asyncio.Task[Any]] = set()
 
     async def start(self) -> None:
         """Raises OSError when not even one port is free."""
@@ -63,7 +65,17 @@ class TcpLine:
         for server in self._servers:
             server.close()
 
+    async def drop(self) -> None:
+        """Ends what is still open: half a handshake, the backend's channel."""
+        for task in self._tasks:
+            task.cancel()
+        await asyncio.gather(*self._tasks, return_exceptions=True)
+
     async def _accept(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        task = asyncio.current_task()
+        assert task is not None
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
         if self._waiting >= WAITING:
             writer.close()
             return
@@ -71,7 +83,7 @@ class TcpLine:
         self._waiting += 1
         try:
             async with asyncio.timeout(protocol.GREETING_MS / 1_000):
-                phone, hello = await greet(channel, self._remote)
+                caller = await greet(channel, self._remote)
         except (Problem, TimeoutError) as problem:
             code = problem.code if isinstance(problem, Problem) else "timeout"
             log.info("a connection was turned away: %s", code)
@@ -82,34 +94,48 @@ class TcpLine:
             self._waiting -= 1
             if channel.kind is None:
                 channel.close()
-        await self._remote.serve(channel, phone, hello)
+        if caller.phone is None:
+            await HostChannel(self._remote, channel).run()
+        else:
+            await self._remote.serve(channel, caller.phone, caller.hello)
 
 
-async def greet(channel: Channel, remote: Remote) -> tuple[Phone, dict[str, Any]]:
-    """The four messages up to `ready`, which the session sends. Whoever is turned away gets a
-    `refused` where the protocol allows one, and here a Problem is raised."""
+class Caller(NamedTuple):
+    """`phone` is None for OpenDeX's backend."""
+
+    phone: Phone | None
+    hello: dict[str, Any]
+
+
+async def greet(channel: Channel, remote: Remote) -> Caller:
+    """The four messages up to `ready`, which whoever serves the channel sends. A caller that is
+    turned away gets a `refused` where the protocol allows one, and here a Problem is raised."""
     hello = await _expect(channel, "hello")
     kind = hello["ch"]
-    if kind != "control":
+    if kind == "host":
+        phone, key = None, host_key() if hello["phone"] == protocol.HOST else None
+    elif kind == "control":
+        phone = remote.store.find(hello["phone"])
+        key = phone.key if phone else None
+    else:
         raise Problem("bad_message")
-    phone = remote.store.find(hello["phone"])
-    if phone is None or remote.is_full(phone):
-        raise _refuse(channel, "busy" if phone else "unknown_phone")
+    if key is None:
+        raise _refuse(channel, "unknown_phone")
+    if phone and remote.is_full(phone):
+        raise _refuse(channel, "busy")
     ours, theirs = protocol.nonce(), hello["nonce"]
     channel.tell(
         "challenge", proto=protocol.PROTO, proto_min=protocol.PROTO_MIN, pc=remote.store.pc,
-        nonce=ours, proof=protocol.proof("pc", phone.key, theirs, ours, channel.port, kind),
+        nonce=ours, proof=protocol.proof("pc", key, theirs, ours, channel.port, kind),
     )
     auth = await _expect(channel, "auth")
-    if not protocol.verify(
-        auth["proof"], "phone", phone.key, ours, theirs, channel.port, kind
-    ):
+    if not protocol.verify(auth["proof"], "phone", key, ours, theirs, channel.port, kind):
         raise Problem("bad_proof")
     code = may_talk(hello)
     if code is not None:
         raise _refuse(channel, code, need="app" if code == "proto_app_old" else "pc")
     channel.kind = kind
-    return phone, hello
+    return Caller(phone, hello)
 
 
 async def _expect(channel: Channel, name: str) -> dict[str, Any]:

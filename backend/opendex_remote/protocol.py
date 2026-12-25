@@ -36,6 +36,7 @@ PING_MS = 1_000
 SILENCE_MS = 3_000
 BEAT_MS = 100
 BEAT_LOST_MS = 300
+PAIRING_S = 60
 VOLUME_PER_S = 20
 
 JSON, MOTION, TOUCH, CURSOR, BEAT = 0x01, 0x02, 0x03, 0x04, 0x05
@@ -379,11 +380,30 @@ _FIELDS: dict[str, dict[str, Field]] = {
     "update.ask": _RID,
 }
 
+# On the channel `host`: what OpenDeX's backend may ask this process.
+_PHONE = {"phone": Field(_HEX16)}
+_ASKED: dict[str, dict[str, Field]] = {
+    "status": _RID,
+    "watch": _RID,
+    "pair.begin": {**_RID, "android_id": Field(_text(1, 64)), "name": Field(_text(0, 60))},
+    "pair.finish": {
+        **_RID, **_PHONE,
+        "android_id": Field(_text(1, 64)),
+        "endpoint": Field(_pattern("([0-9a-f]{64})?")),
+        "model": Field(_text(0, 60)),
+        "control": Field(_flag),
+    },
+    "unpair": {**_RID, **_PHONE},
+    "permission": {**_RID, **_PHONE, "on": Field(_flag)},
+    "cut": {**_RID, **_PHONE, "reason": Field(_one("cut", "replaced"))},
+}
+HOST = "0" * 16         # `phone` in the backend's hello
 
-def check(message: dict[str, Any]) -> dict[str, Any] | None:
+
+def check(message: dict[str, Any], channel: str = "control") -> dict[str, Any] | None:
     """The message with only its known fields, or None for a name this version does not know. A
     field that is missing, of another type or outside its limit raises `bad_message`."""
-    fields = _FIELDS.get(message["t"])
+    fields = (_ASKED if channel == "host" else _FIELDS).get(message["t"])
     if fields is None:
         return None
     clean = {"t": message["t"]}

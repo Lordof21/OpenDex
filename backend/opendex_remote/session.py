@@ -40,9 +40,11 @@ class Session:
         self, remote: Remote, channel: Channel, phone: Phone, hello: dict[str, Any]
     ) -> None:
         self.phone = phone
+        self.app = hello["app"]
+        self.proto = hello["proto"]
+        self.has_moved = False                 # whether a finger has moved the pointer yet
         self._remote = remote
         self._channel = channel
-        self._proto = hello["proto"]
         self._pointer = Pointer(remote.win, remote.input)
         self._state = self._collect()
         self._clock = asyncio.get_running_loop().time
@@ -129,6 +131,9 @@ class Session:
             if packet.mode == ZOOM:   # it holds Ctrl
                 self._holding.add(ZOOMING)
             self._remote.input.post(self._pointer.motion, packet)
+            if not self.has_moved:
+                self.has_moved = True
+                self._remote.changed()
 
     def _on_press(self, message: dict[str, Any]) -> None:
         self._beaten = self._heard
@@ -150,8 +155,8 @@ class Session:
     def _collect(self) -> dict[str, Any]:
         """Every field of the protocol's `state`."""
         app = "ok"
-        if self._proto != protocol.PROTO:
-            app = "app_old" if self._proto < protocol.PROTO else "pc_old"
+        if self.proto != protocol.PROTO:
+            app = "app_old" if self.proto < protocol.PROTO else "pc_old"
         control = "on" if self.phone.control else "off"
         return {**self._remote.state(), "control": control, "app": app}
 

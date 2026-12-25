@@ -277,6 +277,28 @@ For a phone without adb. The code never travels.
 
 The key of both HMACs is the 16 raw bytes of `code`. A code lives 120 seconds, and only the newest one is valid.
 
+## The backend's questions
+
+On the channel `host` OpenDeX's backend asks the remote control process. Both run on the same PC and are always of the same version, so this part
+may change freely and is not in the examples. After `ready`, which has no fields here, every message has a `rid` and gets one `result`.
+
+| Name | Fields | `data` of the answer |
+|---|---|---|
+| `status` | — | `pc`, `version`, `proto`, `proto_min`, `phones` ([below](#a-phone-in-status)) |
+| `watch` | — | The same. From then on a `status` with these fields follows every change |
+| `pair.begin` | `android_id` 1 to 64 characters · `name` up to 60 | `pc`, `name`, `link_key`, `endpoint`, `addrs`, `mac`, `broadcast`: what the phone has to store. No other answer holds a key |
+| `pair.finish` | `android_id` · `phone` · `endpoint` 64 hex or empty · `model` up to 60 · `control` bool | On the same connection, within 60 seconds; otherwise `pair_closed` |
+| `unpair` | `phone` | After the last one the process ends |
+| `permission` | `phone` · `on` bool | |
+| `cut` | `phone` · `reason`: `cut`, `replaced` | |
+
+A `phone` that is not paired is `unknown_phone`, a pairing that cannot be stored is `write_failed`.
+
+### A phone in status
+
+`phone`, `android_id`, `name`, `model`, `control` bool, `connected` bool, `moved` bool (its pointer has moved since it connected), and while it is connected `line`,
+`app` (version code) and `proto`, otherwise `null`.
+
 ## Error names
 
 The same name in every language; only a screen turns it into a sentence.
