@@ -143,6 +143,34 @@ pub fn desktop_visible(app: AppHandle) -> bool {
     app.get_webview_window(MAIN).and_then(|w| w.is_visible().ok()).unwrap_or(false)
 }
 
+/// Is the user in something that a panel must not interrupt: a full screen, a game, a presentation, a locked PC? With the desktop
+/// itself in front there is nothing to interrupt, however large it is; the page knows what goes on in it.
+#[tauri::command]
+pub fn user_busy(app: AppHandle) -> bool {
+    #[cfg(windows)]
+    {
+        use windows::Win32::UI::Shell::SHQueryUserNotificationState;
+        let in_front = app.get_webview_window(MAIN).is_some_and(|w| w.is_focused().unwrap_or(false));
+        !in_front && unsafe { SHQueryUserNotificationState() }.is_ok_and(|state| interrupts(state.0))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = app;
+        false
+    }
+}
+
+/// QUERY_USER_NOTIFICATION_STATE. "Quiet time" is not among them: it is the user's word about notifications, not about OpenDeX.
+#[cfg(any(windows, test))]
+fn interrupts(state: i32) -> bool {
+    const NOT_PRESENT: i32 = 1;
+    const BUSY: i32 = 2;
+    const RUNNING_D3D_FULL_SCREEN: i32 = 3;
+    const PRESENTATION_MODE: i32 = 4;
+    const APP: i32 = 7;
+    [NOT_PRESENT, BUSY, RUNNING_D3D_FULL_SCREEN, PRESENTATION_MODE, APP].contains(&state)
+}
+
 /// The page shows the question and then calls hide_desktop or quit_app. A page that does not answer at all is hung: hide.
 fn ask_what_close_means(app: &AppHandle) {
     CLOSE_ACKED.store(false, Ordering::SeqCst);
@@ -267,4 +295,14 @@ pub fn reveal_for_question(app: AppHandle, visible: bool) {
         let _ = window.hide();
     }
     announce(&app);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_state_windows_adds_later_does_not_hold_the_panel_back() {
+        assert_eq!((0..=9).filter(|state| interrupts(*state)).collect::<Vec<_>>(), [1, 2, 3, 4, 7]);
+    }
 }

@@ -22,6 +22,7 @@ mod pip_ghost;
 mod platform;
 mod pointer;
 mod presence;
+mod remote;
 mod restart;
 #[cfg(unix)]
 mod shell_link;
@@ -95,6 +96,7 @@ fn main() {
             desktop::show_desktop,
             desktop::hide_desktop,
             desktop::desktop_visible,
+            desktop::user_busy,
             desktop::set_close_action,
             desktop::close_ack,
             desktop::quit_app,
@@ -129,6 +131,9 @@ fn main() {
             capture::capture_reveal,
             taskbar::set_jump_list,
             taskbar::set_window_badge,
+            remote::ensure_remote,
+            remote::remote_autostart,
+            remote::set_remote_autostart,
             standby::standby_hotkey,
             standby::standby_wake,
             standby::standby_exit
@@ -150,6 +155,8 @@ fn main() {
             app_links::refresh_shortcuts(app.handle());
             presence::watch(app.handle());
             win_toasts::init(app.handle());
+            #[cfg(windows)]
+            remote::init(app.handle());
             // The main window starts hidden (tauri.conf.json): started from an app shortcut it stays in the tray.
             if launch::receive(app.handle(), &args) {
                 launch::show_if_not_taken(app.handle());
