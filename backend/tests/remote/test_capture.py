@@ -42,28 +42,33 @@ def card(index: int, vendor: int, *rects: tuple[int, int, int, int]) -> Card:
                                 for i, rect in enumerate(rects)])
 
 
+def straight(job: dict[str, Any], cards: list[Card], window_on: int) -> list[chain.Way]:
+    """The ways that never leave the card."""
+    return [way for way in chain.ways(job, cards, window_on) if way.place is None]
+
+
 @pytest.mark.parametrize(("vendor", "families"), [
     (chain.NVIDIA, ["nvenc", "mf"]), (chain.AMD, ["amf", "mf"]), (INTEL, ["mf"]),
 ])
 def test_the_cards_own_encoder_comes_first(vendor: int, families: list[str]) -> None:
-    found = chain.ways(job(), [card(0, vendor, SCREEN)], 0)
+    found = straight(job(), [card(0, vendor, SCREEN)], 0)
     assert [way.family for way in found] == families
     assert all(way.source.startswith("ddagrab=output_idx=0:draw_mouse=0") for way in found)
 
 
 def test_the_encoder_that_worked_last_time_goes_first() -> None:
-    found = chain.ways(job(family="mf"), [card(0, chain.NVIDIA, SCREEN)], 0)
+    found = straight(job(family="mf"), [card(0, chain.NVIDIA, SCREEN)], 0)
     assert [way.family for way in found] == ["mf", "nvenc"]
 
 
 def test_the_better_codec_is_given_up_last() -> None:
-    found = chain.ways(job(codecs=["hevc", "h264"]), [card(0, chain.NVIDIA, SCREEN)], 0)
+    found = straight(job(codecs=["hevc", "h264"]), [card(0, chain.NVIDIA, SCREEN)], 0)
     assert [(way.codec, way.family) for way in found] == [
         ("hevc", "nvenc"), ("hevc", "mf"), ("h264", "nvenc"), ("h264", "mf")]
 
 
 def test_a_laptops_second_card_is_tried_with_windows_own_capture() -> None:
-    found = chain.ways(job(), [card(0, INTEL, SCREEN), card(1, chain.NVIDIA)], 0)
+    found = straight(job(), [card(0, INTEL, SCREEN), card(1, chain.NVIDIA)], 0)
     assert [(way.card, way.family) for way in found] == [(0, "mf"), (1, "nvenc")]
     assert found[1].source.startswith("gfxcapture=hmonitor=1:")
 
@@ -85,6 +90,25 @@ def test_a_screen_that_stands_on_its_side_is_not_taken_from_the_card() -> None:
 def test_a_part_of_the_screen() -> None:
     found = chain.ways(job(rect=[100, 50, 900, 650]), [card(0, INTEL, SCREEN)], 0)
     assert found[0].source.endswith("video_size=800x600:offset_x=100:offset_y=50")
+
+
+def test_the_pcs_memory_is_the_last_way() -> None:
+    found = chain.ways(job(), [card(0, chain.AMD, SCREEN), card(1, chain.NVIDIA)], 0)
+    assert [way.place for way in found] == [None, None, None, SCREEN, SCREEN]
+    assert [(way.card, way.family) for way in found[3:]] == [(0, "amf"), (0, "nvenc")]
+
+
+def test_of_a_window_the_memory_gets_what_lies_on_the_screen() -> None:
+    found = chain.ways(job(window=77, rect=[-100, 50, 900, 1200]),
+                       [card(0, chain.NVIDIA, SCREEN)], 1)
+    assert found[-1].place == (0, 50, 900, 1080)
+    assert found[-1].source.endswith("video_size=900x1030:offset_x=0:offset_y=50")
+
+
+def test_a_screen_on_its_side_does_not_go_through_the_memory() -> None:
+    found = chain.ways(job(monitor=list(TALL), rect=[2000, 100, 2500, 700]),
+                       [card(0, chain.NVIDIA, SCREEN, TALL)], 0)
+    assert all(way.place is None for way in found)
 
 
 def test_a_screen_nobody_knows_has_no_way() -> None:
@@ -230,7 +254,8 @@ for line in sys.stdin.buffer:
         tell(3, json.dumps({{"code": "window_gone", "why": "closed"}}).encode())
 """
 GOOD = ('tell(1, json.dumps({"codec": "h264", "family": "mf", "w": message["w"], "h": 2, '
-        '"header": "0001"}).encode()); tell(2, struct.pack("<QB4i", 9, 1, 0, 0, 4, 2) + b"xy")')
+        '"header": "0001", "is_place": False}).encode()); '
+        'tell(2, struct.pack("<QB4i", 9, 1, 0, 0, 4, 2) + b"xy")')
 SOURCE = Source(0, SCREEN, SCREEN)
 WISH = Wish((1920, 1080), ("h264",), 6_000_000)
 
@@ -250,7 +275,7 @@ async def test_a_picture_from_open_to_its_end(child: Callable[[str], None]) -> N
     child(GOOD)
     one = await capture.Chain.start()
     opened = await one.open(SOURCE, WISH)
-    assert opened == ("h264", 1920, 2, b"\0\1", "mf")
+    assert opened == ("h264", 1920, 2, b"\0\1", "mf", False)
     frames = one.frames()
     frame = await anext(frames)
     assert (frame.time_us, frame.is_key, frame.rect, bytes(frame.data)) == (

@@ -41,6 +41,7 @@ class Opened(NamedTuple):
     height: int
     header: bytes
     family: str                 # of the encoder: the next one starts with it
+    is_place: bool = False      # a place on the screen, which the window may leave
 
 
 class Frame(NamedTuple):
@@ -83,7 +84,7 @@ class Chain:
             raise _problem(body)
         about = json.loads(body)
         return Opened(about["codec"], about["w"], about["h"], bytes.fromhex(about["header"]),
-                      about["family"])
+                      about["family"], about["is_place"])
 
     async def frames(self) -> AsyncIterator[Frame]:
         """Until the source is over. Every frame has to be answered with `taken`."""

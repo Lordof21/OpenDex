@@ -194,6 +194,15 @@ async def test_somebody_at_the_pc_gives_the_window_another_size(pc: Pc, viewer: 
     assert pc.places.at[NOTES.handle] == (50, 50, 1250, 850)
 
 
+async def test_a_picture_of_a_place_goes_after_the_window(pc: Pc, viewer: Viewer) -> None:
+    viewer.chains.is_place = True
+    await viewer.open()
+    left, top, right, bottom = pc.places.at[NOTES.handle]
+    moved = pc.places.at[NOTES.handle] = (left + 30, top + 20, right + 30, bottom + 20)
+    chain = await viewer.next_chain(2)
+    assert chain.source is not None and chain.source.rect == moved
+
+
 @pytest.mark.parametrize(("then", "code"), [(None, "window_gone"), (DOWN, "window_minimized")])
 async def test_the_window_goes(pc: Pc, viewer: Viewer, then: Any, code: str) -> None:
     await viewer.open()

@@ -1,20 +1,23 @@
 import Keyboard from 'lucide-react-native/icons/keyboard';
 import { useEffect, useState } from 'react';
 import {
-  ActivityIndicator, AppState, BackHandler, PixelRatio, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent,
+  ActivityIndicator, AppState, BackHandler, PixelRatio, StyleSheet, View, type LayoutChangeEvent,
 } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { setMode } from '../bridge';
 import { ContextStrip } from '../components/ContextStrip';
 import { KeyboardPanel, useKeyboard } from '../components/KeyboardPanel';
 import { Round, useButtonAreas } from '../components/PadChrome';
+import { MirrorNote, useMirrorNote } from '../components/MirrorNote';
 import { QuickAdjust, useQuickAdjust } from '../components/QuickAdjust';
 import { CORNER } from '../components/TabBar';
 import type { Place } from '../lib/fit';
+import { useWindowSize } from '../lib/window';
 import ScreenView from '../native/ScreenViewNativeComponent';
 import { reasonOf } from '../protocol';
 import { canControl, useLink } from '../state/link';
 import { usePadProps } from '../state/settings';
+import { useTab } from '../state/tab';
 import { noteGesture, noteShortcut } from '../state/tips';
 import { closeView, loseView, noteFrame, openView, resizeView, useView } from '../state/view';
 import { colors, size } from '../theme';
@@ -48,8 +51,13 @@ export function LiveScreen({ isActive, reserved, area: { x: left, y: top, width,
   const keyboard = useKeyboard(isActive && step === 'live');
   const mirrored = pad.sideStrip === 'left';
   const { areas: [button], corner } = useButtonAreas({ mirrored, reserved });
-  const quick = useQuickAdjust({ isUsable: isUsable && isActive && !keyboard.panel.open, isSpoken: false });
-  const { height: whole } = useWindowDimensions();
+  const mirror = useMirrorNote();
+  const isBarOpen = useTab((tabs) => tabs.isBarOpen);
+  const { height: whole } = useWindowSize();
+  const above = { ...corner, bottom: whole - (button?.y ?? 0) + size.space[1] };
+  const quick = useQuickAdjust({
+    isUsable: isUsable && isActive && !keyboard.panel.open, isSpoken: false, corner: above, origin: { x: left, y: top },
+  });
   const onLayout = useViewSize();
   useLeave(isActive);
 
@@ -64,10 +72,12 @@ export function LiveScreen({ isActive, reserved, area: { x: left, y: top, width,
   };
   const onNotice = (code: string) => {
     if (code === 'gesture_taken') noteShortcut();
+    else if (code === 'mirrored') mirror.show();
     else quick.refuse(reasonOf({ code }));
   };
   return (
-    <View style={StyleSheet.absoluteFill}>
+    // Until the first frame, the poster darkens the list behind it.
+    <View testID="ground" style={[StyleSheet.absoluteFill, hasFrame && styles.ground]}>
       <AnimatedScreen
         {...pad}
         enabled={isUsable}
@@ -94,13 +104,14 @@ export function LiveScreen({ isActive, reserved, area: { x: left, y: top, width,
       {isUsable && !keyboard.panel.open && button && (
         <>
           <Round name="pad.keyboard" icon={Keyboard} x={button.x} y={button.y} onPress={keyboard.show} />
-          {quick.kind === null && (
+          {quick.kind === null && !isBarOpen && (
             <ContextStrip area={{ x: left, y: top, width, height }} mirrored={mirrored} onAdjust={quick.open}
               corner={{ width: CORNER + size.space[1], height: top + height - button.y }} />
           )}
         </>
       )}
-      <QuickAdjust quick={quick} corner={{ ...corner, bottom: whole - (button?.y ?? 0) + size.space[1] }} mirrored={mirrored} />
+      <QuickAdjust quick={quick} corner={above} mirrored={mirrored} />
+      {mirror.isShown && <MirrorNote />}
       <KeyboardPanel {...keyboard.panel} />
     </View>
   );
@@ -157,6 +168,7 @@ function useLeave(isActive: boolean) {
 }
 
 const styles = StyleSheet.create({
+  ground: { backgroundColor: colors.pad.background },
   old: { backgroundColor: colors.pad.background, opacity: 0.6 },
   whole: { flex: 1 },
 });

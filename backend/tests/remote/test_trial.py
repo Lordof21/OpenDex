@@ -57,6 +57,8 @@ def start(
     monkeypatch.setattr(latency, "ADB_SERVER", adb.address)
     monkeypatch.setattr(subprocess, "run", adb.run)
     monkeypatch.setattr(store.Store.__init__, "__defaults__", (tmp_path / "pairs.json",))
+    # The real one is a lock of the whole PC, and this process would keep it from the first test on.
+    monkeypatch.setattr(latency, "single_instance", lambda: 1)
     monkeypatch.setattr("sys.argv", ["latency", "--adb", "my-adb", *arguments])
     return latency.main()
 

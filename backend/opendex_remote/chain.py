@@ -1,4 +1,5 @@
-"""One picture on its way out: capture → scale → encode, without ever leaving the graphics card.
+"""One picture on its way out: capture → scale → encode, without leaving the graphics card
+wherever the card and FFmpeg allow it.
 
 It runs in a process of its own (`opendex-remote --chain`), started by capture.py. FFmpeg's sources
 wait inside C while the screen is still and cannot be called back, so the only sure way to end a
@@ -9,6 +10,7 @@ Standard input takes one JSON message a line, standard output gives HEAD and a b
 from __future__ import annotations
 
 import ctypes
+import gc
 import json
 import os
 import struct
@@ -66,6 +68,7 @@ class Way(NamedTuple):
     card: int
     codec: str
     family: str             # of _OPTIONS
+    place: Rect | None = None   # what it shows of the screen, by way of the PC's memory
 
 
 class Shot(NamedTuple):
@@ -101,8 +104,30 @@ def ways(job: dict[str, Any], cards: list[Card], window_on: int) -> list[Way]:
         for card in cards if card is not owner and card.vendor in _OF_VENDOR
     ]
     found.sort(key=lambda way: way[2] != job["family"])          # the one that worked last time
-    return [Way(source, card, codec, family)
-            for codec in job["codecs"] for source, card, family in found]
+    straight = [Way(source, card, codec, family)
+                for codec in job["codecs"] for source, card, family in found]
+    return straight + _through_memory(job, cards, owner, output)
+
+
+def _through_memory(
+    job: dict[str, Any], cards: list[Card], owner: Card, output: Output,
+) -> list[Way]:
+    """For an FFmpeg without `gfxcapture`, and for a driver that refuses to scale on the card. It
+    costs the processor a little, and of a window it shows the place where that is."""
+    place = _overlap(tuple(job["rect"]), output.rect)
+    if output.turned or place is None:
+        return []
+    families = [_OF_VENDOR[card.vendor] for card in cards if card.vendor in _OF_VENDOR]
+    families.sort(key=lambda family: family != job["family"])
+    source = _screen(output.number, {**job, "rect": place})
+    return [Way(source, owner.number, codec, family, place)
+            for codec in job["codecs"] for family in families]
+
+
+def _overlap(one: Rect, other: Rect) -> Rect | None:
+    left, top = max(one[0], other[0]), max(one[1], other[1])
+    right, bottom = min(one[2], other[2]), min(one[3], other[3])
+    return (left, top, right, bottom) if left < right and top < bottom else None
 
 
 def _window(handle: int) -> str:
@@ -164,21 +189,28 @@ class Picture:
         from av.codec.context import Flags
         from av.codec.hwaccel import HWDevice
 
-        self._locate = locate
+        place = way.place
+        self._locate = locate if place is None else lambda: place
         self._behind_us: int | None = None
-        self._size = fitted(locate(), (job["w"], job["h"]))
+        self._size = fitted(self._locate(), (job["w"], job["h"]))
         self._graph = av.filter.Graph(HWDevice("d3d11va", str(way.card)))
         name, arguments = way.source.split("=", 1)
         width, height = self._size
+        scaling = [("scale_d3d11", f"width={width}:height={height}:format=nv12")]
+        if place is not None:
+            scaling = [("hwdownload", ""), ("format", "bgra"),
+                       ("scale", f"{width}:{height}:out_color_matrix=bt601:out_range=tv"),
+                       ("format", "nv12")]
         self._graph.link_nodes(
             self._graph.add(name, arguments),
-            self._graph.add("scale_d3d11", f"width={width}:height={height}:format=nv12"),
+            *(self._graph.add(filter_, how or None) for filter_, how in scaling),
             self._graph.add("buffersink"),
         ).configure(auto_buffer=False)
 
         codec = cast("VideoCodecContext", av.CodecContext.create(f"{way.codec}_{way.family}", "w"))
         codec.width, codec.height = self._size
-        codec.pix_fmt = "d3d11"             # the first frame brings its card along
+        # On the card, the first frame brings it along.
+        codec.pix_fmt = "d3d11" if place is None else "nv12"
         codec.time_base = MICROS
         codec.framerate = FPS
         codec.max_b_frames = 0
@@ -203,7 +235,8 @@ class Picture:
 
     def about(self, header: bytes) -> dict[str, Any]:
         return {"codec": self._way.codec, "family": self._way.family,
-                "w": self._size[0], "h": self._size[1], "header": header.hex()}
+                "w": self._size[0], "h": self._size[1], "header": header.hex(),
+                "is_place": self._way.place is not None}
 
     def set_rate(self, bits: int) -> None:
         """Only NVIDIA's encoder takes a new rate while it runs; with the others the frames that
@@ -293,8 +326,11 @@ class Chain:
     def _open(self, job: dict[str, Any]) -> Picture:
         """The first way that gives a picture: an encoder shows with a frame whether it works."""
         found, locate = _surroundings(job)
-        code, why = "view_failed", "no screen shows it"
+        code, why = "view_failed", ["no screen shows it"]
         for way in found:
+            # Windows hands a screen to a process once: a way that failed has to let go of it.
+            picture = shot = None
+            gc.collect()
             try:
                 picture = Picture(way, job, locate)
                 shot = picture.pull()
@@ -303,14 +339,14 @@ class Chain:
                 while not done:
                     done = picture.encode(shot, key=False)
             except _errors() as error:
-                why = f"{way.codec}_{way.family} on {way.card}: {error}"
+                why.append(f"{way.codec}_{way.family} on {way.card}: {error}")
                 continue
             header = header_of(done[0][3], way.codec) or picture.extradata
             self._tell(OPENED, json.dumps(picture.about(header)).encode())
             self._send(done)
             self._shot = shot
             return picture
-        raise Unavailable(code, why)
+        raise Unavailable(code, "; ".join(why[1:] or why))
 
     def _encode(self, picture: Picture) -> None:
         with self._news:

@@ -45,8 +45,8 @@ const NOTES: PcWindow = {
 };
 const POSTER = { path: '/p.jpg', from: { x: 0, y: 0, width: 160, height: 100 } };
 const now = () => useView.getState();
-const opened = (view: number) => mockNative.hear(JSON.stringify({
-  t: 'view.opened', view, w: 1080, h: 2400, context: 'other', input: 'touch', resizable: true, secure: false }));
+const opened = (view: number, input = now().mode.input) => mockNative.hear(JSON.stringify({
+  t: 'view.opened', view, w: 1080, h: 2400, context: 'other', input, resizable: true, secure: false }));
 const closed = (view: number, code: string) => mockNative.hear(JSON.stringify({ t: 'view.closed', view, code }));
 
 /** As the PC does it: the word first, then the number as the answer to the question. */
@@ -83,8 +83,8 @@ afterEach(() => {
 test('a picture is asked for in the size of the glass and lives once the PC has answered', async () => {
   await look(7);
   expect(mockNative.asked).toEqual([['view.open', {
-    kind: 'window', id: 'w1a', w: 1080, h: 2400, density: expect.any(Number), mobile: true }]]);
-  expect(now()).toMatchObject({ step: 'live', opened: { view: 7, input: 'touch' }, hasFrame: false });
+    kind: 'window', id: 'w1a', w: 1080, h: 2400, density: expect.any(Number), mobile: false }]]);
+  expect(now()).toMatchObject({ step: 'live', opened: { view: 7, input: 'mouse' }, hasFrame: false });
 });
 
 test('the whole screen keeps its own shape', () => {
@@ -179,9 +179,13 @@ const looked = (window: PcWindow) => {
   return mode;
 };
 
-test('in the shape of the phone a finger is a finger, anywhere else a mouse', () => {
-  expect(looked(NOTES)).toEqual({ mobile: true, input: 'touch' });
+test('a window keeps its shape until the user wants the phone\'s, and there a finger is a finger', async () => {
+  expect(looked(NOTES)).toEqual({ mobile: false, input: 'mouse' });
   expect(looked(FILM)).toEqual({ mobile: false, input: 'mouse' });
+  await look(7);
+  setViewMode({ mobile: true });
+  closeView();
+  expect(looked(NOTES)).toEqual({ mobile: true, input: 'touch' });
 });
 
 test('what was chosen for a program counts the next time, also after a new start', async () => {
@@ -199,12 +203,12 @@ test('what was chosen for a program counts the next time, also after a new start
   expect(looked(NOTES)).toEqual({ mobile: false, input: 'touch' });
   mockStored.set('views.v1', '{"Notep');
   hydrateViews();
-  expect(looked(NOTES)).toEqual({ mobile: true, input: 'touch' });
+  expect(looked(NOTES)).toEqual({ mobile: false, input: 'mouse' });
 });
 
 test('the PC hears of a choice that is not the usual one, and of one made while it was busy', async () => {
   showView(NOTES, null);
-  setViewMode({ input: 'mouse' });
+  setViewMode({ mobile: true, input: 'mouse' });
   void openView(1080, 2400);
   setViewMode({ mobile: false });
   expect(mockNative.sent).toEqual([]);
@@ -216,12 +220,12 @@ test('the PC hears of a choice that is not the usual one, and of one made while 
 test('a hundred programs are remembered, the longest unused goes first', () => {
   for (let number = 0; number < 101; number++) {
     showView({ ...NOTES, app: `App ${number}` }, null);
-    setViewMode({ input: 'mouse' });
+    setViewMode({ input: 'touch' });
     closeView();
   }
-  expect(looked({ ...NOTES, app: 'App 0' }).input).toBe('touch');
-  expect(looked({ ...NOTES, app: 'App 1' }).input).toBe('mouse');
-  expect(looked({ ...NOTES, app: 'App 100' }).input).toBe('mouse');
+  expect(looked({ ...NOTES, app: 'App 0' }).input).toBe('mouse');
+  expect(looked({ ...NOTES, app: 'App 1' }).input).toBe('touch');
+  expect(looked({ ...NOTES, app: 'App 100' }).input).toBe('touch');
 });
 
 test('all of a picture is shown, at the top of a phone that stands', () => {

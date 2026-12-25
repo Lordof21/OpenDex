@@ -8,7 +8,7 @@ import { Slider } from '../ui/parts';
 import { Txt } from '../ui/Txt';
 
 /**
- * Only in development builds: the pad's two speeds, and two ways to keep the app busy while a finger moves. The words
+ * Only in development builds, and only with EXPO_PUBLIC_TRIAL=1: the pad's two speeds, and two ways to keep the app busy while a finger moves. The words
  * are not translated, nobody but us sees them.
  */
 export function TrialBar() {

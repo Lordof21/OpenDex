@@ -97,6 +97,7 @@ class View:
         self._fits = False                     # the window has the shape that the phone wants
         self._popup = False                    # a menu lies over the window
         self._shape: Rect | None = None        # of the window in the present picture
+        self._is_place = False                 # the picture does not follow the window
         self._frame = 0
         self._rects: dict[int, Rect] = {}      # of the last frames
         self.task = asyncio.create_task(self._run())
@@ -180,6 +181,7 @@ class View:
             try:
                 opened = await chain.open(source, wish, self._live.family)
                 self._live.family = opened.family
+                self._is_place = opened.is_place
                 self._chain = chain
                 self._say_opened(opened)
                 if not self._again:
@@ -309,8 +311,9 @@ class View:
                 return
             same = same + 1 if glance.rect == before else 0
             before = glance.rect
-            has_new_size = _size(glance.rect) != _size(self._shape) and same >= SETTLED
-            if has_new_size or glance.has_popup != self._popup:
+            fits = (glance.rect == self._shape if self._is_place
+                    else _size(glance.rect) == _size(self._shape))
+            if (not fits and same >= SETTLED) or glance.has_popup != self._popup:
                 self._popup = glance.has_popup
                 await self._start_over()
 

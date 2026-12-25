@@ -70,8 +70,9 @@ async def test_the_list_comes_first_and_the_pictures_after_it(pc: Pc, phone: Pho
         {"id": "w2b", "title": "Film - Netflix", "app": "Microsoft Edge", "context": "browser",
          "min": False, "protected": True, "resizable": False},
     ]
-    assert await pictures(phone, 3) == {
-        "win:screen": b"still", "win:w1a": b"still", "icon:w2b": b"icon"}
+    assert await pictures(phone, 4) == {
+        "win:screen": b"still", "win:w1a": b"still", "icon:w1a": b"icon",
+        "icon:w2b": b"icon"}
     assert ("still", None, 300) in pc.shell.asked
 
 

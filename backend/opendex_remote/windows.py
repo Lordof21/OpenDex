@@ -30,6 +30,8 @@ _TOOLTIPS = frozenset(("tooltips_class32", "SysShadow", "MozillaDropShadowWindow
 _CLOAKED, _FRAME_BOUNDS = 14, 9        # DWMWA_…
 _CLOSE = 0x0010
 _DESKTOP = frozenset(("Progman", "WorkerW"))
+# Menus and flyouts that Windows itself calls "PopupHost": they are gone before anybody taps them.
+_POPUPS = frozenset(("Xaml_WindowedPopupClass", "Microsoft.UI.Content.PopupWindowSiteBridge"))
 _STORE_FRAME, _STORE_APP = "ApplicationFrameWindow", "Windows.UI.Core.CoreWindow"
 
 
@@ -254,7 +256,7 @@ class WindowsShell:
             return None
         kind = self._kind(handle)
         style = user32.GetWindowLongW(handle, _STYLE)
-        if kind in _DESKTOP or user32.GetWindowLongW(handle, _EX_STYLE) & _TOOL_WINDOW:
+        if kind in _DESKTOP | _POPUPS or user32.GetWindowLongW(handle, _EX_STYLE) & _TOOL_WINDOW:
             return None
         pid = self._pid(handle, kind)
         if pid == os.getpid():

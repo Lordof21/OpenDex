@@ -169,10 +169,13 @@ export function hydrateViews(): void {
   }
 }
 
-/** In the phone's own shape a finger is a finger, and anywhere else a mouse, unless the user wants it otherwise. */
+/**
+ * A window stays as it is on the PC until the user asks for the phone's shape. There a finger is a finger, and anywhere else a
+ * mouse, unless the user wants it otherwise.
+ */
 function modeOf({ app, resizable }: PcWindow): Mode {
   const chosen = choices.get(app);
-  const mobile = resizable && (chosen?.mobile ?? true);
+  const mobile = resizable && (chosen?.mobile ?? false);
   return { mobile, input: chosen?.input ?? (mobile ? 'touch' : 'mouse') };
 }
 

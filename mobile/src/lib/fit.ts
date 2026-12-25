@@ -8,7 +8,14 @@ export function inside(ratio: number, { x, y, width, height }: Place): Place {
   return { x: x + (width - wide) / 2, y: y + (height - high) / 2, width: wide, height: high };
 }
 
-/** The same on the glass, as PicturePlace.java does it: at the top of a phone that stands, above the hand. */
+/** The whole of a picture of which a box shows the middle. */
+export function around(ratio: number, { x, y, width, height }: Place): Place {
+  const wide = Math.max(width, height * ratio);
+  const high = wide / ratio;
+  return { x: x + (width - wide) / 2, y: y + (height - high) / 2, width: wide, height: high };
+}
+
+/** All of it on the glass, as PicturePlace.java does it: at the top of a phone that stands, above the hand. */
 export function onGlass(ratio: number, area: Place): Place {
   const place = inside(ratio, area);
   return area.height > area.width ? { ...place, y: area.y } : place;
