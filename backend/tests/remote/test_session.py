@@ -12,6 +12,7 @@ from remote_fakes import Pc, PhoneEnd
 
 from opendex_remote import local_api, protocol, store
 from opendex_remote.protocol import Problem
+from opendex_remote.session import Session
 
 ONE = "0" * 15 + "1"
 TOKEN = "an-api-token-of-this-user"
@@ -133,6 +134,87 @@ async def test_a_pairing_that_cannot_be_written_does_not_count(
                                control=True)
     assert result["code"] == "write_failed"
     assert (await backend.data("status"))["phones"] == []
+
+
+# --- what a phone may do ---
+
+DOCS = Path(__file__).resolve().parents[3] / "docs"
+EXAMPLES = json.loads((DOCS / "phone_app_vectors.json").read_text(encoding="utf-8"))
+# One correct example of every message that a connected phone may send.
+SAID = {
+    example["json"]["t"]: example["json"]
+    for example in EXAMPLES["vectors"]
+    if example["dir"] == "up" and example["channel"] == "control" and "error" not in example
+    and not example.get("greeting") and "json" in example and example["json"]["t"] != "bye"
+}
+# Written down here a second time, by hand: a new message has to be put into one of the three.
+ALWAYS = {"ping", "surface", "file.cancel"}
+WITH_PERMISSION = {
+    "volume", "power", "devret.list", "devret.move", "go", "file.offer", "opendex.start",
+    "update.ask",
+}
+ON_AN_OPEN_PC = {
+    "press", "end", "swipe", "switcher", "launcher", "key", "text", "file.show",
+}
+
+
+async def everything(pc: Pc, phone: PhoneEnd) -> dict[str, str]:
+    """Sends all of it. Returns the names of what was refused, each with the reason."""
+    asked, refused, is_through = {}, {}, False
+    for number, (name, message) in enumerate(SAID.items()):
+        fields = {key: value for key, value in message.items() if key != "t"}
+        if "rid" in fields:
+            fields["rid"] = number
+            asked[number] = name
+        phone.tell(name, **fields)
+    phone.motion(0, 1, 0, 1_000, 0)
+    phone.tell("ping", n=99)
+    while not is_through or asked:             # some answers take longer than the last message
+        heard = await phone.hear()
+        assert heard is not None
+        is_through = is_through or heard["t"] == "pong" and heard["n"] == 99
+        if heard["t"] == "result":
+            name = asked.pop(heard["rid"])
+            if not heard["ok"]:
+                refused[name] = heard["code"]
+        elif heard["t"] == "file.state":
+            refused["file.offer"] = heard["code"]
+    return refused
+
+
+@pytest.fixture
+async def session(pc: Pc, phone: PhoneEnd, monkeypatch: pytest.MonkeyPatch) -> Session:
+    monkeypatch.setattr(pc.remote, "open_opendex", lambda *_: None)
+    return pc.remote._sessions["1" * 16]
+
+
+async def test_every_message_has_its_place(session: Session) -> None:
+    known = session._handlers.keys() | session._works.keys()
+    assert known - {"bye"} == ALWAYS | WITH_PERMISSION | ON_AN_OPEN_PC
+    assert SAID.keys() >= known - {"bye"}
+
+
+async def test_without_the_permission_nothing_happens(
+    pc: Pc, phone: PhoneEnd, session: Session,
+) -> None:
+    await pc.remote.set_control(session.phone, False)
+    refused = await everything(pc, phone)
+    answered = {name for name in WITH_PERMISSION | ON_AN_OPEN_PC if "rid" in SAID[name]}
+    assert refused == dict.fromkeys(answered | {"file.offer"}, "permission_off")
+    assert pc.win.events == [] and pc.sources.wishes == [] and pc.switch.done == []
+    assert pc.explorer.shown == []
+
+
+async def test_behind_the_lock_the_mouse_and_the_keyboard_are_dead(
+    pc: Pc, phone: PhoneEnd, session: Session,
+) -> None:
+    pc.win.is_open = False
+    await phone.state(lock=pc.desk.locked_by)
+    refused = await everything(pc, phone)
+    assert refused["file.show"] == "pc_locked"
+    assert "pc_locked" not in {refused.get(name) for name in WITH_PERMISSION}
+    assert pc.win.events == []
+    assert pc.sources.wishes != [], "the volume does no harm there"
 
 
 # --- a connected phone ---
