@@ -174,6 +174,30 @@ export class WindowTouchSocket {
     ws.send(JSON.stringify({ type: 'hover', x, y }));
   }
 
+  /** Quietly, like a hover: news that cannot go now is worth nothing a moment later. */
+  _tell(message) {
+    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(message));
+  }
+
+  /** The mouse pointer is over this window's picture, at (x, y); `scale`: phone pixels in one CSS pixel. The touchpad of the phone app
+   *  puts its fingers there (backend app/input/pad_hand.py). */
+  aim(x, y, scale) {
+    this._tell({ type: 'aim', x, y, s: scale });
+  }
+
+  aimOff() {
+    this._tell({ type: 'aim_off' });
+  }
+
+  /** A pinch around (x, y). `log`: the logarithm of how much larger, since pinch number `gesture` began. The backend holds the fingers. */
+  pinch(gesture, x, y, scale, log) {
+    this._send({ type: 'pinch', g: gesture, x, y, s: scale, log });
+  }
+
+  pinchEnd() {
+    this._tell({ type: 'pinch_end' });
+  }
+
   scroll(x, y, hscroll, vscroll) {
     this._send({ type: 'scroll', x, y, hscroll, vscroll });
   }

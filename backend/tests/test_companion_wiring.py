@@ -167,7 +167,9 @@ def test_nonsense_is_refused_before_it_gets_anywhere(api, method, path, body):
 def test_a_phone_is_paired_by_qr(api):
     api.ctx.remote_client.pair_by_qr = AsyncMock(return_value={"url": "opendex://pair?d=e30", "seconds": 120})
     assert api.http.post("/api/companion/qr").json() == {"url": "opendex://pair?d=e30", "seconds": 120}
-    assert api.http.post("/api/companion/qr/answer", json={"accept": True}).status_code == 204
-    api.ctx.remote_client.call.assert_awaited_once_with("pair.qr_answer", accept=True)
+    api.ctx.remote_client.call.return_value = {"tries": 2}
+    assert api.http.post("/api/companion/qr/answer", json={"accept": True}).status_code == 422     # not without the number
+    assert api.http.post("/api/companion/qr/answer", json={"accept": True, "number": "0482"}).json() == {"tries": 2}
+    api.ctx.remote_client.call.assert_awaited_once_with("pair.qr_answer", accept=True, number="0482")
     api.ctx.remote_client.pair_by_qr.side_effect = RemoteError("no_network")
     assert api.http.post("/api/companion/qr").json()["code"] == "no_network"

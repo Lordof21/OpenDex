@@ -136,13 +136,13 @@ async def test_the_first_phone_can_come_by_qr(pc, client):
     phone = await pc.stranger(PHONE, b"\2" * 32)
     pairing = asyncio.create_task(phone.pair(code["url"]))
     await _until(lambda: any(seen))
-    await client.call("pair.qr_answer", accept=True)
-    digits, answer = await pairing
-    assert seen[-1] is None or seen[-1] == {"code": digits, "model": "Phone X"}
+    assert await client.call("pair.qr_answer", accept=True, number=phone.number(code["url"])) == {"tries": None}
+    answer = await pairing
+    assert seen[-1] is None or seen[-1] == {"model": "Phone X", "known": False}
     assert answer["ok"]
     await _until(lambda: client.status["phones"] and client.status["pairing"] is None)
     with pytest.raises(RemoteError, match="pair_closed"):
-        await client.call("pair.qr_answer", accept=True)
+        await client.call("pair.qr_answer", accept=True, number="0000")
 
 
 async def test_what_the_user_chose_on_the_phone_arrives(pc, client):

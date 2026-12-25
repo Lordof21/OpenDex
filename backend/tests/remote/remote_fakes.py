@@ -637,15 +637,22 @@ class WifiEnd(PhoneEnd):
         self.tell("auth", proof="")
         return await self.hear()
 
-    async def pair(self, url: str, **changes: Any) -> tuple[str, dict[str, Any] | None]:
-        """What a phone does with a QR code: its four digits and the PC's answer to them."""
+    def number(self, url: str) -> str:
+        """The four digits that this phone shows for a QR code."""
+        return qr.digits(self._code(url), self.id, self._pc)
+
+    @staticmethod
+    def _code(url: str) -> bytes:
         text = url.removeprefix("opendex://pair?d=")
-        code = bytes.fromhex(json.loads(base64.urlsafe_b64decode(text + "=="))["code"])
-        answer = await self.connect(**{
+        return bytes.fromhex(json.loads(base64.urlsafe_b64decode(text + "=="))["code"])
+
+    async def pair(self, url: str, **changes: Any) -> dict[str, Any] | None:
+        """What a phone does with a QR code, and the PC's answer."""
+        code = self._code(url)
+        return await self.connect(**{
             "ch": "pair", "endpoint": self.id, "model": "Phone X",
             "code_proof": qr.proof(code, self.id, self._pc), **changes,
         })
-        return qr.digits(code, self.id, self._pc), answer
 
     def wave(self, kind: int, body: bytes) -> None:
         self.connection.send_datagram(bytes([kind]) + body)

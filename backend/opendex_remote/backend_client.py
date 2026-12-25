@@ -27,7 +27,7 @@ from .protocol import Problem
 log = logging.getLogger(__name__)
 
 URL = "http://127.0.0.1:8710"
-EVENTS_URL = "ws://127.0.0.1:8710/ws/events"
+LINES_URL = "ws://127.0.0.1:8710"
 EVENT_LIMIT = 8 * 1024 * 1024                  # a notification may carry its picture
 WATCH_S = 5
 READ_S = 5.0
@@ -52,11 +52,16 @@ class Listener(Protocol):
 Events = Callable[[str], AbstractAsyncContextManager[AsyncIterable[str | bytes]]]
 
 
-def _events(token: str) -> AbstractAsyncContextManager[AsyncIterable[str | bytes]]:
+def _line(token: str, path: str) -> Any:
     return connect(
-        EVENTS_URL, additional_headers={"Authorization": f"Bearer {token}"}, proxy=None,
+        LINES_URL + path, additional_headers={"Authorization": f"Bearer {token}"}, proxy=None,
         compression=None, open_timeout=READ_S, max_size=EVENT_LIMIT,
     )
+
+
+def _events(token: str) -> AbstractAsyncContextManager[AsyncIterable[str | bytes]]:
+    line: AbstractAsyncContextManager[AsyncIterable[str | bytes]] = _line(token, "/ws/events")
+    return line
 
 
 class Backend:
@@ -119,6 +124,12 @@ class Backend:
         finally:
             for listener in self.listeners:
                 listener.left()
+
+    def line(self, path: str) -> Any:
+        """One of the backend's channels, to be entered. Raises OSError while there is no backend."""
+        if self._token is None:
+            raise OSError("no backend")
+        return _line(self._token, path)
 
     async def _prove(self) -> bool:
         """Also the sign of life."""

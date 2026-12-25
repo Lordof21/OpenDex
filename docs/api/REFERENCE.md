@@ -1535,7 +1535,7 @@ OpenDeX's own, optional phone app: whether it is installed and fits, installing 
 | `POST` | `/companion/remove` | Uninstalls the app and ends its pairing. | token |  |
 | `PUT` | `/companion/answer` | Answer | token |  |
 | `POST` | `/companion/qr` | A new QR code for a phone without adb. The phone that reads it shows up as `pairing` in the status. | token |  |
-| `POST` | `/companion/qr/answer` | Pairs the waiting phone, or ends the code and turns the phone away. | token |  |
+| `POST` | `/companion/qr/answer` | Pairs the waiting phone when `number` is what that phone shows, or ends the code and turns the phone away. | token |  |
 | `PUT` | `/companion/permission` | Whether the phone may act on this PC. Counts at once, also for a button that it holds down. | token |  |
 | `PUT` | `/companion/reply-access` | Whether the app may answer notifications. Android calls this notification access, and it covers all of them. | token |  |
 | `POST` | `/companion/pick` | Opens the camera or the picker on the phone. What the user chooses comes to this PC and is named in a `phon… | token |  |
@@ -1604,7 +1604,7 @@ A new QR code for a phone without adb. The phone that reads it shows up as `pair
 
 ### `POST /companion/qr/answer`
 
-Pairs the waiting phone, or ends the code and turns the phone away.
+Pairs the waiting phone when `number` is what that phone shows, or ends the code and turns the phone away.
 
 *token required*
 
@@ -1613,8 +1613,9 @@ Pairs the waiting phone, or ends the code and turns the phone away.
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `accept` | boolean | yes |  |
+| `number` | string (pattern) (nullable) | no | The four digits on the phone; needed to accept |
 
-**Responses:** `204` Successful Response · `422` Validation Error · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
+**Responses:** `200` Successful Response · `422` Validation Error · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
 
 ### `PUT /companion/permission`
 

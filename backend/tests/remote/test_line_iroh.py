@@ -10,6 +10,7 @@ import pytest
 from remote_fakes import Pc
 
 from opendex_remote import protocol, qr
+from opendex_remote.protocol import Problem
 from opendex_remote.store import Store, new_phone
 
 STRANGER = b"\2" * 32
@@ -93,13 +94,14 @@ def test_both_ends_are_the_same_iroh() -> None:
 
 async def test_a_qr_pairing(pc: Pc) -> None:
     phone = await pc.stranger("ab" * 8, STRANGER)
-    pairing = asyncio.create_task(phone.pair(pc.remote.qr.open()))
+    url = pc.remote.qr.open()
+    pairing = asyncio.create_task(phone.pair(url))
     await pc.until(lambda: pc.remote.qr.asked() is not None)
     asked = pc.remote.status()["pairing"]
     assert pc.store.all() == []                # nothing before the person agrees
-    assert pc.remote.qr.answer(accept=True)
-    digits, answer = await pairing
-    assert asked == {"code": digits, "model": "Phone X"}
+    assert pc.remote.qr.accept(phone.number(url)) is None
+    answer = await pairing
+    assert asked == {"model": "Phone X", "known": False}
     assert answer is not None and answer["ok"]
     stored = pc.store.all()[0]
     assert answer["data"]["link_key"] == stored.key.hex() and stored.endpoint == phone.id
@@ -109,16 +111,57 @@ async def test_a_qr_pairing(pc: Pc) -> None:
     assert ready is not None and ready["t"] == "ready"
 
 
+async def test_a_phone_that_pairs_again_stays_the_same_phone(pc: Pc) -> None:
+    phone = await pc.wifi()
+    before = pc.store.all()[0]
+    await pc.store.recognize(before, "A1")
+    await pc.remote.set_control(before, False)
+    url = pc.remote.qr.open()
+    pairing = asyncio.create_task(phone.pair(url))
+    await pc.until(lambda: pc.remote.qr.asked() is not None)
+    assert pc.remote.qr.asked()["known"]
+    pc.remote.qr.accept(phone.number(url))
+    await pairing
+    [after] = pc.store.all()
+    assert after.key != before.key
+    assert (after.android_id, after.control) == ("A1", False)
+
+
+async def test_a_number_alone_inherits_nothing(pc: Pc) -> None:
+    await pc.wifi()
+    before = pc.store.all()[0]
+    await pc.store.recognize(before, "A1")
+    other = await pc.stranger(before.id, STRANGER)
+    url = pc.remote.qr.open()
+    pairing = asyncio.create_task(other.pair(url))
+    await pc.until(lambda: pc.remote.qr.asked() is not None)
+    assert not pc.remote.qr.asked()["known"]
+    pc.remote.qr.accept(other.number(url))
+    await pairing
+    assert all(one.android_id != "A1" for one in pc.store.all() if one.endpoint == other.id)
+
+
 async def closed(pairing: asyncio.Task[object]) -> bool:
-    answer = (await pairing)[1]                # type: ignore[index]
+    answer = await pairing
     return bool(answer == {"t": "refused", "code": "pair_closed"})
+
+
+async def test_three_wrong_numbers_end_the_pairing(pc: Pc) -> None:
+    phone = await pc.stranger("ab" * 8, STRANGER)
+    url = pc.remote.qr.open()
+    pairing = asyncio.create_task(phone.pair(url))
+    await pc.until(lambda: pc.remote.qr.asked() is not None)
+    wrong = f"{(int(phone.number(url)) + 1) % 10_000:04}"
+    assert [pc.remote.qr.accept(wrong) for _ in range(3)] == [2, 1, 0]
+    assert await closed(pairing) and pc.store.all() == []
 
 
 async def test_a_no_ends_the_pairing(pc: Pc) -> None:
     phone = await pc.stranger("ab" * 8, STRANGER)
-    pairing = asyncio.create_task(phone.pair(pc.remote.qr.open()))
+    url = pc.remote.qr.open()
+    pairing = asyncio.create_task(phone.pair(url))
     await pc.until(lambda: pc.remote.qr.asked() is not None)
-    pc.remote.qr.answer(accept=False)
+    pc.remote.qr.refuse()
     assert await closed(pairing) and pc.store.all() == []
     await pc.until(pc.remote.over.is_set)
 
@@ -129,7 +172,7 @@ async def test_a_wrong_proof_uses_the_code_up(pc: Pc) -> None:
     assert await closed(asyncio.create_task(guess.pair(url, code_proof="0" * 64)))
     assert not pc.remote.qr.is_open
     late = await pc.stranger("ab" * 8, STRANGER)
-    assert (await late.pair(url))[1] is None
+    assert await late.pair(url) is None
 
 
 async def test_a_code_works_for_two_minutes_and_a_new_one_ends_it(
@@ -146,9 +189,12 @@ async def test_a_code_works_for_two_minutes_and_a_new_one_ends_it(
 
 async def test_a_phone_that_walks_away_takes_the_question_along(pc: Pc) -> None:
     phone = await pc.stranger("ab" * 8, STRANGER)
-    pairing = asyncio.create_task(phone.pair(pc.remote.qr.open()))
+    url = pc.remote.qr.open()
+    pairing = asyncio.create_task(phone.pair(url))
     await pc.until(lambda: pc.remote.qr.asked() is not None)
     phone.connection.close(0, b"")
     await pc.until(lambda: pc.remote.qr.asked() is None)
-    assert not pc.remote.qr.answer(accept=True) and pc.store.all() == []
+    with pytest.raises(Problem, match="pair_closed"):
+        pc.remote.qr.accept("0000")
+    assert pc.store.all() == []
     await pairing

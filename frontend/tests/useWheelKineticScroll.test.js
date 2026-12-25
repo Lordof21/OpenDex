@@ -18,6 +18,8 @@ describe('useWheelKineticScroll — Touch resistance & Momentum cancellation', (
         move: vi.fn(),
         up: vi.fn(),
         releaseAll: vi.fn(),
+        pinch: vi.fn(),
+        pinchEnd: vi.fn(),
       },
     };
     getDeviceCoords = vi.fn(() => ({ x: 100, y: 200 }));
@@ -120,29 +122,19 @@ describe('useWheelKineticScroll — Touch resistance & Momentum cancellation', (
     pinchStart.deltaY = -25;
     canvas.dispatchEvent(pinchStart);
 
-    // Should inject down for finger 0 and finger 1
-    expect(touchRef.current.down).toHaveBeenCalledTimes(2);
-    expect(touchRef.current.down).toHaveBeenNthCalledWith(1, expect.any(Number), expect.any(Number), 0);
-    expect(touchRef.current.down).toHaveBeenNthCalledWith(2, expect.any(Number), expect.any(Number), 1);
-
-    // Subsequent continuous pinch motion
     const pinchMove = new Event('wheel', { bubbles: true, cancelable: true });
     pinchMove.ctrlKey = true;
     pinchMove.deltaX = 0;
-    pinchMove.deltaY = -30;
+    pinchMove.deltaY = -10;
     canvas.dispatchEvent(pinchMove);
 
-    // Both pinch events move both fingers (2 fingers * 2 events = 4 move calls)
-    expect(touchRef.current.move).toHaveBeenCalledTimes(4);
-    expect(touchRef.current.move).toHaveBeenNthCalledWith(1, expect.any(Number), expect.any(Number), 0);
-    expect(touchRef.current.move).toHaveBeenNthCalledWith(2, expect.any(Number), expect.any(Number), 1);
-
-    // After debounce timeout, fingers should be lifted cleanly
+    // One pinch with its whole way; the backend holds the fingers. A notch of a real wheel (-25 at most counts) does not leap.
+    const [first, second] = touchRef.current.pinch.mock.calls;
+    expect([first[0], first[1], first[2]]).toEqual([second[0], 100, 200]);
+    expect([first[4], second[4]]).toEqual([0.25, 0.35]);
+    expect(touchRef.current.pinchEnd).not.toHaveBeenCalled();
     vi.advanceTimersByTime(150);
-    expect(touchRef.current.up).toHaveBeenCalledTimes(2);
-    expect(touchRef.current.up).toHaveBeenNthCalledWith(1, expect.any(Number), expect.any(Number), 1);
-    expect(touchRef.current.up).toHaveBeenNthCalledWith(2, expect.any(Number), expect.any(Number), 0);
-    expect(touchRef.current.releaseAll).toHaveBeenCalled();
+    expect(touchRef.current.pinchEnd).toHaveBeenCalledTimes(1);
 
     vi.useRealTimers();
   });
@@ -167,47 +159,19 @@ describe('useWheelKineticScroll — Touch resistance & Momentum cancellation', (
 
     // Immediate direct scroll injection
     expect(touchRef.current.scroll).toHaveBeenCalledWith(100, 200, expect.any(Number), expect.any(Number));
+
+    // The stroke gets fast: a step as large as a wheel's is still the touchpad, and is not cut down.
+    const fast = new Event('wheel', { bubbles: true, cancelable: true });
+    Object.assign(fast, { deltaMode: 0, deltaX: 0, deltaY: 200 });
+    canvas.dispatchEvent(fast);
+    expect(touchRef.current.scroll).toHaveBeenCalledTimes(2);
+    const [[, , , slow], [, , , quick]] = touchRef.current.scroll.mock.calls;
+    expect(quick / slow).toBeCloseTo(200 / 8.5, 3);
   });
 });
 
 
 // ── Ctrl + tekerlek: fare ucunda yakınlaştırma / uzaklaştırma (oyun kipi dışında) ───────────────────────────────────────────────
-import { pinchFingers } from '../src/window/useWheelKineticScroll.js';
-
-describe('pinchFingers — iki parmak odak noktasının (fare ucunun) çevresine dizilir', () => {
-  const mid = ({ f0, f1 }) => ({ x: (f0.x + f1.x) / 2, y: (f0.y + f1.y) / 2 });
-  const dist = ({ f0, f1 }) => Math.hypot(f1.x - f0.x, f1.y - f0.y);
-
-  it('ortada: orta noktası tam fare ucudur', () => {
-    const pair = pinchFingers(500, 400, 200, 1920, 1080);
-    expect(mid(pair)).toEqual({ x: 500, y: 400 });
-  });
-
-  it('kenarda: çift BİRLİKTE içeri kayar, aralarındaki mesafe değişmez (parmak tek başına kırpılırsa mesafe değişir = istenmeyen zoom)', () => {
-    const open = pinchFingers(500, 400, 200, 1920, 1080);
-    for (const [cx, cy] of [[10, 400], [1915, 400], [500, 5], [500, 1078], [0, 0], [1920, 1080]]) {
-      const pair = pinchFingers(cx, cy, 200, 1920, 1080);
-      expect(dist(pair)).toBeCloseTo(dist(open), 6);
-      for (const f of [pair.f0, pair.f1]) {
-        expect(f.x).toBeGreaterThanOrEqual(0);
-        expect(f.x).toBeLessThanOrEqual(1920);
-        expect(f.y).toBeGreaterThanOrEqual(0);
-        expect(f.y).toBeLessThanOrEqual(1080);
-      }
-    }
-  });
-
-  it('ekrandan büyük açıklıkta bile ekran dışına parmak konmaz', () => {
-    const pair = pinchFingers(100, 100, 5000, 400, 300);
-    for (const f of [pair.f0, pair.f1]) {
-      expect(f.x).toBeGreaterThanOrEqual(0);
-      expect(f.x).toBeLessThanOrEqual(400);
-      expect(f.y).toBeGreaterThanOrEqual(0);
-      expect(f.y).toBeLessThanOrEqual(300);
-    }
-  });
-});
-
 describe('useWheelKineticScroll — Ctrl + tekerlek', () => {
   let canvas;
   let touchRef;
@@ -215,7 +179,7 @@ describe('useWheelKineticScroll — Ctrl + tekerlek', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     canvas = document.createElement('canvas');
-    touchRef = { current: { scroll: vi.fn(), down: vi.fn(), move: vi.fn(), up: vi.fn(), releaseAll: vi.fn() } };
+    touchRef = { current: { scroll: vi.fn(), down: vi.fn(), move: vi.fn(), up: vi.fn(), releaseAll: vi.fn(), pinch: vi.fn(), pinchEnd: vi.fn() } };
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -232,21 +196,10 @@ describe('useWheelKineticScroll — Ctrl + tekerlek', () => {
       canvasRef: { current: canvas }, touchRef, getDeviceCoords: coords, backTargetId: 'w', active: true, deviceH: 1080, deviceW: 1920, ...extra,
     }));
 
-  it('yakınlaştırmanın odağı fare ucudur: parmakların orta noktası farenin kendisi, gecikmeden', () => {
-    let pointer = { x: 800, y: 500 };
-    mount({}, () => pointer);
-    wheel();
-    pointer = { x: 1000, y: 620 };                       // fare gesture sürerken gitti
-    wheel({ deltaY: -30 });
-    const [f0, f1] = [touchRef.current.move.mock.calls.at(-2), touchRef.current.move.mock.calls.at(-1)];
-    expect({ x: (f0[0] + f1[0]) / 2, y: (f0[1] + f1[1]) / 2 }).toEqual({ x: 1000, y: 620 });
-  });
-
   it('oyun kipinde Ctrl + tekerlek yakınlaştırmaz: parmak basılmaz, tekerlek normal kaydırma olur', () => {
     mount({ shouldSkipPinch: () => true });
     const e = wheel({ deltaY: 100 });
-    expect(touchRef.current.down).not.toHaveBeenCalled();
-    expect(touchRef.current.move).not.toHaveBeenCalled();
+    expect(touchRef.current.pinch).not.toHaveBeenCalled();
     expect(touchRef.current.scroll).toHaveBeenCalled();
     expect(e.defaultPrevented).toBe(true);                // sayfa/arayüz yakınlaşması da tetiklenmez
   });
@@ -254,6 +207,6 @@ describe('useWheelKineticScroll — Ctrl + tekerlek', () => {
   it('oyun kipi kapalıyken (varsayılan) yakınlaştırır', () => {
     mount({ shouldSkipPinch: () => false });
     wheel();
-    expect(touchRef.current.down).toHaveBeenCalledTimes(2);
+    expect(touchRef.current.pinch).toHaveBeenCalledWith(expect.any(Number), 800, 500, expect.any(Number), 0.25);
   });
 });

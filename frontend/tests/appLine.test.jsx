@@ -115,14 +115,29 @@ describe('what is on the screen', () => {
     expect(api.post).toHaveBeenCalledWith('/api/device/app-line', { android_id: 'A1' });
   });
 
-  it('the four digits are answered in place', async () => {
-    api.post.mockImplementation((path) => Promise.resolve(path === '/api/companion/qr' ? { url: 'opendex://pair?d=x', seconds: 120 } : {}));
-    useCompanionStore.setState({ status: { supported: true, phones: [], pairing: { code: '0427', model: 'Phone' } } });
+  it('the four digits are typed in place', async () => {
+    api.post.mockImplementation((path) => Promise.resolve(path === '/api/companion/qr' ? { url: 'opendex://pair?d=x', seconds: 120 } : { tries: null }));
+    useCompanionStore.setState({ status: { supported: true, phones: [], pairing: { model: 'Phone' } } });
     render(<AppMethod />);
-    expect(screen.getByText('0427')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Telefondaki sayı'), { target: { value: '0427' } });
     fireEvent.click(screen.getByRole('button', { name: 'Onayla' }));
     expect(await screen.findByText('Telefon eklendi')).toBeTruthy();
-    expect(api.post).toHaveBeenCalledWith('/api/companion/qr/answer', { accept: true });
+    expect(api.post).toHaveBeenCalledWith('/api/companion/qr/answer', { accept: true, number: '0427' });
+  });
+
+  it('a connected phone is asked before there is a code', async () => {
+    api.post.mockResolvedValue({ url: 'opendex://pair?d=x', seconds: 120 });
+    useSystemStore.setState({ devices: [{ ...phone(APP), is_active: true }] });
+    render(<AppMethod />);
+    expect(screen.getByText('Bağlısın. Yeniden bağlanmak ister misin?')).toBeTruthy();
+    expect(screen.queryByAltText('Eşleme için QR kodu')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Yeniden bağlan' }));
+    expect(await screen.findByAltText('Eşleme için QR kodu')).toBeTruthy();
+    act(() => useCompanionStore.setState({ status: { ...status(), pairing: { model: 'Phone', known: true } } }));
+    expect(screen.getByText('Bu telefon zaten ekli. Yeniden bağlamak ister misin?')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Telefondaki sayı'), { target: { value: '0427' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Onayla' }));
+    expect(await screen.findByText('Yeniden bağlandı')).toBeTruthy();
   });
 
   it('an old pairing without a phone does not stand beside the real one', () => {

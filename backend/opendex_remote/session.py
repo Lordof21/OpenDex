@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 from . import protocol
 from .keyboard import Keyboard
 from .live import Ask
-from .pointer import ZOOM, Pointer
+from .pointer import SCROLL, ZOOM, Pointer
 from .protocol import Beat, Motion, Problem, Touch
 from .sources import NOTHING, stamped
 from .touch import Touchscreen
@@ -31,6 +31,7 @@ ZOOMING, SWITCHING, TOUCHING = "zoom", "switcher", "touch"
 SETTLE_S = 0.12                                # a click opens a page or moves the text cursor
 ARROW_S = 0.03                                 # between two arrow keys for a player
 MOST_MESSAGES, MOST_REQUESTS = 1_000, 200      # in one second
+LET_GO = 2**63                                 # beyond every number of a packet
 
 # They act on the PC, so they pass both gates: the phone's permission and an open lock.
 GATED = frozenset((
@@ -49,8 +50,12 @@ SENT_AGAIN = frozenset(("permission_off", "pc_locked", "hash_mismatch"))
 # What Windows' own touchpads do. The desktops move with the fingers: the next is on the right.
 SWIPES = {
     (3, "up"): ("tab", ("win",)), (3, "down"): ("d", ("win",)),
+    (4, "up"): ("tab", ("win",)), (4, "down"): ("d", ("win",)),
     (4, "left"): ("right", ("ctrl", "win")), (4, "right"): ("left", ("ctrl", "win")),
 }
+
+# Over an OpenDeX window they are that window's: into a small one on top of all others, and back.
+WINDOW_SWIPES = {(4, "up"): "larger", (4, "down"): "smaller"}
 
 # The buttons beside a live picture: a key for its window, or one of Android's for an app of the
 # phone.
@@ -103,6 +108,9 @@ class Session:
         self._heard = self._clock()
         self._beaten = self._heard             # last sign of a finger on the glass
         self._holding: set[str] = set()
+        self._routed: tuple[int, bool] | None = None       # the last gesture of two fingers: its number, and
+        self._way_seq = -1                     # whether it is an OpenDeX window's
+        self._threw = False                    # an app there may still glide
         self._closed = False                   # the phone may still be talking, but not to us
         self._second = (self._heard, 0, 0)     # when it began, its messages, its requests
         self._handlers: dict[str, Callable[[dict[str, Any]], None]] = {
@@ -267,10 +275,40 @@ class Session:
     def _on_motion(self, packet: Motion) -> None:
         self._beaten = self._heard
         if self._open():
+            if packet.mode in (SCROLL, ZOOM) and self._into_window(packet):
+                self._note_finger()
+                return
             if packet.mode == ZOOM:   # it holds Ctrl
                 self._holding.add(ZOOMING)
             self._remote.input.post(self._pointer.motion, packet)
             self._note_finger()
+
+    def _into_window(self, packet: Motion) -> bool:
+        """Two fingers over an OpenDeX window. Whose a gesture is, is settled when it begins."""
+        if self._routed is None or packet.gesture != self._routed[0]:
+            is_newer = self._routed is None or 0 < (packet.gesture - self._routed[0]) % 65_536 < 32_768
+            if not is_newer:
+                return self._routed is not None and self._routed[1]
+            if packet.mode == SCROLL and packet.x == packet.y == 0 and packet.seq == 0:
+                # A finger on the pad stops what still glides, and there only this one can.
+                stops, self._threw = self._threw, False
+                if stops:
+                    self._remote.pad.tell("stop")
+                return stops
+            self._routed, self._way_seq = (packet.gesture, self._remote.pad.takes()), -1
+            self._threw = False
+        if not self._routed[1]:
+            return False
+        if packet.seq > self._way_seq:
+            self._way_seq = packet.seq
+            self._tell_way(packet.mode, packet.gesture, packet.x, packet.y)
+        return True
+
+    def _tell_way(self, mode: int, gesture: int, x: int, y: int) -> None:
+        if mode == ZOOM:
+            self._remote.pad.tell("zoom", g=gesture, log=x / 1_000_000)
+        else:
+            self._remote.pad.tell("scroll", g=gesture, x=x / 1_000, y=y / 1_000)
 
     def _on_touch(self, touch: Touch) -> None:
         self._beaten = self._heard
@@ -318,11 +356,21 @@ class Session:
 
     def _on_end(self, message: dict[str, Any]) -> None:
         self._holding.discard(ZOOMING)
+        if self._routed == (message["g"], True):
+            if message["s"] > self._way_seq:
+                self._tell_way(message["mode"], message["g"], message["x"], message["y"])
+                self._remote.pad.tell("end")
+                self._threw = message["mode"] == SCROLL
+            return
         place = (message["g"], message["s"], message["x"], message["y"])
         self._remote.input.post(self._pointer.end, message["mode"], *place)
 
     def _on_swipe(self, message: dict[str, Any]) -> None:
-        shortcut = SWIPES.get((message["fingers"], message["dir"]))
+        swipe = message["fingers"], message["dir"]
+        if swipe in WINDOW_SWIPES and self._remote.pad.takes():
+            self._remote.pad.tell("act", act=WINDOW_SWIPES[swipe])
+            return
+        shortcut = SWIPES.get(swipe)
         if shortcut is not None:
             self._keyboard.key(*shortcut)
 
@@ -570,6 +618,9 @@ class Session:
 
     def _let_go(self) -> None:
         self._holding.clear()
+        if self._routed is not None and self._routed[1]:
+            self._way_seq = LET_GO             # what is still to come of this gesture counts for nothing
+            self._remote.pad.tell("end")
         self._remote.feel.hold(self.phone.id, False)
         self._remote.input.post(self._pointer.release_all)
         self._remote.input.post(self._screen.cancel)

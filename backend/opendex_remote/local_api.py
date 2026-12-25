@@ -143,11 +143,15 @@ class HostChannel:
         self._remote.knocker.begin()
         return {"url": url, "seconds": CODE_S}
 
-    async def _qr_answer(self, asked: dict[str, Any]) -> None:
+    async def _qr_answer(self, asked: dict[str, Any]) -> dict[str, Any]:
         """Also closes the window: with `accept` false nothing is open any more."""
-        if not self._remote.qr.answer(asked["accept"]) and asked["accept"]:
-            raise Problem("pair_closed")
+        tries = None
+        if asked["accept"]:
+            tries = self._remote.qr.accept(asked["number"])
+        else:
+            self._remote.qr.refuse()
         self._remote.rest()
+        return {"tries": tries}
 
     async def _unpair(self, asked: dict[str, Any]) -> None:
         await self._remote.unpair(self._phone(asked))

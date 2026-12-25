@@ -15,6 +15,7 @@ import {
 } from '../input/touchInject.js';
 import { useWindowStore } from './windowStore.js';
 import { stealthVeilDeadlineMs } from './store/continuitySlice.js';
+import { usePadAim } from './usePadAim.js';
 import { useWheelKineticScroll } from './useWheelKineticScroll.js';
 
 import { useLiveSettings } from '../settings/liveSettings.js';
@@ -470,6 +471,9 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
     gesture.begin(e);
   };
 
+  const pointToPhone = (e, canvas, rect) => (
+    mapPointerToDevice(e.clientX, e.clientY, rect, canvas.width || win.deviceW, canvas.height || win.deviceH));
+
   // Mobile Kinetic Inertia Wheel Scroll & Non-Passive Prevent-Default
   useWheelKineticScroll({
     canvasRef,
@@ -480,12 +484,12 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
     shouldSkip: () => editorBlocksInput,
     // Ctrl + wheel zooms (a pinch around the mouse tip) only outside game mode; in game mode Ctrl frees the mouse and the wheel just scrolls.
     shouldSkipPinch: () => isGameMode(win.id, win.package),
-    getDeviceCoords: (e, canvas, rect) => {
-      const cw = canvas.width || win.deviceW;
-      const ch = canvas.height || win.deviceH;
-      return mapPointerToDevice(e.clientX, e.clientY, rect, cw, ch);
-    },
+    getDeviceCoords: pointToPhone,
     deps: [win.id, win.package, win.deviceW, win.deviceH, effectiveFitMode, editorBlocksInput],
+  });
+  usePadAim({
+    canvasRef, touchRef, getDeviceCoords: pointToPhone, deps: [win.id],
+    enabled: !editorBlocksInput && keymapNodes.length === 0 && !win.frozen && !win.minimized,
   });
 
   return (

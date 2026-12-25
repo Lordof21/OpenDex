@@ -11,6 +11,7 @@ import { useReleaseWhenHidden } from '../useReleaseWhenHidden.js';
 import { WindowVideoDecoder } from '../../media/videoDecoder.js';
 import { WindowTouchSocket, mapClickToDeviceCoords } from '../../input/touchInject.js';
 import { usePhoneGesture, usePhoneKeyboard } from '../phoneInput.js';
+import { usePadAim } from '../usePadAim.js';
 import { useWheelKineticScroll } from '../useWheelKineticScroll.js';
 import { api } from '../../lib/api.js';
 import { logger } from '../../lib/logger.js';
@@ -148,6 +149,10 @@ export default function WorkspaceTaskPipView({ taskWindowId, onRequestClose, emb
     backTargetId: anchorId,
     getDeviceCoords: (e) => toStreamCoords(e.clientX, e.clientY),
     deps: [isLive, anchorId],
+  });
+  usePadAim({
+    canvasRef, touchRef, getDeviceCoords: (e) => toStreamCoords(e.clientX, e.clientY),
+    enabled: isLive && Boolean(anchorId), deps: [anchorId],
   });
 
   // Klavye yalnız bu görünüm etkinken (gömülüyken ana pencerenin tuşları her kırpma penceresine sızmasın).

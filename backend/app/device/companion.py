@@ -325,6 +325,8 @@ class Companion:
         and from then on the pairing counts for this phone like one that was made over adb."""
         unnamed = {phone["phone"] for phone in (self._remote.status or {}).get("phones", []) if not phone["android_id"]}
         strangers = android_id, frozenset(unnamed)
+        if not unnamed:
+            self._strangers = None         # whoever comes next is asked, also one that was here before
         if not unnamed or strangers == self._strangers:
             return
         app = (await self._ask_app("state")).get("phone")

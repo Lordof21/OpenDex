@@ -1,5 +1,5 @@
-// The phone app is paired without a cable: the phone reads a QR code from this screen, both show the same four digits, and the
-// user agrees here. Not the QR code of the connect dialog, which is for adb; the text says so and leads there.
+// The phone app is paired without a cable: the phone reads a QR code from this screen, the phone then shows four digits, and the user types
+// them here: nobody can agree without having looked at their own phone. Not the QR code of the connect dialog, which is for adb; the text says so and leads there.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { api } from '../lib/api.js';
@@ -14,7 +14,32 @@ import { useDeviceHubStore } from './deviceHubStore.js';
 const RENEW_BEFORE_S = 10;
 const PATIENCE_MS = 5 * 60_000;     // nobody has read it for this long: nobody is there
 
-const answer = (accept) => api.post('/api/companion/qr/answer', { accept });
+const answer = (accept, number) => api.post('/api/companion/qr/answer', accept ? { accept, number } : { accept });
+
+/** The number on the phone. `onAccept` gets it once all four are there. */
+function NumberForm({ pairing, busy, tries, onAccept, onRefuse }) {
+  const [number, setNumber] = useState('');
+  useEffect(() => { if (tries !== null) setNumber(''); }, [tries]);
+  const submit = (event) => {
+    event.preventDefault();
+    if (number.length === 4 && !busy) onAccept(number);
+  };
+  return (
+    <form onSubmit={submit} className="flex flex-col items-start gap-2">
+      <p className="text-[12.5px] font-semibold leading-[18px] text-foreground">{pairing.model}</p>
+      {pairing.known && <p>{t('companion.qr_known')}</p>}
+      <p>{t('companion.qr_type')}</p>
+      <input value={number} onChange={(event) => setNumber(event.target.value.replace(/\D/g, '').slice(0, 4))}
+        aria-label={t('companion.qr_number')} aria-invalid={tries !== null} inputMode="numeric" autoComplete="off" autoFocus placeholder="••••"
+        className={cn('h-12 w-36 rounded-2xl bg-muted text-center font-mono text-[24px] font-semibold tracking-[0.2em] text-foreground outline-none placeholder:text-muted-foreground/50 focus:ring-2 focus:ring-ring', tries !== null && 'ring-1 ring-destructive')} />
+      {tries !== null && <p role="alert" className="text-[11.5px] leading-[16px] text-destructive">{t('companion.qr_wrong', { tries })}</p>}
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" size="sm" loading={busy} disabled={number.length < 4}>{t('companion.qr_accept')}</Button>
+        <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={onRefuse}>{t('companion.qr_refuse')}</Button>
+      </div>
+    </form>
+  );
+}
 
 /** `inline`: a part of the connect window, beside its own words: the picture on the left, no title and nothing to close. */
 export default function PhonePairQr({ onClose, inline = false }) {
@@ -22,7 +47,8 @@ export default function PhonePairQr({ onClose, inline = false }) {
   const [code, setCode] = useState(null);           // { picture, seconds }
   const [over, setOver] = useState(null);           // why there is no code any more
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState(false);
+  const [done, setDone] = useState(null);         // what has come of it, in words
+  const [tries, setTries] = useState(null);         // how many are left after a wrong number
   const started = useRef(0);
   const read = useRef(false);                       // a phone has used the present code up
 
@@ -70,11 +96,19 @@ export default function PhonePairQr({ onClose, inline = false }) {
 
   useEffect(() => { if (pairing) read.current = true; }, [pairing]);
 
-  const say = async (accept) => {
+  useEffect(() => { if (!pairing) setTries(null); }, [pairing]);
+
+  const say = async (accept, number) => {
+    const words = t(pairing?.known ? 'pair.again_done' : 'pair.app_added');
     setBusy(true);
     try {
-      await answer(accept);
-      if (accept && inline) setDone(true);
+      const left = (await answer(accept, number))?.tries ?? null;
+      if (left !== null) {
+        setTries(left);
+        if (left > 0) return;
+        setCode(null);
+        setOver('pair_closed');
+      } else if (accept && inline) setDone(words);
       else if (accept) onClose();
     } catch (err) {
       setCode(null);
@@ -92,23 +126,15 @@ export default function PhonePairQr({ onClose, inline = false }) {
           {code && <img src={code.picture} alt={t('companion.qr_alt')} className={cn('block size-[164px] transition-opacity', (waiting || over || done) && 'opacity-15')} />}
         </span>
         <div role="status" className="flex min-w-0 flex-1 flex-col items-start gap-2 text-[12.5px] leading-[18px] text-foreground">
-          {done ? <p className="font-semibold">{t('pair.app_added')}</p> : waiting ? (
-            <>
-              <p className="font-semibold">{pairing.model}</p>
-              <p className="font-mono text-[32px] font-semibold leading-9 tracking-[0.12em]">{pairing.code}</p>
-              <p className="text-[11.5px] leading-[16px] text-muted-foreground">{t('companion.qr_compare')}</p>
-              <div className="flex flex-wrap gap-2">
-                <Button size="sm" loading={busy} onClick={() => say(true)}>{t('companion.qr_accept')}</Button>
-                <Button size="sm" variant="ghost" disabled={busy} onClick={() => say(false)}>{t('companion.qr_refuse')}</Button>
-              </div>
-            </>
+          {done ? <p className="font-semibold">{done}</p> : waiting ? (
+            <NumberForm pairing={pairing} busy={busy} tries={tries} onAccept={(number) => say(true, number)} onRefuse={() => say(false)} />
           ) : over ? <p className="font-semibold">{why(over)}</p> : (
             <>
               <p className="font-semibold">{t('pair.app_scan')}</p>
               <p className="text-[11.5px] leading-[16px] text-muted-foreground">{t('pair.app_scan_help')}</p>
             </>
           )}
-          {(done || over) && <Button size="sm" variant="outline" onClick={() => { setDone(false); begin(); }}>{t('companion.qr_again')}</Button>}
+          {(done || over) && <Button size="sm" variant="outline" onClick={() => { setDone(null); begin(); }}>{t('companion.qr_again')}</Button>}
         </div>
       </section>
     );
@@ -119,11 +145,7 @@ export default function PhonePairQr({ onClose, inline = false }) {
       <h3 className="text-[12.5px] font-semibold leading-[17px] text-foreground">{t('companion.qr_title')}</h3>
       <div role="status" className="flex flex-col items-start gap-2.5">
         {pairing && !over ? (
-          <>
-            <p className="text-[12.5px] font-semibold text-foreground">{pairing.model}</p>
-            <p className="font-mono text-[32px] font-semibold leading-9 tracking-[0.12em] text-foreground">{pairing.code}</p>
-            <p>{t('companion.qr_compare')}</p>
-          </>
+          <NumberForm pairing={pairing} busy={busy} tries={tries} onAccept={(number) => say(true, number)} onRefuse={() => say(false)} />
         ) : (
           <>
             <p>{over ? why(over) : t('companion.qr_scan')}</p>
@@ -132,12 +154,6 @@ export default function PhonePairQr({ onClose, inline = false }) {
         )}
       </div>
       <div className="flex flex-wrap gap-2">
-        {pairing && !over && (
-          <>
-            <Button size="sm" loading={busy} onClick={() => say(true)}>{t('companion.qr_accept')}</Button>
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => say(false)}>{t('companion.qr_refuse')}</Button>
-          </>
-        )}
         {over && <Button size="sm" onClick={begin}>{t('companion.qr_again')}</Button>}
         {!(pairing && !over) && <Button size="sm" variant="ghost" onClick={onClose}>{t('common.kapat')}</Button>}
       </div>

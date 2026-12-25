@@ -21,6 +21,7 @@ from .line_iroh import IrohLine
 from .line_tcp import Channel, TcpLine
 from .live import Live
 from .mobile_view import MobileView
+from .pad_line import PadLine
 from .phone_media import PhoneMedia
 from .pointer import InputThread
 from .power import Power
@@ -82,6 +83,7 @@ class Remote:
         self.devret = Devret(self.backend, names, self._devret_changed)
         sources.listen_to(PhoneMedia(self.backend, names, sources.phone_plays))
         self.input = InputThread(win)
+        self.pad = PadLine(self.backend, desk)
         self.live = Live(win, self.input, desk, self.windows, self.mobile)
         self.tray = tray
         self.power = Power(switch, self._tell_power)

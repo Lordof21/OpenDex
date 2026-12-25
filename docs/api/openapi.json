@@ -7867,7 +7867,7 @@
           "companion"
         ],
         "summary": "Answer Qr",
-        "description": "Pairs the waiting phone, or ends the code and turns the phone away.",
+        "description": "Pairs the waiting phone when `number` is what that phone shows, or ends the code and turns the phone away.",
         "operationId": "answer_qr_api_v1_companion_qr_answer_post",
         "requestBody": {
           "content": {
@@ -7880,8 +7880,15 @@
           "required": true
         },
         "responses": {
-          "204": {
-            "description": "Successful Response"
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QrAnswer"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -10293,20 +10300,19 @@
       },
       "PairingPhone": {
         "properties": {
-          "code": {
-            "type": "string",
-            "pattern": "^[0-9]{4}$",
-            "title": "Code",
-            "description": "The same four digits stand on the phone"
-          },
           "model": {
             "type": "string",
             "title": "Model"
+          },
+          "known": {
+            "type": "boolean",
+            "title": "Known",
+            "description": "It is paired already and wants to be connected anew",
+            "default": false
           }
         },
         "type": "object",
         "required": [
-          "code",
           "model"
         ],
         "title": "PairingPhone",
@@ -10813,11 +10819,42 @@
         "type": "object",
         "title": "ProjectSettings"
       },
+      "QrAnswer": {
+        "properties": {
+          "tries": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tries",
+            "description": "Null: the number was right. Otherwise how many tries are left; with 0 the code is over"
+          }
+        },
+        "type": "object",
+        "title": "QrAnswer"
+      },
       "QrAnswerRequest": {
         "properties": {
           "accept": {
             "type": "boolean",
             "title": "Accept"
+          },
+          "number": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number",
+            "description": "The four digits on the phone; needed to accept"
           }
         },
         "type": "object",

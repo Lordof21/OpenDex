@@ -290,11 +290,21 @@ For a phone without adb. The code never travels.
 
 1. The QR code holds `opendex://pair?d=` and base64url JSON: `v` 1, `pc`, `name`, `endpoint`, `addrs` (up to 4), `code` (32 hex).
 2. The phone connects over iroh and sends `hello` with `ch: pair`. `code_proof` is the HMAC of `pair|<phone endpoint>|<PC endpoint>`.
-3. Both screens show the same four digits: the first 4 bytes of the HMAC of `check|<phone endpoint>|<PC endpoint>`, read as u32, modulo 10,000, with leading zeros.
-4. The person at the PC accepts. The PC answers with a `result` without `rid`, whose `data` is that of [`pair.begin`](#the-backends-questions). The line is already encrypted.
+3. The phone shows four digits, and the PC only asks for them: the first 4 bytes of the HMAC of `check|<phone endpoint>|<PC endpoint>`, read as u32, modulo 10,000, with leading zeros.
+4. The person at the PC types them, with three tries. So a stranger who has photographed the code cannot be accepted by mistake: only that phone would show the right ones. The PC answers with a `result` without `rid`, whose `data` is that of [`pair.begin`](#the-backends-questions). The line is already encrypted.
 5. Refused, too late or used a second time: `refused` with `pair_closed`. A wrong proof cancels the code at once.
 
 The key of both HMACs is the 16 raw bytes of `code`. A code lives 120 seconds, and only the newest one is valid.
+
+## Two fingers over an OpenDeX window
+
+On the desktop a scroll is a mouse wheel and a zoom is the wheel with Ctrl. An Android app answers a wheel with steps of its own and cannot be
+zoomed by it, so over the picture of an app the PC lays real fingers on the app instead. The phone sends the same messages in both cases.
+
+* The page tells the backend where the mouse pointer is (`aim` on `/ws/input`), the backend tells the control process that there is an aim (`/ws/pad`).
+* Whose a gesture is, is settled with its first packet. A scroll is a finger that is drawn along and let go, so the app glides by itself; a pinch is two fingers around the pointer.
+* A `motion` of mode scroll without a way (a finger was laid down) ends that glide and touches nothing.
+* `swipe` with four fingers down turns the window into a small one on top of all others; up brings it back, and makes one on the desktop as large as it.
 
 ## adb through the app
 
@@ -316,12 +326,12 @@ may change freely and is not in the examples. After `ready`, which has no fields
 
 | Name | Fields | `data` of the answer |
 |---|---|---|
-| `status` | — | `pc`, `version`, `proto`, `proto_min`, `phones` ([below](#a-phone-in-status)), `pairing`: `code` (the four digits) and `model` of a phone that has read the QR code, otherwise `null` |
+| `status` | — | `pc`, `version`, `proto`, `proto_min`, `phones` ([below](#a-phone-in-status)), `pairing`: `model` of a phone that has read the QR code and `known` (it is paired already), otherwise `null`. Never the four digits |
 | `watch` | — | The same. From then on a `status` with these fields follows every change |
 | `pair.begin` | `android_id` 1 to 64 characters · `name` up to 60 | `pc`, `name`, `link_key`, `endpoint`, `addrs`, `mac`, `broadcast`: what the phone has to store. No other answer holds a key |
 | `pair.finish` | `android_id` · `phone` · `endpoint` 64 hex or empty · `model` up to 60 · `control` bool | On the same connection, within 60 seconds; otherwise `pair_closed` |
 | `pair.qr` | — | `url` for the picture and `seconds`, how long it is valid. A code that is still open ends here. Without a network `no_network` |
-| `pair.qr_answer` | `accept` bool | Pairs the waiting phone; `false` ends the code too. When no phone is waiting any more, `accept` gets `pair_closed` |
+| `pair.qr_answer` | `accept` bool · `number` 4 digits, with `accept` | `tries`: `null` when the number was right and the phone is paired, otherwise how many are left; at 0 the code ends. `false` ends the code too. When no phone is waiting any more, `accept` gets `pair_closed` |
 | `unpair` | `phone` | After the last one the process ends |
 | `permission` | `phone` · `on` bool | |
 | `known` | `phone` · `android_id` | Which phone a pairing by QR code belongs to, once its app has answered over adb. Replaces an older pairing of the same phone; ignored when `android_id` is already known |

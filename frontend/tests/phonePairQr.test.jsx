@@ -1,4 +1,4 @@
-// Pairing the phone app by QR code: the picture renews itself, the four digits are compared, and nothing stays open afterwards.
+// Pairing the phone app by QR code: the picture renews itself, the four digits of the phone are typed, and nothing stays open afterwards.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 
@@ -51,21 +51,39 @@ it('shows the code, renews it before it ends and gives up after five minutes', a
   expect(screen.getByRole('img')).toBeTruthy();
 });
 
-it('the user compares the digits and agrees', async () => {
+it('the user types the digits of the phone; a wrong number can be typed again', async () => {
   const { onClose } = await open();
-  await waiting({ code: '0482', model: 'POCO X7' });
-  expect(document.body.textContent).toContain('0482');
+  await waiting({ model: 'POCO X7' });
   expect(screen.queryByRole('img')).toBeNull();
   await pass(110_000);
   expect(asked()).toBe(1);               // a new code would turn the waiting phone away
+  expect(screen.getByRole('button', { name: 'Onayla' }).disabled).toBe(true);
+  const field = screen.getByLabelText('Telefondaki sayı');
+  fireEvent.change(field, { target: { value: '04 83' } });
+  expect(field.value).toBe('0483');
+  post.mockResolvedValueOnce({ tries: 2 });
   await press('Onayla');
-  expect(answers()).toEqual([true]);
+  expect(screen.getByRole('alert').textContent).toContain('2');
+  expect(field.value).toBe('');
+  expect(onClose).not.toHaveBeenCalled();
+  fireEvent.change(field, { target: { value: '0482' } });
+  await press('Onayla');
+  expect(post).toHaveBeenLastCalledWith(ANSWER, { accept: true, number: '0482' });
   expect(onClose).toHaveBeenCalled();
+});
+
+it('the last wrong number ends the code', async () => {
+  await open();
+  await waiting({ model: 'POCO X7' });
+  fireEvent.change(screen.getByLabelText('Telefondaki sayı'), { target: { value: '0483' } });
+  post.mockResolvedValueOnce({ tries: 0 });
+  await press('Onayla');
+  expect(document.body.textContent).toContain('süresi doldu');
 });
 
 it('a refused phone or one that left needs a new code', async () => {
   await open();
-  await waiting({ code: '0482', model: 'POCO X7' });
+  await waiting({ model: 'POCO X7' });
   await press('Reddet');
   await waiting(null);
   expect(answers()).toEqual([false]);

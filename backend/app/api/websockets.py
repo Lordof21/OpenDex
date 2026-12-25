@@ -14,6 +14,7 @@ from ..events import cancel_and_wait
 from ..device.media_control import send_media_action, send_media_seek
 from ..schemas.identifiers import MEDIA_ACTIONS, is_package_name
 from ..input import keyboard_control, touch_control
+from ..input.pad_hand import Aim, PadHand
 from ..input.touch_control import TouchAction
 from ..logging_config import BackoffLogLimiter
 from ..streams.broadcaster import CLOSE_SENTINEL, FrameBroadcaster
@@ -24,7 +25,9 @@ ws_router = APIRouter()
 _TOUCH_ACTION_TYPES = {"down", "move", "up"}
 # Every message type /ws/input understands. Pinned in frontend/tests/fixtures/backend-input-contract.json so the UI
 # cannot send a type this list does not have (the way the D-pad's `kind: "dpad"` was silently refused for months).
-INPUT_MESSAGE_TYPES = frozenset({*_TOUCH_ACTION_TYPES, "scroll", "hover", "clipboard", "release_all"})
+INPUT_MESSAGE_TYPES = frozenset({*_TOUCH_ACTION_TYPES, "scroll", "hover", "clipboard", "release_all", "aim", "aim_off", "pinch", "pinch_end"})
+# What the phone app's pad may do with the window under the pointer (/ws/pad).
+PAD_SHORTCUTS = frozenset({"smaller", "larger"})
 ws_log_limiter = BackoffLogLimiter(intervals=(1.0, 2.0, 4.0, 8.0))
 
 
@@ -152,6 +155,9 @@ async def ws_input(ws: WebSocket, window_id: str) -> None:
     window_manager = ws.app.state.ctx.window_manager
     finger = touch_control.TouchTracker()
     hover_gate = touch_control.HoverGate()
+    hand = PadHand(window_manager.get_session)     # of this PC's own touchpad: its pinch arrives as numbers
+    me = object()
+    has_aimed = False
     try:
         while True:
             msg = await ws.receive_json()
@@ -164,7 +170,19 @@ async def ws_input(ws: WebSocket, window_id: str) -> None:
             kind = msg.get("type")
             try:
                 w, h = session.display_w, session.display_h
-                if kind == "release_all":
+                if kind == "aim":
+                    # Where the mouse pointer is: the pad of the phone app puts its fingers there.
+                    has_aimed = True
+                    ws.app.state.ctx.pad_aim.set(_aim_of(window_id, msg), me)
+                elif kind == "aim_off":
+                    if has_aimed:
+                        ws.app.state.ctx.pad_aim.clear(me)
+                elif kind == "pinch":
+                    await hand.zoom(int(msg["g"]), float(msg["log"]), _aim_of(window_id, msg))
+                elif kind == "pinch_end":
+                    await hand.end()
+                elif kind == "release_all":
+                    await hand.end()
                     # The page lost focus / was hidden / is closing: lift whatever this connection still holds down.
                     await finger.release(session.control, w, h)
                 elif kind == "hover":
@@ -208,6 +226,10 @@ async def ws_input(ws: WebSocket, window_id: str) -> None:
     except (WebSocketDisconnect, asyncio.CancelledError, ConnectionResetError, OSError):
         pass
     finally:
+        if has_aimed:
+            ws.app.state.ctx.pad_aim.clear(me)
+        with contextlib.suppress(OSError):
+            await hand.end()
         # The socket ended (tab closed, network dropped, backend restarting) with a finger possibly still down:
         # nobody will ever send its UP, so do it here.
         session = window_manager.get_session(window_id)
@@ -216,6 +238,57 @@ async def ws_input(ws: WebSocket, window_id: str) -> None:
             if lifted:
                 log.info("🖱️ [InputWS:RELEASE] Soket kapanırken basılı kalan parmak bırakıldı -> /ws/input/%s", window_id)
         log.info("🖱️ [InputWS:DISCONNECT] Frontend dokunma/fare soketi ayrıldı -> /ws/input/%s", window_id)
+
+
+def _aim_of(window_id: str, msg: dict) -> Aim:
+    return Aim(window_id, float(msg["x"]), float(msg["y"]), min(20.0, max(0.05, float(msg["s"]))))
+
+
+@ws_router.websocket("/ws/pad")
+async def ws_pad(ws: WebSocket) -> None:
+    """The phone app's touchpad on the window under the mouse pointer. Server → client `{"aimed": bool}`: whether there is one.
+    Client → server `scroll` (`g`, `x`, `y`), `zoom` (`g`, `log`), `stop`, `end` and `act` (`act`: `smaller`, `larger`)."""
+    await ws.accept()
+    ctx = ws.app.state.ctx
+    aim = ctx.pad_aim
+    hand = PadHand(ctx.window_manager.get_session)
+    news = asyncio.Event()
+    news.set()
+    aim.watchers.add(news.set)
+
+    async def tell() -> None:
+        while True:
+            await news.wait()
+            news.clear()
+            await ws.send_json({"aimed": aim.now is not None})
+
+    telling = asyncio.create_task(tell(), name="pad-ws-aim")
+    try:
+        while True:
+            msg = await ws.receive_json()
+            try:
+                match msg.get("t"):
+                    case "scroll":
+                        await hand.scroll(int(msg["g"]), float(msg["x"]), float(msg["y"]), aim.now)
+                    case "zoom":
+                        await hand.zoom(int(msg["g"]), float(msg["log"]), aim.now)
+                    case "stop":
+                        await hand.stop(aim.now)
+                    case "end":
+                        await hand.end()
+                    case "act" if msg.get("act") in PAD_SHORTCUTS and aim.now is not None:
+                        await ctx.event_bus.emit("pad_shortcut", window_id=aim.now.window_id, act=msg["act"])
+            except (ValueError, KeyError, TypeError, AttributeError) as exc:
+                log.warning("[Pad:DROP] %s: %s", type(exc).__name__, exc)
+            except OSError as exc:             # that window's line is gone; the next gesture may be on another one
+                log.debug("[Pad] control socket closed: %s", exc)
+    except (WebSocketDisconnect, asyncio.CancelledError, RuntimeError):
+        pass
+    finally:
+        aim.watchers.discard(news.set)
+        await cancel_and_wait(telling)
+        with contextlib.suppress(OSError):
+            await hand.end()
 
 
 @ws_router.websocket("/ws/events")

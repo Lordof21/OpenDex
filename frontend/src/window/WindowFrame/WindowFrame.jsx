@@ -22,6 +22,7 @@ import { useWindowHub } from '../titlebar/useWindowHub.js';
 import { usePipHost } from '../pip/usePipHost.js';
 import { isHeaderHidden, useWindowStore } from '../windowStore.js';
 import { useLiveSettings } from '../../settings/liveSettings.js';
+import { subscribeToBackendEvents } from '../../events/eventStream.js';
 import { windowStackZ } from '../../ui/zIndex.js';
 import { inTauri } from '../../lib/isTauri.js';
 import FrameBody from './FrameBody.jsx';
@@ -167,6 +168,15 @@ export const WindowFrame = forwardRef(function WindowFrame({ win, settings }, fo
     onAlwaysOnTop: () => togglePinWindow(win.id),
   });
   const hubOpen = hub.hubOpen;
+  // Four fingers on the phone app's pad: down into the small window, up back to the desktop, and there to full size.
+  const onPadShortcut = useRef(null);
+  onPadShortcut.current = (act) => {
+    if (act === 'smaller' ? !pipWindow : pipWindow) osWindowController.togglePip();
+    else if (act === 'larger') osWindowController.handleMaximize();
+  };
+  useEffect(() => subscribeToBackendEvents(({ type, payload }) => {
+    if (type === 'pad_shortcut' && payload?.window_id === win.id) onPadShortcut.current(payload.act);
+  }), [win.id]);
   // Başlık gizli mi? TEK karar fonksiyonu (windowModel.isHeaderHidden): geometri hesapları da aynısını kullanır.
   const shouldAutoHideHeader = isHeaderHidden(win, effectiveSettings);
   // The header state the box was sized for is noted once, when the window first knows the settings: a later change of it (per window or

@@ -411,7 +411,10 @@ _ASKED: dict[str, dict[str, Field]] = {
         "control": Field(_flag),
     },
     "pair.qr": _RID,
-    "pair.qr_answer": {**_RID, "accept": Field(_flag)},
+    "pair.qr_answer": {
+        **_RID, "accept": Field(_flag),
+        "number": Field(_pattern(r"[0-9]{4}"), when=("accept", True)),
+    },
     "unpair": {**_RID, **_PHONE},
     "permission": {**_RID, **_PHONE, "on": Field(_flag)},
     "known": {**_RID, **_PHONE, "android_id": Field(_text(1, 64))},

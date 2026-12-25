@@ -6,7 +6,7 @@ from collections.abc import Iterator
 from typing import Literal
 
 from fastapi import APIRouter
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, model_validator
 
 from app.api.deps import ApiProblem, AppContextDep
 from app.device.companion import NotNow
@@ -18,6 +18,7 @@ from app.schemas.companion import (
     CompanionStatus,
     PhoneNumber,
     PickNumber,
+    QrAnswer,
     QrCode,
     ReplyAccess,
 )
@@ -55,6 +56,13 @@ class AnswerRequest(BaseModel):
 
 class QrAnswerRequest(BaseModel):
     accept: bool
+    number: str | None = Field(None, pattern=r"^[0-9]{4}$", description="The four digits on the phone; needed to accept")
+
+    @model_validator(mode="after")
+    def _is_typed(self) -> QrAnswerRequest:
+        if self.accept and self.number is None:
+            raise ValueError("number")
+        return self
 
 
 class PhoneRequest(BaseModel):
@@ -114,11 +122,12 @@ async def pair_by_qr(ctx: AppContextDep):
         return await ctx.remote_client.pair_by_qr()
 
 
-@router.post("/qr/answer", status_code=204, response_model=None)
-async def answer_qr(ctx: AppContextDep, body: QrAnswerRequest) -> None:
-    """Pairs the waiting phone, or ends the code and turns the phone away."""
+@router.post("/qr/answer", response_model=QrAnswer)
+async def answer_qr(ctx: AppContextDep, body: QrAnswerRequest):
+    """Pairs the waiting phone when `number` is what that phone shows, or ends the code and turns the phone away."""
     with _answered():
-        await ctx.remote_client.call("pair.qr_answer", accept=body.accept)
+        number = {"number": body.number} if body.accept else {}
+        return await ctx.remote_client.call("pair.qr_answer", accept=body.accept, **number)
 
 
 @router.put("/permission", status_code=204, response_model=None)

@@ -209,7 +209,7 @@ def test_every_message_type_the_socket_serves_is_declared():
     """The UI contract (frontend/tests/fixtures/backend-input-contract.json) is generated from this set."""
     from app.api.websockets import INPUT_MESSAGE_TYPES
 
-    assert INPUT_MESSAGE_TYPES == {"down", "move", "up", "scroll", "hover", "clipboard", "release_all"}
+    assert INPUT_MESSAGE_TYPES == {"down", "move", "up", "scroll", "hover", "clipboard", "release_all", "aim", "aim_off", "pinch", "pinch_end"}
 
 
 def test_single_finger_down_auto_releases_stale_secondary_pointer():

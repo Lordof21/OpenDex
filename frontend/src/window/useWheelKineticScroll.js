@@ -1,28 +1,16 @@
 import { useEffect, useRef } from 'react';
 import { computeScrollFromWheelDelta, computeAdaptiveUnitsPerTick } from '../input/touchInject.js';
+import { scaleOf } from './usePadAim.js';
 import { useWindowStore } from './windowStore.js';
 
-/**
- * The two fingers of a wheel pinch, laid out around the focal point (the mouse tip): a diagonal pair `span * 0.7` apart each way.
- * Next to a screen edge the whole PAIR is shifted inward — never each finger clamped on its own: a clamped finger changes the distance
- * between them, and the phone reads a distance change as zoom (zooming in near an edge used to wobble in and out, and the point under
- * the mouse drifted away).
- */
-export function pinchFingers(cx, cy, span, maxW, maxH) {
-  const offset = Math.round(span * 0.35);
-  let x0 = cx - offset;
-  let y0 = cy - offset;
-  let x1 = cx + offset;
-  let y1 = cy + offset;
-  const dx = x0 < 0 ? -x0 : x1 > maxW ? maxW - x1 : 0;
-  const dy = y0 < 0 ? -y0 : y1 > maxH ? maxH - y1 : 0;
-  x0 += dx; x1 += dx; y0 += dy; y1 += dy;
-  const clamp = (v, max) => Math.max(0, Math.min(max, v));   // only when the pair is bigger than the screen itself
-  return { f0: { x: clamp(x0, maxW), y: clamp(y0, maxH) }, f1: { x: clamp(x1, maxW), y: clamp(y1, maxH) } };
-}
+const PINCH_REST_MS = 150;      // a pinch that says nothing for this long is over
+const PAD_REST_MS = 80;         // and a stroke on a touchpad
+const LOG_PER_DELTA = 0.01;     // Chromium: a pinch by the factor f comes as deltaY = -100 * ln(f)
+const MOST_PER_EVENT = 0.25;    // one notch of a real wheel with Ctrl says 100 at once
+let pinches = 0;
 
 // Mobile kinetic-inertia wheel scroll, laptop touchpad pinch-to-zoom
-// (two-finger multi-touch pinch on Android via ctrlKey wheel), and 2-finger-tap/right-click -> Android Back, wired as a
+// (ctrlKey wheel; the backend lays the two fingers on the app), and 2-finger-tap/right-click -> Android Back, wired as a
 // single non-passive (preventDefault) 'wheel' listener.
 // Height-adaptive scroll calibration ensures stable, jump-free scrolling across phone, tablet, and DeX dimensions.
 export function useWheelKineticScroll({
@@ -38,7 +26,8 @@ export function useWheelKineticScroll({
   deps = [],
 }) {
   const kineticRef = useRef({ vx: 0, vy: 0, x: 0, y: 0, raf: null });
-  const pinchRef = useRef({ active: false, timer: null, span: 0, cx: 0, cy: 0, f0: null, f1: null });
+  const pinchRef = useRef({ active: false, timer: null, id: 0, log: 0 });
+  const padUntilRef = useRef(0);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -62,13 +51,7 @@ export function useWheelKineticScroll({
       }
       if (pr.active) {
         pr.active = false;
-        // Release multi-touch fingers cleanly (secondary finger first, primary last)
-        if (pr.f1) touchRef.current?.up(pr.f1.x, pr.f1.y, 1);
-        if (pr.f0) touchRef.current?.up(pr.f0.x, pr.f0.y, 0);
-        pr.f0 = null;
-        pr.f1 = null;
-        // Enforce full release on Android touch pipeline so zero phantom pointers linger
-        touchRef.current?.releaseAll?.();
+        touchRef.current?.pinchEnd();
       }
     };
 
@@ -96,50 +79,18 @@ export function useWheelKineticScroll({
           pr.timer = null;
         }
 
-        const maxW = deviceW || canvas.width || rect.width || 1080;
-        const maxH = deviceH || canvas.height || rect.height || 720;
-        const cx = p.x;
-        const cy = p.y;
-
         if (!pr.active) {
-          // Initialize native Android 2-finger pinch gesture
           pr.active = true;
-          pr.span = Math.max(140, Math.min(maxW, maxH) * 0.28);
-          pr.cx = cx;
-          pr.cy = cy;
-
-          const { f0, f1 } = pinchFingers(cx, cy, pr.span, maxW, maxH);
-          pr.f0 = f0;
-          pr.f1 = f1;
-
-          // Down pointer 0 then pointer 1
-          touchRef.current?.down(f0.x, f0.y, 0);
-          touchRef.current?.down(f1.x, f1.y, 1);
+          pr.id = ++pinches;
+          pr.log = 0;
         }
-
-        // Scale zoom based on continuous wheel delta:
-        // deltaY < 0 = spreading fingers / zoom in
-        // deltaY > 0 = pinching fingers / zoom out
-        const factor = Math.exp(-e.deltaY * 0.008);
-        const minSpan = 40;
-        const maxSpan = Math.min(maxW, maxH) * 0.95;
-        pr.span = Math.max(minSpan, Math.min(maxSpan, pr.span * factor));
-        // The focal point IS the mouse tip, tick by tick (it used to be smoothed 75 / 25 toward it, so the point under the mouse lagged
-        // behind and the picture slid while zooming).
-        pr.cx = cx;
-        pr.cy = cy;
-
-        const { f0: newF0, f1: newF1 } = pinchFingers(pr.cx, pr.cy, pr.span, maxW, maxH);
-        pr.f0 = newF0;
-        pr.f1 = newF1;
-
-        touchRef.current?.move(newF0.x, newF0.y, 0);
-        touchRef.current?.move(newF1.x, newF1.y, 1);
+        pr.log += Math.max(-MOST_PER_EVENT, Math.min(MOST_PER_EVENT, -e.deltaY * LOG_PER_DELTA));
+        touchRef.current?.pinch(pr.id, p.x, p.y, scaleOf(canvas, getDeviceCoords), pr.log);
 
         // Debounce timer to release fingers once pinch gesture stops
         pr.timer = setTimeout(() => {
           stopPinch();
-        }, 150);
+        }, PINCH_REST_MS);
         return;
       }
 
@@ -155,12 +106,16 @@ export function useWheelKineticScroll({
 
       // Detect precision trackpad scrolling (small continuous pixel deltas)
       // vs physical mouse wheel (discrete detent clicks like +/-100, +/-120)
-      const isTrackpad = e.deltaMode === 0 && Math.abs(e.deltaY) < 60 && (!Number.isInteger(e.deltaY) || Math.abs(e.deltaY) < 35);
+      // A fast stroke has steps as large as a wheel's: what has begun as a touchpad stays one until it rests.
+      const isSmall = Math.abs(e.deltaY) < 60 && (!Number.isInteger(e.deltaY) || Math.abs(e.deltaY) < 35);
+      const now = performance.now();
+      const isTrackpad = e.deltaMode === 0 && (isSmall || now < padUntilRef.current);
 
       if (isTrackpad) {
         // Trackpad already has physical momentum and emits 60-120 continuous events/sec.
         // Send directly without compounding synthetic RAF inertia!
         stopKinetic();
+        padUntilRef.current = now + PAD_REST_MS;
         const { hscroll, vscroll } = computeScrollFromWheelDelta(e.deltaX, e.deltaY, unitsPerTick * 1.15);
         touchRef.current?.scroll(p.x, p.y, hscroll, vscroll);
         return;

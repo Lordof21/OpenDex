@@ -31,6 +31,7 @@ from ..events import EventBus, spawn_background
 from ..fs.adb_sync import AdbSync
 from ..fs.service import FsService
 from ..input.keyboard_control import SpecialTyper
+from ..input.pad_hand import PadAim
 from ..schemas import (
     AudioRoute,
     DeviceInfo,
@@ -79,6 +80,7 @@ class AppContext(SessionMixin, TransportMixin):
         self.device_manager.attach_tracker(self.device_tracker)
         self.capability_probe = CapabilityProbe(self.adb, self.device_manager, settings)
         self.broadcasters = BroadcasterRegistry()
+        self.pad_aim = PadAim()
         self.session_audio = SessionAudio(self.adb, settings, self.broadcasters)
         self.window_manager = WindowManager(
             self.adb,

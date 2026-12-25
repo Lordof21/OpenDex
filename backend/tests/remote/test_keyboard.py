@@ -221,6 +221,7 @@ async def test_five_hundred_letters_arrive_as_they_were_written(pc: Pc, phone: P
 
 @pytest.mark.parametrize(("fingers", "way", "keys"), [
     (3, "up", [WINDOWS, TAB]), (3, "down", [WINDOWS, ord("D")]),
+    (4, "up", [WINDOWS, TAB]), (4, "down", [WINDOWS, ord("D")]),
     (4, "left", [CTRL, WINDOWS, KEYS["right"]]), (4, "right", [CTRL, WINDOWS, KEYS["left"]]),
 ])
 async def test_a_swipe_is_a_shortcut_of_windows(

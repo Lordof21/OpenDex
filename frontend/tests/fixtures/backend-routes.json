@@ -179,5 +179,6 @@
   "WS /ws/audio/{}",
   "WS /ws/events",
   "WS /ws/input/{}",
+  "WS /ws/pad",
   "WS /ws/video/{}"
 ]

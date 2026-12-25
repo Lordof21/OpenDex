@@ -8,6 +8,7 @@ import { WindowVideoDecoder } from '../media/videoDecoder.js';
 import { WindowTouchSocket, mapClickToDeviceCoords } from '../input/touchInject.js';
 import { useHoverInject } from '../input/hoverInject.js';
 import { useWindowStore } from './windowStore.js';
+import { usePadAim } from './usePadAim.js';
 import { useWheelKineticScroll } from './useWheelKineticScroll.js';
 import { handleKeymapperInput, releaseKeymapperInput } from '../keymapper/keymapperEngine.js';
 import { useReleaseWhenHidden } from './useReleaseWhenHidden.js';
@@ -236,6 +237,10 @@ export default function WorkspaceCanvas({ win }) {
     shouldSkipPinch: () => keymapRef.current.nodes.length > 0,   // game mode: Ctrl frees the mouse, the wheel only scrolls
     getDeviceCoords: (e) => toStreamCoords(e.clientX, e.clientY),
     deps: [anchorId, hasLiveTasks, win.streamW, win.streamH, vdW, vdH],
+  });
+  usePadAim({
+    canvasRef, touchRef, getDeviceCoords: (e) => toStreamCoords(e.clientX, e.clientY), deps: [anchorId],
+    enabled: Boolean(anchorId) && hasLiveTasks && !keymapEditing && keymapNodes.length === 0,
   });
 
   const viewport = computeWorkspaceViewport(

@@ -24,10 +24,14 @@
     "tab"
   ],
   "ws_input_types": [
+    "aim",
+    "aim_off",
     "clipboard",
     "down",
     "hover",
     "move",
+    "pinch",
+    "pinch_end",
     "release_all",
     "scroll",
     "up"

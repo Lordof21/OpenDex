@@ -1,0 +1,263 @@
+"""Two fingers of a touchpad become two fingers on the phone.
+
+A touchpad used to arrive in an app as a mouse wheel: Android answers a wheel with steps of its own, without the glide of a list
+that was thrown, and a wheel cannot zoom at all. Here the app gets what it was made for. A scroll is a finger that is drawn along
+and let go, so the app itself glides, bounces and turns its pages; a pinch is two fingers around the pointer.
+
+`PadAim` knows which window the mouse pointer is over, and where (the interface tells it); `PadHand` holds the fingers.
+"""
+from __future__ import annotations
+
+import asyncio
+import math
+from collections.abc import Callable
+from typing import Any, NamedTuple
+
+from .touch_control import TouchAction, TouchTracker, inject_touch
+
+CSS_PIXELS_PER_MM = 15.0        # of the scroll on the pad: the same as everywhere else on this PC
+SLOP_DP = 9.0                   # Android waits for 8 before a finger counts as drawing
+SPAN_SLOP_DP = 17.0             # and for 16 before two of them count as a pinch
+MIN_SPAN_DP = 175.0             # closer than 27 mm (170 dp) Android does not let a pinch begin, and ends one that runs
+MARGIN = 0.04                   # of the screen: a finger never gets closer to the edge, where the system listens
+ROOM = 0.3                      # of the screen: how far a finger can be drawn before the next one takes over, at least
+MOST_HANDOVERS = 6
+HOLD_S = 0.06                   # a finger that rested this long lets go without a throw
+FINGERS = (90, 91)              # pointer numbers that neither the mouse nor a key layout uses
+
+
+class Aim(NamedTuple):
+    window_id: str
+    x: float                    # in the pixels of the window's stream
+    y: float
+    scale: float                # stream pixels in one CSS pixel
+
+
+class PadAim:
+    """The window under the mouse pointer. One pointer, so there is one aim; the newest one counts."""
+
+    def __init__(self) -> None:
+        self.now: Aim | None = None
+        self._owner: object = None
+        self.watchers: set[Callable[[], None]] = set()
+
+    def set(self, aim: Aim, owner: object) -> None:
+        was, self.now, self._owner = self.now, aim, owner
+        if was is None:
+            self._tell()
+
+    def clear(self, owner: object) -> None:
+        """Only by the one who set it: the pointer may be over another window by now."""
+        if self.now is not None and self._owner is owner:
+            self.now = self._owner = None
+            self._tell()
+
+    def _tell(self) -> None:
+        for watcher in tuple(self.watchers):
+            watcher()
+
+
+class _Glass(NamedTuple):
+    """The window's screen as a gesture found it."""
+
+    control: Any
+    w: int
+    h: int
+    dp: float                   # pixels in one dp
+
+    def inside(self, x: float, y: float) -> tuple[float, float]:
+        edge_x, edge_y = self.w * MARGIN, self.h * MARGIN
+        return min(max(x, edge_x), self.w - edge_x), min(max(y, edge_y), self.h - edge_y)
+
+
+class PadHand:
+    """One touchpad's fingers. `session_of`: the window's session, or None. A gesture is known by its number and tells its whole way
+    each time, so a message that got lost is made up for by the next one."""
+
+    def __init__(self, session_of: Callable[[str], Any], sleep: Callable[[float], Any] = asyncio.sleep) -> None:
+        self._session_of = session_of
+        self._sleep = sleep
+        self._held = TouchTracker()
+        self._gesture: int | None = None
+        self._glass: _Glass | None = None
+        self._aim: Aim | None = None
+        self._done = (0.0, 0.0)                         # what of the way is on the phone already
+        self._at: dict[int, tuple[float, float]] = {}   # the fingers that are down
+        self._base = 0.0                                # of a pinch: the span and the logarithm that it began with
+        self._from = 0.0
+
+    # --- gestures ---
+
+    async def scroll(self, gesture: int, x: float, y: float, aim: Aim | None) -> None:
+        """`x`, `y`: how far the content is to follow, in millimetres on the pad since the gesture began."""
+        if not await self._is_on(gesture, aim):
+            return
+        assert self._aim is not None
+        pixels = CSS_PIXELS_PER_MM * self._aim.scale
+        dx, dy = x * pixels - self._done[0], y * pixels - self._done[1]
+        if not dx and not dy:
+            return
+        self._done = (x * pixels, y * pixels)
+        if not self._at:
+            await self._begin_drag(dx, dy)
+        await self._drag(dx, dy)
+
+    async def zoom(self, gesture: int, log: float, aim: Aim | None) -> None:
+        """`log`: the logarithm of how much larger, since the gesture began."""
+        if not await self._is_on(gesture, aim) or log == self._done[0]:
+            return
+        outwards = log > self._done[0]
+        if not self._at:
+            await self._grip(outwards, self._done[0])
+        smallest, largest = self._spans()
+        for _ in range(MOST_HANDOVERS):
+            span = self._base * math.exp(log - self._from)
+            if smallest <= span <= largest:
+                break
+            # No room left: up to here, then the fingers let go and take hold anew, as one does on glass.
+            reached = largest if span > largest else smallest
+            await self._spread(reached)
+            self._from += math.log(reached / self._base)
+            await self._lift()
+            await self._grip(span > largest, self._from)
+            span = self._base * math.exp(log - self._from)
+        self._done = (log, 0.0)
+        await self._spread(min(max(span, smallest), largest))
+
+    async def stop(self, aim: Aim | None) -> None:
+        """A finger was laid on the pad while the app may still glide: the glide ends, and nothing is touched by it. A finger that
+        only came and went would press what lies under it."""
+        await self.end()
+        self._glass, self._aim = self._look(aim), aim
+        if self._glass is None:
+            return
+        await self._begin_drag(0.0, 1.0)
+        await self._sleep(HOLD_S)
+        if FINGERS[0] in self._at:
+            await self._touch(TouchAction.MOVE, FINGERS[0], *self._at[FINGERS[0]])
+        await self.end()
+
+    async def end(self) -> None:
+        """The fingers let go; what was thrown glides on in the app."""
+        await self._lift()
+        self._gesture = self._glass = self._aim = None
+        self._done = (0.0, 0.0)
+
+    # --- one finger ---
+
+    async def _begin_drag(self, dx: float, dy: float) -> None:
+        glass, aim = self._glass, self._aim
+        assert glass is not None and aim is not None
+        await self._touch(TouchAction.DOWN, FINGERS[0], *self._start(glass, aim, dx, dy))
+        # What Android swallows before it believes the finger is given on top, so the content moves from the first step.
+        way = math.hypot(dx, dy)
+        x, y = self._at[FINGERS[0]]
+        slop = SLOP_DP * glass.dp
+        await self._touch(TouchAction.MOVE, FINGERS[0], x + dx / way * slop, y + dy / way * slop)
+
+    @staticmethod
+    def _start(glass: _Glass, aim: Aim, dx: float, dy: float) -> tuple[float, float]:
+        """At the pointer, or as far from the edge it moves towards as it needs to get somewhere."""
+        def with_room(at: float, way: float, size: int) -> float:
+            if way > 0:
+                return min(at, size * (1 - MARGIN - ROOM))
+            return max(at, size * (MARGIN + ROOM)) if way < 0 else at
+
+        is_upright = abs(dy) >= abs(dx)
+        x = aim.x if is_upright else with_room(aim.x, dx, glass.w)
+        y = with_room(aim.y, dy, glass.h) if is_upright else aim.y
+        return glass.inside(x, y)
+
+    async def _drag(self, dx: float, dy: float) -> None:
+        glass, aim = self._glass, self._aim
+        assert glass is not None and aim is not None
+        for _ in range(MOST_HANDOVERS):
+            if not self._at:                            # the window went away meanwhile
+                return
+            finger, (x, y) = next(iter(self._at.items()))
+            to = glass.inside(x + dx, y + dy)
+            await self._touch(TouchAction.MOVE, finger, *to)
+            dx, dy = x + dx - to[0], y + dy - to[1]
+            if abs(dx) < 0.5 and abs(dy) < 0.5:
+                return
+            # At the edge the other finger takes over before this one leaves, so nothing is thrown and nothing stops.
+            other = FINGERS[1] if finger == FINGERS[0] else FINGERS[0]
+            await self._touch(TouchAction.DOWN, other, *self._start(glass, aim, dx, dy))
+            await self._touch(TouchAction.UP, finger, *to)
+
+    # --- two fingers ---
+
+    def _spans(self) -> tuple[float, float]:
+        assert self._glass is not None
+        largest = math.hypot(self._glass.w, self._glass.h) * (1 - 2 * MARGIN)
+        return min(MIN_SPAN_DP * self._glass.dp, largest * 0.4), largest
+
+    async def _grip(self, outwards: bool, log: float) -> None:
+        """Close together to spread them, far apart to bring them together."""
+        assert self._glass is not None
+        smallest, largest = self._spans()
+        slop = min(SPAN_SLOP_DP * self._glass.dp, largest * 0.1)
+        begin = smallest * 1.1 if outwards else largest
+        for finger, place in zip(FINGERS, self._pair(begin), strict=True):
+            await self._touch(TouchAction.DOWN, finger, *place)
+        self._base, self._from = begin + (slop if outwards else -slop), log
+        await self._spread(self._base)
+
+    async def _spread(self, span: float) -> None:
+        for finger, place in zip(FINGERS, self._pair(span), strict=True):
+            if finger in self._at:
+                await self._touch(TouchAction.MOVE, finger, *place)
+
+    def _pair(self, span: float) -> tuple[tuple[float, float], tuple[float, float]]:
+        """Around the pointer, along the diagonal. At an edge both move inwards: one alone would change what is between them."""
+        glass, aim = self._glass, self._aim
+        assert glass is not None and aim is not None
+        long = math.hypot(glass.w, glass.h)
+        half_x, half_y = span / 2 * glass.w / long, span / 2 * glass.h / long
+        x = min(max(aim.x, glass.w * MARGIN + half_x), glass.w * (1 - MARGIN) - half_x)
+        y = min(max(aim.y, glass.h * MARGIN + half_y), glass.h * (1 - MARGIN) - half_y)
+        return (x - half_x, y - half_y), (x + half_x, y + half_y)
+
+    # --- below ---
+
+    async def _is_on(self, gesture: int, aim: Aim | None) -> bool:
+        """Whether this gesture has a window. That is decided once, when it begins."""
+        if gesture != self._gesture:
+            await self.end()
+            self._gesture, self._glass, self._aim = gesture, self._look(aim), aim
+        if self._glass is None or self._aim is None:
+            return False
+        session = self._session_of(self._aim.window_id)
+        if session is None or session.control is not self._glass.control:
+            self._glass = None                          # closed or rebuilt: its fingers went with it
+            self._held.forget()
+            self._at.clear()
+            return False
+        return True
+
+    def _look(self, aim: Aim | None) -> _Glass | None:
+        session = self._session_of(aim.window_id) if aim is not None else None
+        if session is None or session.control is None:
+            return None
+        w, h = session.display_w, session.display_h
+        wide, dpi = getattr(session, "target_display_w", 0), getattr(session, "dpi", 0)
+        # A window that does not know its density is taken for a phone, 400 dp across.
+        dp = dpi / 160 * (w / wide) if dpi and wide else min(w, h) / 400
+        return _Glass(session.control, w, h, dp)
+
+    async def _touch(self, action: TouchAction, finger: int, x: float, y: float) -> None:
+        glass = self._glass
+        assert glass is not None
+        at = min(max(round(x), 0), glass.w), min(max(round(y), 0), glass.h)
+        await inject_touch(glass.control, *at, action, glass.w, glass.h, pointer_id=finger)
+        self._held.note(glass.control, action, *at, pointer_id=finger)
+        if action is TouchAction.UP:
+            self._at.pop(finger, None)
+        else:
+            self._at[finger] = (min(max(x, 0.0), float(glass.w)), min(max(y, 0.0), float(glass.h)))
+
+    async def _lift(self) -> None:
+        if self._glass is not None:
+            await self._held.release(self._glass.control, self._glass.w, self._glass.h)
+        self._held.forget()
+        self._at.clear()

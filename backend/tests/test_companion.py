@@ -880,7 +880,10 @@ async def test_the_notice_goes_when_this_pc_sleeps_and_comes_back_with_it(pc, ph
     monkeypatch.setattr(Remote, "status", property(lambda _self: now))
     for now in ({"phones": [], "asleep": True}, None, {"phones": [], "asleep": False}):
         pc.companion._remote_status_changed()
-        await asyncio.sleep(0.02)
+        for _ in range(100):               # a busy computer takes its time
+            await asyncio.sleep(0.02)
+            if told == ([0] if now is None or now["asleep"] else [0, 1234]):
+                break
         if now is None:
             assert told == [0], "a control process that has ended takes nothing back"
     assert told == [0, 1234]

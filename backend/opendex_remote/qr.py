@@ -1,5 +1,5 @@
-"""Pairing a phone without adb: it reads a QR code from this screen, and the person here compares
-four digits. The code in the picture never travels; both sides only prove that they know it."""
+"""Pairing a phone without adb: it reads a QR code from this screen, and the person here types the
+four digits that the phone shows. The code in the picture never travels; both sides only prove that they know it."""
 from __future__ import annotations
 
 import asyncio
@@ -9,6 +9,7 @@ import hmac
 import json
 import secrets
 import time
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 from .protocol import Problem
@@ -19,6 +20,7 @@ if TYPE_CHECKING:
     from .line_iroh import IrohChannel
 
 CODE_S = 120
+TRIES = 3
 
 
 class Asked(NamedTuple):
@@ -26,6 +28,7 @@ class Asked(NamedTuple):
 
     digits: str
     model: str
+    known: bool             # paired already, and here once more
     answer: asyncio.Future[bool]
 
 
@@ -37,6 +40,7 @@ class QrPairing:
         self._code: bytes | None = None
         self._ends = 0.0
         self._asked: Asked | None = None
+        self._tries = 0
 
     @property
     def is_open(self) -> bool:
@@ -44,7 +48,7 @@ class QrPairing:
 
     def open(self) -> str:
         """The text of the QR code. An earlier code ends here, a phone that is waiting too."""
-        self.answer(accept=False)
+        self.refuse()
         self._code = secrets.token_bytes(16)
         self._ends = time.monotonic() + CODE_S
         asyncio.get_running_loop().call_later(CODE_S + 1, self._remote.rest)
@@ -55,17 +59,35 @@ class QrPairing:
         }, ensure_ascii=False, separators=(",", ":"))
         return "opendex://pair?d=" + base64.urlsafe_b64encode(text.encode()).rstrip(b"=").decode()
 
-    def answer(self, accept: bool) -> bool:
-        """What the person here said. False when no phone is waiting any more."""
+    def refuse(self) -> None:
+        """Nothing is open any more, and a phone that is waiting is turned away."""
         self._code = None
-        if self._asked is None or self._asked.answer.done():
-            return False
-        self._asked.answer.set_result(accept)
-        return True
+        if self._asked is not None and not self._asked.answer.done():
+            self._asked.answer.set_result(False)
 
-    def asked(self) -> dict[str, str] | None:
-        """For the backend's status: what to show and compare."""
-        return {"code": self._asked.digits, "model": self._asked.model} if self._asked else None
+    def accept(self, number: str) -> int | None:
+        """`number`: what the person here has read from the phone. None when it is right; otherwise how
+        many tries are left, and after the last one the phone is turned away."""
+        if self._asked is None or self._asked.answer.done():
+            raise Problem("pair_closed")
+        if hmac.compare_digest(number, self._asked.digits):
+            self._asked.answer.set_result(True)
+            return None
+        self._tries -= 1
+        if self._tries <= 0:
+            self.refuse()
+        return self._tries
+
+    def asked(self) -> dict[str, Any] | None:
+        """For the backend's status. Without the number: whoever could read it here would not look at the phone."""
+        if self._asked is None:
+            return None
+        return {"model": self._asked.model, "known": self._asked.known}
+
+    def _known(self, hello: dict[str, Any]) -> Phone | None:
+        """The pairing that this phone has already. Its endpoint is proven by the line, its number is only said."""
+        phone = self._remote.store.find(hello["phone"])
+        return phone if phone is not None and phone.endpoint == hello["endpoint"] else None
 
     async def serve(self, channel: IrohChannel, hello: dict[str, Any]) -> None:
         """The channel `pair`, after its greeting. Raises Problem when it came to no pairing."""
@@ -77,7 +99,9 @@ class QrPairing:
         if not hmac.compare_digest(hello["code_proof"], proof(code, *ends)):
             raise self._closed(channel)
         answer = asyncio.get_running_loop().create_future()
-        self._asked = asked = Asked(digits(code, *ends), hello["model"], answer)
+        self._asked = asked = Asked(
+            digits(code, *ends), hello["model"], self._known(hello) is not None, answer)
+        self._tries = TRIES
         self._remote.changed()
         leaving = asyncio.ensure_future(channel.read())    # the phone has nothing more to say
         try:
@@ -98,6 +122,9 @@ class QrPairing:
             id=hello["phone"], key=secrets.token_bytes(32), name=hello["model"],
             model=hello["model"], added=int(time.time()), endpoint=hello["endpoint"],
         )
+        if known := self._known(hello):        # only the key is new: what the user has allowed it stays
+            phone = replace(
+                phone, name=known.name, control=known.control, android_id=known.android_id)
         await self._remote.pair(phone)
         channel.tell("result", ok=True, data=self._remote.introduction(phone.key))
 
@@ -112,7 +139,7 @@ def proof(code: bytes, phone: str, pc: str) -> str:
 
 
 def digits(code: bytes, phone: str, pc: str) -> str:
-    """The same four on both screens."""
+    """The four that the phone shows. A phone other than the user's has others."""
     return f"{int.from_bytes(_hmac(code, f'check|{phone}|{pc}')[:4]) % 10_000:04}"
 
 

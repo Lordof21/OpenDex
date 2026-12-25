@@ -485,9 +485,11 @@ export function AppMethod() {
   const phones = useCompanionStore((s) => s.status?.phones);
   const { all } = useDevices();
   const busy = useDeviceHubStore((s) => s.busy);
+  const [again, setAgain] = useState(false);
   // One that was added by QR code and never seen over adb is not known to be any phone here; it only matters while it is alone.
   const named = (phones ?? []).filter((phone) => phone.android_id);
   const paired = named.length ? named : (phones ?? []).slice(0, 1);
+  const isOn = all.some((g) => g.active && g.androidId && wayOf(g.activeLink) === WAY_APP && named.some((phone) => phone.android_id === g.androidId));
   return (
     <>
     {paired.length > 0 && <ul className="flex flex-col gap-1.5">
@@ -516,7 +518,16 @@ export function AppMethod() {
         );
       })}
     </ul>}
-    <div className={cn(CARD, 'p-3')}><PhonePairQr inline /></div>
+    {/* Whoever is connected has nothing to scan: a code there would look like a step that is still missing. */}
+    {isOn && !again ? (
+      <div className={cn(CARD, 'flex flex-col items-start gap-3 p-4')}>
+        <div className="flex flex-col gap-1">
+          <p className={cn(BODY, 'font-semibold')}>{t('pair.again_title')}</p>
+          <p className={HELP}>{t('pair.again_help')}</p>
+        </div>
+        <button type="button" onClick={() => setAgain(true)} className={SOFT}>{t('pair.again')}</button>
+      </div>
+    ) : <div className={cn(CARD, 'p-3')}><PhonePairQr inline /></div>}
     </>
   );
 }

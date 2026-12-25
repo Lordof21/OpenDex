@@ -72,7 +72,7 @@ async def test_a_phone_that_reads_the_code_is_let_in(
     pc.remote.qr.open()
     pc.remote.knocker.begin()
     await heard(door)
-    pc.remote.qr.answer(accept=False)
+    pc.remote.qr.refuse()
     assert await silent(door)
 
 

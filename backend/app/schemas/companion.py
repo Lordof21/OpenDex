@@ -51,8 +51,12 @@ class RemotePhone(BaseModel):
 class PairingPhone(BaseModel):
     """A phone that has read the QR code and waits for the user here."""
 
-    code: str = Field(pattern=r"^[0-9]{4}$", description="The same four digits stand on the phone")
     model: str
+    known: bool = Field(default=False, description="It is paired already and wants to be connected anew")
+
+
+class QrAnswer(BaseModel):
+    tries: int | None = Field(None, description="Null: the number was right. Otherwise how many tries are left; with 0 the code is over")
 
 
 class QrCode(BaseModel):
