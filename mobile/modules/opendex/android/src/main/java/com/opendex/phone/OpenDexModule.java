@@ -92,7 +92,10 @@ final class OpenDexModule extends NativeOpenDexSpec implements LifecycleEventLis
 
     // --- from JavaScript ---
 
-    /** {@code {link, state, motion, locked, screen, app}}. Blocks JavaScript, so it only copies what is in memory. */
+    /**
+     * {@code {link, state, motion, pictures, locked, screen, app}}. Blocks JavaScript, so it only copies what is in
+     * memory.
+     */
     @NonNull
     @Override
     public String snapshot() {

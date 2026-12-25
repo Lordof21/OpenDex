@@ -141,6 +141,8 @@ async def apply_screen_off_setting(ctx, *, first_window: bool) -> bool:
         project = await settings_db.get_project_settings()
         if not (first_window and project.screen_off_while_mirroring):
             return False
+        if await ctx.companion.is_in_hand():     # the phone is this PC's touchpad just now
+            return False
         await ctx.display_power.set(False, source="mirror_setting")
         return True
     except Exception as exc:  # noqa: BLE001 — bu bir konfor ayarı; pencere açılışını asla bozmamalı

@@ -2,18 +2,15 @@
 and OpenDeX's backend as this process sees it."""
 from __future__ import annotations
 
-import hashlib
-import hmac
 import json
 import sys
 from pathlib import Path
-from typing import Any
 
 import httpx
 import pytest
-from remote_fakes import Pc, PhoneEnd
+from remote_fakes import Desktop, Pc, PhoneEnd, no_events, use_backend
 
-from opendex_remote import app, backend_client, local_api, protocol
+from opendex_remote import app, backend_client, protocol
 from opendex_remote.backend_client import Backend, start_opendex
 from opendex_remote.protocol import Problem
 from opendex_remote.tray import Item, Shown, Texts, menu, tip
@@ -163,32 +160,6 @@ def test_the_words_are_the_interfaces(tmp_path: Path) -> None:
 
 # --- OpenDeX's backend ---
 
-class Desktop:
-    """The backend's half of the two requests."""
-
-    def __init__(self, token: str) -> None:
-        self.token = token
-        self.asked: list[Any] = []
-        self.answer = httpx.Response(200, json={})
-
-    def __call__(self, request: httpx.Request) -> httpx.Response:
-        if request.url.path == "/api/auth/challenge":
-            text = "opendex-backend:" + request.url.params["nonce"]
-            proof = hmac.new(self.token.encode(), text.encode(), hashlib.sha256).hexdigest()
-            return httpx.Response(200, json={"proof": proof})
-        if request.headers["authorization"] != f"Bearer {self.token}":
-            return httpx.Response(401, json={"detail": "…"})
-        self.asked.append((request.url.path, json.loads(request.content)))
-        return self.answer
-
-
-@pytest.fixture
-def desktop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Desktop:
-    monkeypatch.setattr(local_api, "TOKEN_FILE", tmp_path / "api-token")
-    (tmp_path / "api-token").write_text("one")
-    return Desktop("one")
-
-
 async def test_the_update_is_passed_on(desktop: Desktop) -> None:
     backend = Backend(httpx.MockTransport(desktop))
     await backend.ask_update(ONE)
@@ -231,7 +202,7 @@ async def test_the_phone_sees_opendex_come_and_go(
             raise httpx.ConnectError("closed")
         return desktop(request)
 
-    pc.remote.backend = Backend(httpx.MockTransport(answer))
+    use_backend(pc.remote, Backend(httpx.MockTransport(answer), no_events))
     phone = pc.phone(await pc.pair(ONE))
     ready = await phone.connect()
     assert ready is not None

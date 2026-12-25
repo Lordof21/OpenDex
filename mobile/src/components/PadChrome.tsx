@@ -10,7 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { send } from '../bridge';
 import { t, type Key } from '../i18n';
 import type { KeyName } from '../protocol';
-import { currentTip, skipTips, useTips, type Tip } from '../state/tips';
+import { currentTip, endTips, useTips, type PadTip } from '../state/tips';
 import { colors, size } from '../theme';
 import { Button, type Icon } from '../ui/Button';
 import { Txt } from '../ui/Txt';
@@ -24,7 +24,7 @@ type Area = { id: string; x: number; y: number; w: number; h: number };
 
 const BUTTONS: readonly PadButton[] = [{ id: 'keyboard', name: 'pad.keyboard', icon: Keyboard }];
 
-const TIPS: Record<Tip, Key> = { move: 'tip.move', scroll: 'tip.scroll', keyboard: 'tip.keyboard' };
+const TIPS: Record<PadTip, Key> = { move: 'tip.move', scroll: 'tip.scroll', keyboard: 'tip.keyboard' };
 
 const SCROLLS: readonly { key: KeyName; name: Key; icon: Icon }[] = [
   { key: 'pageup', name: 'pad.scroll_up', icon: ArrowUp }, { key: 'pagedown', name: 'pad.scroll_down', icon: ArrowDown },
@@ -112,7 +112,7 @@ function TipLine() {
       <Txt onPad tone="muted" pointerEvents="none" accessibilityLiveRegion="polite" style={styles.words}>
         {t(TIPS[tip])}
       </Txt>
-      <Button onPad small kind="ghost" label={t('tip.skip')} onPress={skipTips} />
+      <Button onPad small kind="ghost" label={t('tip.skip')} onPress={() => endTips()} />
     </Animated.View>
   );
 }

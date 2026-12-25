@@ -472,6 +472,11 @@ class Companion:
         """The app's answer, or an empty one: an app that cannot answer is no reason to stop."""
         return (await self._daemon().companion_call(method, fields)).get("data") or {}
 
+    async def is_in_hand(self) -> bool:
+        """The app is on the phone's screen, connected: whoever holds the phone is working with it."""
+        line = self._line_of(self._phone()[1])
+        return line is not None and line["connected"] and bool((await self._ask_app("state")).get("front"))
+
     async def _copy(self, job: Job, package: Package) -> None:
         """Copying and installing are two steps: only so is there a percentage, and a point up to which it can be stopped."""
         if await self._hash_on_phone(job.serial) == package.sha256:

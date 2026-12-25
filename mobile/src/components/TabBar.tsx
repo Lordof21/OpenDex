@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 import { haptic } from '../bridge';
 import { t, type Key } from '../i18n';
-import { count } from '../state/tips';
+import { noteGesture } from '../state/tips';
 import { pill, settle, size, useTheme } from '../theme';
 import type { Icon } from '../ui/Button';
 import { Txt } from '../ui/Txt';
@@ -20,6 +20,8 @@ type Props<T extends string> = {
   compact: boolean;
   /** The corner is the left one. */
   mirrored: boolean;
+  /** The tab with something new, which is none of its own when it is in front. */
+  dot: T | null;
   onChange: (tab: T) => void;
   /** How far a sliding bubble has left the present tab, -1 to 1: the screens behind it move a little with it. */
   slide: SharedValue<number>;
@@ -35,7 +37,7 @@ const HEIGHT = 60;
 export const CORNER = HEIGHT + size.space[2];
 
 /** Touch a tab to go there; or hold, slide along the bar and let go. */
-export function TabBar<T extends string>({ tabs, tab, compact, mirrored, onChange, slide }: Props<T>) {
+export function TabBar<T extends string>({ tabs, tab, compact, mirrored, dot, onChange, slide }: Props<T>) {
   const theme = useTheme(compact);
   const { bottom } = useSafeAreaInsets();
   const { width: window } = useWindowDimensions();
@@ -71,7 +73,7 @@ export function TabBar<T extends string>({ tabs, tab, compact, mirrored, onChang
   const choose = (index: number, way: 'tab_tap' | 'tab_slide') => {
     const chosen = tabs[index];
     if (!chosen) return;
-    count(way);
+    noteGesture(way);
     setTouched(false);
     if (chosen.tab !== tab) onChange(chosen.tab);
   };
@@ -91,6 +93,7 @@ export function TabBar<T extends string>({ tabs, tab, compact, mirrored, onChang
       if (translationY < -GIVE_UP) {
         over.value = -1;
         settleAt(now);
+        scheduleOnRN(noteGesture, 'tab_kept');
         slide.value = withSpring(0, settle(pill.back));
         return;
       }
@@ -144,11 +147,17 @@ export function TabBar<T extends string>({ tabs, tab, compact, mirrored, onChang
               accessibilityRole="tab"
               accessibilityLabel={t(name)}
               accessibilityState={{ selected: one === tab }}
+              accessibilityValue={one === dot ? { text: t('tab.news') } : undefined}
               accessibilityActions={[{ name: 'activate' }]}
               onAccessibilityAction={() => choose(index, 'tab_tap')}
               style={isOpen ? styles.cell : one === tab ? styles.only : styles.none}
             >
-              <Sign size={22} color={one === tab ? theme.text : theme.muted} />
+              <View>
+                <Sign size={22} color={one === tab ? theme.text : theme.muted} />
+                {(isOpen ? one === dot : dot !== null) && (
+                  <View testID={`dot.${one}`} style={[styles.dot, { backgroundColor: theme.warning }]} />
+                )}
+              </View>
               {isOpen && (
                 <Txt role="small" onPad={compact} tone={one === tab ? 'text' : 'muted'} numberOfLines={1}>{t(name)}</Txt>
               )}
@@ -170,4 +179,5 @@ const styles = StyleSheet.create({
   cell: { width: CELL, alignItems: 'center', justifyContent: 'center', gap: 2 },
   only: { width: HEIGHT, alignItems: 'center', justifyContent: 'center' },
   none: { width: 0, opacity: 0 },
+  dot: { position: 'absolute', top: -2, right: -4, width: 8, height: 8, borderRadius: 4 },
 });

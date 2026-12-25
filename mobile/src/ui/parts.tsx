@@ -9,16 +9,18 @@ type RowProps = {
   title: string;
   under?: string;
   icon?: Icon;
+  /** In place of the icon. */
+  lead?: ReactNode;
   /** At the end of the row, or below it when the letters are large. */
   children?: ReactNode;
   onPress?: () => void;
 };
 
-export function Row({ title, under, icon: Sign, children, onPress }: RowProps) {
+export function Row({ title, under, icon: Sign, lead, children, onPress }: RowProps) {
   const theme = useTheme();
   const words = (
     <>
-      {Sign && <Sign size={20} color={theme.muted} />}
+      {lead ?? (Sign && <Sign size={20} color={theme.muted} />)}
       <View style={styles.text}>
         <Txt>{title}</Txt>
         {under && <Txt role="second" tone="muted">{under}</Txt>}
@@ -36,6 +38,11 @@ export function Row({ title, under, icon: Sign, children, onPress }: RowProps) {
       {children}
     </View>
   );
+}
+
+/** Above the rows that belong together. */
+export function Heading({ children }: { children: string }) {
+  return <Txt role="second" tone="muted" accessibilityRole="header" style={styles.heading}>{children}</Txt>;
 }
 
 /** One thing to read or to do, set off from what is around it. */
@@ -204,6 +211,7 @@ const styles = StyleSheet.create({
     gap: size.space[2],
   },
   text: { flexShrink: 1 },
+  heading: { marginTop: size.space[2] },
   card: { borderRadius: size.card, padding: size.space[3], gap: size.space[1] },
   words: { flexDirection: 'row', justifyContent: 'space-between' },
   track: { height: size.row, justifyContent: 'center' },

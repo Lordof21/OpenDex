@@ -2,9 +2,10 @@ import { PermissionsAndroid } from 'react-native';
 import NativeOpenDex from './native/NativeOpenDex';
 import { parseLink, parseMessage, type LinkInfo, type Outgoing, type Request } from './protocol';
 import { applyFiles } from './state/files';
-import { applyCaret, applyLink, applyPower, applyState } from './state/link';
+import { applyCaret, applyLink, applyPower, applyState, useLink } from './state/link';
 import { applyKey, applySources } from './state/media';
 import { applyDigits } from './state/pairing';
+import { applyDevret, applyPictures, forgetWindows } from './state/pc';
 import { useSettings } from './state/settings';
 import { applyLock } from './state/tab';
 import { count } from './state/tips';
@@ -19,7 +20,7 @@ export type Snapshot = {
   motion: { count: number; p50: number; p95: number };
 };
 
-type Whole = Snapshot & { link: unknown; state: unknown; locked: boolean };
+type Whole = Snapshot & { link: unknown; state: unknown; pictures: Record<string, string>; locked: boolean };
 
 /** What the native side knows by itself. The text comes from our own module, so its shape is taken for granted. */
 export function snapshot(): Snapshot {
@@ -34,8 +35,9 @@ export function startBridge(): () => void {
     NativeOpenDex.onFiles(applyFiles),
   ];
   NativeOpenDex.outbox('list', '');
-  const { link, state, locked } = JSON.parse(NativeOpenDex.snapshot()) as Whole;
+  const { link, state, pictures, locked } = JSON.parse(NativeOpenDex.snapshot()) as Whole;
   applyLock(locked);
+  applyPictures(pictures);
   onLink(JSON.stringify(link));
   if (state !== null) onMessage(JSON.stringify({ ...state, t: 'state' }));
   return () => subscriptions.forEach((subscription) => subscription.remove());
@@ -43,7 +45,9 @@ export function startBridge(): () => void {
 
 function onLink(json: string): void {
   const info: LinkInfo | null = parseLink(json);
-  if (info) applyLink(info);
+  if (!info) return;
+  if (info.pc?.id !== useLink.getState().pc?.id) forgetWindows();
+  applyLink(info);
 }
 
 function onMessage(json: string): void {
@@ -62,6 +66,12 @@ function onMessage(json: string): void {
       applySources(sources);
       break;
     }
+    case 'devret':
+      applyDevret({ phone: message.phone, items: message.items });
+      break;
+    case 'image':
+      applyPictures({ [message.slot]: message.path });
+      break;
     case 'caret':
       applyCaret({ editable: message.editable, password: message.password });
       break;

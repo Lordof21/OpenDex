@@ -198,7 +198,7 @@ Source ids are 1 to 300 characters, window ids are `w` and 1 to 16 hex digits.
 | `state` | [below](#state) | After connecting and on change, at most every 100 ms |
 | `sources` | `items` up to 24 [sources](#source) · `volume`, `video`: id of the default source or `null` | After connecting, on change; for the position at most once a second |
 | `windows` | `items` up to 60 [windows](#window) | After `win.list`, and while the list is open when a window opens or closes |
-| `devret` | `items` up to 30 [entries](#devret-entry) | After `devret.list` and on change |
+| `devret` | `phone`: `this`, `other`, `none`: which phone OpenDeX is connected with · `items` up to 30 [entries](#devret-entry), empty unless it is `this` | After `devret.list`, and on change while the tab is open. The icons follow as pictures, each once per connection |
 | `view.opened` | `view` u32 · `w`, `h` · `context` (see window) · `input`: `mouse`, `touch` · `resizable` bool · `secure` bool | The picture is ready |
 | `view.closed` | `view` · `code` | The picture ended |
 | `caret` | `editable` bool · `password` bool | Within 400 ms after a click that came from the pad |

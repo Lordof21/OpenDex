@@ -1,9 +1,13 @@
 import Storage from 'expo-sqlite/kv-store';
 import { create } from 'zustand';
 
-/** In the order in which they are shown, one at a time. Each ends when the user does what it says. */
+/** On the pad, in the order in which they are shown, one at a time. Each ends when the user does what it says. */
 const ORDER = ['move', 'scroll', 'keyboard'] as const;
-export type Tip = (typeof ORDER)[number];
+export type PadTip = (typeof ORDER)[number];
+
+/** And one for a screen that comes later. */
+const TIPS = [...ORDER, 'tab_slide'] as const;
+export type Tip = (typeof TIPS)[number];
 
 type Tips = {
   done: readonly Tip[];
@@ -35,7 +39,7 @@ function stored(key: string): Record<string, unknown> {
 export function hydrateTips(): void {
   const { done, shortcut, hasAskedTile } = stored(KEY);
   useTips.setState({
-    done: ORDER.filter((tip) => Array.isArray(done) && done.includes(tip)),
+    done: TIPS.filter((tip) => Array.isArray(done) && done.includes(tip)),
     shortcut: shortcut === 'told' ? 'told' : 'unseen',
     hasAskedTile: hasAskedTile === true,
   });
@@ -64,24 +68,27 @@ export function askTileOnce(ask: () => void): void {
   ask();
 }
 
-/** Every finished gesture of the pad comes by, so it costs next to nothing: the counts are written when the app rests. */
+/** Every finished gesture comes by, so it costs next to nothing: the counts are written when the app rests. */
 export function noteGesture(name: string): void {
   count(name);
   if (name === 'move' && !hasMoved) {
     hasMoved = true;
     count('first_move_ms', Date.now() - began);   // the sum; `opened` tells of how many
   }
-  const { done, shortcut } = useTips.getState();
-  const tip = ORDER.find((one) => one === name);
-  if (tip && !done.includes(tip)) change({ done: [...done, tip] });
+  const { shortcut } = useTips.getState();
+  endTips(TIPS.filter((tip) => tip === name));
   // Three fingers arrive after all: the user has dealt with it.
   if (shortcut === 'seen' && /^(swipe3|tap3|switch)/.test(name)) change({ shortcut: 'told' });
 }
 
-export const currentTip = ({ done }: Tips): Tip | null => ORDER.find((tip) => !done.includes(tip)) ?? null;
+export const currentTip = ({ done }: Tips): PadTip | null => ORDER.find((tip) => !done.includes(tip)) ?? null;
 
-export function skipTips(): void {
-  change({ done: ORDER });
+/** Whether this one is over: the user has done what it says, or did not want it. */
+export const hasEnded = (tip: Tip) => ({ done }: Tips): boolean => done.includes(tip);
+
+export function endTips(tips: readonly Tip[] = ORDER): void {
+  const { done } = useTips.getState();
+  if (tips.some((tip) => !done.includes(tip))) change({ done: [...new Set([...done, ...tips])] });
 }
 
 /** Said until the user has looked into it, and then never again. */

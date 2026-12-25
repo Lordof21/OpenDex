@@ -77,3 +77,12 @@ async def test_a_locked_pc_can_still_be_put_to_sleep(pc: Pc, phone: PhoneEnd) ->
     pc.win.is_open = False
     phone.tell("power", rid=1, act="sleep")
     await pc.until(lambda: pc.switch.done == ["sleep"])
+
+
+async def test_without_the_countdown_an_old_one_ends_too() -> None:
+    it = Counted()
+    it.power.request("sleep")
+    await asyncio.sleep(FAST_S / 4)
+    await it.power.lock_now()
+    await asyncio.sleep(FAST_S * 8)
+    assert it.switch.done == ["lock"]

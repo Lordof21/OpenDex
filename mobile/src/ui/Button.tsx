@@ -16,6 +16,8 @@ type Props = {
   small?: boolean;
   icon?: Icon;
   busy?: boolean;
+  /** Not now; the reason stands beside it. */
+  disabled?: boolean;
   onPad?: boolean;
 };
 
@@ -30,18 +32,18 @@ const look = (kind: Kind, theme: Palette) => {
 };
 
 /** While it is busy it cannot be pressed, and it keeps its width: the words only become invisible. */
-export function Button({ label, onPress, kind = 'secondary', small, icon: Sign, busy = false, onPad }: Props) {
+export function Button({ label, onPress, kind = 'secondary', small, icon: Sign, busy = false, disabled = false, onPad }: Props) {
   const { fill, words, line } = look(kind, useTheme(onPad));
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ busy, disabled: busy }}
-      disabled={busy}
+      accessibilityState={{ busy, disabled: busy || disabled }}
+      disabled={busy || disabled}
       hitSlop={small ? (size.row - SMALL) / 2 : 0}
       onPress={onPress}
       style={({ pressed }) => [
-        styles.button, small && styles.small, { backgroundColor: fill, borderColor: line, opacity: pressed ? 0.7 : 1 }]}
+        styles.button, small && styles.small, { backgroundColor: fill, borderColor: line, opacity: disabled ? 0.4 : pressed ? 0.7 : 1 }]}
     >
       <View style={[styles.words, busy && styles.hidden]}>
         {Sign && <Sign size={18} color={words} />}

@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any
 from . import __version__, protocol
 from .announce import Neighbourhood
 from .backend_client import Backend, start_opendex
+from .devret import Devret
 from .files import Files
 from .line_iroh import IrohLine
 from .line_tcp import Channel, TcpLine
@@ -61,6 +62,7 @@ class Remote:
         self.desk = desk
         self.sources = sources
         self.backend = Backend()
+        self.devret = Devret(self.backend, self._devret_changed)
         self.input = InputThread(win)
         self.tray = tray
         self.power = Power(switch, self._tell_power)
@@ -266,6 +268,22 @@ class Remote:
 
     # --- what the phones are told ---
 
+    async def take_along(self, phone: Phone) -> None:
+        """Brings the app in front to the phone and locks this PC. Whoever walks away with the phone
+        may be out of reach before it is done, so it goes on without the connection."""
+        work = asyncio.create_task(self._take_along(phone))
+        self._running.add(work)
+        work.add_done_callback(self._running.discard)
+        await asyncio.shield(work)
+
+    async def _take_along(self, phone: Phone) -> None:
+        await self.devret.go(phone.android_id)   # raises where the app has stayed
+        await self.power.lock_now()
+
+    def _devret_changed(self) -> None:
+        for session in self._sessions.values():
+            session.devret_changed()
+
     def _tell_power(self, act: str, left: int) -> None:
         """To all of them: any one may call it off."""
         for session in self._sessions.values():
@@ -298,7 +316,7 @@ class Remote:
         return {
             "lock": "open" if is_open else self.desk.lock(),
             "front": "admin" if is_open and self.desk.front_is_higher() else "normal",
-            "opendex": self.backend.state, "own_window": self.desk.over_opendex(),
+            "opendex": self.devret.state, "own_window": self.desk.over_opendex(),
             "scroll_natural": self.desk.scrolls_naturally(),
             "bundled": self.bundled, "can_sleep": self.power.can_sleep,
             "wired": self._nearby.network.wired,

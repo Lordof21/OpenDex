@@ -3,9 +3,12 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import hashlib
+import hmac
 import json
 import struct
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, Mock
@@ -20,6 +23,7 @@ from opendex_remote.desk import Caret
 from opendex_remote.line_iroh import IrohReader, IrohWriter
 from opendex_remote.announce import Network
 from opendex_remote.backend_client import Backend
+from opendex_remote.devret import Devret
 from opendex_remote.sources import NOTHING
 from opendex_remote.store import Phone, Store, new_phone
 from opendex_remote.win_input import Monitor
@@ -221,13 +225,66 @@ def closed(_request: httpx.Request) -> httpx.Response:
     raise httpx.ConnectError("nobody listens")
 
 
+@asynccontextmanager
+async def no_events(_token: str) -> AsyncIterator[AsyncIterator[str]]:
+    raise ConnectionRefusedError
+    yield
+
+
+class Desktop:
+    """OpenDeX's backend: it proves that it knows the token, answers and tells what happens."""
+
+    def __init__(self, token: str) -> None:
+        self.token = token
+        self.asked: list[Any] = []             # (path, body) of what is to be changed
+        self.answer = httpx.Response(200, json={})
+        self.routes: dict[str, Any] = {}       # what a path answers to a question
+        self._events: asyncio.Queue[str | None] = asyncio.Queue()
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path == "/api/auth/challenge":
+            text = "opendex-backend:" + request.url.params["nonce"]
+            proof = hmac.new(self.token.encode(), text.encode(), hashlib.sha256).hexdigest()
+            return httpx.Response(200, json={"proof": proof})
+        if request.headers["authorization"] != f"Bearer {self.token}":
+            return httpx.Response(401, json={"detail": "…"})
+        if request.method == "GET":
+            found = self.routes.get(path.removeprefix("/api/v1"))
+            if isinstance(found, bytes):
+                return httpx.Response(200, content=found)
+            return httpx.Response(404 if found is None else 200, json=found)
+        self.asked.append((path, json.loads(request.content)))
+        return self.answer
+
+    def says(self, name: str, **about: Any) -> None:
+        self._events.put_nowait(json.dumps({"type": name, "payload": about}))
+
+    def closes(self) -> None:
+        self._events.put_nowait(None)
+
+    @asynccontextmanager
+    async def events(self, token: str) -> AsyncIterator[AsyncIterator[str]]:
+        assert token == self.token
+        yield self._stream()
+
+    async def _stream(self) -> AsyncIterator[str]:
+        while (text := await self._events.get()) is not None:
+            yield text
+
+
 def make_remote(
     store: Store, win: FakeWin | None = None, switch: FakeSwitch | None = None,
 ) -> Remote:
     remote = Remote(store, win or FakeWin(), FakeDesk(), FakeTray(), FakeSources(),
                     switch or FakeSwitch(), FakeExplorer(store._path.parent))
-    remote.backend = Backend(httpx.MockTransport(closed))
+    use_backend(remote, Backend(httpx.MockTransport(closed), no_events))
     return remote
+
+
+def use_backend(remote: Remote, backend: Backend) -> None:
+    remote.backend = backend
+    remote.devret = Devret(backend, remote._devret_changed)
 
 
 class PhoneEnd:
@@ -278,6 +335,9 @@ class PhoneEnd:
                 body = await self.reader.readexactly(size)
         except (asyncio.IncompleteReadError, ConnectionError):
             return None
+        if kind == protocol.IMAGE:
+            name = body[1 : 1 + body[0]].decode()
+            return {"t": "image", "slot": name, "data": body[2 + body[0] :]}
         assert kind == protocol.JSON
         return protocol.decode_json(body)
 

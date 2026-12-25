@@ -7,7 +7,7 @@ import Plus from 'lucide-react-native/icons/plus';
 import Sliders from 'lucide-react-native/icons/sliders-horizontal';
 import Wifi from 'lucide-react-native/icons/wifi';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import { forgetPc, request, usePc } from '../bridge';
 import { useAction } from '../components/actions';
 import { t, type Key } from '../i18n';
@@ -15,9 +15,8 @@ import { reasonText } from '../lib/statusModel';
 import { reasonOf, type LinkInfo } from '../protocol';
 import { useLink } from '../state/link';
 import { useStatus } from '../state/status';
-import { size } from '../theme';
 import { Button, type Icon } from '../ui/Button';
-import { Row } from '../ui/parts';
+import { Heading, Row } from '../ui/parts';
 import { Sheet } from '../ui/Sheet';
 import { Txt } from '../ui/Txt';
 
@@ -116,7 +115,7 @@ function Computers({ onPair }: { onPair: () => void }) {
   const current = useLink((link) => link.pc?.id);
   return (
     <>
-      <Txt role="second" tone="muted" accessibilityRole="header" style={styles.header}>{t('sheet.computers')}</Txt>
+      <Heading>{t('sheet.computers')}</Heading>
       {pcs.map((pc) => <Computer key={pc.id} pc={pc} isCurrent={pc.id === current} />)}
       <Row icon={Plus} title={t('sheet.add')} onPress={onPair} />
     </>
@@ -153,5 +152,3 @@ function Computer({ pc, isCurrent }: { pc: LinkInfo['pcs'][number]; isCurrent: b
     </Row>
   );
 }
-
-const styles = StyleSheet.create({ header: { marginTop: size.space[2] } });

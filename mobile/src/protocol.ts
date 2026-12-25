@@ -140,7 +140,7 @@ const SAID = {
   state: STATE,
   sources: { items: list(source, 24), volume: orNull(text(300)), video: orNull(text(300)) },
   windows: { items: list(pcWindow, 60) },
-  devret: { items: list(devretItem, 30) },
+  devret: { phone: one('this', 'other', 'none'), items: list(devretItem, 30) },
   'view.opened': {
     view: U32, w: COUNT, h: COUNT, context: CONTEXT, input: INPUT, resizable: flag, secure: flag,
   },

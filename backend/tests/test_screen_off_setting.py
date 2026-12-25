@@ -30,8 +30,16 @@ def use_settings(monkeypatch):
     return apply
 
 
-def _ctx(power):
-    return types.SimpleNamespace(display_power=power)
+class _Companion:
+    def __init__(self, in_hand):
+        self.in_hand = in_hand
+
+    async def is_in_hand(self):
+        return self.in_hand
+
+
+def _ctx(power, in_hand=False):
+    return types.SimpleNamespace(display_power=power, companion=_Companion(in_hand))
 
 
 @pytest.mark.asyncio
@@ -79,4 +87,13 @@ async def test_ayar_okunamazsa_sessizce_atlanir(monkeypatch):
     power = _Power()
 
     assert await endpoint.apply_screen_off_setting(_ctx(power), first_window=True) is False
+    assert power.calls == []
+
+
+@pytest.mark.asyncio
+async def test_a_phone_that_is_used_as_the_touchpad_keeps_its_light(use_settings):
+    use_settings(screen_off_while_mirroring=True)
+    power = _Power()
+
+    assert await endpoint.apply_screen_off_setting(_ctx(power, in_hand=True), first_window=True) is False
     assert power.calls == []

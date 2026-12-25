@@ -81,6 +81,7 @@ public final class LinkCore implements PadInput.Out {
     private final MotionQueue motions = new MotionQueue();
     private final Requests requests;
     private final PcFinder finder;
+    private final Pictures pictures;
     private final int version;
     private PairStore store;
     private LinkMachine machine;
@@ -137,7 +138,9 @@ public final class LinkCore implements PadInput.Out {
         requests = new Requests(link);
         finder = new PcFinder(app, link, this::networkChanged, this::nearer);
         version = versionOf(app);
+        pictures = new Pictures(app.getCacheDir());
         link.post(() -> {   // the keystore is slow, and nobody on the UI thread may wait for it
+            pictures.clear();
             store = new PairStore(app);
             machine = new LinkMachine(store.current() != null);
             tell();
@@ -414,12 +417,13 @@ public final class LinkCore implements PadInput.Out {
         return call(() -> store.list());
     }
 
-    /** {@code {link, state, motion}}: what a screen needs before the first event. Waits for nothing. */
+    /** {@code {link, state, motion, pictures}}: what a screen needs before the first event. Waits for nothing. */
     public JSONObject snapshot() throws JSONException {
         return new JSONObject()
             .put("link", linkJson.isEmpty() ? JSONObject.NULL : new JSONObject(linkJson))
             .put("state", stateJson.equals("null") ? JSONObject.NULL : new JSONObject(stateJson))
-            .put("motion", motions.times());
+            .put("motion", motions.times())
+            .put("pictures", pictures.paths());
     }
 
     /** Dropped while not connected: a click that arrives late is worse than one that is lost. */
@@ -784,6 +788,7 @@ public final class LinkCore implements PadInput.Out {
         try {
             for (Frame frame = Wire.readFrame(streams.in(), "control"); frame != null;
                     frame = Wire.readFrame(streams.in(), "control")) {
+                if (frame.kind() == Wire.IMAGE) onPicture(streams, frame.body());
                 if (frame.kind() != Wire.JSON) continue;
                 JSONObject message = Wire.readJson(frame.body());
                 String text = new String(frame.body(), UTF_8);
@@ -798,6 +803,16 @@ public final class LinkCore implements PadInput.Out {
             if (control != streams) return;
             if (switching) lostMeanwhile = true;
             else on(Event.LOST, null);
+        });
+    }
+
+    private void onPicture(Line.Streams streams, byte[] body) throws Problem {
+        Wire.Image image = Wire.image(body);
+        String path = pictures.store(image, body);
+        if (path == null) return;
+        String text = Wire.message("image", "slot", image.slot(), "path", path).toString();
+        link.post(() -> {
+            if (control == streams) tellMessage(text);
         });
     }
 

@@ -63,6 +63,12 @@ class Power:
         self._act = act
         self._task = asyncio.create_task(self._count(act))
 
+    async def lock_now(self) -> None:
+        """Without the countdown: whoever has taken an app along has said that they are leaving."""
+        self.stop()
+        if not await asyncio.to_thread(self._switch.lock):
+            log.warning("Windows refused to lock")
+
     def cancel(self) -> None:
         act = self._act
         if act is not None:

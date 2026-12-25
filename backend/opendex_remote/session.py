@@ -30,7 +30,10 @@ GATED = frozenset((
     "press", "end", "swipe", "switcher", "launcher", "key", "text", "file.show",
 ))
 # These start something that does no harm behind a lock.
-FORBIDDEN = GATED | {"volume", "power", "file.offer", "opendex.start", "update.ask"}
+FORBIDDEN = GATED | {
+    "volume", "power", "devret.list", "devret.move", "go", "file.offer", "opendex.start",
+    "update.ask",
+}
 
 # What Windows' own touchpads do. The desktops move with the fingers, so the next one is on the right.
 SWIPES = {
@@ -65,6 +68,10 @@ class Session:
         self._keyboard = Keyboard(remote.win, remote.input)
         self._sources = NOTHING                # the list that the phone has
         self._volumes = -1                     # the number of its last wish
+        self._surface = "none"                 # what it shows
+        self._devret: dict[str, Any] | None = None         # the list of apps that it has
+        self._icons: set[str] = set()          # and the pictures
+        self._listing = asyncio.Lock()
         self._state = self._collect()
         self._clock = asyncio.get_running_loop().time
         self._heard = self._clock()
@@ -83,6 +90,8 @@ class Session:
             "key": self._on_key,
             "text": self._on_text,
             "volume": self._on_volume,
+            "surface": self._on_surface,
+            "devret.list": self._on_devret_list,
             "file.offer": lambda message: self._later(self._offered(message)),
             "file.cancel": lambda message: self._later(
                 remote.files.cancel(phone.id, message["file"])),
@@ -90,6 +99,8 @@ class Session:
         # What has a `rid`, and so gets an answer: it may take a while, and the pointer must not wait.
         self._works: dict[str, Work] = {
             "power": self._on_power,
+            "devret.move": self._on_devret_move,
+            "go": self._on_go,
             "file.show": self._on_show,
             "opendex.start": self._start_opendex,
             "update.ask": self._ask_update,
@@ -265,6 +276,40 @@ class Session:
         if message["n"] > self._volumes:
             self._volumes = message["n"]
             self._remote.sources.set_volume(message["src"], message["level"])
+
+    def _on_surface(self, message: dict[str, Any]) -> None:
+        self._surface = message["name"]
+        if self._surface == "pad":
+            self._later(self._remote.devret.light_up(self.phone.android_id))
+
+    def _on_devret_list(self, _message: dict[str, Any]) -> None:
+        self._devret = None                    # an answer comes also when nothing has changed
+        self._later(self._tell_devret())
+
+    def devret_changed(self) -> None:
+        if self._surface == "devret" and self._refusal("devret.list") is None:
+            self._later(self._tell_devret())
+
+    async def _tell_devret(self) -> None:
+        async with self._listing:              # an older list must not come after a newer one
+            devret = await self._remote.devret.look(self.phone.android_id)
+            if devret is None or devret == self._devret:
+                return
+            self._devret = devret
+            self._channel.tell("devret", **devret)
+            for item in devret["items"]:
+                slot = item["icon"]
+                if slot not in self._icons:
+                    self._icons.add(slot)      # an app without an icon is asked only once
+                    icon = await self._remote.devret.icon(item["package"])
+                    if icon is not None:
+                        self._channel.picture(slot, icon)
+
+    async def _on_devret_move(self, message: dict[str, Any]) -> None:
+        await self._remote.devret.move(self.phone.android_id, message["id"], message["to"])
+
+    async def _on_go(self, _message: dict[str, Any]) -> None:
+        await self._remote.take_along(self.phone)
 
     async def _on_power(self, message: dict[str, Any]) -> None:
         if message["act"] == "cancel":

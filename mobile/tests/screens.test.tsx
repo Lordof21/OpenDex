@@ -3,7 +3,7 @@ import { Dimensions, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { fireGestureHandler, getByGestureTestId } from 'react-native-gesture-handler/jest-utils';
 import { useSharedValue } from 'react-native-reanimated';
-import type { LinkInfo, PcState } from '../src/protocol';
+import type { DevretItem, LinkInfo, PcState } from '../src/protocol';
 
 const mockStored = new Map<string, string>();
 jest.mock('expo-sqlite/kv-store', () => ({
@@ -55,6 +55,7 @@ const mockNative = {
   leavePairing: jest.fn(),
   wake: jest.fn(async () => undefined),
   request: jest.fn(async (_type: string, _json: string) => '{}'),
+  outbox: jest.fn(),
   forgetPc: jest.fn(async (_id: string) => undefined),
   pairFromLink: jest.fn((_url: string): Promise<void> => new Promise(() => undefined)),
 };
@@ -69,14 +70,14 @@ jest.mock('../src/native/NativeOpenDex', () => ({
     request: (type: string, json: string) => mockNative.request(type, json),
     forgetPc: (id: string) => mockNative.forgetPc(id),
     pairFromLink: (url: string) => mockNative.pairFromLink(url),
-    snapshot: () => JSON.stringify({ app: { version: 1, sdk: 36, brand: 'POCO', model: 'X7' }, link: null, state: null, locked: false, motion: { count: 12, p50: 100, p95: 2_500 } }),
+    snapshot: () => JSON.stringify({ app: { version: 1, sdk: 36, brand: 'POCO', model: 'X7' }, link: null, state: null, pictures: {}, locked: false, motion: { count: 12, p50: 100, p95: 2_500 } }),
     setMode: (json: string) => mockNative.setMode(JSON.parse(json)),
     addTile: () => mockNative.addTile(),
     haptic: jest.fn(),
     setVolumeTarget: (json: string) => mockNative.setVolumeTarget(json),
     onVolume: () => ({ remove: jest.fn() }),
     onFiles: () => ({ remove: jest.fn() }),
-    outbox: jest.fn(),
+    outbox: (action: string, id: string) => mockNative.outbox(action, id),
     copy: (text: string) => mockNative.copy(text),
     onLink: () => ({ remove: jest.fn() }),
     onMessage: () => ({ remove: jest.fn() }),
@@ -98,7 +99,10 @@ import { TabBar } from '../src/components/TabBar';
 import { applyCaret, applyPower, useLink } from '../src/state/link';
 import { applyKey, applySources, useMedia } from '../src/state/media';
 import { applyDigits, onPairUrl, stopPairing } from '../src/state/pairing';
+import { useFiles, type Sent } from '../src/state/files';
+import { usePcStore } from '../src/state/pc';
 import { setSetting, START, useSettings } from '../src/state/settings';
+import { setTab } from '../src/state/tab';
 import { timesOf, useTips } from '../src/state/tips';
 import { colors } from '../src/theme';
 
@@ -115,9 +119,12 @@ beforeEach(async () => {
   mockStored.clear();
   jest.clearAllMocks();
   useLink.setState({ link: 'IDLE', reason: null, line: null, rtt: null, pc: PC, pcs: [KNOWN], state: null, caret: null, countdown: null });
-  useTips.setState({ done: ['move', 'scroll', 'keyboard'], shortcut: 'unseen', hasAskedTile: true });
+  useTips.setState({ done: ['move', 'scroll', 'keyboard', 'tab_slide'], shortcut: 'unseen', hasAskedTile: true });
   useSettings.setState(START);
   useMedia.setState({ items: [], volume: null, video: null, key: null });
+  usePcStore.setState({ devret: null, pictures: {} });
+  useFiles.setState({ items: [], seen: 0 });
+  setTab('pad');
   await render(<App />);
 });
 afterEach(() => jest.useRealTimers());
@@ -510,6 +517,88 @@ test('a press is shown for a moment, and the level of the PC alone is not', asyn
   expect(screen.queryByText('PC sesi %42')).toBeNull();
 });
 
+// --- apps between the PC and the phone ---
+
+const CHAT: DevretItem = {
+  id: 'win-1', package: 'com.example.chat', name: 'Chat', where: 'pc', front: true, locked: false, icon: 'icon:chat',
+};
+const MAPS: DevretItem = { ...CHAT, id: 'win-2', name: 'Maps', where: 'phone', front: false, icon: 'icon:maps' };
+const ON = { ...STATE, opendex: 'running' } as PcState;
+
+const showDevret = async (items: DevretItem[], state: PcState = ON) => {
+  await act(() => setTab('devret'));
+  await connect({}, state);
+  await act(() => usePcStore.setState({ devret: { phone: 'this', items } }));
+};
+const button = (name: string) => screen.getByRole('button', { name });
+
+test('an app goes to the phone and back', async () => {
+  await showDevret([CHAT, MAPS]);
+  expect(mockNative.send).toHaveBeenCalledWith('devret.list', {});
+  await press('Telefona al');
+  expect(mockNative.request).toHaveBeenLastCalledWith('devret.move', '{"id":"win-1","to":"phone"}');
+  await press("PC'de aç");
+  expect(mockNative.request).toHaveBeenLastCalledWith('devret.move', '{"id":"win-2","to":"pc"}');
+});
+
+test('the app in front is taken along, and without one the PC can be locked all the same', async () => {
+  await showDevret([CHAT]);
+  expect(screen.getByText('Chat telefonda açılır, PC hemen kilitlenir.')).toBeTruthy();
+  mockNative.request.mockRejectedValueOnce(Object.assign(new Error('no'), { code: 'handoff_failed' }));
+  await press('Al ve kilitle');
+  expect(screen.getByText('Aktarılamadı')).toBeTruthy();
+  expect(screen.queryByText("PC'yi yine de kilitle")).toBeNull();
+  mockNative.request.mockRejectedValueOnce(Object.assign(new Error('no'), { code: 'no_window' }));
+  await press('Al ve kilitle');
+  await press("PC'yi yine de kilitle");
+  expect(mockNative.request).toHaveBeenLastCalledWith('power', '{"act":"lock"}');
+});
+
+test('nothing can be moved behind an app lock or while the phone is being connected again', async () => {
+  await showDevret([{ ...CHAT, locked: true }]);
+  expect(button('Al ve kilitle').props.accessibilityState.disabled).toBe(true);
+  expect(button('Telefona al').props.accessibilityState.disabled).toBe(true);
+  expect(screen.getAllByText('Uygulama kilitli, telefonda aç')).toHaveLength(2);
+  await showDevret([CHAT], { ...ON, opendex: 'reconnecting' });
+  expect(screen.getByText('Telefon yeniden bağlanıyor')).toBeTruthy();
+  expect(button('Telefona al').props.accessibilityState.disabled).toBe(true);
+});
+
+test('an empty list says why', async () => {
+  await showDevret([]);
+  expect(screen.getByText(/açık telefon uygulaması yok/)).toBeTruthy();
+  await act(() => usePcStore.setState({ devret: { phone: 'none', items: [] } }));
+  expect(screen.getByText(/telefonu OpenDeX'e bağla/)).toBeTruthy();
+  await act(() => usePcStore.setState({ devret: { phone: 'other', items: [] } }));
+  expect(screen.getByText('OpenDeX başka bir telefona bağlı')).toBeTruthy();
+  await connect({}, { ...ON, opendex: 'off' });
+  await press('Başlat');
+  expect(mockNative.request).toHaveBeenLastCalledWith('opendex.start', '{}');
+});
+
+test('what was shared is followed to its end', async () => {
+  const sent: Sent = {
+    id: 'a'.repeat(16), name: 'film.mp4', size: 200, kind: 'file', state: 'SENDING', code: '', time: 1, sent: 84,
+  };
+  const now = (change: Partial<Sent>) => act(() => useFiles.setState({ items: [{ ...sent, ...change }] }));
+  await now({});
+  expect(screen.getByText('%42', { includeHiddenElements: true })).toBeTruthy();
+  await now({ state: 'FAILED', code: 'no_space', time: 5 });
+  expect(screen.getByTestId('dot.pad')).toBeTruthy();
+  await act(() => setTab('devret'));
+  expect(screen.queryByTestId('dot.devret')).toBeNull();
+  await press('Yeniden dene');
+  expect(mockNative.outbox).toHaveBeenLastCalledWith('retry', sent.id);
+  await now({ state: 'FAILED', code: 'source_lost' });
+  expect(screen.queryByText('Yeniden dene')).toBeNull();
+  await press('Sil');
+  expect(mockNative.outbox).toHaveBeenLastCalledWith('cancel', sent.id);
+  await now({ state: 'DONE' });
+  await fireEvent.press(screen.getByText('film.mp4'));
+  expect(mockNative.request).toHaveBeenLastCalledWith('file.show', `{"file":"${sent.id}"}`);
+  expect(screen.getByText("PC'de açıldı")).toBeTruthy();
+});
+
 // --- the bar ---
 
 const Sign = () => <View />;
@@ -519,7 +608,11 @@ const TABS = [
 ] as const;
 
 function Bar({ compact, onChange }: { compact: boolean; onChange: (tab: string) => void }) {
-  return <TabBar tabs={TABS} tab="pad" compact={compact} mirrored={false} onChange={onChange} slide={useSharedValue(0)} />;
+  return (
+    <GestureHandlerRootView>
+      <TabBar tabs={TABS} tab="pad" compact={compact} mirrored={false} dot="devret" onChange={onChange} slide={useSharedValue(0)} />
+    </GestureHandlerRootView>
+  );
 }
 
 /** The middle of the cell with this number, in a bar that stands in the middle of the screen. */
@@ -553,7 +646,10 @@ test('the small one opens for a moment', async () => {
   const onChange = jest.fn();
   await render(<Bar compact onChange={onChange} />);
   expect(screen.queryByText('Pad')).toBeNull();
+  expect(screen.getByTestId('dot.pad')).toBeTruthy();       // there is only this one to carry the news
   await act(() => fireGestureHandler(getByGestureTestId('tabs.touch'), [{ x: 20 }]));
+  expect(screen.queryByTestId('dot.pad')).toBeNull();
+  expect(screen.getByTestId('dot.devret')).toBeTruthy();
   expect(screen.getByText('Pad')).toBeTruthy();
   await act(() => jest.advanceTimersByTime(4_000));
   expect(screen.queryByText('Pad')).toBeNull();

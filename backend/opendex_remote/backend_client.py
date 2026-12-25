@@ -7,13 +7,18 @@ from __future__ import annotations
 
 import asyncio
 import hmac
+import json
 import logging
 import subprocess
 import sys
+from collections.abc import AsyncIterable, Callable
+from contextlib import AbstractAsyncContextManager
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 import httpx
+from websockets.asyncio.client import connect
+from websockets.exceptions import WebSocketException
 
 from . import protocol
 from .local_api import host_key
@@ -22,19 +27,51 @@ from .protocol import Problem
 log = logging.getLogger(__name__)
 
 URL = "http://127.0.0.1:8710"
+EVENTS_URL = "ws://127.0.0.1:8710/ws/events"
+EVENT_LIMIT = 8 * 1024 * 1024                  # a notification may carry its picture
 WATCH_S = 5
 READ_S = 5.0
+MOST_AT_ONCE = 4
 PROGRAM = Path(__file__).parents[2] / "opendex.exe"   # the package lies in OpenDeX's folder `remote`
+
+
+class Listener(Protocol):
+    """Whoever wants to know what happens in OpenDeX (devret.py)."""
+
+    async def joined(self) -> None:
+        """From now on nothing is missed; what was before can be read."""
+        ...
+
+    def heard(self, name: str, about: dict[str, Any]) -> None:
+        """One of the events in app/events.py."""
+        ...
+
+    def left(self) -> None: ...
+
+
+Events = Callable[[str], AbstractAsyncContextManager[AsyncIterable[str | bytes]]]
+
+
+def _events(token: str) -> AbstractAsyncContextManager[AsyncIterable[str | bytes]]:
+    return connect(
+        EVENTS_URL, additional_headers={"Authorization": f"Bearer {token}"}, proxy=None,
+        compression=None, open_timeout=READ_S, max_size=EVENT_LIMIT,
+    )
 
 
 class Backend:
     """Belongs to the event loop. Asks for a sign of life only while a phone is connected."""
 
-    def __init__(self, transport: httpx.AsyncBaseTransport | None = None) -> None:
+    def __init__(
+        self, transport: httpx.AsyncBaseTransport | None = None, events: Events = _events,
+    ) -> None:
         # No proxy and no certificates: it never leaves this PC.
         self._http = httpx.AsyncClient(
             base_url=URL, timeout=READ_S, trust_env=False, verify=False, transport=transport,
+            limits=httpx.Limits(max_connections=MOST_AT_ONCE),
         )
+        self._events = events
+        self.listener: Listener | None = None
         self._token: str | None = None        # while the listener is known to be the backend
         self._watching: asyncio.Task[None] | None = None
 
@@ -59,8 +96,26 @@ class Backend:
 
     async def _watch(self) -> None:
         while True:
-            await self._prove()
+            if await self._prove():
+                await self._listen()
+                await self._prove()            # the stream ends when OpenDeX is closed
             await asyncio.sleep(WATCH_S)
+
+    async def _listen(self) -> None:
+        """Until the stream of events ends. While it runs it is the sign of life."""
+        listener, token = self.listener, self._token
+        if listener is None or token is None:
+            return
+        try:
+            async with self._events(token) as events:
+                await listener.joined()
+                async for text in events:
+                    event = json.loads(text)
+                    listener.heard(event["type"], event["payload"])
+        except (OSError, WebSocketException, Problem, ValueError, KeyError) as error:
+            log.info("no events of the backend: %s", type(error).__name__)
+        finally:
+            listener.left()
 
     async def _prove(self) -> bool:
         """Also the sign of life."""
@@ -77,26 +132,46 @@ class Backend:
         expected = hmac.new(key, f"opendex-backend:{nonce}".encode(), "sha256").hexdigest()
         return key.decode() if hmac.compare_digest(given.encode(), expected.encode()) else None
 
-    async def _post(self, path: str, body: dict[str, Any], otherwise: str) -> Any:
-        """The answer's JSON. A refusal is raised with its own name when the phone knows it, and as
-        `otherwise` when not; the backend's sentences never travel."""
+    async def read(self, path: str) -> Any:
+        """The answer's JSON."""
+        return (await self._ask("GET", path, otherwise="timeout")).json()
+
+    async def picture(self, path: str) -> bytes:
+        return (await self._ask("GET", path, otherwise="timeout")).content
+
+    async def change(
+        self, path: str, body: dict[str, Any], otherwise: str, within: float = READ_S,
+    ) -> Any:
+        """The answer's JSON."""
+        answer = await self._ask("POST", path, body, otherwise=otherwise, within=within)
+        return answer.json() if answer.content else None
+
+    async def _ask(
+        self, method: str, path: str, body: dict[str, Any] | None = None, *, otherwise: str,
+        within: float = READ_S,
+    ) -> httpx.Response:
+        """A refusal is raised with its own name when the phone knows it, and as `otherwise` when
+        not; the backend's sentences never travel."""
         if self._token is None and not await self._prove():
             raise Problem("opendex_off")
-        answer = await self._send(path, body)
+        answer = await self._send(method, path, body, within)
         if answer.status_code == 401 and await self._prove():   # the backend has made a new token
-            answer = await self._send(path, body)
+            answer = await self._send(method, path, body, within)
         if answer.is_success:
-            return answer.json() if answer.content else None
+            return answer
         code = _code_of(answer)
         log.info("the backend refused %s: %d %s", path, answer.status_code, code)
         if answer.status_code == 401:
             raise Problem("opendex_off")
         raise Problem(code if code in protocol.CODES else otherwise)
 
-    async def _send(self, path: str, body: dict[str, Any]) -> httpx.Response:
+    async def _send(
+        self, method: str, path: str, body: dict[str, Any] | None, within: float,
+    ) -> httpx.Response:
         headers = {"Authorization": f"Bearer {self._token}"}
         try:
-            return await self._http.post("/api/v1" + path, json=body, headers=headers)
+            return await self._http.request(
+                method, "/api/v1" + path, json=body, headers=headers, timeout=within)
         except httpx.TimeoutException:
             raise Problem("timeout") from None
         except httpx.HTTPError:
@@ -107,7 +182,7 @@ class Backend:
 
     async def ask_update(self, phone: str) -> None:
         """OpenDeX installs the app's new version, as if "Update" had been pressed there."""
-        await self._post("/companion/update-asked", {"phone": phone}, otherwise="timeout")
+        await self.change("/companion/update-asked", {"phone": phone}, otherwise="timeout")
 
 
 def _code_of(answer: httpx.Response) -> str:

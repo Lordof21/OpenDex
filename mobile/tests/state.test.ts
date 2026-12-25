@@ -42,10 +42,11 @@ import { send, snapshot, startBridge } from '../src/bridge';
 import { hasNews, hydrateFiles, lookedAtFiles, useFiles, type Sent } from '../src/state/files';
 import { applyLink, canControl, useLink } from '../src/state/link';
 import { useMedia, volumeSource } from '../src/state/media';
+import { usePcStore } from '../src/state/pc';
 import { hydrateSettings, setSetting, START, useSettings } from '../src/state/settings';
 import { hydrateTab, onPadUrl, setTab, shownTab, useTab } from '../src/state/tab';
 import {
-  askTileOnce, currentTip, hydrateTips, noteGesture, noteOpened, saveCounts, skipTips, summaryText, timesOf, useTips,
+  askTileOnce, currentTip, endTips, hasEnded, hydrateTips, noteGesture, noteOpened, saveCounts, summaryText, timesOf, useTips,
 } from '../src/state/tips';
 
 const STATE: PcState = {
@@ -59,6 +60,7 @@ const LINK: LinkInfo = {
 };
 const SCREEN = {
   locked: false,
+  pictures: {},
   screen: { xdpi: 400, ydpi: 402 }, app: { version: 1, sdk: 36, brand: 'x', model: 'y' }, motion: { count: 0, p50: 0, p95: 0 },
 };
 
@@ -257,12 +259,12 @@ describe('tips and counts', () => {
     expect(now()).toBe('keyboard');
     hydrateTips();
     expect(now()).toBe('keyboard');
-    skipTips();
+    endTips();
     expect(now()).toBeNull();
   });
 
   test('what was counted is there after a restart, and a gesture alone writes nothing', () => {
-    skipTips();
+    endTips();
     const before = new Map(mockStored);
     noteGesture('tap');
     noteGesture('tap');
@@ -284,6 +286,38 @@ describe('tips and counts', () => {
     expect(summaryText({ version: '1.0.0', model: 'POCO X7', sdk: 36 }))
       .toBe('OpenDeX 1.0.0\nPOCO X7, Android API 36\ntap: 1');
   });
+});
+
+test('skipping what the pad teaches leaves the other tips alone', () => {
+  mockStored.clear();
+  hydrateTips();
+  noteGesture('tab_slide');
+  endTips();
+  expect(currentTip(useTips.getState())).toBeNull();
+  expect(hasEnded('tab_slide')(useTips.getState())).toBe(true);
+  mockStored.clear();
+  hydrateTips();
+  endTips();
+  expect(hasEnded('tab_slide')(useTips.getState())).toBe(false);
+});
+
+test('the list of apps belongs to one PC, and its pictures come one by one', () => {
+  const stop = start(LINK, STATE);
+  const items = [{
+    id: 'win-1', package: 'com.example.chat', name: 'Chat', where: 'pc', front: true, locked: false,
+    icon: 'icon:com.example.chat',
+  }];
+  hear({ t: 'devret', phone: 'this', items });
+  hear({ t: 'image', slot: 'icon:com.example.chat', path: '/cache/1.png' });
+  expect(usePcStore.getState()).toEqual({
+    devret: { phone: 'this', items }, pictures: { 'icon:com.example.chat': '/cache/1.png' },
+  });
+  const say = (link: LinkInfo) => mockNative.listeners.link.forEach((listener) => listener(JSON.stringify(link)));
+  say({ ...LINK, link: 'RECONNECTING' });
+  expect(usePcStore.getState().devret).not.toBeNull();
+  say({ ...LINK, pc: { ...LINK.pc!, id: 'fedcba9876543210' } });
+  expect(usePcStore.getState().devret).toBeNull();
+  stop();
 });
 
 test('the last screen comes back, unless it is gone', () => {

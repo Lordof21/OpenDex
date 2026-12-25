@@ -1,3 +1,4 @@
+import Exchange from 'lucide-react-native/icons/arrow-right-left';
 import Touchpad from 'lucide-react-native/icons/touchpad';
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import { AppState, Linking, StyleSheet, useWindowDimensions, View } from 'react-native';
@@ -10,12 +11,13 @@ import { StatusPill } from './components/StatusPill';
 import { CORNER, TabBar, type TabItem } from './components/TabBar';
 import { VolumeNote, VolumeTarget } from './components/VolumeNote';
 import { initI18n } from './i18n';
+import { DevretScreen } from './screens/DevretScreen';
 import { PadScreen, type ScreenProps } from './screens/PadScreen';
 import { WelcomeScreen } from './screens/WelcomeScreen';
 import { GesturesSheet } from './sheets/GesturesSheet';
 import { SettingsSheet } from './sheets/SettingsSheet';
 import { StatusSheet } from './sheets/StatusSheet';
-import { hydrateFiles } from './state/files';
+import { hasNews, hydrateFiles, useFiles } from './state/files';
 import { canControl, useLink } from './state/link';
 import { onPairUrl, usePairing } from './state/pairing';
 import { hydrateSettings, useSettings } from './state/settings';
@@ -30,8 +32,11 @@ noteOpened();
 
 type Screen = TabItem<Tab> & { Screen: ComponentType<ScreenProps> };
 
-/** From left to right. A bar appears with the second one. */
-const SCREENS: readonly Screen[] = [{ tab: 'pad', name: 'tab.pad', icon: Touchpad, Screen: PadScreen }];
+/** From left to right. */
+const SCREENS: readonly Screen[] = [
+  { tab: 'pad', name: 'tab.pad', icon: Touchpad, Screen: PadScreen },
+  { tab: 'devret', name: 'tab.devret', icon: Exchange, Screen: DevretScreen },
+];
 hydrateTab(SCREENS.map(({ tab }) => tab));
 
 /** How far the screens follow a bubble that slides along the bar, in dp: the next one looks in from the side. */
@@ -131,7 +136,8 @@ function Screens({ tab, isCovered }: { tab: Tab; isCovered: boolean }) {
   const slide = useSharedValue(0);
   const mirrored = useSettings((settings) => settings.sideStrip === 'left');
   const active = SCREENS.findIndex((screen) => screen.tab === tab);
-  const hasBar = useTab((state) => !state.isLocked) && SCREENS.length > 1;
+  const hasBar = useTab((state) => !state.isLocked);
+  const isNew = useFiles(hasNews);
   return (
     <View style={styles.stage}>
       {SCREENS.map(({ tab: name, Screen }, index) => (
@@ -140,7 +146,8 @@ function Screens({ tab, isCovered }: { tab: Tab; isCovered: boolean }) {
         </Side>
       ))}
       {hasBar && (
-        <TabBar tabs={SCREENS} tab={tab} compact={tab === 'pad'} mirrored={mirrored} onChange={setTab} slide={slide} />
+        <TabBar tabs={SCREENS} tab={tab} compact={tab === 'pad'} mirrored={mirrored} dot={isNew ? 'devret' : null}
+          onChange={setTab} slide={slide} />
       )}
     </View>
   );

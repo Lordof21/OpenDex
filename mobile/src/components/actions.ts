@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { openSettings, request, usePc, wake } from '../bridge';
 import { t } from '../i18n';
 import { reasonText, type ActionName } from '../lib/statusModel';
-import { reasonOf } from '../protocol';
+import { reasonOf, type Reason } from '../protocol';
 import { useLink } from '../state/link';
 import { shortcutTold } from '../state/tips';
 
@@ -44,8 +44,8 @@ async function runAction(name: ActionName, { onExplain, onPair }: Moves): Promis
   }
 }
 
-/** For the pill and the sheet: the button is busy meanwhile, and what came of it can be read for a moment. */
-export function useAction(moves: Moves) {
+/** Behind a button that is busy for as long as it takes, and what came of it can be read for a moment. */
+export function useWork() {
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
 
@@ -55,15 +55,26 @@ export function useAction(moves: Moves) {
     return () => clearTimeout(timer);
   }, [said]);
 
-  const run = async (name: ActionName) => {
+  /** `work` may return a sentence. Resolves with null, or with why it has not worked. */
+  const run = async (work: () => Promise<string | null | void>): Promise<Reason | null> => {
     setBusy(true);
+    setSaid(null);
     try {
-      setSaid(await runAction(name, moves));
+      setSaid((await work()) ?? null);
+      return null;
     } catch (error) {
-      setSaid(reasonText(reasonOf(error)));
+      const reason = reasonOf(error);
+      setSaid(reasonText(reason));
+      return reason;
     } finally {
       setBusy(false);
     }
   };
   return { run, busy, said };
+}
+
+/** For the pill and the sheet. */
+export function useAction(moves: Moves) {
+  const { run, ...rest } = useWork();
+  return { run: (name: ActionName) => run(() => runAction(name, moves)), ...rest };
 }

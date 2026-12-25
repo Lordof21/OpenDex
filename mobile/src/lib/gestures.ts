@@ -13,7 +13,7 @@ export type Demo = {
 export type Gesture = {
   name: Key;
   does: Key;
-  /** The names that the pad gives it (GestureMachine.java): once one was seen, the user knows this gesture. */
+  /** The names under which it is counted (GestureMachine.java, TabBar.tsx): once seen, the user knows this gesture. */
   seen: readonly string[];
   demo: Demo;
 };
@@ -47,4 +47,9 @@ export const PAD_GESTURES: readonly Gesture[] = [
     demo: slide(14, 0, ...FOUR),
   },
   { name: 'gesture.tap4', does: 'gesture.tap4_does', seen: ['tap4'], demo: tap(...FOUR) },
+];
+
+export const BAR_GESTURES: readonly Gesture[] = [
+  { name: 'gesture.bar_slide', does: 'gesture.bar_slide_does', seen: ['tab_slide'], demo: slide(26, 0, ONE) },
+  { name: 'gesture.bar_up', does: 'gesture.bar_up_does', seen: ['tab_kept'], demo: slide(0, -22, ONE) },
 ];
