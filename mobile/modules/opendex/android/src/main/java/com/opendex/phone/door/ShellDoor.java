@@ -22,6 +22,7 @@ import com.opendex.phone.link.PairStore.Pair;
 import com.opendex.phone.link.Wire;
 import com.opendex.phone.link.Wire.Problem;
 import com.opendex.phone.reply.ReplyListener;
+import com.opendex.phone.system.LiveNotice;
 import com.opendex.phone.system.WindowModes;
 import java.io.IOException;
 import java.util.regex.Pattern;
@@ -119,9 +120,13 @@ public final class ShellDoor extends ContentProvider {
         return new JSONObject();
     }
 
-    /** {@code lock_screen}: whether the pad may open over it. Chosen on the PC, because the choice is about the PC. */
+    /**
+     * {@code lock_screen}: whether the pad may open over it. Chosen on the PC, because the choice is about the PC.
+     * {@code session, pc}: when OpenDeX connected to this phone, in seconds, and the PC's name; 0 when it has ended.
+     */
     private JSONObject setting(JSONObject given) throws JSONException {
         WindowModes.allowOverLock(context(), given.getBoolean("lock_screen"));
+        if (given.has("session")) LiveNotice.tell(context(), given.getLong("session"), given.optString("pc"));
         return new JSONObject();
     }
 

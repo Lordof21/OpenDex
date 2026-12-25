@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The colours of src/theme.ts, for the one screen that is not React Native. -->
+<!-- The colours of src/theme.ts, for the one screen that is not React Native, and the ground every screen starts on. -->
 <resources>
+    <color name="opendex_ground">#EFEFED</color>
     <color name="opendex_card">#FCFCFC</color>
     <color name="opendex_text">#121212</color>
     <color name="opendex_muted">#55554F</color>

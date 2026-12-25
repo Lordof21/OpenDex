@@ -24,6 +24,12 @@
     <string name="opendex_keyboard">OpenDeX, typen vanaf de pc</string>
     <string name="opendex_keyboard_on">Typen vanuit OpenDeX</string>
     <string name="opendex_keyboard_back">Terug naar mijn toetsenbord</string>
+    <string name="opendex_session">OpenDeX connection</string>
+    <string name="opendex_session_on">OpenDeX is connected</string>
+    <string name="opendex_disconnect">Disconnect</string>
+    <string name="opendex_disconnecting">Disconnecting…</string>
+    <string name="opendex_line">Encrypted line</string>
+    <string name="opendex_line_on">Encrypted line to your PC is on</string>
     <plurals name="opendex_count">
         <item quantity="one">%1$d bestand</item>
         <item quantity="other">%1$d bestanden</item>

@@ -46,9 +46,12 @@ def jvm(classes, *args, env=None, stdin="", timeout=120):
     # "java" by name, not by absolute path: the JVM's own process name is then plain `java`, which the /proc test relies on.
     # A UTF-8 locale: the JVM maps file names with it, and the fs checks create real files with non-ASCII names.
     run_env = {**os.environ, "LC_ALL": "C.UTF-8", **(env or {})}
-    result = subprocess.run(
-        ["java", "-cp", str(classes), MAIN_CLASS, *args], input=stdin, capture_output=True, text=True, env=run_env, timeout=timeout,
-    )
+    command = ["-cp", str(classes), MAIN_CLASS, *args]
+    if sum(map(len, command)) > 30_000:        # more than a command line of Windows holds: java reads it from a file
+        listed = classes / "arguments.txt"
+        listed.write_text("\n".join('"{}"'.format(part.replace("\\", "\\\\")) for part in command), "utf-8")
+        command = [f"@{listed}"]
+    result = subprocess.run(["java", *command], input=stdin, capture_output=True, text=True, env=run_env, timeout=timeout)
     assert result.returncode == 0, f"{result.stdout}\n{result.stderr}"
     return result.stdout
 
@@ -189,6 +192,10 @@ def test_an_over_long_reply_is_refused_by_the_daemon_so_the_backend_never_sees_i
 # ---------------------------------------------------------------- /proc
 
 
+needs_proc = pytest.mark.skipif(not Path("/proc/stat").is_file(), reason="needs /proc")
+
+
+@needs_proc
 def test_the_daemons_proc_reader_produces_the_text_the_backend_parses(classes):
     text = jvm(classes, "probe", "java")
     snapshot = proc_cpu.parse_probe(text, ["java"])
@@ -199,6 +206,7 @@ def test_the_daemons_proc_reader_produces_the_text_the_backend_parses(classes):
     assert any(package == "java" for package, _ticks in snapshot.procs.values()), "the JVM running the probe is a `java` process"
 
 
+@needs_proc
 def test_an_app_that_is_not_running_yields_counters_and_no_processes(classes):
     snapshot = proc_cpu.parse_probe(jvm(classes, "probe", "com.example.not.running"), ["com.example.not.running"])
     assert snapshot is not None and snapshot.procs == {}

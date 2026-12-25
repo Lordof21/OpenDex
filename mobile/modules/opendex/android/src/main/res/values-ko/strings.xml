@@ -24,6 +24,12 @@
     <string name="opendex_keyboard">OpenDeX, PC에서 입력</string>
     <string name="opendex_keyboard_on">OpenDeX에서 입력 중</string>
     <string name="opendex_keyboard_back">내 키보드로 돌아가기</string>
+    <string name="opendex_session">OpenDeX connection</string>
+    <string name="opendex_session_on">OpenDeX is connected</string>
+    <string name="opendex_disconnect">Disconnect</string>
+    <string name="opendex_disconnecting">Disconnecting…</string>
+    <string name="opendex_line">Encrypted line</string>
+    <string name="opendex_line_on">Encrypted line to your PC is on</string>
     <plurals name="opendex_count">
         <item quantity="other">파일 %1$d개</item>
     </plurals>

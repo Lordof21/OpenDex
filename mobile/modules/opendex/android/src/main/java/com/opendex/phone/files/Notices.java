@@ -14,8 +14,8 @@ import android.os.Build;
 import androidx.annotation.Nullable;
 import com.opendex.phone.lib.R;
 
-/** The two notices about files: one that is on its way to the PC, and one that has come from there. */
-final class Notices {
+/** The two notices about files: one that is on its way to the PC, and one that has come from there. And how every notice begins. */
+public final class Notices {
     static final int TRANSFER = 1;
     private static final int ARRIVED = 2;
 
@@ -38,10 +38,7 @@ final class Notices {
      * no right of its own to read it, so only what a gallery or a player can open is opened directly.
      */
     static boolean arrived(Context context, String name, Uri uri, String mime) {
-        boolean isAllowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
-            || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
-                == PackageManager.PERMISSION_GRANTED;
-        if (!isAllowed) return false;
+        if (!isAllowed(context)) return false;
         boolean isMedia = mime.startsWith("image/") || mime.startsWith("video/") || mime.startsWith("audio/");
         Intent open = isMedia
             ? new Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime)
@@ -59,7 +56,12 @@ final class Notices {
         return true;
     }
 
-    private static Notification.Builder builder(Context context, String channel, int name, int importance) {
+    public static boolean isAllowed(Context context) {
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
+            || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    public static Notification.Builder builder(Context context, String channel, int name, int importance) {
         context.getSystemService(NotificationManager.class).createNotificationChannel(
             new NotificationChannel(channel, context.getString(name), importance));
         return new Notification.Builder(context, channel).setSmallIcon(R.drawable.opendex_tile);

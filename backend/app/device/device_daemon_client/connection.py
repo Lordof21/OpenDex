@@ -4,12 +4,14 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import shlex
 import time
 from typing import TYPE_CHECKING, Any, Awaitable, Callable
 
 if TYPE_CHECKING:
     pass
 
+from ...config import get_settings
 from ...events import cancel_and_wait, spawn_background
 from .. import daemon_auth, tools_jar
 from ..tools_jar import DEVICE_TOOLS_JAR
@@ -155,8 +157,9 @@ class ConnectionMixin:
         would be handed /dev/null), and an empty read aborts: a daemon that is meant to authenticate must never start
         without its key and silently leave an open socket. Without a key the daemon starts the way it always did
         (unauthenticated socket, no shell)."""
+        app = shlex.quote(f"-Dopendex.app={get_settings().PHONE_APP_PACKAGE}")    # Companion.java
         launch = (
-            f"CLASSPATH={DEVICE_TOOLS_JAR} nohup app_process / "
+            f"CLASSPATH={DEVICE_TOOLS_JAR} nohup app_process {app} / "
             f"com.opendex.tools.OpenDexDaemon {_DAEMON_SOCKET_NAME} > /data/local/tmp/opendex-daemon.log 2>&1 < /dev/null &"
         )
         if not self._token:

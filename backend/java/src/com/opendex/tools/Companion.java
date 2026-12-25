@@ -1,6 +1,7 @@
 package com.opendex.tools;
 
 import android.app.KeyguardManager;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
@@ -40,9 +41,10 @@ import java.util.concurrent.TimeoutException;
  */
 final class Companion {
 
-    private static final String APP = "com.opendex.phone";
+    /** The backend names it when it starts the daemon: a development build of the app is another package. */
+    private static final String APP = System.getProperty("opendex.app", "com.opendex.phone");
     private static final Uri DOOR = Uri.parse("content://" + APP + ".door");
-    private static final String KEYBOARD = APP + "/.keys.OpenDexKeyboard";
+    private static final String KEYBOARD = new ComponentName(APP, "com.opendex.phone.keys.OpenDexKeyboard").flattenToShortString();
     private static final String KEYBOARDS = "enabled_input_methods";
     private static final String LISTENERS = "enabled_notification_listeners";
     private static final Set<String> METHODS =

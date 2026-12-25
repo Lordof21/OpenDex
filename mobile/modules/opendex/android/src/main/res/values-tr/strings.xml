@@ -24,6 +24,12 @@
     <string name="opendex_keyboard">OpenDeX, PC\'den yazma</string>
     <string name="opendex_keyboard_on">OpenDeX\'ten yazılıyor</string>
     <string name="opendex_keyboard_back">Klavyeme dön</string>
+    <string name="opendex_session">OpenDeX bağlantısı</string>
+    <string name="opendex_session_on">OpenDeX bağlı</string>
+    <string name="opendex_disconnect">Bağlantıyı kes</string>
+    <string name="opendex_disconnecting">Bağlantı kesiliyor…</string>
+    <string name="opendex_line">Şifreli hat</string>
+    <string name="opendex_line_on">Bilgisayarına giden şifreli hat açık</string>
     <plurals name="opendex_count">
         <item quantity="one">%1$d dosya</item>
         <item quantity="other">%1$d dosya</item>

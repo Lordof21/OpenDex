@@ -361,7 +361,13 @@ def raw_from_daemon(d: dict[str, Any]) -> RawNotification | None:
 
 def notifications_from_daemon(items: Iterable[dict[str, Any]]) -> dict[str, RichNotificationItem]:
     """The listener's active notifications → {id: item}, by the same rules as the dumpsys path."""
-    return _finalize(raw for raw in (raw_from_daemon(d) for d in items if isinstance(d, dict)) if raw is not None)
+    return _finalize(
+        raw for raw in (raw_from_daemon(d) for d in items if isinstance(d, dict) and not _is_about_us(d)) if raw is not None)
+
+
+def _is_about_us(d: dict[str, Any]) -> bool:
+    """The phone app's notice that this very session runs: no news on this side of it."""
+    return _str(d.get("package")).startswith("com.opendex.phone") and _str(d.get("tag")).startswith("opendex.")
 
 
 # ---------------------------------------------------------------- source 2: `dumpsys notification --noredact`

@@ -88,14 +88,16 @@ public final class PureClassesSelfTest {
                 return;
             }
             default:
-                shellRunner();
+                // These need what the phone has: a POSIX sh, /proc, symbolic links and file modes. The rest runs on a Windows PC too.
+                boolean posix = java.io.File.separatorChar == '/';
+                if (posix) shellRunner();
                 shellWire();
                 daemonAuth();
                 daemonHandshake();
-                procProbe();
+                if (posix) procProbe();
                 fsWire();
-                fsPolicy();
-                fsOps();
+                if (posix) fsPolicy();
+                if (posix) fsOps();
                 playoutClock();
                 batteryFacts();
                 ptsClock();

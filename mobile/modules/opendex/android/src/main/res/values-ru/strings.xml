@@ -24,6 +24,12 @@
     <string name="opendex_keyboard">OpenDeX, ввод с ПК</string>
     <string name="opendex_keyboard_on">Ввод из OpenDeX</string>
     <string name="opendex_keyboard_back">Вернуть мою клавиатуру</string>
+    <string name="opendex_session">OpenDeX connection</string>
+    <string name="opendex_session_on">OpenDeX is connected</string>
+    <string name="opendex_disconnect">Disconnect</string>
+    <string name="opendex_disconnecting">Disconnecting…</string>
+    <string name="opendex_line">Encrypted line</string>
+    <string name="opendex_line_on">Encrypted line to your PC is on</string>
     <plurals name="opendex_count">
         <item quantity="one">%1$d файл</item>
         <item quantity="few">%1$d файла</item>
