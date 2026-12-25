@@ -39,8 +39,19 @@ public final class PadViewManager extends PadManager<PadView> implements OpenDex
     }
 
     @Override
+    protected void onAfterUpdateTransaction(@NonNull PadView view) {
+        super.onAfterUpdateTransaction(view);
+        view.claimBorders();
+    }
+
+    @Override
     public void setButtons(PadView view, @Nullable String value) {
         view.input.settings.buttons = value == null ? "" : value;
+    }
+
+    @Override
+    public void setTyping(PadView view, boolean value) {
+        view.input.settings.typing = value;
     }
 
     @Override

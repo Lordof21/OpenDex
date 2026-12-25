@@ -15,9 +15,11 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.view.OrientationEventListener;
+import android.view.ViewTreeObserver.OnGlobalLayoutListener;
 import android.view.Window;
 import android.view.WindowManager.LayoutParams;
 import androidx.annotation.Nullable;
+import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
@@ -36,12 +38,17 @@ public final class WindowModes {
     private static final long REST_MS = 10 * 60_000;
     /** 0 switches the light off on some phones. */
     private static final float DIMMEST = 0.01f;
+    /** Bars that came back over a picture or the pad: long enough to use them, and then they go again. */
+    private static final long BARS_MS = 2_500;
     private static final String OVER_LOCK = "over_lock";
 
     private final Context app;
     private final Consumer<Boolean> lockChanged;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final Runnable look = this::look;
+    private final Runnable hide = this::hideBars;
+    private final OnGlobalLayoutListener laidOut = this::watchBars;
+    private boolean isHiding;                  // `hide` is on its way
     private final WifiLock wifi;
     private final OrientationEventListener sensor;
     private final BroadcastReceiver unlock = new BroadcastReceiver() {
@@ -54,6 +61,7 @@ public final class WindowModes {
 
     // What the screen wants
     private boolean immersive;
+    private boolean back;                      // the system's back gesture works at once, though the bars are hidden
     private boolean awake;
     private boolean idle;
     private String orientation = "auto";
@@ -97,18 +105,20 @@ public final class WindowModes {
     }
 
     /**
-     * {@code {"immersive": bool, "awake": bool, "idle": bool, "orientation": "auto" | "landscape" | "portrait"}}; a
-     * field that is missing keeps its value.
+     * {@code {"immersive": bool, "awake": bool, "idle": bool, "back": bool, "orientation": "auto" | "landscape" |
+     * "portrait"}}; a field that is missing keeps its value.
      */
     public void apply(String json) throws JSONException {
         JSONObject wish = new JSONObject(json);
         boolean hid = immersive;
+        boolean led = back;
         String held = orientation;
         immersive = wish.optBoolean("immersive", immersive);
+        back = wish.optBoolean("back", back);
         awake = wish.optBoolean("awake", awake);
         idle = wish.optBoolean("idle", idle);
         orientation = wish.optString("orientation", orientation);
-        if (immersive != hid) hideBars();
+        if (immersive != hid || back != led) hideBars();
         if (!orientation.equals(held)) turn();
         startOver();
     }
@@ -121,6 +131,7 @@ public final class WindowModes {
         wifi.acquire();
         front.setShowWhenLocked(stored(app).getBoolean(OVER_LOCK, false));
         app.registerReceiver(unlock, new IntentFilter(Intent.ACTION_USER_PRESENT));
+        front.getWindow().getDecorView().getViewTreeObserver().addOnGlobalLayoutListener(laidOut);
         tellLock();
         hideBars();
         turn();
@@ -129,11 +140,14 @@ public final class WindowModes {
 
     public void pause() {
         if (activity == null) return;
+        activity.getWindow().getDecorView().getViewTreeObserver().removeOnGlobalLayoutListener(laidOut);
         activity = null;
         wifi.release();
         app.unregisterReceiver(unlock);
         sensor.disable();
         ui.removeCallbacks(look);
+        ui.removeCallbacks(hide);
+        isHiding = false;
     }
 
     private void tellLock() {
@@ -176,11 +190,28 @@ public final class WindowModes {
 
     // --- bars and direction ---
 
+    /**
+     * With {@link #back} a swipe from the top, a turned phone or a notice brings the bars back for good, and they take their
+     * place from the picture. While the keyboard is open the lower one belongs to it.
+     */
+    private void watchBars() {
+        if (activity == null || !immersive || isHiding) return;
+        WindowInsetsCompat now = ViewCompat.getRootWindowInsets(activity.getWindow().getDecorView());
+        if (now == null || now.isVisible(WindowInsetsCompat.Type.ime())) return;
+        if (!now.isVisible(WindowInsetsCompat.Type.statusBars()) && !now.isVisible(WindowInsetsCompat.Type.navigationBars())) return;
+        isHiding = true;
+        ui.postDelayed(hide, BARS_MS);
+    }
+
     private void hideBars() {
+        ui.removeCallbacks(hide);
+        isHiding = false;
         if (activity == null) return;
         Window window = activity.getWindow();
         WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(window, window.getDecorView());
-        bars.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+        // With the other one the first swipe from the side would only bring the bars back.
+        bars.setSystemBarsBehavior(back ? WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
+            : WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
         if (immersive) bars.hide(WindowInsetsCompat.Type.systemBars());
         else bars.show(WindowInsetsCompat.Type.systemBars());
     }

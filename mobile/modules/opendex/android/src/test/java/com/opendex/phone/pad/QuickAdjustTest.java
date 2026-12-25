@@ -1,6 +1,7 @@
 package com.opendex.phone.pad;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 import com.opendex.phone.pad.GestureMachine.Button;
@@ -35,7 +36,7 @@ public class QuickAdjustTest {
     private double y;
 
     private static String target(String kind, String more) {
-        return ("{'kind':'" + kind + "','src':'a'," + more + ",'source':1,'count':3,'floor':146}").replace('\'', '"');
+        return ("{'kind':'" + kind + "','src':'a'," + more + ",'source':1,'rows':{'left':3,'right':50,'at':[14,21,22,38,39,46]},'floor':146}").replace('\'', '"');
     }
 
     @Before
@@ -56,6 +57,7 @@ public class QuickAdjustTest {
             public void told(String phase, QuickAdjustMath now) {
                 if (!phase.equals("move")) told.add(phase);
                 value = now.value;
+                assertNotNull("the screen asks for it each time", now.kind());
             }
 
             @Override
@@ -185,16 +187,81 @@ public class QuickAdjustTest {
     }
 
     @Test
-    public void aFingerBesideTheReadoutChoosesAndDoesNotClick() throws JSONException {
+    public void aFingerOnTheListChoosesAndDoesNotClick() throws JSONException {
         open(VOLUME);
-        machine.down(0, 60, 30, SMALL, now);
+        machine.down(0, 40, 30, SMALL, now);
         others.clear();
         now += STEP_MS;
-        machine.move(0, 60, 35, SMALL);
+        machine.move(0, 40, 41, SMALL);
         machine.moved(now);
         machine.up(0, now);
-        assertEquals(List.of("source"), told);
+        assertEquals(List.of("source_open", "source", "source_end"), told);
+        assertEquals(List.of("adjust_source"), names);
         assertEquals(List.of("end"), others);
+        assertEquals(State.IDLE, machine.state());
+    }
+
+    @Test
+    public void aFingerThatRestsGoesThroughTheListAndATapTakesOne() throws JSONException {
+        open(VOLUME);
+        machine.down(0, 20, 30, SMALL, now);
+        rest(QuickAdjust.LIST_MS - 1);
+        assertTrue(told.isEmpty());
+        rest(1);
+        assertEquals(List.of("source_open"), told);
+        machine.forget();
+        machine.down(0, 20, 30, SMALL, now);
+        rest(100);
+        machine.up(0, now);
+        assertEquals(List.of("source_open", "source_cancel", "source_tap"), told);
+        assertTrue(names.isEmpty());
+    }
+
+    @Test
+    public void oneFingerAdjustsToo() throws JSONException {
+        open(VOLUME);
+        machine.down(0, 35, 120, SMALL, now);
+        for (int y = 119; y >= 100; y--) {
+            rest(STEP_MS);
+            machine.move(0, 35, y, SMALL);
+            machine.moved(now);
+        }
+        machine.up(0, now);
+        assertEquals(List.of("start", "end"), told);
+        assertTrue(sent.get(sent.size() - 1).getInt("level") > 50);
+        assertTrue(others.stream().noneMatch(name -> name.equals("pointer") || name.equals("press")));
+    }
+
+    @Test
+    public void fromTheSideInwardsIsBack() throws JSONException {
+        for (int from : new int[] {1, 69}) {
+            told.clear();
+            others.clear();
+            open(VOLUME);
+            machine.down(0, from, 100, SMALL, now);
+            for (int way = 1; way <= 12; way++) {
+                rest(STEP_MS);
+                machine.move(0, from == 1 ? from + way : from - way, 100, SMALL);
+                machine.moved(now);
+            }
+            machine.up(0, now);
+            assertEquals(1, others.stream().filter("gesture"::equals).count());
+            assertTrue(told.isEmpty() && sent.isEmpty());
+            assertEquals(State.IDLE, machine.state());
+        }
+    }
+
+    @Test
+    public void aTapClosesAndDoesNotClick() throws JSONException {
+        open(VOLUME);
+        machine.down(0, 35, 100, SMALL, now);
+        rest(60);
+        machine.move(0, 35, 101.5, SMALL);
+        machine.moved(now);
+        machine.up(0, now);
+        assertTrue(told.isEmpty());
+        assertTrue(others.contains("gesture"));
+        assertTrue(others.stream().noneMatch(name -> name.equals("pointer") || name.equals("press")));
         assertEquals(State.IDLE, machine.state());
     }
 

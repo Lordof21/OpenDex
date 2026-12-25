@@ -6,6 +6,7 @@ import static org.junit.Assert.assertTrue;
 
 import com.opendex.phone.pad.QuickAdjustMath.End;
 import com.opendex.phone.pad.QuickAdjustMath.Kind;
+import com.opendex.phone.pad.QuickAdjustMath.Rows;
 import com.opendex.phone.pad.QuickAdjustMath.Surface;
 import com.opendex.phone.pad.QuickAdjustMath.Target;
 import java.util.ArrayList;
@@ -29,15 +30,15 @@ public class QuickAdjustMathTest {
     private long now;
 
     private static Target volume(double level) {
-        return new Target(Kind.VOLUME, level, -1, -1, false, 0, 0, 1);
+        return new Target(Kind.VOLUME, level, -1, -1, false, 0, 0);
     }
 
     private static Target video(double pos, double len) {
-        return new Target(Kind.VIDEO, -1, pos, len, false, 0, 0, 1);
+        return new Target(Kind.VIDEO, -1, pos, len, false, 0, 0);
     }
 
     private static Target arrows() {
-        return new Target(Kind.ARROWS, -1, -1, -1, false, 0, 0, 1);
+        return new Target(Kind.ARROWS, -1, -1, -1, false, 0, 0);
     }
 
     private boolean land(Target target, Surface surface, double x, double y) {
@@ -212,7 +213,7 @@ public class QuickAdjustMathTest {
     @Test
     public void aVideoBeginsAfterFiveMillimetresWhereItIsThen() {
         now = 10_000;
-        Target playing = new Target(Kind.VIDEO, -1, 60_000, 600_000, true, 4_000, 0, 1);
+        Target playing = new Target(Kind.VIDEO, -1, 60_000, 600_000, true, 4_000, 0);
         assertTrue(land(playing, UPRIGHT, 20, 100));
         go(4.9, 0, SLOW);
         assertEquals(End.NONE, math.release());
@@ -274,6 +275,22 @@ public class QuickAdjustMathTest {
     }
 
     @Test
+    public void theBorderWindsWithTheChosenSpeed() {
+        double[] wound = new double[3];
+        for (int stage = 0; stage < 3; stage++) {
+            land(video(30 * MINUTE, 60 * MINUTE), UPRIGHT, 34, 100);
+            go(0, 15 * (1 - stage), SLOW);
+            go(20.5, 0, SLOW);
+            assertEquals(stage, math.stage);
+            rest(300);
+            double before = math.delta;
+            rest(1_000);
+            wound[stage] = math.delta - before;
+        }
+        assertTrue(wound[0] > 0 && wound[1] > wound[0] * 1.5 && wound[2] > wound[1] * 1.5);
+    }
+
+    @Test
     public void whoBeginsAtTheBorderHasToLeaveItFirst() {
         land(video(30 * MINUTE, 60 * MINUTE), UPRIGHT, 55, 100);   // the front finger is 5 mm from the border
         go(-5.5, 0, SLOW);                     // began to wind, and is 10.5 mm from it
@@ -301,14 +318,20 @@ public class QuickAdjustMathTest {
     @Test
     public void liftingOnTheWayOutChangesNothing() {
         land(video(5 * MINUTE, 10 * MINUTE), UPRIGHT, 20, 90);
-        assertEquals(UPRIGHT.floor() - 4, math.out, 0);
+        assertEquals("near the fingers", 120, math.out, 0);
         go(14, 0, SLOW);
         assertEquals("cancel_in", go(0, 45, FAST));
         assertTrue(math.isOut);
         assertEquals(End.NONE, math.release());
-        assertEquals("three millimetres above it is still on it", "", go(0, -4, SLOW));
+        assertEquals("too far down is still on it, and so are three millimetres above", "", go(0, -24, SLOW));
         assertEquals("cancel_out", go(0, -3, SLOW));
         assertEquals(End.SEEK, math.release());
+    }
+
+    @Test
+    public void theWayOutStaysAboveTheSystemsArea() {
+        land(video(5 * MINUTE, 10 * MINUTE), UPRIGHT, 34, 112);
+        assertEquals(UPRIGHT.floor() - 4, math.out, 0);
     }
 
     @Test
@@ -365,13 +388,16 @@ public class QuickAdjustMathTest {
 
     // --- another source ---
 
+    /** The second one is the chosen one, and larger. */
+    private static final Rows ROWS = new Rows(3, 50, new double[] {22, 31, 47}, new double[] {30, 46, 55});
+
     @Test
-    public void oneFingerGoesThroughTheSources() {
-        math.sourceBegin(new Target(Kind.VOLUME, 40, -1, -1, false, 0, 1, 4), 30);
-        double[][] way = {   // where the finger is, and the source that it means
-            {33.9, 1}, {34, 2}, {39.9, 2}, {40, 3}, {60, 3},
-            {38.1, 3}, {38, 2}, {32.1, 2}, {32, 1}, {26, 0}, {10, 0}, {27.9, 0}, {28, 1},
+    public void theRowUnderTheFingerIsMeant() {
+        double[][] way = {   // where the finger is, and the row that it means
+            {30.7, 0}, {30.9, 1}, {46.7, 1}, {47.5, 2}, {80, 2}, {46.3, 2}, {46, 1}, {30.3, 1}, {30, 0}, {5, 0},
         };
+        math.sourceBegin(volume(40), ROWS, 25);
+        assertEquals(0, math.source);
         for (double[] step : way) {
             int before = math.source;
             assertEquals("at " + step[0], step[1] != before, math.sourceMove(step[0]));
@@ -380,18 +406,19 @@ public class QuickAdjustMathTest {
     }
 
     @Test
-    public void aFastFingerSkipsSources() {
-        math.sourceBegin(new Target(Kind.VOLUME, 40, -1, -1, false, 0, 0, 9), 30);
-        math.sourceMove(47);
-        assertEquals(3, math.source);
+    public void aFingerMayLandAnywhereAndSkipRows() {
+        math.sourceBegin(volume(40), ROWS, 50);
+        assertEquals(2, math.source);
+        assertTrue(math.sourceMove(24));
+        assertEquals(0, math.source);
     }
 
     @Test
-    public void theAreaIsAtTheRightEndOfTheReadout() {
-        assertTrue(QuickAdjustMath.isSourceArea(UPRIGHT, 2, 60, 30));
-        assertFalse("alone there is nothing to choose", QuickAdjustMath.isSourceArea(UPRIGHT, 1, 60, 30));
-        assertFalse(QuickAdjustMath.isSourceArea(UPRIGHT, 2, 49, 30));
-        assertFalse(QuickAdjustMath.isSourceArea(UPRIGHT, 2, 60, 47));
-        assertTrue(QuickAdjustMath.isSourceArea(SIDEWAYS, 2, 140, 10));
+    public void theAreaIsTheList() {
+        assertTrue(QuickAdjustMath.isSourceArea(ROWS, 10, 30.5));
+        assertFalse(QuickAdjustMath.isSourceArea(ROWS, 2, 30));
+        assertFalse("beside it the fingers adjust", QuickAdjustMath.isSourceArea(ROWS, 51, 30));
+        assertFalse(QuickAdjustMath.isSourceArea(ROWS, 10, 56));
+        assertFalse("without one there is nothing to choose", QuickAdjustMath.isSourceArea(null, 10, 30));
     }
 }

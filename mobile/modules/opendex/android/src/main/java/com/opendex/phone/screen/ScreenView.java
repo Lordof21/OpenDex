@@ -29,6 +29,7 @@ public final class ScreenView extends ViewGroup implements SurfaceHolder.Callbac
     private static final double WHOLE = 65_535;
 
     final PadInput input;
+    private final PadEvents events;
 
     private final LinkCore link;
     private final SurfaceView picture;
@@ -46,6 +47,7 @@ public final class ScreenView extends ViewGroup implements SurfaceHolder.Callbac
     @Nullable private Cursor cursor;
     private boolean isLens;
     private boolean isTouch;
+    private boolean isMirrored;                // the running touch comes from a PC that shows this phone
     private boolean isUsable;
     private boolean isChanging;                // what the finger would touch is about to be somewhere else
     private boolean isHeld;
@@ -53,13 +55,14 @@ public final class ScreenView extends ViewGroup implements SurfaceHolder.Callbac
     ScreenView(Context context, LinkCore link) {
         super(context);
         this.link = link;
-        input = new PadInput(getResources().getDisplayMetrics(), new Haptics(context), link, new PadEvents(this) {
+        events = new PadEvents(this) {
             @Override
             public boolean padPinch(double ratio) {
                 zoom(ratio);
                 return true;
             }
-        });
+        };
+        input = new PadInput(getResources().getDisplayMetrics(), new Haptics(context), link, events);
         picture = new SurfaceView(context);
         picture.setPivotX(0);
         picture.setPivotY(0);
@@ -160,7 +163,6 @@ public final class ScreenView extends ViewGroup implements SurfaceHolder.Callbac
         input.resized(width, height);
         cancelFingers();
         clip();
-        if (!isLens) Fingers.claimBorders(this, width, height);
         arrange();
     }
 
@@ -244,9 +246,18 @@ public final class ScreenView extends ViewGroup implements SurfaceHolder.Callbac
     @Override
     public boolean onTouchEvent(MotionEvent event) {
         Fingers.claim(this, event);
-        if (isTouch) onFingers(event);
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) isMirrored = Fingers.areFromAPc(event);
+        if (isTouch && isMirrored) onMirrored(event);
+        else if (isTouch) onFingers(event);
         else input.onMotion(event);
         return true;
+    }
+
+    /** See PadInput: the PC's own pointer must not come back to it. */
+    private void onMirrored(MotionEvent event) {
+        if (event.getActionMasked() != MotionEvent.ACTION_DOWN) return;
+        cancelFingers();
+        events.padNotice("mirrored");
     }
 
     private void onFingers(MotionEvent event) {

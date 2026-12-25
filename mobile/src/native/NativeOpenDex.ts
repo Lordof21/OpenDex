@@ -19,10 +19,14 @@ export interface Spec extends TurboModule {
   leavePairing(): void;
   /** `network` or `general`: a page of Android's own settings. */
   openSettings(page: string): void;
+  /** A tag for this app alone, empty for the phone's own. Nothing before Android 13. */
+  setLanguage(tag: string): void;
   /** `{immersive, awake, idle, orientation}`; what is missing stays as it is. */
   setMode(json: string): void;
   /** Android asks the user whether the tile may be added to the quick settings. */
   addTile(): void;
+  /** The launcher asks the user whether OpenDeX may be put on the home screen. */
+  addShortcut(): void;
   /** `tick` or `start`. */
   haptic(kind: string): void;
   copy(text: string): void;

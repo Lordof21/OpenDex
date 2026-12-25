@@ -1,5 +1,6 @@
 package com.opendex.phone.pad;
 
+import androidx.annotation.Nullable;
 import java.util.function.Consumer;
 
 /**
@@ -17,10 +18,16 @@ final class QuickAdjustMath {
 
     /**
      * What is adjusted. {@code level} is 0 to 100; {@code pos} was right at {@code since}, and {@code len} is the
-     * video's length. -1 where nobody knows. {@code source} of {@code count} in the list that a finger can go through.
+     * video's length. -1 where nobody knows. {@code source} is its row in the list that a finger can go through.
      */
-    record Target(
-        Kind kind, double level, double pos, double len, boolean playing, long since, int source, int count) {}
+    record Target(Kind kind, double level, double pos, double len, boolean playing, long since, int source) {}
+
+    /** Where the list of the sources is drawn, from the first row down. */
+    record Rows(double left, double right, double[] tops, double[] bottoms) {
+        int count() {
+            return tops.length;
+        }
+    }
 
     /** {@code floor}: above the system's area at the bottom. */
     record Surface(double width, double height, double floor) {
@@ -74,12 +81,9 @@ final class QuickAdjustMath {
     private static final double OUT_TOP_SIDE = 19;
     private static final double OUT_NEAR_MM = 20;
     private static final double OUT_MARGIN_MM = 3;
+    private static final double OUT_BELOW_MM = 30;        // below the fingers: near, and never by accident
 
-    private static final double SOURCE_WIDTH = 18;   // 14 of the readout and its margin to the border
-    private static final double SOURCE_HEIGHT = 24;
-    private static final double SOURCE_FIRST_MM = 4;
-    private static final double SOURCE_MM = 6;
-    private static final double SOURCE_BACK_MM = 2;
+    private static final double SOURCE_STAY_MM = 0.8;
 
     private static final double NOWHERE = -1;
     private static final long NEVER = -1;
@@ -117,7 +121,7 @@ final class QuickAdjustMath {
     private int side;                          // the border where a finger rests, before and while it winds
     private long sideSince;
     private long ticked;
-    private int passed;                        // sources, since the finger landed
+    private Rows rows;
 
     QuickAdjustMath(Consumer<String> feel) {
         this.feel = feel;
@@ -172,7 +176,7 @@ final class QuickAdjustMath {
 
     private void placeOut() {
         outX = surface.width() / 2;
-        out = surface.floor() - OUT_SEEN / 2;
+        out = Math.min(surface.floor() - OUT_SEEN / 2, startY + OUT_BELOW_MM);
         if (distanceToOut(startX, startY) >= OUT_NEAR_MM) return;
         out = surface.upright() ? OUT_TOP : OUT_TOP_SIDE;
         if (placement == FULL) placement = LOW;
@@ -180,8 +184,9 @@ final class QuickAdjustMath {
 
     private double distanceToOut(double x, double y) {
         double height = surface.upright() ? OUT_HEIGHT : OUT_HEIGHT_SIDE;
-        return Math.hypot(
-            Math.max(0, Math.abs(x - outX) - OUT_WIDTH / 2), Math.max(0, Math.abs(y - out) - height / 2));
+        // A finger that came from above and went too far down is still on it.
+        double past = out > startY ? out - y : Math.abs(y - out);
+        return Math.hypot(Math.max(0, Math.abs(x - outX) - OUT_WIDTH / 2), Math.max(0, past - height / 2));
     }
 
     /** How far away from its first line a finger changes the stage, where the glass has room for it. */
@@ -327,7 +332,7 @@ final class QuickAdjustMath {
             feel.accept("start");
         }
         double grown = Math.min(1, (ticked - sideSince - EDGE_WAIT_MS) / EDGE_GROWS_MS);
-        gather(edge * perMillimetre(NORMAL, grown) * SWIPE_MM / EDGE_SWIPE_MS * (time - ticked));
+        gather(edge * perMillimetre(stage, grown) * SWIPE_MM / EDGE_SWIPE_MS * (time - ticked));
         ticked = time;
         return true;
     }
@@ -343,36 +348,38 @@ final class QuickAdjustMath {
         };
     }
 
-    // --- one finger at the right end of the readout: another source ---
+    // --- one finger on the list: another source ---
 
-    static boolean isSourceArea(Surface surface, int count, double x, double y) {
-        double top = surface.upright() ? 22 : 4;
-        return count > 1 && x >= surface.width() - SOURCE_WIDTH && y >= top && y < top + SOURCE_HEIGHT;
+    /** {@code null} for {@code rows}: nothing is there to choose from. */
+    static boolean isSourceArea(@Nullable Rows rows, double x, double y) {
+        return rows != null && x >= rows.left() && x <= rows.right()
+            && y >= rows.tops()[0] && y <= rows.bottoms()[rows.count() - 1];
     }
 
-    void sourceBegin(Target target, double y) {
+    void sourceBegin(Target target, Rows rows, double y) {
         this.target = target;
-        startY = y;
-        passed = 0;
-        source = target.source();
+        this.rows = rows;
+        source = nearest(y);
     }
 
-    /** True when it is another one now. Down is the next one, and the list has two ends. */
+    /** True when it is another one now. The list has two ends, and past them the last one stays. */
     boolean sourceMove(double y) {
-        double way = y - startY;
-        int before = passed;
-        while (way >= next(passed) && target.source() + passed < target.count() - 1) passed++;
-        while (-way >= next(-passed) && target.source() + passed > 0) passed--;
-        if (passed == before) return false;
-        source = target.source() + passed;
-        feel.accept("start");
+        // A finger is never quite still, so a row holds it a little past its border.
+        if (y >= rows.tops()[source] - SOURCE_STAY_MM && y <= rows.bottoms()[source] + SOURCE_STAY_MM) return false;
+        int now = nearest(y);
+        if (now == source) return false;
+        source = now;
+        feel.accept("tick");
         return true;
     }
 
-    /** The way to one more, seen from here. On the way back it is a little further: a finger is never quite still. */
-    private static double next(int passed) {
-        return passed >= 0
-            ? SOURCE_FIRST_MM + passed * SOURCE_MM
-            : -(SOURCE_FIRST_MM + (-passed - 1) * SOURCE_MM) + SOURCE_BACK_MM;
+    private int nearest(double y) {
+        int best = 0;
+        for (int i = 1; i < rows.count(); i++) if (away(i, y) < away(best, y)) best = i;
+        return best;
+    }
+
+    private double away(int row, double y) {
+        return Math.max(0, Math.max(rows.tops()[row] - y, y - rows.bottoms()[row]));
     }
 }

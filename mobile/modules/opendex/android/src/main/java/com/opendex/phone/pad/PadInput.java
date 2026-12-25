@@ -10,6 +10,7 @@ import com.opendex.phone.link.Requests;
 import com.opendex.phone.link.Wire;
 import com.opendex.phone.pad.GestureMachine.Button;
 import com.opendex.phone.pad.GestureMachine.State;
+import com.opendex.phone.system.Fingers;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -52,6 +53,8 @@ public final class PadInput implements GestureMachine.Sink, QuickAdjust.Out {
     /** The view's properties. A gesture keeps the values that it began with, see {@link #settingsChanged}. */
     static final class Settings {
         boolean enabled;
+        /** The phone's keyboard is open: a swipe from the side is the system's, and closes it. */
+        boolean typing;
         double pointerSpeed = 1;
         double scrollSpeed = 1;
         boolean scrollNatural = true;
@@ -119,6 +122,9 @@ public final class PadInput implements GestureMachine.Sink, QuickAdjust.Out {
     private long sampled;
     private long scrolled = -GLIDE_MS;         // when the last scroll ended
     private boolean pressed;
+    /** A PC that shows this phone made the touch. Its pointer would move the pad, and the pad its pointer: a circle. */
+    private boolean mirrored;
+    private boolean noticed;
     private boolean switching;
 
     public PadInput(DisplayMetrics metrics, Haptics haptics, Out out, Screen screen) {
@@ -168,6 +174,8 @@ public final class PadInput implements GestureMachine.Sink, QuickAdjust.Out {
             case MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 if (action == MotionEvent.ACTION_DOWN) {
                     begin();
+                    mirrored = Fingers.areFromAPc(event);
+                    noticed = false;
                     stopGlide(time);
                 }
                 if (settings.enabled) {
@@ -269,6 +277,15 @@ public final class PadInput implements GestureMachine.Sink, QuickAdjust.Out {
 
     // --- what the fingers mean ---
 
+    /** Whether the PC must not hear of it. The buttons and quick adjust move no pointer, so they go on working. */
+    private boolean isCircle() {
+        if (mirrored && !noticed) {
+            noticed = true;
+            screen.padNotice("mirrored");
+        }
+        return mirrored;
+    }
+
     /** A new number for a new gesture, and for a new kind of motion inside one. */
     private void need(int wanted) {
         if (open && mode == wanted) return;
@@ -293,6 +310,7 @@ public final class PadInput implements GestureMachine.Sink, QuickAdjust.Out {
 
     @Override
     public void pointer(double dx, double dy, long dt) {
+        if (isCircle()) return;
         need(pointerMode);
         if (mode == RAW) {
             add(dx, dy);
@@ -311,13 +329,14 @@ public final class PadInput implements GestureMachine.Sink, QuickAdjust.Out {
 
     @Override
     public void scroll(double dx, double dy) {
+        if (isCircle()) return;
         need(SCROLL);
         add(dx * scrollFactor, dy * scrollFactor);
     }
 
     @Override
     public void pinch(double ratio) {
-        if (screen.padPinch(ratio)) return;
+        if (screen.padPinch(ratio) || isCircle()) return;
         need(ZOOM);
         totalX += Math.log(ratio) * 1_000_000;
         moved = true;
@@ -331,6 +350,7 @@ public final class PadInput implements GestureMachine.Sink, QuickAdjust.Out {
 
     @Override
     public void press(String button, boolean down) {
+        if ((down || !pressed) && isCircle()) return;   // what a real finger holds is still released
         need(pointerMode);
         pressed = down;
         beat();
@@ -359,11 +379,13 @@ public final class PadInput implements GestureMachine.Sink, QuickAdjust.Out {
 
     @Override
     public void swipe(int fingers, String direction) {
+        if (isCircle()) return;
         out.send(Wire.message("swipe", "fingers", fingers, "dir", direction));
     }
 
     @Override
     public void switcher(String phase, int step) {
+        if (isCircle()) return;
         switching = phase.equals("start") || phase.equals("step");   // the PC holds Alt until the end
         beat();
         out.send(phase.equals("step")
@@ -377,11 +399,13 @@ public final class PadInput implements GestureMachine.Sink, QuickAdjust.Out {
 
     @Override
     public void tapFour() {
+        if (isCircle()) return;
         out.send(Wire.message("launcher"));
     }
 
     @Override
     public void key(String key, String modifier) {
+        if (isCircle()) return;
         out.send(Wire.message("key", "key", key, "mods", new JSONArray().put(modifier)));
     }
 
@@ -392,6 +416,7 @@ public final class PadInput implements GestureMachine.Sink, QuickAdjust.Out {
 
     @Override
     public void lens(boolean open) {
+        if (mirrored) return;
         screen.padGesture(open ? "lens_start" : "lens_end");
     }
 
@@ -402,6 +427,7 @@ public final class PadInput implements GestureMachine.Sink, QuickAdjust.Out {
 
     @Override
     public void gesture(String name) {
+        if (mirrored && !name.startsWith("adjust") && !name.equals("button")) return;
         screen.padGesture(name);
     }
 

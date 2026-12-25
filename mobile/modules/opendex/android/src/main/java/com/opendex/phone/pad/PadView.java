@@ -43,7 +43,12 @@ public final class PadView extends View {
     protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
         super.onSizeChanged(width, height, oldWidth, oldHeight);
         input.resized(width, height);
-        Fingers.claimBorders(this, width, height);
+        claimBorders();
+    }
+
+    /** Only in front: beside another screen, or under the keyboard, it would take the back gesture away from that. */
+    void claimBorders() {
+        Fingers.claimBorders(this, input.settings.enabled && !input.settings.typing ? getWidth() : 0, getHeight());
     }
 
     @Override

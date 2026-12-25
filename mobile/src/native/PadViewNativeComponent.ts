@@ -6,7 +6,10 @@ type PadNotice = Readonly<{ code: string }>;
 type PadAccess = Readonly<{ on: boolean }>;
 /** Quick adjust, see QuickAdjustMath.java. Lengths in millimetres from the top. */
 export type Adjusted = Readonly<{
-  /** `start`, `move`, `cancel_in`, `cancel_out`, `source`, `refused`, and at the end `end` or `nothing`. */
+  /**
+   * `start`, `move`, `cancel_in`, `cancel_out`, `refused`, and at the end `end` or `nothing`. From the finger on the
+   * list `source_open`, `source`, and then `source_end` or `source_cancel`; `source_tap` when it only touched one.
+   */
   phase: string;
   /** `volume`, `video` or `arrows`. */
   kind: string;
@@ -21,7 +24,7 @@ export type Adjusted = Readonly<{
   placement: CodegenTypes.Int32;
   /** The middle of the way out, -1 without one. */
   out: CodegenTypes.Double;
-  /** Its place in the list. */
+  /** The row in the list under that finger. */
   source: CodegenTypes.Int32;
 }>;
 
@@ -35,13 +38,15 @@ export interface NativeProps extends ViewProps {
   tapDrag?: CodegenTypes.WithDefault<boolean, true>;
   dragLock?: CodegenTypes.WithDefault<boolean, false>;
   gameMode?: CodegenTypes.WithDefault<boolean, false>;
+  /** The phone's keyboard is open, and a swipe from the side closes it. */
+  typing?: CodegenTypes.WithDefault<boolean, false>;
   /** A finger that rests tells `lens_start` and, whatever it does then, `lens_end`. */
   lens?: CodegenTypes.WithDefault<boolean, false>;
   sideStrip?: CodegenTypes.WithDefault<'off' | 'right' | 'left', 'off'>;
   threeTap?: CodegenTypes.WithDefault<'middle' | 'none' | 'search', 'middle'>;
   /** JSON list of `{id, x, y, w, h}` in dp: the areas where a still finger is a button. */
   buttons?: string;
-  /** JSON of what two fingers adjust, empty while quick adjust is closed. QuickAdjust.java reads it. */
+  /** JSON of what the fingers adjust, empty while quick adjust is closed. QuickAdjust.java reads it. */
   adjust?: string;
 
   onPadButton?: CodegenTypes.DirectEventHandler<PadButton>;

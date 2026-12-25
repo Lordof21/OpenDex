@@ -51,14 +51,17 @@ final class GestureMachine {
         void gesture(String name);
     }
 
-    /** Quick adjust, while it is open: two fingers belong to it, and one that lands beside its readout. */
+    /** Quick adjust, while it is open: every finger belongs to it. One that lands on its readout goes through the
+     * sources, any other one or two adjust, and a tap or a
+     * swipe from the side closes it. */
     interface Adjust {
         boolean isSourceArea(double x, double y);
 
-        void one(double y);
+        void one(double y, long time);
 
         void oneMoved(double y);
 
+        /** With one finger both are the same. */
         void two(double x1, double y1, double x2, double y2, long time);
 
         void twoMoved(double x1, double y1, double x2, double y2, long time);
@@ -219,6 +222,10 @@ final class GestureMachine {
                     counts[at] = false;
                 }
             }
+            case SOURCE -> {   // the second of two fingers that landed on the readout
+                if (counted() == 2 && time - joined <= JOIN_MS) second(time);
+                else counts[at] = false;
+            }
             case DRAG_READY, DRAG -> { }   // the hand that drags may put down another finger
             default -> counts[at] = false;
         }
@@ -232,6 +239,25 @@ final class GestureMachine {
             enter(State.TWO, NEVER);
             return;
         }
+        adjust(time);
+    }
+
+    /** From the side inwards is Android's back, which the pad keeps from the system: here it closes. */
+    private void adjustOrBack(long time) {
+        findTwo();
+        double from = fromX[first];
+        double dx = xs[first] - from;
+        boolean isInwards = from < PALM_EDGE_MM ? dx > 0 : from > config.width() - PALM_EDGE_MM && dx < 0;
+        if (!isInwards || Math.abs(dx) <= Math.abs(ys[first] - fromY[first])) {
+            adjust(time);
+        } else if (Math.abs(dx) >= SWIPE_MM) {
+            sink.haptic("start");
+            sink.gesture("adjust_back");
+            enter(State.DEAD, NEVER);
+        }
+    }
+
+    private void adjust(long time) {
         enter(State.ADJUST, NEVER);
         findTwo();
         config.adjust().two(xs[first], ys[first], xs[other], ys[other], time);
@@ -240,7 +266,7 @@ final class GestureMachine {
     private void begin(double x, double y, long time) {
         if (buttonAt(x, y) == null && isSourceArea(x, y)) {
             enter(State.SOURCE, NEVER);
-            config.adjust().one(y);
+            config.adjust().one(y, time);
             return;
         }
         since = time;
@@ -284,6 +310,10 @@ final class GestureMachine {
         double dy = centreY - y;
         switch (state) {
             case ONE -> {
+                if (config.adjust() != null) {   // a tap that trembles still closes it
+                    if (travel > TAP_MM) adjustOrBack(time);
+                    return;
+                }
                 if (travel <= (button == null ? START_MM : BUTTON_MM)) return;
                 // The way up to here is dropped: the pointer starts from rest instead of jumping.
                 enter(strip ? State.SCROLL : State.MOVE, deadline);
@@ -391,6 +421,10 @@ final class GestureMachine {
                     sink.button(button.id());
                     sink.gesture("button");
                     finish();
+                } else if (tap && config.adjust() != null) {
+                    sink.haptic("light");
+                    sink.gesture("adjust_tap");
+                    finish();
                 } else if (tap && !edge) {
                     click(time, "tap");
                 } else {
@@ -481,11 +515,11 @@ final class GestureMachine {
 
     /** When {@link #tick} has something to do, or -1. */
     long nextDeadline() {
-        return state == State.ADJUST ? config.adjust().nextDeadline() : deadline;
+        return isAdjusting() ? config.adjust().nextDeadline() : deadline;
     }
 
     void tick(long time) {
-        if (state == State.ADJUST) {
+        if (isAdjusting()) {
             config.adjust().tick(time);
             return;
         }
@@ -506,6 +540,10 @@ final class GestureMachine {
             }
             default -> deadline = NEVER;
         }
+    }
+
+    private boolean isAdjusting() {
+        return state == State.ADJUST || state == State.SOURCE;
     }
 
     private void drag() {
@@ -549,7 +587,7 @@ final class GestureMachine {
 
     private void abandon(State next) {
         if (state == State.SWITCH) sink.switcher("cancel", 0);
-        if (state == State.ADJUST) config.adjust().dropped();
+        if (isAdjusting()) config.adjust().dropped();
         release();
         enter(next, NEVER);
     }
@@ -644,7 +682,7 @@ final class GestureMachine {
         return n;
     }
 
-    /** The two that count, by their places in the arrays. */
+    /** The two that count, by their places in the arrays, or the only one twice. */
     private void findTwo() {
         first = other = -1;
         for (int i = 0; i < count; i++) {
@@ -652,6 +690,7 @@ final class GestureMachine {
             if (first < 0) first = i;
             else if (other < 0) other = i;
         }
+        if (other < 0) other = first;
     }
 
     private boolean isSourceArea(double x, double y) {

@@ -14,6 +14,14 @@ public final class Fingers {
 
     private Fingers() {}
 
+    /**
+     * Not a finger on the glass: OpenDeX shows this phone on a PC, and somebody clicks there. The system gives the
+     * number of a real panel only to what a real panel felt.
+     */
+    public static boolean areFromAPc(MotionEvent event) {
+        return event.getDeviceId() <= 0;
+    }
+
     /** For every event of the view's touch stream, before it looks at it. */
     public static void claim(View view, MotionEvent event) {
         switch (event.getActionMasked()) {
@@ -29,8 +37,12 @@ public final class Fingers {
         }
     }
 
-    /** After each change of its size. */
+    /** After each change of its size. Without a width it gives them back. */
     public static void claimBorders(View view, int width, int height) {
+        if (width == 0) {
+            view.setSystemGestureExclusionRects(List.of());
+            return;
+        }
         int back = Math.round(BACK_DP * view.getResources().getDisplayMetrics().density);
         view.setSystemGestureExclusionRects(List.of(
             new Rect(0, 0, back, height), new Rect(width - back, 0, width, height)));
