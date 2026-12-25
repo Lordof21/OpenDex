@@ -263,6 +263,11 @@ final class OpenDexModule extends NativeOpenDexSpec implements LifecycleEventLis
         emitOnMessage(json);
     }
 
+    @Override
+    public void onFeel(String kind) {
+        haptics.feel(kind);
+    }
+
     // --- from the activity ---
 
     @Override

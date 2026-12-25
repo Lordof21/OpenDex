@@ -101,6 +101,7 @@ function Shell() {
   const isLive = useView(isLooking);
   const isWhole = isOnPad || isLive;
 
+  usePrefs();
   useSurface(isWelcome ? 'none' : isLive ? 'view' : tab);
   useEffect(() => setMode({ immersive: isWhole, awake: isWhole }), [isWhole]);
   // The digits have been accepted, or the user has gone back: either way the way to the pad is free again.
@@ -140,6 +141,15 @@ function Shell() {
       <WindowSheet />
     </>
   );
+}
+
+/** Whether the PC says what can be felt. Without vibration there is nothing to say. */
+function usePrefs() {
+  const isThere = useLink((link) => link.link === 'CONNECTED');
+  const feel = useSettings((settings) => settings.feelDesktop && settings.haptics);
+  useEffect(() => {
+    if (isThere) send({ t: 'prefs', feel });
+  }, [isThere, feel]);
 }
 
 /** The PC knows which screen is in front, also when it has just come back. */

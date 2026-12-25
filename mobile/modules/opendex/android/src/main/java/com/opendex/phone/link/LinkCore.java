@@ -49,6 +49,9 @@ public final class LinkCore implements PadInput.Out {
         void onLink(String json);
 
         void onMessage(String json);
+
+        /** Something that a finger can feel; the screens have no use for it. */
+        default void onFeel(String kind) {}
     }
 
     private static final String TAG = "OpenDeXLink";
@@ -885,6 +888,9 @@ public final class LinkCore implements PadInput.Out {
             case "state" -> {
                 stateJson = text;
                 tellMessage(text);
+            }
+            case "feel" -> {
+                for (Listener listener : listeners) listener.onFeel(message.optString("kind"));
             }
             default -> tellMessage(text);
         }

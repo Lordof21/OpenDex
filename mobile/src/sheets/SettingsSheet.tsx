@@ -23,7 +23,9 @@ export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () =>
       <Switch name="scrollNatural" title="set.natural" under="set.natural_how" />
       <Switch name="haptics" title="set.haptics" />
       <Choice name="sideStrip" title="set.strip" />
-      <Txt role="second" tone="muted" accessibilityRole="header" style={styles.header}>{t('set.advanced')}</Txt>
+      <Header title="set.extras" />
+      <Switch name="feelDesktop" title="set.feel" under="set.feel_how" needs="haptics" />
+      <Header title="set.advanced" />
       <Switch name="linear" title="set.linear" under="set.linear_how" />
       <Switch name="tapDrag" title="set.tap_drag" under="set.tap_drag_how" />
       <Choice name="threeTap" title="set.three_tap" />
@@ -44,9 +46,16 @@ function Speed({ name, title }: { name: keyof typeof RANGE; title: Key }) {
     onChange={(value) => setSetting(name, value)} />;
 }
 
-function Switch({ name, title, under }: { name: Of<boolean | null>; title: Key; under?: Key }) {
+const Header = ({ title }: { title: Key }) =>
+  <Txt role="second" tone="muted" accessibilityRole="header" style={styles.header}>{t(title)}</Txt>;
+
+type SwitchProps = { name: Of<boolean | null>; title: Key; under?: Key; needs?: Of<boolean> };
+
+/** `needs`: without that one it does nothing, so it cannot be pressed. */
+function Switch({ name, title, under, needs }: SwitchProps) {
   const pad = usePadProps();
-  return <Toggle title={t(title)} under={under && t(under)} on={pad[name]} onChange={(on) => setSetting(name, on)} />;
+  return <Toggle title={t(title)} under={under && t(under)} on={pad[name]} disabled={needs !== undefined && !pad[needs]}
+    onChange={(on) => setSetting(name, on)} />;
 }
 
 function Choice<K extends keyof typeof CHOICES>({ name, title }: { name: K; title: Key }) {

@@ -14,6 +14,7 @@ from . import __version__
 from .app import Remote
 from .desk import Desk
 from .explorer import WindowsExplorer
+from .feel import WindowsSense
 from .mobile_view import WindowsPlaces
 from .power import WindowsSwitch
 from .sources import Sources
@@ -53,7 +54,7 @@ async def _run(until: Callable[[], Awaitable[object]] | None) -> int:
     store.load()
     remote = Remote(
         store, WinInput(), Desk(), Tray(), Sources(), WindowsSwitch(), WindowsExplorer(),
-        WindowsShell(), WindowsPlaces())
+        WindowsShell(), WindowsPlaces(), WindowsSense())
     try:
         await remote.start()
     except OSError:

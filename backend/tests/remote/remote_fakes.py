@@ -377,6 +377,25 @@ class FakePlaces:
         return handle in self.at
 
 
+class FakeSense:
+    """Windows' events, sent by the test."""
+
+    def __init__(self) -> None:
+        self.asked: list[str] = []
+        self.tell: Callable[[str], None] | None = None
+
+    def start(self, tell: Callable[[str], None]) -> None:
+        self.asked.append("start")
+        self.tell = tell
+
+    def hold(self, down: bool) -> None:
+        self.asked.append("down" if down else "up")
+
+    def stop(self) -> None:
+        self.asked.append("stop")
+        self.tell = None
+
+
 class FakeTray:
     def __init__(self) -> None:
         self.shown: list[Any] = []
@@ -458,7 +477,7 @@ def make_remote(
     places = FakePlaces()
     remote = Remote(store, win or FakeWin(), FakeDesk(), FakeTray(), FakeSources(),
                     switch or FakeSwitch(), FakeExplorer(store._path.parent), FakeShell(places),
-                    places)
+                    places, FakeSense())
     remote.live = Live(remote.win, remote.input, remote.desk, remote.windows, remote.mobile,
                        remote.desk.chains.start)
     remote.mobile._path = store._path.with_name("view.json")
@@ -653,6 +672,7 @@ class Pc:
         self.explorer: Any = self.remote.files._explorer
         self.shell: Any = self.remote.windows._shell
         self.places: Any = self.remote.mobile._places
+        self.sense: Any = self.remote.feel._sense
 
     async def pair(self, number: str) -> Phone:
         phone = new_phone(number, "phone", "model")

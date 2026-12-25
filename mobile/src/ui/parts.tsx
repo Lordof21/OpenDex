@@ -54,10 +54,10 @@ export function Card({ children }: { children: ReactNode }) {
   return <View style={[styles.card, { backgroundColor: theme.card }]}>{children}</View>;
 }
 
-type ToggleProps = { title: string; under?: string; on: boolean; onChange: (on: boolean) => void };
+type ToggleProps = { title: string; under?: string; on: boolean; disabled?: boolean; onChange: (on: boolean) => void };
 
 /** The whole row is the switch. */
-export function Toggle({ title, under, on, onChange }: ToggleProps) {
+export function Toggle({ title, under, on, disabled = false, onChange }: ToggleProps) {
   const theme = useTheme();
   const at = useSharedValue(on ? 1 : 0);
   useEffect(() => {
@@ -65,8 +65,9 @@ export function Toggle({ title, under, on, onChange }: ToggleProps) {
   }, [on, at]);
   const style = useAnimatedStyle(() => ({ transform: [{ translateX: at.value * KNOB_WAY }] }));
   return (
-    <Pressable accessibilityRole="switch" accessibilityState={{ checked: on }} accessibilityLabel={title}
-      accessibilityHint={under} onPress={() => onChange(!on)} style={styles.toggle}>
+    <Pressable accessibilityRole="switch" accessibilityState={{ checked: on, disabled }} accessibilityLabel={title}
+      accessibilityHint={under} disabled={disabled} onPress={() => onChange(!on)}
+      style={[styles.toggle, disabled && styles.off]}>
       <View style={styles.beside}>
         <Txt>{title}</Txt>
         {under && <Txt role="second" tone="muted">{under}</Txt>}
@@ -196,6 +197,7 @@ const KNOB = 22;
 const KNOB_WAY = 20;
 
 const styles = StyleSheet.create({
+  off: { opacity: 0.4 },
   toggle: { minHeight: size.row, flexDirection: 'row', alignItems: 'center', gap: size.space[2] },
   beside: { flex: 1 },
   rail: { width: KNOB + KNOB_WAY + 6, height: KNOB + 6, borderRadius: size.row, padding: 3 },

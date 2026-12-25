@@ -494,6 +494,19 @@ test('back closes the sheet, and on the pad it does nothing', async () => {
   expect(screen.getByTestId('pad').props.enabled).toBe(true);
 });
 
+test('the PC says what can be felt only when that was chosen, and never to a phone that does not vibrate', async () => {
+  const told = () => mockNative.send.mock.calls.filter(([type]) => type === 'prefs').map(([, message]) => message.feel);
+  await connect({});
+  expect(told()).toEqual([false]);
+  await fireEvent.press(screen.getByText('Desk'));
+  await fireEvent.press(screen.getByText('Ayarlar'));
+  await fireEvent.press(screen.getByRole('switch', { name: 'Hissedilen masaüstü' }));
+  expect(told()).toEqual([false, true]);
+  await fireEvent.press(screen.getByRole('switch', { name: 'Titreşim' }));
+  expect(told()).toEqual([false, true, false]);
+  expect(screen.getByRole('switch', { name: 'Hissedilen masaüstü' })).toBeDisabled();
+});
+
 test('a setting counts at once', async () => {
   await connect({});
   await fireEvent.press(screen.getByText('Desk'));

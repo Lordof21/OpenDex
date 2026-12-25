@@ -14,6 +14,7 @@ from .announce import Neighbourhood
 from .app_names import AppNames
 from .backend_client import Backend, start_opendex
 from .devret import Devret
+from .feel import Feel
 from .files import Files
 from .line_iroh import IrohLine
 from .line_tcp import Channel, TcpLine
@@ -30,6 +31,7 @@ from .windows import Windows
 
 if TYPE_CHECKING:
     from .desk import Desk
+    from .feel import Sense
     from .files import Explorer
     from .mobile_view import Places
     from .power import Switch
@@ -64,7 +66,7 @@ def bundled_version() -> int:
 class Remote:
     def __init__(
         self, store: Store, win: WinInput, desk: Desk, tray: Tray, sources: Sources, switch: Switch,
-        explorer: Explorer, shell: Shell, places: Places,
+        explorer: Explorer, shell: Shell, places: Places, sense: Sense,
     ) -> None:
         self.store = store
         self.win = win
@@ -80,6 +82,7 @@ class Remote:
         self.live = Live(win, self.input, desk, self.windows, self.mobile)
         self.tray = tray
         self.power = Power(switch, self._tell_power)
+        self.feel = Feel(sense)
         self.files = Files(explorer, win.allowed, self._has_arrived)
         self._news: list[tuple[str, str]] = []           # what has arrived, until it is said
         self._saying: asyncio.TimerHandle | None = None
@@ -119,6 +122,7 @@ class Remote:
         self._cable.stop()
         self.power.stop()
         self.files.stop()
+        self.feel.stop()
         for session in self._sessions.values():
             session.close("shutdown")
         with contextlib.suppress(TimeoutError):

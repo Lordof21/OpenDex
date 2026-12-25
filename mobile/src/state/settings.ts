@@ -16,6 +16,8 @@ export type Settings = {
   threeTap: 'middle' | 'none' | 'search';
   dragLock: boolean;
   gameMode: boolean;
+  /** What snaps, can be dropped or has come to its end on the PC is felt here. */
+  feelDesktop: boolean;
 };
 
 export const RANGE = { pointerSpeed: [0.4, 2.5], scrollSpeed: [0.3, 3] } as const;
@@ -35,6 +37,7 @@ export const START: Settings = {
   threeTap: 'middle',
   dragLock: false,
   gameMode: false,
+  feelDesktop: false,
 };
 const KEY = 'settings.v1';
 

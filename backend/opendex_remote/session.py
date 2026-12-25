@@ -91,6 +91,7 @@ class Session:
         self._sources = NOTHING                # the list that the phone has
         self._volumes = -1                     # the number of its last wish
         self._surface = "none"                 # what it shows
+        self._wants_to_feel = False
         self._devret: dict[str, Any] | None = None         # the list of apps that it has
         self._icons: set[str] = set()          # and the pictures
         self._listing = asyncio.Lock()
@@ -116,6 +117,7 @@ class Session:
             "text": self._on_text,
             "volume": self._on_volume,
             "surface": self._on_surface,
+            "prefs": self._on_prefs,
             "win.list": self._on_win_list,
             "view.resize": lambda message: self._later(remote.live.resize(
                 phone.id, message["view"], (message["w"], message["h"]))),
@@ -167,6 +169,9 @@ class Session:
             watcher.cancel()
             for work in self._working:
                 work.cancel()
+            if not self._closed:       # else another connection of this phone may feel by now
+                self._closed = True
+                self._feel_or_not()
             self._let_go()
             self._keyboard.close()
             self._channel.close()
@@ -179,6 +184,7 @@ class Session:
         if self._closed:
             return
         self._closed = True
+        self._feel_or_not()
         self._let_go()
         self._keyboard.drop()
         self._channel.tell("bye", reason=reason)
@@ -293,8 +299,10 @@ class Session:
         (self._holding.add if down else self._holding.discard)(button)
         place = (message["g"], message["s"], message["x"], message["y"])
         self._remote.input.post(self._pointer.press, button, down, *place)
-        if button == "left" and not down:
-            self._clicked()
+        if button == "left":
+            self._remote.feel.hold(self.phone.id, down)
+            if not down:
+                self._clicked()
 
     def _clicked(self) -> None:
         if self._looking is not None:
@@ -365,8 +373,21 @@ class Session:
             self._keyboard.key("right" if steps > 0 else "left", ())
             await asyncio.sleep(ARROW_S)
 
+    def _on_prefs(self, message: dict[str, Any]) -> None:
+        self._wants_to_feel = message["feel"]
+        self._feel_or_not()
+
+    def _feel_or_not(self) -> None:
+        wants = self._wants_to_feel and self._surface == "pad" and not self._closed
+        self._remote.feel.want(self.phone.id, self._tell_feel if wants else None)
+
+    def _tell_feel(self, kind: str) -> None:
+        if self._open():
+            self._channel.tell("feel", kind=kind)
+
     def _on_surface(self, message: dict[str, Any]) -> None:
         self._surface = message["name"]
+        self._feel_or_not()
         if self._surface == "pad":
             self._later(self._remote.devret.light_up(self.phone.android_id))
         if self._following is not None:
@@ -546,6 +567,7 @@ class Session:
 
     def _let_go(self) -> None:
         self._holding.clear()
+        self._remote.feel.hold(self.phone.id, False)
         self._remote.input.post(self._pointer.release_all)
         self._remote.input.post(self._screen.cancel)
         self._remote.input.post(self._keyboard.release)
