@@ -123,6 +123,8 @@ export default function Desktop() {
         event.preventDefault();
         const phoneWindowFocused = useWindowStore.getState().windows.some((w) => w.focused && !w.minimized);
         if (!phoneWindowFocused && !event.target?.closest?.('input, textarea, select, [contenteditable]')) refresh();
+      } else if (useSystemStore.getState().launchpadOpen) {
+        // The app drawer lies on top: its Enter would open the icon that is selected behind it as well.
       } else if (event.key === 'Escape') {
         closeMenu();
         setSelected(null);

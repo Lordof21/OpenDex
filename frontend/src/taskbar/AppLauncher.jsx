@@ -75,6 +75,7 @@ export const AppLauncher = forwardRef(function AppLauncher({
   const inputRef = useRef(null);
   const scrollRef = useRef(null);
   const dialogRef = useRef(null);
+  const rovingRef = useRef(false);                          // ↑ ↓ ile sonuçlara inildi: artık ← → de gezdirir, yazınca imlece döner
   const queryRef = useRef(query);
   queryRef.current = query;
 
@@ -123,6 +124,7 @@ export const AppLauncher = forwardRef(function AppLauncher({
 
   // Arama sonucu değişince en iyi sonuç seçili gelir; arama yoksa seçim yok (Enter rastgele bir şeyi açmasın).
   useEffect(() => {
+    rovingRef.current = false;
     setActiveKey(searching && results[0] ? optionKey('res', results[0]) : null);
   }, [query, view]); // eslint-disable-line react-hooks/exhaustive-deps -- sonuçlar sorgudan türer
 
@@ -249,7 +251,11 @@ export const AppLauncher = forwardRef(function AppLauncher({
     if (isImeKey(event)) return;                               // IME'nin Enter/ok/Esc'si arama kutusuna aittir
     const target = event.target;
     const inInput = target === inputRef.current;
-    const inContent = inInput || scrollRef.current?.contains(target);
+    const inDialog = dialogRef.current?.contains(target);
+    if (!inDialog && target?.closest?.('input, textarea, select, [contenteditable="true"], [role="menu"]')) return;
+    // Odak bir düğmede (görünüm, kategori) ya da boş yere tıklanınca sayfanın kendisinde de olabilir: oklar yine listeyi gezdirir.
+    const onButton = inDialog && !inInput && !scrollRef.current?.contains(target) && target.closest?.('button');
+    const inContent = inInput || !onButton;
 
     if (event.key === 'Tab') {
       trapTab(event);
@@ -264,31 +270,32 @@ export const AppLauncher = forwardRef(function AppLauncher({
     }
     if (event.ctrlKey || event.metaKey || event.altKey) return;
 
-    if (inContent) {
-      const map = { ArrowDown: 'down', ArrowUp: 'up', ArrowLeft: 'left', ArrowRight: 'right' };
-      if (map[event.key]) {
-        // Kutuda ←/→ imleç içindir; çekmecede yalnız kutu boşken ya da ızgaradayken gezdirir.
-        if (inInput && (event.key === 'ArrowLeft' || event.key === 'ArrowRight') && query) return;
-        event.preventDefault();
-        move(map[event.key]);
-        return;
-      }
-      if (event.key === 'PageDown' || event.key === 'PageUp') {
-        event.preventDefault();
-        move(event.key === 'PageDown' ? 'down' : 'up', PAGE_ROWS);
-        return;
-      }
-      if ((event.key === 'Home' || event.key === 'End') && (!inInput || !query)) {
-        event.preventDefault();
-        jumpTo(event.key === 'End');
-        return;
-      }
-      if (event.key === 'Enter' && inInput) {
-        event.preventDefault();
-        const app = activeApp();
-        if (app) handleOpen(app);
-        return;
-      }
+    const map = { ArrowDown: 'down', ArrowUp: 'up', ArrowLeft: 'left', ArrowRight: 'right' };
+    if (map[event.key]) {
+      // Kutuda ←/→ imleç içindir; çekmecede yalnız kutu boşken ya da ızgaradayken gezdirir.
+      const isSide = event.key === 'ArrowLeft' || event.key === 'ArrowRight';
+      if (inInput && isSide && query && !rovingRef.current) return;
+      event.preventDefault();
+      if (!isSide) rovingRef.current = true;
+      if (!inInput) inputRef.current?.focus({ preventScroll: true });   // Enter bundan sonra seçileni açar
+      move(map[event.key]);
+      return;
+    }
+    if (event.key === 'PageDown' || event.key === 'PageUp') {
+      event.preventDefault();
+      move(event.key === 'PageDown' ? 'down' : 'up', PAGE_ROWS);
+      return;
+    }
+    if ((event.key === 'Home' || event.key === 'End') && (!inInput || !query)) {
+      event.preventDefault();
+      jumpTo(event.key === 'End');
+      return;
+    }
+    if (event.key === 'Enter' && inContent) {
+      event.preventDefault();
+      const app = activeApp();
+      if (app) handleOpen(app);
+      return;
     }
     if (!inInput && event.key === '/') {
       event.preventDefault();
@@ -297,6 +304,15 @@ export const AppLauncher = forwardRef(function AppLauncher({
     }
     if (!inInput && target?.tagName !== 'INPUT' && TYPING_KEY(event)) inputRef.current?.focus();   // karakter kutuya düşer
   };
+
+  // Pencereden dinlenir: odak hiçbir öğede değilken (boş yere tıklandı) tuş çekmecenin kendisine hiç uğramaz.
+  const onKeyRef = useRef(onKeyDown);
+  onKeyRef.current = onKeyDown;
+  useEffect(() => {
+    const onKey = (event) => onKeyRef.current(event);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   // Harf dizini: harfin ilk uygulamasına kayar, onu seçili yapar (ok tuşları buradan sürer) ve kısa bir vurgu animasyonu oynatır.
   const jumpLetter = (key) => {
@@ -335,7 +351,6 @@ export const AppLauncher = forwardRef(function AppLauncher({
       style={{ zIndex: Z_INDEX.flyout }}
       className="fixed inset-0 z-flyout grid place-items-center p-4 select-none"
       data-taskbar-portal
-      onKeyDown={onKeyDown}
     >
       <motion.button
         type="button"

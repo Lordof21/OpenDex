@@ -172,6 +172,43 @@ describe('klavye gezinmesi (combobox)', () => {
     expect(options()[0]).toHaveAttribute('aria-selected', 'true');
   });
 
+  it('odak görünüm düğmesinde, kategoride ya da hiçbir yerdeyken de oklar gezdirir ve Enter seçileni açar', () => {
+    const onLaunch = vi.fn();
+    render(<Harness onLaunch={onLaunch} />);
+    for (const place of [screen.getByRole('button', { name: 'Liste görünümü' }), screen.getByRole('button', { name: /^Tümü/ }), document.body]) {
+      act(() => { input().blur(); place.focus(); });
+      key(place, 'Home');
+      act(() => { input().blur(); place.focus(); });
+      key(place, 'ArrowRight');
+      expect(options()[1]).toHaveAttribute('aria-selected', 'true');
+      expect(input()).toHaveFocus();
+    }
+    key(input(), 'Enter');
+    expect(onLaunch).toHaveBeenCalledTimes(1);
+    expect(onLaunch.mock.calls[0][0].display_name).toBe('Chrome');
+  });
+
+  it('Enter odaktaki düğmenin kendi işidir', () => {
+    const onLaunch = vi.fn();
+    render(<Harness onLaunch={onLaunch} />);
+    key(input(), 'ArrowRight');
+    const list = screen.getByRole('button', { name: 'Liste görünümü' });
+    act(() => list.focus());
+    key(list, 'Enter');
+    expect(onLaunch).not.toHaveBeenCalled();
+  });
+
+  it('aramada ↓ ile sonuçlara inince ← → de gezdirir; yazınca yeniden imlecindir', () => {
+    render(<Harness />);
+    fireEvent.change(input(), { target: { value: 'you' } });
+    key(input(), 'ArrowDown');
+    key(input(), 'ArrowRight');
+    expect(options()[1]).toHaveAttribute('aria-selected', 'true');
+    fireEvent.change(input(), { target: { value: 'yout' } });
+    key(input(), 'ArrowRight');
+    expect(options()[0]).toHaveAttribute('aria-selected', 'true');
+  });
+
   it('↓ ↑ bitişik satıra gider (satır konumları görünür kutulardan)', () => {
     const spy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function rect() {
       const els = [...document.querySelectorAll('[data-launcher-option]')];
