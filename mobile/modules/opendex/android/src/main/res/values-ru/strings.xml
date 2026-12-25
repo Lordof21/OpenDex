@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="opendex_tile_nobody">Нет подключения</string>
+    <string name="opendex_cancel">Отмена</string>
+    <string name="opendex_open">Открыть OpenDeX</string>
+    <string name="opendex_tile">OpenDeX Pad</string>
+    <string name="opendex_send">Отправить на ПК</string>
+    <string name="opendex_sending">Отправка на %1$s</string>
+    <string name="opendex_sent">Отправлено на %1$s</string>
+    <string name="opendex_queued">Ждёт %1$s. Отправится, как только OpenDeX подключится.</string>
+    <string name="opendex_phone_full">На телефоне нет места, чтобы сохранить это. Поделитесь снова, когда ПК подключён.</string>
+    <string name="opendex_nothing">Это нельзя отправить</string>
+    <string name="opendex_no_pc">Сначала подключите OpenDeX к ПК</string>
+    <string name="opendex_other_pc">Другой ПК</string>
+    <string name="opendex_unnamed">Отправленное %1$s</string>
+    <string name="opendex_transfer">Отправка на ПК</string>
+    <string name="opendex_files">Файлы с ПК</string>
+    <string name="opendex_arrived">С ПК</string>
+    <string name="opendex_pick">Добавить на ПК</string>
+    <string name="opendex_pick_camera">Снять фото</string>
+    <string name="opendex_pick_gallery">Выбрать из галереи</string>
+    <string name="opendex_pick_file">Выбрать файл</string>
+    <string name="opendex_pick_none">Ни одно приложение на этом телефоне этого не умеет</string>
+    <string name="opendex_keyboard">OpenDeX, ввод с ПК</string>
+    <string name="opendex_keyboard_on">Ввод из OpenDeX</string>
+    <string name="opendex_keyboard_back">Вернуть мою клавиатуру</string>
+    <plurals name="opendex_count">
+        <item quantity="one">%1$d файл</item>
+        <item quantity="few">%1$d файла</item>
+        <item quantity="many">%1$d файлов</item>
+        <item quantity="other">%1$d файла</item>
+    </plurals>
+</resources>

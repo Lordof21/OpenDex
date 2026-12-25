@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="opendex_tile_nobody">未接続</string>
+    <string name="opendex_cancel">キャンセル</string>
+    <string name="opendex_open">OpenDeX を開く</string>
+    <string name="opendex_tile">OpenDeX Pad</string>
+    <string name="opendex_send">PC に送信</string>
+    <string name="opendex_sending">%1$s に送信中</string>
+    <string name="opendex_sent">%1$s に送信しました</string>
+    <string name="opendex_queued">%1$s を待っています。OpenDeX が接続すると送信されます。</string>
+    <string name="opendex_phone_full">スマートフォンに保管する空きがありません。PC の接続中にもう一度共有してください。</string>
+    <string name="opendex_nothing">これは送信できません</string>
+    <string name="opendex_no_pc">先に OpenDeX を PC に接続してください</string>
+    <string name="opendex_other_pc">別の PC</string>
+    <string name="opendex_unnamed">共有 %1$s</string>
+    <string name="opendex_transfer">PC に送信中</string>
+    <string name="opendex_files">PC からのファイル</string>
+    <string name="opendex_arrived">PC から</string>
+    <string name="opendex_pick">PC に追加</string>
+    <string name="opendex_pick_camera">写真を撮る</string>
+    <string name="opendex_pick_gallery">ギャラリーから選ぶ</string>
+    <string name="opendex_pick_file">ファイルを選ぶ</string>
+    <string name="opendex_pick_none">このスマートフォンにはそれができるアプリがありません</string>
+    <string name="opendex_keyboard">OpenDeX（PC からの入力）</string>
+    <string name="opendex_keyboard_on">OpenDeX から入力中</string>
+    <string name="opendex_keyboard_back">自分のキーボードに戻す</string>
+    <plurals name="opendex_count">
+        <item quantity="other">%1$d 個のファイル</item>
+    </plurals>
+</resources>

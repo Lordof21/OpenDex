@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="opendex_tile_nobody">Tidak terhubung</string>
+    <string name="opendex_cancel">Batal</string>
+    <string name="opendex_open">Buka OpenDeX</string>
+    <string name="opendex_tile">OpenDeX Pad</string>
+    <string name="opendex_send">Kirim ke PC</string>
+    <string name="opendex_sending">Mengirim ke %1$s</string>
+    <string name="opendex_sent">Terkirim ke %1$s</string>
+    <string name="opendex_queued">Menunggu %1$s. Dikirim begitu OpenDeX terhubung.</string>
+    <string name="opendex_phone_full">Ponsel tidak punya ruang untuk menyimpannya. Bagikan lagi saat PC terhubung.</string>
+    <string name="opendex_nothing">Ini tidak bisa dikirim</string>
+    <string name="opendex_no_pc">Hubungkan OpenDeX ke PC dulu</string>
+    <string name="opendex_other_pc">PC lain</string>
+    <string name="opendex_unnamed">Dibagikan %1$s</string>
+    <string name="opendex_transfer">Mengirim ke PC</string>
+    <string name="opendex_files">File dari PC</string>
+    <string name="opendex_arrived">Dari PC</string>
+    <string name="opendex_pick">Tambahkan ke PC</string>
+    <string name="opendex_pick_camera">Ambil foto</string>
+    <string name="opendex_pick_gallery">Pilih dari galeri</string>
+    <string name="opendex_pick_file">Pilih file</string>
+    <string name="opendex_pick_none">Tidak ada aplikasi di ponsel ini yang bisa melakukannya</string>
+    <string name="opendex_keyboard">OpenDeX, mengetik dari PC</string>
+    <string name="opendex_keyboard_on">Mengetik dari OpenDeX</string>
+    <string name="opendex_keyboard_back">Kembali ke keyboard saya</string>
+    <plurals name="opendex_count">
+        <item quantity="other">%1$d file</item>
+    </plurals>
+</resources>

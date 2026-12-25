@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="opendex_tile_nobody">未連線</string>
+    <string name="opendex_cancel">取消</string>
+    <string name="opendex_open">開啟 OpenDeX</string>
+    <string name="opendex_tile">OpenDeX Pad</string>
+    <string name="opendex_send">傳送到電腦</string>
+    <string name="opendex_sending">正在傳送到 %1$s</string>
+    <string name="opendex_sent">已傳送到 %1$s</string>
+    <string name="opendex_queued">正在等待 %1$s。OpenDeX 連線後立即傳送。</string>
+    <string name="opendex_phone_full">手機沒有空間保存。請在電腦連線時重新分享。</string>
+    <string name="opendex_nothing">無法傳送此內容</string>
+    <string name="opendex_no_pc">請先將 OpenDeX 連線到電腦</string>
+    <string name="opendex_other_pc">其他電腦</string>
+    <string name="opendex_unnamed">分享的 %1$s</string>
+    <string name="opendex_transfer">正在傳送到電腦</string>
+    <string name="opendex_files">來自電腦的檔案</string>
+    <string name="opendex_arrived">來自電腦</string>
+    <string name="opendex_pick">加入到電腦</string>
+    <string name="opendex_pick_camera">拍照</string>
+    <string name="opendex_pick_gallery">從圖庫選擇</string>
+    <string name="opendex_pick_file">選擇檔案</string>
+    <string name="opendex_pick_none">此手機上沒有能完成此操作的應用程式</string>
+    <string name="opendex_keyboard">OpenDeX，從電腦輸入</string>
+    <string name="opendex_keyboard_on">正在從 OpenDeX 輸入</string>
+    <string name="opendex_keyboard_back">切回我的鍵盤</string>
+    <plurals name="opendex_count">
+        <item quantity="other">%1$d 個檔案</item>
+    </plurals>
+</resources>

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="opendex_tile_nobody">ไม่ได้เชื่อมต่อ</string>
+    <string name="opendex_cancel">ยกเลิก</string>
+    <string name="opendex_open">เปิด OpenDeX</string>
+    <string name="opendex_tile">OpenDeX Pad</string>
+    <string name="opendex_send">ส่งไปที่ PC</string>
+    <string name="opendex_sending">กำลังส่งไปที่ %1$s</string>
+    <string name="opendex_sent">ส่งไปที่ %1$s แล้ว</string>
+    <string name="opendex_queued">กำลังรอ %1$s จะส่งทันทีที่ OpenDeX เชื่อมต่อ</string>
+    <string name="opendex_phone_full">โทรศัพท์ไม่มีที่เก็บ แชร์อีกครั้งเมื่อ PC เชื่อมต่ออยู่</string>
+    <string name="opendex_nothing">ส่งรายการนี้ไม่ได้</string>
+    <string name="opendex_no_pc">เชื่อมต่อ OpenDeX กับ PC ก่อน</string>
+    <string name="opendex_other_pc">PC เครื่องอื่น</string>
+    <string name="opendex_unnamed">แชร์ %1$s</string>
+    <string name="opendex_transfer">กำลังส่งไปที่ PC</string>
+    <string name="opendex_files">ไฟล์จาก PC</string>
+    <string name="opendex_arrived">จาก PC</string>
+    <string name="opendex_pick">เพิ่มไปที่ PC</string>
+    <string name="opendex_pick_camera">ถ่ายรูป</string>
+    <string name="opendex_pick_gallery">เลือกจากแกลเลอรี</string>
+    <string name="opendex_pick_file">เลือกไฟล์</string>
+    <string name="opendex_pick_none">ไม่มีแอปในโทรศัพท์นี้ที่ทำได้</string>
+    <string name="opendex_keyboard">OpenDeX พิมพ์จาก PC</string>
+    <string name="opendex_keyboard_on">กำลังพิมพ์จาก OpenDeX</string>
+    <string name="opendex_keyboard_back">กลับไปที่แป้นพิมพ์ของฉัน</string>
+    <plurals name="opendex_count">
+        <item quantity="other">%1$d ไฟล์</item>
+    </plurals>
+</resources>

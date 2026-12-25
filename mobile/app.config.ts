@@ -1,3 +1,5 @@
+import { readdirSync } from 'fs';
+import { join } from 'path';
 import type { ExpoConfig } from 'expo/config';
 import { withGradleProperties } from 'expo/config-plugins';
 import { version } from './package.json';
@@ -29,6 +31,9 @@ const fonts = [
   { fontFamily: 'IBM Plex Mono', fontDefinitions: [face('ibm-plex-mono', '500Medium/IBMPlexMono_500Medium', 500)] },
 ];
 
+/** Android offers these in its own setting for the app's language. */
+const languages = readdirSync(join(__dirname, 'src/locales')).map((file) => file.replace('.json', ''));
+
 const config: ExpoConfig = {
   name: dev ? 'OpenDeX Dev' : 'OpenDeX',
   slug: 'opendex-phone',
@@ -37,7 +42,10 @@ const config: ExpoConfig = {
   orientation: 'default',
   userInterfaceStyle: 'automatic',
   platforms: ['android'],
-  plugins: [['expo-font', { android: { fonts } }]],
+  plugins: [
+    ['expo-font', { android: { fonts } }],
+    ['expo-localization', { supportedLocales: { android: languages } }],
+  ],
   android: {
     package: dev ? 'com.opendex.phone.dev' : 'com.opendex.phone',
     // Raised by hand, only when mobile/ or docs/PHONE_APP_PROTOCOL.md changed.

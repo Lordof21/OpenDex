@@ -14,7 +14,10 @@ jest.mock('expo-sqlite/kv-store', () => ({
     setItemSync: (key: string, value: string) => mockStored.set(key, value),
   },
 }));
-jest.mock('expo-localization', () => ({ getLocales: () => [{ languageTag: 'tr-TR' }] }));
+jest.mock('expo-localization', () => {
+  const turkish = () => [{ languageTag: 'tr-TR' }];
+  return { getLocales: turkish, useLocales: turkish };
+});
 jest.mock('react-native-safe-area-context', () =>
   jest.requireActual('react-native-safe-area-context/jest/mock').default);
 jest.mock('react-native-keyboard-controller', () => {

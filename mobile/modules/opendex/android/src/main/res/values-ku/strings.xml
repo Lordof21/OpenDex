@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="opendex_tile_nobody">Ne girêdayî ye</string>
+    <string name="opendex_cancel">Betal bike</string>
+    <string name="opendex_open">OpenDeXê veke</string>
+    <string name="opendex_tile">OpenDeX Pad</string>
+    <string name="opendex_send">Ji PCyê re bişîne</string>
+    <string name="opendex_sending">Ji %1$s re tê şandin</string>
+    <string name="opendex_sent">Ji %1$s re hat şandin</string>
+    <string name="opendex_queued">Li benda %1$s ye. Gava OpenDeX were girêdan diçe.</string>
+    <string name="opendex_phone_full">Li ser telefonê cihê hilanînê tune ye. Gava PC girêdayî be dîsa parve bike.</string>
+    <string name="opendex_nothing">Ev nayê şandin</string>
+    <string name="opendex_no_pc">Pêşî OpenDeXê bi PCyekê ve girê bide</string>
+    <string name="opendex_other_pc">PCyeke din</string>
+    <string name="opendex_unnamed">Parvekirî %1$s</string>
+    <string name="opendex_transfer">Ji PCyê re tê şandin</string>
+    <string name="opendex_files">Pelên ji PCyê</string>
+    <string name="opendex_arrived">Ji PCyê</string>
+    <string name="opendex_pick">Li PCyê zêde bike</string>
+    <string name="opendex_pick_camera">Wêneyekî bikişîne</string>
+    <string name="opendex_pick_gallery">Ji galeriyê hilbijêre</string>
+    <string name="opendex_pick_file">Pelekî hilbijêre</string>
+    <string name="opendex_pick_none">Li ser vê telefonê tu sepan nikare vê bike</string>
+    <string name="opendex_keyboard">OpenDeX, nivîsandina ji PCyê</string>
+    <string name="opendex_keyboard_on">Ji OpenDeXê tê nivîsandin</string>
+    <string name="opendex_keyboard_back">Vegere klavyeya min</string>
+    <plurals name="opendex_count">
+        <item quantity="one">%1$d pel</item>
+        <item quantity="other">%1$d pel</item>
+    </plurals>
+</resources>

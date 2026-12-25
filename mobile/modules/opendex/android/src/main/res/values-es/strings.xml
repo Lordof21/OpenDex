@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="opendex_tile_nobody">Sin conexión</string>
+    <string name="opendex_cancel">Cancelar</string>
+    <string name="opendex_open">Abrir OpenDeX</string>
+    <string name="opendex_tile">OpenDeX Pad</string>
+    <string name="opendex_send">Enviar al PC</string>
+    <string name="opendex_sending">Enviando a %1$s</string>
+    <string name="opendex_sent">Enviado a %1$s</string>
+    <string name="opendex_queued">Esperando a %1$s. Se envía en cuanto OpenDeX se conecte.</string>
+    <string name="opendex_phone_full">No hay sitio en el teléfono para guardarlo. Compártelo de nuevo con el PC conectado.</string>
+    <string name="opendex_nothing">Esto no se puede enviar</string>
+    <string name="opendex_no_pc">Primero conecta OpenDeX a un PC</string>
+    <string name="opendex_other_pc">Otro PC</string>
+    <string name="opendex_unnamed">Compartido %1$s</string>
+    <string name="opendex_transfer">Enviando al PC</string>
+    <string name="opendex_files">Archivos del PC</string>
+    <string name="opendex_arrived">Del PC</string>
+    <string name="opendex_pick">Agregar al PC</string>
+    <string name="opendex_pick_camera">Hacer una foto</string>
+    <string name="opendex_pick_gallery">Elegir de la galería</string>
+    <string name="opendex_pick_file">Elegir un archivo</string>
+    <string name="opendex_pick_none">Ninguna app de este teléfono puede hacerlo</string>
+    <string name="opendex_keyboard">OpenDeX, escribir desde el PC</string>
+    <string name="opendex_keyboard_on">Escribiendo desde OpenDeX</string>
+    <string name="opendex_keyboard_back">Volver a mi teclado</string>
+    <plurals name="opendex_count">
+        <item quantity="one">%1$d archivo</item>
+        <item quantity="other">%1$d archivos</item>
+    </plurals>
+</resources>

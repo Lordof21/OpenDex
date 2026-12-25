@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="opendex_tile_nobody">Niet verbonden</string>
+    <string name="opendex_cancel">Annuleren</string>
+    <string name="opendex_open">OpenDeX openen</string>
+    <string name="opendex_tile">OpenDeX Pad</string>
+    <string name="opendex_send">Naar pc sturen</string>
+    <string name="opendex_sending">Naar %1$s sturen</string>
+    <string name="opendex_sent">Naar %1$s gestuurd</string>
+    <string name="opendex_queued">Wacht op %1$s. Gaat weg zodra OpenDeX verbonden is.</string>
+    <string name="opendex_phone_full">De telefoon heeft geen ruimte om het te bewaren. Deel het opnieuw als de pc verbonden is.</string>
+    <string name="opendex_nothing">Dit kan niet worden verstuurd</string>
+    <string name="opendex_no_pc">Verbind OpenDeX eerst met een pc</string>
+    <string name="opendex_other_pc">Andere pc</string>
+    <string name="opendex_unnamed">Gedeeld %1$s</string>
+    <string name="opendex_transfer">Naar de pc sturen</string>
+    <string name="opendex_files">Bestanden van de pc</string>
+    <string name="opendex_arrived">Van de pc</string>
+    <string name="opendex_pick">Toevoegen op de pc</string>
+    <string name="opendex_pick_camera">Foto maken</string>
+    <string name="opendex_pick_gallery">Kiezen uit de galerij</string>
+    <string name="opendex_pick_file">Bestand kiezen</string>
+    <string name="opendex_pick_none">Geen app op deze telefoon kan dat</string>
+    <string name="opendex_keyboard">OpenDeX, typen vanaf de pc</string>
+    <string name="opendex_keyboard_on">Typen vanuit OpenDeX</string>
+    <string name="opendex_keyboard_back">Terug naar mijn toetsenbord</string>
+    <plurals name="opendex_count">
+        <item quantity="one">%1$d bestand</item>
+        <item quantity="other">%1$d bestanden</item>
+    </plurals>
+</resources>

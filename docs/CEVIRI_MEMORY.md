@@ -89,3 +89,4 @@ Var olan anahtarın **Türkçe metni değiştiğinde** ekle; çeviri turunda o a
 - Çeviriler yapay zekâ üretimidir, ana dili konuşan biri gözden geçirmedi (RTL diller ertelendi).
 - Yeni anahtar eklerken backend'den dönen metni arayüze **koyma**: backend Türkçe sabit metin döndürürse diğer dillerde Türkçe görünür. Backend `code` döndürsün, arayüz `t()` ile çevirsin (örnek: `POST /api/device/tcpip` → `code: unverified|no_device|failed`, `useDeviceHub.wirelessErrorText`).
 - Düzenleyicilerde JSON dosyaları **CRLF** (Windows). Araçlar satır sonunu korur; elle kaydederken değiştirme.
+| 2026-12-25 | 131 anahtar × 18 dil masaüstünde (`companion.*`, `reply.*`, `errors.*`'ın yanıt kısmı, `shell.remote_*`), 262 anahtar × 18 dil telefonda (`--phone`), 25 yazı × 18 dil Android'in kendi gösterdikleri (`values-*/strings.xml`) | Opus 5.6 (elle, dil dil; yer tutucular ve sıra betikle denetlendi) |

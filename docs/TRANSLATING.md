@@ -32,6 +32,13 @@ The language shows up in the taskbar → *Hidden icons* panel by itself. The pic
 Codes are the file name: `de`, `pt-BR`, `zh-CN`, `zh-TW`. A browser/OS tag is matched exactly first (`zh-CN`), then through
 aliases (`zh-HK` → `zh-TW`), then to the first file of the same language (`pt-PT` → `pt-BR`, `es-MX` → `es`).
 
+## The phone app
+
+Its texts are in `mobile/src/locales/<code>.json`, in the same languages. The commands are the same with `--phone` at the end
+(`npm run i18n:status -- --phone`). A new language also goes into `LANGUAGES` in `mobile/src/i18n.ts`, and the few texts that
+Android shows by itself into `mobile/modules/opendex/android/src/main/res/values-<code>/strings.xml`. `mobile/tests/locales.test.ts`
+fails when one is missing, or when a word is too wide for a place that cannot grow (a tab, a speed, a choice of three).
+
 ## Rules
 
 - **Keys are never translated, only values.** Do not rename or reorder keys (the files are sorted).

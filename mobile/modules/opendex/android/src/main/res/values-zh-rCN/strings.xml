@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="opendex_tile_nobody">未连接</string>
+    <string name="opendex_cancel">取消</string>
+    <string name="opendex_open">打开 OpenDeX</string>
+    <string name="opendex_tile">OpenDeX Pad</string>
+    <string name="opendex_send">发送到电脑</string>
+    <string name="opendex_sending">正在发送到 %1$s</string>
+    <string name="opendex_sent">已发送到 %1$s</string>
+    <string name="opendex_queued">正在等待 %1$s。OpenDeX 连接后立即发送。</string>
+    <string name="opendex_phone_full">手机没有空间保存。请在电脑连接时重新分享。</string>
+    <string name="opendex_nothing">无法发送此内容</string>
+    <string name="opendex_no_pc">请先将 OpenDeX 连接到电脑</string>
+    <string name="opendex_other_pc">其他电脑</string>
+    <string name="opendex_unnamed">分享的 %1$s</string>
+    <string name="opendex_transfer">正在发送到电脑</string>
+    <string name="opendex_files">来自电脑的文件</string>
+    <string name="opendex_arrived">来自电脑</string>
+    <string name="opendex_pick">添加到电脑</string>
+    <string name="opendex_pick_camera">拍照</string>
+    <string name="opendex_pick_gallery">从图库选择</string>
+    <string name="opendex_pick_file">选择文件</string>
+    <string name="opendex_pick_none">此手机上没有能完成此操作的应用</string>
+    <string name="opendex_keyboard">OpenDeX，从电脑输入</string>
+    <string name="opendex_keyboard_on">正在从 OpenDeX 输入</string>
+    <string name="opendex_keyboard_back">切回我的键盘</string>
+    <plurals name="opendex_count">
+        <item quantity="other">%1$d 个文件</item>
+    </plurals>
+</resources>

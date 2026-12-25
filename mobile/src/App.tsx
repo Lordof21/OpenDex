@@ -12,7 +12,7 @@ import { SourceSheet } from './components/SourceSheet';
 import { StatusPill } from './components/StatusPill';
 import { CORNER, TabBar, type TabItem } from './components/TabBar';
 import { VolumeNote, VolumeTarget } from './components/VolumeNote';
-import { initI18n } from './i18n';
+import { initI18n, useLanguage } from './i18n';
 import { DevretScreen } from './screens/DevretScreen';
 import { PadScreen, type ScreenProps } from './screens/PadScreen';
 import { PcScreen } from './screens/PcScreen';
@@ -57,6 +57,7 @@ function onUrl(url: string | null | undefined): void {
 }
 
 export default function App() {
+  const language = useLanguage();
   useEffect(startBridge, []);
   useEffect(() => {
     void Linking.getInitialURL().then(onUrl);
@@ -76,7 +77,7 @@ export default function App() {
     <GestureHandlerRootView style={styles.whole}>
       <SafeAreaProvider initialMetrics={initialWindowMetrics}>
         <KeyboardProvider>
-          <Shell />
+          <Shell key={language} />
         </KeyboardProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

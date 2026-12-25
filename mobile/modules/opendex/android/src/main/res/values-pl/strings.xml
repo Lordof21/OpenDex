@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="opendex_tile_nobody">Brak połączenia</string>
+    <string name="opendex_cancel">Anuluj</string>
+    <string name="opendex_open">Otwórz OpenDeX</string>
+    <string name="opendex_tile">OpenDeX Pad</string>
+    <string name="opendex_send">Wyślij na komputer</string>
+    <string name="opendex_sending">Wysyłanie do %1$s</string>
+    <string name="opendex_sent">Wysłano do %1$s</string>
+    <string name="opendex_queued">Czeka na %1$s. Ruszy, gdy OpenDeX się połączy.</string>
+    <string name="opendex_phone_full">Telefon nie ma miejsca, by to przechować. Udostępnij ponownie, gdy komputer będzie połączony.</string>
+    <string name="opendex_nothing">Tego nie można wysłać</string>
+    <string name="opendex_no_pc">Najpierw połącz OpenDeX z komputerem</string>
+    <string name="opendex_other_pc">Inny komputer</string>
+    <string name="opendex_unnamed">Udostępnione %1$s</string>
+    <string name="opendex_transfer">Wysyłanie na komputer</string>
+    <string name="opendex_files">Pliki z komputera</string>
+    <string name="opendex_arrived">Z komputera</string>
+    <string name="opendex_pick">Dodaj na komputerze</string>
+    <string name="opendex_pick_camera">Zrób zdjęcie</string>
+    <string name="opendex_pick_gallery">Wybierz z galerii</string>
+    <string name="opendex_pick_file">Wybierz plik</string>
+    <string name="opendex_pick_none">Żadna aplikacja na tym telefonie tego nie potrafi</string>
+    <string name="opendex_keyboard">OpenDeX, pisanie z komputera</string>
+    <string name="opendex_keyboard_on">Pisanie z OpenDeX</string>
+    <string name="opendex_keyboard_back">Wróć do mojej klawiatury</string>
+    <plurals name="opendex_count">
+        <item quantity="one">%1$d plik</item>
+        <item quantity="few">%1$d pliki</item>
+        <item quantity="many">%1$d plików</item>
+        <item quantity="other">%1$d pliku</item>
+    </plurals>
+</resources>

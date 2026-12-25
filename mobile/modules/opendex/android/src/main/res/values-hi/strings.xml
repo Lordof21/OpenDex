@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="opendex_tile_nobody">कनेक्ट नहीं है</string>
+    <string name="opendex_cancel">रद्द करें</string>
+    <string name="opendex_open">OpenDeX खोलें</string>
+    <string name="opendex_tile">OpenDeX Pad</string>
+    <string name="opendex_send">PC पर भेजें</string>
+    <string name="opendex_sending">%1$s पर भेजा जा रहा है</string>
+    <string name="opendex_sent">%1$s पर भेज दिया</string>
+    <string name="opendex_queued">%1$s का इंतज़ार है। OpenDeX के जुड़ते ही भेजा जाएगा।</string>
+    <string name="opendex_phone_full">इसे रखने के लिए फ़ोन पर जगह नहीं है। PC जुड़ा होने पर फिर से शेयर करें।</string>
+    <string name="opendex_nothing">इसे भेजा नहीं जा सकता</string>
+    <string name="opendex_no_pc">पहले OpenDeX को किसी PC से जोड़ें</string>
+    <string name="opendex_other_pc">दूसरा PC</string>
+    <string name="opendex_unnamed">शेयर किया गया %1$s</string>
+    <string name="opendex_transfer">PC पर भेजा जा रहा है</string>
+    <string name="opendex_files">PC से आई फ़ाइलें</string>
+    <string name="opendex_arrived">PC से</string>
+    <string name="opendex_pick">PC पर जोड़ें</string>
+    <string name="opendex_pick_camera">फ़ोटो लें</string>
+    <string name="opendex_pick_gallery">गैलरी से चुनें</string>
+    <string name="opendex_pick_file">फ़ाइल चुनें</string>
+    <string name="opendex_pick_none">इस फ़ोन का कोई ऐप यह नहीं कर सकता</string>
+    <string name="opendex_keyboard">OpenDeX, PC से लिखना</string>
+    <string name="opendex_keyboard_on">OpenDeX से लिखा जा रहा है</string>
+    <string name="opendex_keyboard_back">मेरे कीबोर्ड पर वापस जाएँ</string>
+    <plurals name="opendex_count">
+        <item quantity="one">%1$d फ़ाइल</item>
+        <item quantity="other">%1$d फ़ाइलें</item>
+    </plurals>
+</resources>

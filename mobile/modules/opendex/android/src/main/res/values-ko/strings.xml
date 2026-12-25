@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="opendex_tile_nobody">연결 안 됨</string>
+    <string name="opendex_cancel">취소</string>
+    <string name="opendex_open">OpenDeX 열기</string>
+    <string name="opendex_tile">OpenDeX Pad</string>
+    <string name="opendex_send">PC로 보내기</string>
+    <string name="opendex_sending">%1$s(으)로 보내는 중</string>
+    <string name="opendex_sent">%1$s(으)로 보냄</string>
+    <string name="opendex_queued">%1$s 대기 중. OpenDeX가 연결되는 대로 보냅니다.</string>
+    <string name="opendex_phone_full">휴대폰에 보관할 공간이 없습니다. PC가 연결되어 있을 때 다시 공유하세요.</string>
+    <string name="opendex_nothing">이 항목은 보낼 수 없습니다</string>
+    <string name="opendex_no_pc">먼저 OpenDeX를 PC에 연결하세요</string>
+    <string name="opendex_other_pc">다른 PC</string>
+    <string name="opendex_unnamed">공유한 %1$s</string>
+    <string name="opendex_transfer">PC로 보내는 중</string>
+    <string name="opendex_files">PC에서 온 파일</string>
+    <string name="opendex_arrived">PC에서</string>
+    <string name="opendex_pick">PC에 추가</string>
+    <string name="opendex_pick_camera">사진 찍기</string>
+    <string name="opendex_pick_gallery">갤러리에서 선택</string>
+    <string name="opendex_pick_file">파일 선택</string>
+    <string name="opendex_pick_none">이 휴대폰에는 그 작업을 할 수 있는 앱이 없습니다</string>
+    <string name="opendex_keyboard">OpenDeX, PC에서 입력</string>
+    <string name="opendex_keyboard_on">OpenDeX에서 입력 중</string>
+    <string name="opendex_keyboard_back">내 키보드로 돌아가기</string>
+    <plurals name="opendex_count">
+        <item quantity="other">파일 %1$d개</item>
+    </plurals>
+</resources>

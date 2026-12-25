@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="opendex_tile_nobody">Chưa kết nối</string>
+    <string name="opendex_cancel">Hủy</string>
+    <string name="opendex_open">Mở OpenDeX</string>
+    <string name="opendex_tile">OpenDeX Pad</string>
+    <string name="opendex_send">Gửi đến PC</string>
+    <string name="opendex_sending">Đang gửi đến %1$s</string>
+    <string name="opendex_sent">Đã gửi đến %1$s</string>
+    <string name="opendex_queued">Đang chờ %1$s. Sẽ gửi ngay khi OpenDeX kết nối.</string>
+    <string name="opendex_phone_full">Điện thoại không còn chỗ để giữ. Hãy chia sẻ lại khi PC đã kết nối.</string>
+    <string name="opendex_nothing">Không gửi được mục này</string>
+    <string name="opendex_no_pc">Trước tiên hãy kết nối OpenDeX với PC</string>
+    <string name="opendex_other_pc">PC khác</string>
+    <string name="opendex_unnamed">Đã chia sẻ %1$s</string>
+    <string name="opendex_transfer">Đang gửi đến PC</string>
+    <string name="opendex_files">Tệp từ PC</string>
+    <string name="opendex_arrived">Từ PC</string>
+    <string name="opendex_pick">Thêm vào PC</string>
+    <string name="opendex_pick_camera">Chụp ảnh</string>
+    <string name="opendex_pick_gallery">Chọn từ thư viện</string>
+    <string name="opendex_pick_file">Chọn tệp</string>
+    <string name="opendex_pick_none">Không có ứng dụng nào trên điện thoại này làm được việc đó</string>
+    <string name="opendex_keyboard">OpenDeX, gõ từ PC</string>
+    <string name="opendex_keyboard_on">Đang gõ từ OpenDeX</string>
+    <string name="opendex_keyboard_back">Quay lại bàn phím của tôi</string>
+    <plurals name="opendex_count">
+        <item quantity="other">%1$d tệp</item>
+    </plurals>
+</resources>
