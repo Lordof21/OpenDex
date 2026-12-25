@@ -12,7 +12,9 @@ from typing import Any
 
 from . import __version__
 from .app import Remote
+from .desk import Desk
 from .store import Store
+from .tray import Tray
 from .win_input import WinInput
 
 log = logging.getLogger(__name__)
@@ -22,7 +24,7 @@ NO_PORT = 3
 
 
 def main(until: Callable[[], Awaitable[object]] | None = None) -> int:
-    """Runs until Ctrl+C, until the last phone is unpaired, or until what `until` gives is over."""
+    """Runs until Ctrl+C, until there is nothing left to do, or until what `until` gives is over."""
     if sys.platform != "win32":
         print("The remote control process runs on Windows only.", file=sys.stderr)
         return 1
@@ -37,7 +39,7 @@ def main(until: Callable[[], Awaitable[object]] | None = None) -> int:
 async def _run(until: Callable[[], Awaitable[object]] | None) -> int:
     store = Store()
     store.load()
-    remote = Remote(store, WinInput())
+    remote = Remote(store, WinInput(), Desk(), Tray())
     try:
         await remote.start()
     except OSError:
@@ -45,7 +47,7 @@ async def _run(until: Callable[[], Awaitable[object]] | None) -> int:
         return NO_PORT
     log.info("started, version %s", __version__)
     try:
-        await (until or remote.unused.wait)()
+        await (until or remote.over.wait)()
     finally:
         await remote.stop()
     return 0

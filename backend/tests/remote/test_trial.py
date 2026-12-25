@@ -14,10 +14,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from remote_fakes import FakeWin, PhoneEnd, stay_here, tcp_port
+from remote_fakes import PhoneEnd, make_remote, stay_here, tcp_port
 
 from opendex_remote import app, session, store
-from opendex_remote.app import Remote
 from opendex_remote.trial import latency
 from opendex_remote.trial.latency import Ping, Recorder, Stop
 
@@ -194,7 +193,7 @@ def test_record_and_compare(
         pairs = store.Store(tmp_path / "pairs.json")
         paired = store.new_phone("00000000000000aa", "", "")
         await pairs.add(paired)
-        remote = Remote(pairs, FakeWin())
+        remote = make_remote(pairs)
         await remote.start()
         port = tcp_port(remote)
         phone = PhoneEnd(port, paired.id, paired.key)

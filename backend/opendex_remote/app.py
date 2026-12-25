@@ -8,27 +8,36 @@ from typing import TYPE_CHECKING, Any
 
 from . import __version__, protocol
 from .announce import Neighbourhood
+from .backend_client import Backend, start_opendex
 from .line_iroh import IrohLine
 from .line_tcp import Channel, TcpLine
 from .pointer import InputThread
+from .protocol import Problem
 from .qr import QrPairing
 from .session import Session
+from .tray import Shown
 
 if TYPE_CHECKING:
+    from .desk import Desk
     from .store import Phone, Store
+    from .tray import Tray
     from .win_input import WinInput
 
 log = logging.getLogger(__name__)
 
 MOST_PHONES = 2
 STOP_S = 2
+FAREWELL_S = 0.2
 
 
 class Remote:
-    def __init__(self, store: Store, win: WinInput) -> None:
+    def __init__(self, store: Store, win: WinInput, desk: Desk, tray: Tray) -> None:
         self.store = store
         self.win = win
+        self.desk = desk
+        self.backend = Backend()
         self.input = InputThread(win)
+        self._tray = tray
         self._cable = TcpLine(self)
         self._wireless = IrohLine(self)
         self._nearby = Neighbourhood(self._network_changed)
@@ -36,11 +45,13 @@ class Remote:
         self._sessions: dict[str, Session] = {}
         self._running: set[asyncio.Task[Any]] = set()
         self.watchers: set[Callable[[], None]] = set()
-        self.unused = asyncio.Event()   # the last phone was unpaired, so there is nothing to do
+        # Nothing is left to do: the last phone was unpaired, or Windows wants the process closed.
+        self.over = asyncio.Event()
 
     async def start(self) -> None:
         """Raises OSError when no port is free."""
         await self._cable.start()
+        self._tray.start(self)
         self.input.start()
         await self._nearby.start()
         if self.store.all():
@@ -66,7 +77,9 @@ class Remote:
         await self._cable.drop()
         await self._nearby.stop()
         await self._wireless.stop()
+        await self.backend.stop()
         self.input.stop()
+        self._tray.stop()
 
     # --- connections ---
 
@@ -79,6 +92,7 @@ class Remote:
         before = self._sessions.get(phone.id)
         if before is not None:
             before.close("replaced")
+        self.backend.watch()
         session = self._sessions[phone.id] = Session(self, channel, phone, hello)
         task = asyncio.current_task()
         assert task is not None
@@ -92,11 +106,17 @@ class Remote:
             if self._sessions.get(phone.id) is session:
                 del self._sessions[phone.id]
                 self.changed()
+                if not self._sessions:
+                    await self.backend.rest()
 
     # --- what OpenDeX's backend may do ---
 
     def changed(self) -> None:
         """Something in `status` may be different now."""
+        self._tray.show([
+            Shown(phone.id, phone.name or phone.model, phone.control)
+            for phone in self.store.all() if phone.id in self._sessions
+        ])
         for watcher in tuple(self.watchers):
             watcher()
 
@@ -121,7 +141,7 @@ class Remote:
         await self.store.add(phone)
         for old in self._sessions.keys() - {kept.id for kept in self.store.all()}:
             self._sessions[old].close("cut")   # the same phone, with an app that is gone
-        self.unused.clear()
+        self.over.clear()
         self.changed()
 
     async def unpair(self, phone: Phone) -> None:
@@ -133,7 +153,7 @@ class Remote:
     def rest(self) -> None:
         """Without a phone, and without one that is being paired, there is nothing left to do."""
         if not self.store.all() and not self.qr.is_open and self.qr.asked() is None:
-            self.unused.set()
+            self.over.set()
 
     async def set_control(self, phone: Phone, on: bool) -> None:
         await self.store.set_control(phone, on)
@@ -143,6 +163,30 @@ class Remote:
         session = self._sessions.get(phone.id)
         if session is not None:
             session.close(reason)
+
+    # --- what this PC tells us (tray.py) ---
+
+    async def choose(self, act: str | None, number: str) -> None:
+        """A click in the icon's menu. The phone may be gone by now."""
+        phone = self.store.find(number)
+        try:
+            if act == "open":
+                start_opendex()
+            elif phone and act == "cut":
+                self.cut(phone, "cut")
+            elif phone and act == "forbid":
+                await self.set_control(phone, False)
+        except Problem as problem:
+            log.warning("%s from the icon's menu: %s", act, problem.code)
+
+    async def fall_asleep(self) -> None:
+        """The phone says so instead of searching for a PC that does not answer."""
+        for session in self._sessions.values():
+            session.close("sleep")
+        await asyncio.sleep(FAREWELL_S)
+
+    def wake_up(self) -> None:
+        self._network_changed()
 
     # --- what the phones are told ---
 
@@ -169,8 +213,11 @@ class Remote:
 
     def state(self) -> dict[str, Any]:
         """The fields of `state` that are the same for every phone."""
+        is_open = self.win.allowed()
         return {
-            "lock": "open" if self.win.allowed() else "locked",
-            "front": "normal", "opendex": "off", "own_window": False, "scroll_natural": True,
+            "lock": "open" if is_open else self.desk.lock(),
+            "front": "admin" if is_open and self.desk.front_is_higher() else "normal",
+            "opendex": self.backend.state, "own_window": self.desk.over_opendex(),
+            "scroll_natural": self.desk.scrolls_naturally(),
             "bundled": 0, "can_sleep": False, "wired": self._nearby.network.wired,
         }

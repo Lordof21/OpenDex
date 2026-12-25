@@ -25,10 +25,12 @@ class Hand:
         self.win = FakeWin(monitors) if monitors else FakeWin()
         self.thread = InputThread(self.win)   # never started: the test is the thread
         self.now = 100.0
+        self.looks = False
         self.pointer = self.connect()
 
     def connect(self) -> Pointer:
-        return Pointer(self.win, self.thread, clock=lambda: self.now, sleep=self.wait)
+        return Pointer(self.win, self.thread, lambda: self.looks,
+                       clock=lambda: self.now, sleep=self.wait)
 
     def wait(self, seconds: float) -> None:
         self.now += seconds
@@ -67,6 +69,17 @@ def hand() -> Hand:
 def test_millimetres_become_pixels(hand: Hand) -> None:
     hand.move(1, 0, 10_000, -5_000)
     assert hand.win.at == (960 + 10 * PIXELS_PER_MM, 540 - 5 * PIXELS_PER_MM)
+
+
+def test_a_game_that_has_caught_the_pointer_gets_ways(hand: Hand) -> None:
+    hand.looks = True
+    hand.swipe(1, [(1_000, 0), (2_000, 500)])
+    assert hand.win.events == [("by", 12, 0), ("by", 12, 6)]
+    hand.looks = False
+    hand.move(1, 2, 3_000, 500)
+    assert hand.win.events[-1] == ("by", 12, 0), "a gesture stays what it was when it began"
+    hand.move(2, 0, 1_000, 0)
+    assert hand.win.events[-1][0] == "move"
 
 
 def test_a_slow_finger_is_not_rounded_away(hand: Hand) -> None:

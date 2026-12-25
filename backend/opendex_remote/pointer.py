@@ -81,12 +81,13 @@ class Pointer:
     input thread."""
 
     def __init__(
-        self, win: WinInput, thread: InputThread,
+        self, win: WinInput, thread: InputThread, looks_around: Callable[[], bool],
         clock: Callable[[], float] = time.perf_counter,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self._win = win
         self._thread = thread
+        self._looks_around = looks_around
         self._clock = clock
         self._sleep = sleep
 
@@ -105,6 +106,7 @@ class Pointer:
         self._sent: deque[tuple[int, int]] = deque(maxlen=2)
         self._strays = 0
         self._raw_rest = (0.0, 0.0)
+        self._ways_only: bool | None = None    # not asked yet in this gesture
 
         self._recent: deque[Motion] = deque()
         self._heard = 0.0
@@ -173,9 +175,15 @@ class Pointer:
         self._way = way
         self._target = None
         self._raw_rest = (0.0, 0.0)
+        self._ways_only = None
         self._recent.clear()
 
     def _point(self, dx: int, dy: int) -> None:
+        if self._ways_only is None:
+            self._ways_only = self._looks_around()
+        if self._ways_only:   # a place would make the view jump
+            self._push(dx, dy)
+            return
         here = self._win.cursor()
         if self._target is None:
             self._monitors = self._win.monitors()

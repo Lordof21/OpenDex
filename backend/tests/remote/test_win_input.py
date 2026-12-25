@@ -150,7 +150,7 @@ def test_every_click_arrives_in_a_real_window() -> None:
     win.move_to(*target)
     thread = InputThread(win)
     thread.start()
-    pointer = Pointer(win, thread)
+    pointer = Pointer(win, thread, lambda: False)
     for click in range(200):
         thread.post(pointer.press, "left", True, click, 0, 0, 0)
         thread.post(pointer.press, "left", False, click, 1, 0, 0)

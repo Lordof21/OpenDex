@@ -185,9 +185,9 @@ async def test_the_last_phone_takes_the_process_with_it(pc: Pc, backend: Backend
     await backend.data("unpair", phone=ONE)
     assert (await phone.hears("bye"))["reason"] == "cut"
     assert await phone.connect() == {"t": "refused", "code": "unknown_phone"}
-    assert not pc.remote.unused.is_set()
+    assert not pc.remote.over.is_set()
     await backend.data("unpair", phone="0" * 15 + "2")
-    assert pc.remote.unused.is_set()
+    assert pc.remote.over.is_set()
     again = store.Store(pc.store._path)
     again.load()
     assert again.all() == []

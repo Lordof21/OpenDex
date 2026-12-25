@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, Mock
 
+import httpx
 import iroh
 import pytest
 
@@ -17,6 +18,7 @@ from opendex_remote import announce, protocol, qr
 from opendex_remote.app import Remote
 from opendex_remote.line_iroh import IrohReader, IrohWriter
 from opendex_remote.announce import Network
+from opendex_remote.backend_client import Backend
 from opendex_remote.store import Phone, Store, new_phone
 from opendex_remote.win_input import Monitor
 
@@ -81,6 +83,53 @@ class FakeWin:
 
     def raise_priority(self) -> None:
         pass
+
+
+class FakeDesk:
+    def __init__(self) -> None:
+        self.locked_by = "locked"
+        self.higher = self.over = self.looks = False
+        self.natural = True
+
+    def lock(self) -> str:
+        return self.locked_by
+
+    def front_is_higher(self) -> bool:
+        return self.higher
+
+    def over_opendex(self) -> bool:
+        return self.over
+
+    def looks_around(self) -> bool:
+        return self.looks
+
+    def scrolls_naturally(self) -> bool:
+        return self.natural
+
+
+class FakeTray:
+    def __init__(self) -> None:
+        self.shown: list[Any] = []
+
+    def start(self, remote: Remote) -> None:
+        self.remote = remote
+
+    def show(self, phones: Any) -> None:
+        self.shown = list(phones)
+
+    def stop(self) -> None:
+        self.shown = []
+
+
+def closed(_request: httpx.Request) -> httpx.Response:
+    """OpenDeX's backend while OpenDeX is closed. The real one of this PC stays out of the tests."""
+    raise httpx.ConnectError("nobody listens")
+
+
+def make_remote(store: Store, win: FakeWin | None = None) -> Remote:
+    remote = Remote(store, win or FakeWin(), FakeDesk(), FakeTray())
+    remote.backend = Backend(httpx.MockTransport(closed))
+    return remote
 
 
 class PhoneEnd:
@@ -206,8 +255,13 @@ class Pc:
     def __init__(self, path: Path) -> None:
         self.win = FakeWin()
         self.store = Store(path / "pairs.json")
-        self.remote = Remote(self.store, self.win)
+        self.start_over()
         self.port = 0
+
+    def start_over(self) -> None:
+        self.remote = make_remote(self.store, self.win)
+        self.desk: Any = self.remote.desk
+        self.tray: Any = self.remote._tray
 
     async def pair(self, number: str) -> Phone:
         phone = new_phone(number, "phone", "model")

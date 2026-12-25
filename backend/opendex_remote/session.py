@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any
 
 from . import protocol
+from .backend_client import start_opendex
 from .pointer import ZOOM, Pointer
 from .protocol import Beat, Motion, Problem
 
@@ -24,6 +25,10 @@ MOST_MESSAGES, MOST_REQUESTS = 1_000, 200      # in one second
 
 # They act on the PC, so they pass both gates: the phone's permission and an open lock.
 GATED = frozenset(("press", "end"))
+# These start something that does no harm behind a lock.
+FORBIDDEN = GATED | {"opendex.start", "update.ask"}
+
+Work = Callable[[dict[str, Any]], Awaitable[dict[str, Any] | None]]
 
 
 def may_talk(hello: dict[str, Any]) -> str | None:
@@ -46,7 +51,7 @@ class Session:
         self.has_moved = False                 # whether a finger has moved the pointer yet
         self._remote = remote
         self._channel = channel
-        self._pointer = Pointer(remote.win, remote.input)
+        self._pointer = Pointer(remote.win, remote.input, remote.desk.looks_around)
         self._state = self._collect()
         self._clock = asyncio.get_running_loop().time
         self._heard = self._clock()
@@ -60,6 +65,12 @@ class Session:
             "press": self._on_press,
             "end": self._on_end,
         }
+        # What has a `rid`, and so gets an answer: it may take a while, and the pointer must not wait.
+        self._works: dict[str, Work] = {
+            "opendex.start": self._start_opendex,
+            "update.ask": self._ask_update,
+        }
+        self._working: set[asyncio.Task[None]] = set()
 
     async def run(self) -> None:
         """Until the phone leaves, falls silent or talks nonsense."""
@@ -77,11 +88,13 @@ class Session:
             reason = problem.code
         finally:
             watcher.cancel()
+            for work in self._working:
+                work.cancel()
             self._let_go()
             self._channel.close()
             log.info("phone %s: %s, Windows refused %d inputs so far",
                      self.phone.model, reason, self._remote.win.refused)
-            await asyncio.wait((watcher,))
+            await asyncio.wait((watcher, *self._working))
 
     def close(self, reason: str) -> None:
         """Counts at once; `run` ends by itself when the phone hangs up."""
@@ -114,9 +127,31 @@ class Session:
 
     def _on_message(self, message: dict[str, Any]) -> None:
         clean = protocol.check(message)
-        handler = self._handlers.get(message["t"])
-        if clean is not None and handler and (clean["t"] not in GATED or self._open()):
-            handler(clean)
+        if clean is None:
+            return
+        name, refusal = clean["t"], self._refusal(clean["t"])
+        if name in self._works:
+            task = asyncio.create_task(self._work(name, clean, refusal))
+            self._working.add(task)
+            task.add_done_callback(self._working.discard)
+        elif name in self._handlers and refusal is None:
+            self._handlers[name](clean)
+
+    async def _work(self, name: str, message: dict[str, Any], refusal: str | None) -> None:
+        """Every request gets exactly one answer."""
+        result: dict[str, Any] = {"ok": True}
+        try:
+            if refusal is not None:
+                raise Problem(refusal)
+            data = await self._works[name](message)
+            if data is not None:
+                result["data"] = data
+        except Problem as problem:
+            result = {"ok": False, "code": problem.code}
+        except Exception:                      # one broken request must not end the connection
+            log.exception("%s failed", name)
+            result = {"ok": False, "code": "timeout"}
+        self._channel.tell("result", rid=message["rid"], **result)
 
     def _count(self, is_request: bool) -> None:
         began, messages, requests = self._second
@@ -154,10 +189,24 @@ class Session:
         place = (message["g"], message["s"], message["x"], message["y"])
         self._remote.input.post(self._pointer.end, message["mode"], *place)
 
+    async def _start_opendex(self, _message: dict[str, Any]) -> None:
+        start_opendex()
+
+    async def _ask_update(self, _message: dict[str, Any]) -> None:
+        await self._remote.backend.ask_update(self.phone.id)
+
     # --- what the phone may do, and what it is told about the PC ---
 
+    def _refusal(self, name: str) -> str | None:
+        """Why this message counts for nothing at this moment."""
+        if name in FORBIDDEN and not self.phone.control:
+            return "permission_off"
+        if name in GATED and self._state["lock"] != "open":
+            return "pc_locked"
+        return None
+
     def _open(self) -> bool:
-        return bool(self._state["control"] == "on" and self._state["lock"] == "open")
+        return self._refusal("press") is None
 
     def _collect(self) -> dict[str, Any]:
         """Every field of the protocol's `state`."""
@@ -181,7 +230,8 @@ class Session:
             if state != self._state:
                 self._state = state
                 self._channel.tell("state", **state)
-                self._let_go()
+                if not self._open():
+                    self._let_go()
             pause = min(LOOK_S, lost_at - now) if self._holding else LOOK_S
             await asyncio.sleep(max(pause, 0.001))
 

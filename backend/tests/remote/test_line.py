@@ -9,10 +9,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from remote_fakes import FakeWin, Pc
+from remote_fakes import Pc, make_remote
 
 from opendex_remote import app, line_tcp, protocol, session
-from opendex_remote.app import Remote
 from opendex_remote.store import Store, new_phone
 
 ONE, TWO, THREE = ("0" * 15 + digit for digit in "123")
@@ -113,13 +112,13 @@ async def test_a_taken_port_is_passed_over(
         other.listen()
         taken = other.getsockname()[1]
         monkeypatch.setattr(protocol, "TCP_PORTS", (taken, 0))
-        remote = Remote(Store(tmp_path / "pairs.json"), FakeWin())
+        remote = make_remote(Store(tmp_path / "pairs.json"))
         await remote.start()
         assert len(remote._cable._servers) == 1
         await remote.stop()
         monkeypatch.setattr(protocol, "TCP_PORTS", (taken,))
         with pytest.raises(OSError):
-            await Remote(Store(tmp_path / "pairs.json"), FakeWin()).start()
+            await make_remote(Store(tmp_path / "pairs.json")).start()
 
 
 async def test_small_packets_leave_at_once(pc: Pc) -> None:

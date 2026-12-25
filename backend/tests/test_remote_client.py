@@ -15,7 +15,6 @@ from remote_fakes import Pc, stay_here, tcp_port  # noqa: E402
 from app.device import remote_client  # noqa: E402
 from app.device.remote_client import RemoteClient, RemoteError  # noqa: E402
 from opendex_remote import local_api, protocol, store  # noqa: E402
-from opendex_remote.app import Remote  # noqa: E402
 
 TOKEN = "t" * 43
 PHONE = "0123456789abcdef"
@@ -103,7 +102,7 @@ async def test_watching_follows_changes_and_finds_the_process_again(pc, client, 
 
     await pc.remote.stop()
     await _until(lambda: client.status is None)
-    pc.remote = Remote(pc.store, pc.win)
+    pc.start_over()
     with monkeypatch.context() as only:
         only.setattr(protocol, "TCP_PORTS", (pc.port,))
         await pc.remote.start()

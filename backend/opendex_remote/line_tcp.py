@@ -165,7 +165,10 @@ async def greet(channel: Channel, remote: Remote) -> Caller:
         raise Problem("bad_proof")
     code = may_talk(hello)
     if code is not None:
-        raise _refuse(channel, code, need="app" if code == "proto_app_old" else "pc")
+        refused = _refuse(channel, code, need="app" if code == "proto_app_old" else "pc")
+        if phone and code == "proto_app_old":
+            await _last_wish(channel, remote, phone)
+        raise refused
     channel.kind = kind
     return Caller(phone, hello)
 
@@ -178,6 +181,17 @@ async def _expect(channel: Channel, name: str) -> dict[str, Any]:
     if message is None or message["t"] != name:
         raise Problem("bad_message")
     return message
+
+
+async def _last_wish(channel: Channel, remote: Remote, phone: Phone) -> None:
+    """An app that is too old may still ask to be updated, for as long as a handshake may take."""
+    wish = await _expect(channel, "update.ask")
+    result: dict[str, Any] = {"ok": True}
+    try:
+        await remote.backend.ask_update(phone.id)
+    except Problem as problem:
+        result = {"ok": False, "code": problem.code}
+    channel.tell("result", rid=wish["rid"], **result)
 
 
 def _refuse(channel: Channel, code: str, **more: str) -> Problem:

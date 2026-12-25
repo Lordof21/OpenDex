@@ -21,6 +21,9 @@ const DEFAULTS: [(&str, &str); 7] = [
     ("off", "OpenDeX is off. Click to start"),
 ];
 
+/// Words of the remote control process, which shows its own icon and reads them from the same file (opendex_remote/tray.py).
+const REMOTE: [&str; 4] = ["remote_connected", "remote_cut", "remote_forbid", "remote_open"];
+
 fn file(app: &AppHandle) -> Option<PathBuf> {
     app.path().app_config_dir().ok().map(|dir| dir.join(FILE))
 }
@@ -29,7 +32,7 @@ fn file(app: &AppHandle) -> Option<PathBuf> {
 fn cleaned(texts: HashMap<String, String>) -> HashMap<String, String> {
     texts
         .into_iter()
-        .filter(|(key, _)| DEFAULTS.iter().any(|(known, _)| known == key))
+        .filter(|(key, _)| DEFAULTS.iter().any(|(known, _)| known == key) || REMOTE.contains(&key.as_str()))
         .map(|(key, text)| (key, text.chars().filter(|c| !c.is_control()).take(80).collect::<String>().trim().to_string()))
         .filter(|(_, text)| !text.is_empty())
         .collect()
@@ -74,11 +77,12 @@ mod tests {
             ("quit".to_string(), " Çık\n".to_string()),
             ("panel".to_string(), "x".repeat(200)),
             ("wait".to_string(), "  ".to_string()),
+            ("remote_cut".to_string(), "Bağlantıyı kes".to_string()),
             ("other".to_string(), "x".to_string()),
         ]));
         assert_eq!(texts.get("quit").map(String::as_str), Some("Çık"));
         assert_eq!(texts.get("panel").map(|t| t.len()), Some(80));
-        assert_eq!(texts.len(), 2);
+        assert_eq!(texts.len(), 3);
     }
 
     #[test]

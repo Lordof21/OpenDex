@@ -120,7 +120,7 @@ async def test_a_no_ends_the_pairing(pc: Pc) -> None:
     await pc.until(lambda: pc.remote.qr.asked() is not None)
     pc.remote.qr.answer(accept=False)
     assert await closed(pairing) and pc.store.all() == []
-    await pc.until(pc.remote.unused.is_set)
+    await pc.until(pc.remote.over.is_set)
 
 
 async def test_a_wrong_proof_uses_the_code_up(pc: Pc) -> None:
