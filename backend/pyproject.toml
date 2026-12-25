@@ -31,7 +31,7 @@ dev = [
 ]
 
 [tool.setuptools.packages.find]
-include = ["app*"]
+include = ["app*", "opendex_remote*"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

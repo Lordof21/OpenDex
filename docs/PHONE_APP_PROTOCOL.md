@@ -1,0 +1,322 @@
+# The phone app and the PC — protocol
+
+> **Audience: contributors.** This is the *internal* protocol between the OpenDeX phone app (`mobile/`) and the remote
+> control process on the PC (`backend/opendex_remote/`). It is the only written source of the message format: when the code
+> and this file disagree, this file is corrected first and the code follows. It is not a public API.
+
+Three implementations follow it, and one file of examples keeps them equal:
+
+| Side | File | Covers |
+|---|---|---|
+| PC | `backend/opendex_remote/protocol.py` | all frames, all fields the phone sends |
+| Phone, native | `mobile/modules/opendex/…/link/Wire.java`, `Handshake.java` | all frames, the handshake |
+| Phone, screens | `mobile/src/protocol.ts` | all fields the PC sends |
+| Examples | [`phone_app_vectors.json`](phone_app_vectors.json) | read by the tests of all three |
+
+## Lines and channels
+
+| Line | How it is set up | Where trust comes from |
+|---|---|---|
+| **USB** | The PC listens on `127.0.0.1`, on one of the three TCP ports. `adb reverse` gives the phone the **same** port number on its own `127.0.0.1` | Mutual HMAC proof, see [Handshake](#handshake) |
+| **Wireless** | iroh, direct UDP. No relay, no discovery server, no DNS | iroh endpoint ids (Ed25519), TLS 1.3, post-quantum key exchange only |
+
+| Channel | Direction | On USB | On iroh | Carries |
+|---|---|---|---|---|
+| `control` | both | first TCP connection | first bidirectional stream, opened by the phone | JSON messages, touch frames, still pictures |
+| motion | both | inside `control` | datagrams | pointer, scroll, zoom, heartbeat; the pointer's place in the picture |
+| `video` | PC → phone | its own TCP connection | its own stream | video configuration and frames |
+| `file` | phone → PC | one TCP connection per file | one stream per file | file chunks |
+| `host` | both | TCP, this PC only | — | the OpenDeX backend asking the remote control process |
+| `pair` | both | — | one stream | pairing by QR code |
+
+* `TCP_NODELAY` is on for every connection.
+* `video` and `file` open only after `control` is ready. When `control` closes, everything closes.
+* Motion may be lost. Every packet carries the **total** way since the gesture began, so the next one repairs the loss.
+
+## Frames
+
+On a reliable channel every message has the same header: **type** (1 byte), **length** (4 bytes), then the body. A datagram has no
+length: type (1 byte), then the body. Every number in this protocol is big-endian.
+
+| Type | Name | Body, bytes | Phone → PC on | PC → phone on |
+|---|---|---|---|---|
+| `0x01` | JSON | 2 to `json`; before the handshake is over, 2 to `greeting_json` | `control`, `host`, `pair`; the handshake of every channel | the same |
+| `0x02` | motion | exactly 20 | `control`, datagram | — |
+| `0x03` | touch | 16 to 80 | `control` | — |
+| `0x04` | cursor | exactly 10 | — | `control`, datagram |
+| `0x05` | beat | exactly 4 | `control`, datagram | — |
+| `0x10` | video configuration | 10 to 1,024 | — | `video` |
+| `0x11` | video frame | 34 to `video` | — | `video` |
+| `0x12` | picture | 4 to `image` | — | `control` |
+| `0x20` | file chunk | 1 to `file` | `file` | — |
+| `0x21` | end of file | exactly 32, SHA-256 of the whole file | `file` | — |
+
+**Rules for a reader**
+
+1. The type and the length are checked **before** memory is reserved for the body. An unknown type, a type that does not belong to
+   this channel and direction, or a length outside the table closes the connection with `bad_frame`.
+2. A JSON body is one UTF-8 object with a text field `t` of 1 to 24 characters, the message's name. Anything else is `bad_frame`.
+3. An unknown name and an unknown field are **not** errors. They are ignored: version tolerance rests on this.
+4. A missing required field, a wrong type or a value outside its limit drops that message only: `bad_message`. If the message carried a
+   valid `rid`, the answer is a `result` with that code. The connection stays open.
+5. A binary body with a legal length but an impossible value (an unknown `mode`, a finger id above 9) is dropped like rule 4.
+6. A stream that ends, inside a frame or between two, is a closed connection and not an error of the format.
+
+### Binary bodies
+
+**`0x02` motion, 20 bytes**
+
+| Field | Type | Meaning |
+|---|---|---|
+| `mode` | u8 | 0 pointer, 1 scroll, 2 zoom, 3 raw (game mode) |
+| `flags` | u8 | bit 0: last packet of the gesture, only a hint: `end` ends it. Other bits are 0 and ignored |
+| `gesture` | u16 | Gesture number. Grows by 1 with every gesture, and inside a gesture when `mode` changes. 65,535 is followed by 0 |
+| `seq` | u32 | Starts at 0 in every gesture, grows by 1 per packet |
+| `time` | u32 | Low 32 bits of the phone's `uptimeMillis` when the finger was sampled |
+| `x`, `y` | i32 | **Total** way since the gesture began. Pointer and scroll: thousandths of a millimetre after the speed curve. Raw: the same without the curve. A scroll's way is the content's: positive `y` moves it down, positive `x` to the right. Zoom: `x` is the natural logarithm of the scale in millionths, `y` is 0 |
+
+**`0x03` touch:** `view` u32, `frame` u32 (the video frame that was under the finger), `count` u8 (1 to 10), `reserved` u8, then 6 bytes per
+finger: `id` u8 (0 to 9, no id twice), `phase` u8 (0 down, 1 moved or resting, 2 up, 3 cancelled), `x` u16, `y` u16 (share of the
+picture, 0 to 65,535). Every finger on the screen is in every frame. The length must match `count`, otherwise `bad_frame`.
+
+**`0x04` cursor:** `seq` u32, `x` u16, `y` u16 (share of the picture), `shape` u8 (0 arrow, 1 hand, 2 text, 3 horizontal size, 4 vertical size,
+5 diagonal `\`, 6 diagonal `/`, 7 move, 8 busy, 9 not allowed, 255 other), `visible` u8.
+
+**`0x05` beat:** `count` u32. Sent every `beat_ms` while the PC holds something for the phone (a button, Alt for the switcher, Ctrl for a zoom), unless a motion or touch frame went out in that interval.
+
+**`0x10` video configuration:** `view` u32, `codec` u8 (1 H.264, 2 HEVC), `reserved` u8, `width` u16, `height` u16, then the decoder header (Annex B).
+
+**`0x11` video frame:** `view` u32, `frame` u32, `time` u64 (microseconds), `flags` u8 (bit 0: key frame), `left`, `top`, `right`, `bottom` i32 (the
+rectangle of the PC desktop this frame shows, virtual desktop pixels), then Annex B data. 33 bytes before the data.
+
+**`0x12` picture:** length of the slot name u8, the slot name (ASCII, 1 to 64), `format` u8 (1 JPEG, 2 PNG), then the picture.
+
+## Handshake
+
+The first messages of every channel. Work begins after step 4.
+
+1. phone → PC `hello`
+2. PC → phone `challenge`, or `refused`
+3. phone → PC `auth`. The phone checks the PC's proof first; if it is wrong it closes the connection and tries another port
+4. PC → phone `ready`, or `refused`
+
+| Message | Fields |
+|---|---|
+| `hello` | `proto`, `proto_min` 1 to 65,535 · `app` version code · `phone` 16 hex · `ch` one of `control`, `video`, `file`, `host`, `pair` · `nonce` 32 hex. With `video` also `view` (u32), with `file` also `file` (16 hex), with `pair` also `endpoint` (64 hex), `model` (up to 60 characters), `code_proof` (64 hex) |
+| `challenge` | `proto`, `proto_min` · `pc` 16 hex · `nonce` 32 hex · `proof` 64 hex |
+| `auth` | `proof` 64 hex |
+| `ready` | On `control`: `state` ([below](#state)) · `limits` with `json`, `image`, `file` · `pc_name` up to 60 characters · `pc_version` up to 20 · `wol` with `mac` (up to 8) and `broadcast` · `endpoint` 64 hex · `addrs` up to 8 `ip:port`. On the other channels: no field |
+| `refused` | `code` ([below](#error-names)) · `need` (`app` or `pc`), only when the versions do not fit |
+
+* Hex is always lower case. `endpoint` is empty and `addrs` is an empty list while the PC has no wireless line.
+* `phone` is 16 zeros on the `host` channel, where the caller is not a phone.
+* On iroh both endpoint ids are already proven: the `proof` fields are empty text and `auth` is still sent, so there is one code path.
+  The PC compares the connected endpoint id with the one stored for `phone`. On TCP an empty proof is a wrong proof.
+
+**Proofs.** HMAC-SHA256, written as 64 lower-case hex digits. The key is the 32 raw bytes of `link_key`, made at pairing; on `host` it is the UTF-8
+text of the backend's API token.
+
+```text
+PC's proof      pc|<phone's nonce>|<PC's nonce>|<port>|<channel>
+phone's proof   phone|<PC's nonce>|<phone's nonce>|<port>|<channel>
+```
+
+`<port>` is the local port of the PC's socket and the remote port of the phone's. **Why it is in the proof:** another app on the phone could take
+`127.0.0.1:28120` first and pass every byte on to the PC. `adb reverse` then lands on the next port, the two sides see different numbers, and
+the relayed proof fails. This is why the two port numbers are always the same.
+
+**When a refusal comes.** `unknown_phone` and `busy` in step 2. `proto_app_old` and `proto_pc_old` only in step 4, after the phone proved itself. After
+`proto_app_old` the connection stays open for 3 seconds and accepts only `update.ask`, so the request that starts an update is never anonymous.
+
+**Limits.** A handshake that is not over after `greeting_ms` is closed. At most 8 connections wait unproven; the ninth is closed at once. A wrong
+proof is answered by silence: the connection closes after 500 ms.
+
+**Frozen.** The fields of the messages above, the text of the proofs, the frame header and `update.ask` never change and never move, in any version.
+The oldest app can always say why it does not work.
+
+## Versions
+
+* `proto` is the version a side speaks, `proto_min` the oldest it still understands. Both are 1 today.
+* A new message or a new field does **not** raise the version. Removing a field, changing a meaning or changing a binary body does.
+* A new value of an existing choice (a new `state.lock`, a new error name) raises it too, and is sent only to a side that speaks at least that version: a
+  reader drops a message whose choice it does not know.
+
+## Messages
+
+All of them are JSON on `control`. ↑ phone to PC, ↓ PC to phone. The name is the field `t`.
+
+* Numbers are JSON integers, without fraction or exponent. `count` in the tables means 0 to 2,147,483,647. Text limits count Unicode characters.
+* A message with `rid` (1 to 2,147,483,647, chosen by the phone, growing) is answered by exactly one `result`. Without an answer after `reply_ms`
+  (`slow_reply_ms` for `devret.move` and `go`) the sender reports `timeout`. It never repeats the request by itself.
+
+### Phone → PC
+
+| Name | Fields | When |
+|---|---|---|
+| `bye` | `reason`: `user`, `background`, `sleep`, `shutdown`, `replaced`, `cut` | Closing on purpose. Both directions |
+| `ping` | `n` count · optional `at` and `heard` u32: the phone's clock (as in motion) when this ping left and when the `pong` before it arrived. With its own two times the PC knows how far the clocks are apart | Every `ping_ms` |
+| `surface` | `name`: `pad`, `pc`, `devret`, `view`, `none` | The visible screen changed |
+| `press` | `b`: `left`, `right`, `middle` · `down` bool · `g` 0 to 65,535 · `s` u32 · `x`, `y` i32 | A mouse button goes down or up |
+| `end` | `g`, `s`, `x`, `y` as in `press` · `mode` 0 to 3 | A pointer, scroll, zoom or raw gesture is over |
+| `swipe` | `fingers` 3 or 4 · `dir`: `up`, `down`, `left`, `right` | Three fingers up or down, four sideways |
+| `switcher` | `phase`: `start`, `step`, `end`, `cancel` · with `step` also `n` -1 or 1 | Three fingers sideways |
+| `launcher` | — | Tap with four fingers |
+| `key` | `key` ([below](#key-names)) · `mods`: up to 4 of `ctrl`, `alt`, `shift`, `win`; a repeated one counts once | Special key or shortcut |
+| `text` | `n` count, growing · `del` 0 to 500 characters to delete · `ins` up to 1,000 characters | Typing |
+| `volume` | `src` source id · `level` 0 to 100 · `final` bool · `n` count, growing | Volume, at most `volume_per_s` |
+| `seek` | `rid` · `src` · `to` ms, 0 to 2^53 | Once, when the fingers lift |
+| `media` | `rid` · `src` · `act`: `toggle`, `jump` · with `jump` also `by` -10,000 or 10,000 ms | Player buttons |
+| `arrows` | `rid` · `src` · `n` -12 to 12 | A player that does not tell its position |
+| `win.list` | `thumbs` bool · `w` 120 to 480 pixels | The window list opens or is pulled |
+| `win.close` | `rid` · `id` window id | Card menu |
+| `view.open` | `rid` · `kind`: `window`, `screen`, `lens` · with `window` also `id` · `w`, `h` 1 to 16,384 pixels · `density` 1 to 2,000 dpi · `mobile` bool · `codecs` 1 to 8 names | A card is tapped |
+| `view.resize` | `view` u32 · `w`, `h` | Once after the phone was turned |
+| `view.set` | `view` · `mobile` bool · `input`: `mouse`, `touch` | The strip |
+| `view.close` | `view` | Leaving the picture |
+| `view.key` | `view` | The decoder needs a key frame, at most every 500 ms |
+| `strip` | `act`: `next`, `prev`, `tab_next`, `tab_prev`, `tab_new`, `tab_close`, `back`, `home`, `recents` | Buttons that depend on the program |
+| `devret.list` | — | The Devret tab opens |
+| `devret.move` | `rid` · `id` OpenDeX window id, up to 100 characters · `to`: `phone`, `pc` | Move an app window |
+| `go` | `rid` | Take the front app and lock the PC |
+| `power` | `rid` · `act`: `lock`, `sleep`, `cancel` | Status sheet |
+| `opendex.start` | `rid` | Start OpenDeX |
+| `file.offer` | `file` 16 hex · `name` 1 to 200 characters · `size` 0 to 2^53 · `mime` up to 100 · `kind`: `file`, `text`, `link` · optional `pick` 16 hex | A file's turn has come |
+| `file.cancel` | `file` | The user gave up |
+| `file.show` | `rid` · `file` | A finished file is tapped |
+| `pick.done` | `pick` 16 hex · `files` up to 100 file numbers, empty when nothing was chosen | Camera or picker closed |
+| `prefs` | `feel` bool | After connecting and when it changes |
+| `update.ask` | `rid` | "Update" on the phone |
+
+Source ids are 1 to 300 characters, window ids are `w` and 1 to 16 hex digits.
+
+### PC → phone
+
+| Name | Fields | When |
+|---|---|---|
+| `bye` | `reason`, as above | Closing on purpose |
+| `pong` | `n` of the ping | At once |
+| `state` | [below](#state) | After connecting and on change, at most every 100 ms |
+| `sources` | `items` up to 24 [sources](#source) · `volume`, `video`: id of the default source or `null` | After connecting, on change; for the position at most once a second |
+| `windows` | `items` up to 60 [windows](#window) | After `win.list`, and while the list is open when a window opens or closes |
+| `devret` | `items` up to 30 [entries](#devret-entry) | After `devret.list` and on change |
+| `view.opened` | `view` u32 · `w`, `h` · `context` (see window) · `input`: `mouse`, `touch` · `resizable` bool · `secure` bool | The picture is ready |
+| `view.closed` | `view` · `code` | The picture ended |
+| `caret` | `editable` bool · `password` bool | Within 400 ms after a click that came from the pad |
+| `feel` | `kind`: `snap`, `drop`, `edge` | Something can be felt |
+| `file.accept` | `file` · `offset` 0 to 2^53 | The offer is accepted; sending starts at `offset` |
+| `file.state` | `file` · `state`: `done`, `failed` · with `failed` also `code` | The file is finished |
+| `pick` | `pick` 16 hex · `accept`: `image`, `any` · `multiple` bool | "From the phone" was pressed on the PC |
+| `power.count` | `act`: `lock`, `sleep` · `left` seconds, 0 finished, -1 cancelled | Countdown |
+| `result` | `rid` · `ok` bool · with `ok: false` also `code` · optional `data` object | Answer to every `rid` |
+
+### Order
+
+* `press` and `end` first bring the pointer to the total way they carry, then act. A lost motion packet cannot move a click.
+* Motion of a finished gesture that arrives late (older `gesture`, or a `seq` not above the last one seen) is dropped. Gesture numbers are compared with
+  16-bit wrap-around: *a* is newer than *b* when `(a - b) mod 65,536` is between 1 and 32,767.
+* A `volume` whose `n` is below the last applied one is dropped.
+* While the phone is not connected, gestures, keys and text are not queued. A late click is worse than none.
+
+### State
+
+All fields come together every time. The phone finds the difference itself.
+
+| Field | Values |
+|---|---|
+| `lock` | `open`, `locked`, `secure` (User Account Control or another secure desktop) |
+| `front` | `normal`, `admin` (a window with higher rights is in front) |
+| `control` | `on`, `off` (permission to control this PC) |
+| `opendex` | `running`, `reconnecting` (OpenDeX is open and reconnecting to the phone), `off` |
+| `own_window` | bool: the pointer is over an OpenDeX window |
+| `scroll_natural` | bool: the touchpad direction set in Windows |
+| `app` | `ok`, `update`, `app_old`, `pc_old` |
+| `bundled` | version code of the app shipped with this PC's OpenDeX, 0 if none |
+| `can_sleep`, `wired` | bool |
+
+### Records
+
+#### Source
+
+| Field | Meaning |
+|---|---|
+| `id` | `pc:main`, `phone:media`, `pc:app:<digest>`, `phone:app:<package>`, `phone:all` |
+| `side` | `pc`, `phone` |
+| `name` | up to 60 characters |
+| `browser` | bool, optional: one row stands for every tab |
+| `level` | 0 to 100, or `null` when unknown |
+| `copy` | bool: the level belongs to the PC's copy of the sound only |
+| `playing` | bool |
+| `video` | `null`, or `pos` and `len` (ms or `null`), `at` (PC time of `pos`, ms), `now` (PC time of this message, ms), `seekable`, `arrows`, `live` (bool) |
+| `order` | count; the largest started last |
+
+#### Window
+
+`id` (`w` and hex, or `screen` for the whole screen, always first), `title` up to 120 characters, `app` up to 60, `min` minimised, `protected` may show black, `resizable`,
+`context`: `slides`, `browser`, `opendex`, `other`.
+
+#### Devret entry
+
+`id`, `package`, `name` up to 60 characters, `where`: `pc`, `phone`, `front` bool, `locked` bool (the app lock waits for the user), `icon` picture slot.
+
+**Picture slots:** `win:<window id>` for a window card, `icon:<package>` or `icon:<window id>` for an icon.
+
+### Key names
+
+`enter`, `backspace`, `delete`, `tab`, `escape`, `space`, `up`, `down`, `left`, `right`, `home`, `end`, `pageup`, `pagedown`, `insert`, `printscreen`, `win`, `f1` to `f12`,
+`media_play`. With at least one entry in `mods` also a single letter `a` to `z` or digit `0` to `9`.
+
+## Pairing by QR code
+
+For a phone without adb. The code never travels.
+
+1. The QR code holds `opendex://pair?d=` and base64url JSON: `v` 1, `pc`, `name`, `endpoint`, `addrs` (up to 4), `code` (32 hex).
+2. The phone connects over iroh and sends `hello` with `ch: pair`. `code_proof` is the HMAC of `pair|<phone endpoint>|<PC endpoint>`.
+3. Both screens show the same four digits: the first 4 bytes of the HMAC of `check|<phone endpoint>|<PC endpoint>`, read as u32, modulo 10,000, with leading zeros.
+4. The person at the PC accepts. The PC answers with a `result` whose `data` holds `link_key`, the name and the ports. The line is already encrypted.
+5. Refused, too late or used a second time: `refused` with `pair_closed`. A wrong proof cancels the code at once.
+
+The key of both HMACs is the 16 raw bytes of `code`. A code lives 120 seconds, and only the newest one is valid.
+
+## Error names
+
+The same name in every language; only a screen turns it into a sentence.
+
+| Where it is born | Names |
+|---|---|
+| Frames and fields | `bad_frame`, `bad_message` |
+| Handshake | `bad_proof`, `unknown_phone`, `proto_app_old`, `proto_pc_old`, `busy`, `pair_closed` |
+| Permission and lock | `permission_off`, `pc_locked`, `admin_window` |
+| Connection | `pc_asleep`, `pc_off`, `other_network`, `no_network`, `no_answer`, `firewall`, `cut`, `updating`, `lost`, `timeout` |
+| OpenDeX and its windows | `opendex_off`, `other_phone`, `handoff_failed`, `no_window`, `phone_reconnecting`, `app_locked`, `need_adb` |
+| Sound and video players | `source_gone`, `seek_failed` |
+| Picture | `window_gone`, `window_minimized`, `view_failed`, `view_replaced`, `no_encoder`, `no_decoder` |
+| Files | `no_space`, `write_failed`, `too_big`, `hash_mismatch`, `source_lost` |
+| Pad | `gesture_taken` |
+
+## Constants
+
+The names are those of the `constants` block in [`phone_app_vectors.json`](phone_app_vectors.json). Every implementation is tested against it.
+
+| Name | Value | Meaning |
+|---|---|---|
+| `proto`, `proto_min` | 1, 1 | Version, oldest version understood |
+| `tcp_ports` | 28120, 28121, 28122 | Tried in this order |
+| `udp_port` | 28120 | iroh on the PC |
+| `alpn` | `opendex-phone` | iroh application name |
+| `service` | `_opendex-phone._udp` | Announcement on the local network |
+| `json` | 65,536 | Bytes of a JSON body |
+| `greeting_json` | 2,048 | The same before the handshake is over |
+| `video` | 4,194,304 | Bytes of a video frame body |
+| `image` | 262,144 | Bytes of a picture body |
+| `file` | 131,072 | Bytes of a file chunk |
+| `greeting_ms` | 3,000 | Handshake |
+| `reply_ms`, `slow_reply_ms` | 5,000, 12,000 | Waiting for a `result` |
+| `ping_ms` | 1,000 | While the app is in front |
+| `silence_ms` | 3,000 | No byte for this long: the line is lost |
+| `beat_ms`, `beat_lost_ms` | 100, 300 | Heartbeat; a held button is released after the second |
+| `volume_per_s` | 20 | Volume messages per second |
+
+## Never in a log
+
+Typed text, notification text, the clipboard, window titles, file names, keys, proofs, codes and network addresses. A log line may hold an error name, a length, a counter,
+a duration, a version and the phone's model.
