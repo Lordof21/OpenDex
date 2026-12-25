@@ -6,6 +6,7 @@ import { api } from '../lib/api.js';
 import { invokeShell } from '../lib/tauriShell.js';
 import Button from '../ui/Button.jsx';
 import { t } from '../i18n/index.js';
+import { cn } from '../lib/utils.js';
 import { why } from './companionModel.js';
 import { useCompanionStore } from './companionStore.js';
 import { useDeviceHubStore } from './deviceHubStore.js';
@@ -15,11 +16,13 @@ const PATIENCE_MS = 5 * 60_000;     // nobody has read it for this long: nobody 
 
 const answer = (accept) => api.post('/api/companion/qr/answer', { accept });
 
-export default function PhonePairQr({ onClose }) {
+/** `inline`: a part of the connect window, beside its own words: the picture on the left, no title and nothing to close. */
+export default function PhonePairQr({ onClose, inline = false }) {
   const pairing = useCompanionStore((s) => s.status?.pairing ?? null);
   const [code, setCode] = useState(null);           // { picture, seconds }
   const [over, setOver] = useState(null);           // why there is no code any more
   const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
   const started = useRef(0);
   const read = useRef(false);                       // a phone has used the present code up
 
@@ -71,7 +74,8 @@ export default function PhonePairQr({ onClose }) {
     setBusy(true);
     try {
       await answer(accept);
-      if (accept) onClose();
+      if (accept && inline) setDone(true);
+      else if (accept) onClose();
     } catch (err) {
       setCode(null);
       setOver(err.code ?? 'remote_off');
@@ -79,6 +83,36 @@ export default function PhonePairQr({ onClose }) {
       setBusy(false);
     }
   };
+
+  if (inline) {
+    const waiting = pairing && !over;
+    return (
+      <section aria-label={t('companion.qr_title')} className="flex min-h-[176px] items-center gap-4">
+        <span className="grid size-[176px] shrink-0 place-items-center overflow-hidden rounded-[20px] bg-white ring-1 ring-border/70">
+          {code && <img src={code.picture} alt={t('companion.qr_alt')} className={cn('block size-[164px] transition-opacity', (waiting || over || done) && 'opacity-15')} />}
+        </span>
+        <div role="status" className="flex min-w-0 flex-1 flex-col items-start gap-2 text-[12.5px] leading-[18px] text-foreground">
+          {done ? <p className="font-semibold">{t('pair.app_added')}</p> : waiting ? (
+            <>
+              <p className="font-semibold">{pairing.model}</p>
+              <p className="font-mono text-[32px] font-semibold leading-9 tracking-[0.12em]">{pairing.code}</p>
+              <p className="text-[11.5px] leading-[16px] text-muted-foreground">{t('companion.qr_compare')}</p>
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" loading={busy} onClick={() => say(true)}>{t('companion.qr_accept')}</Button>
+                <Button size="sm" variant="ghost" disabled={busy} onClick={() => say(false)}>{t('companion.qr_refuse')}</Button>
+              </div>
+            </>
+          ) : over ? <p className="font-semibold">{why(over)}</p> : (
+            <>
+              <p className="font-semibold">{t('pair.app_scan')}</p>
+              <p className="text-[11.5px] leading-[16px] text-muted-foreground">{t('pair.app_scan_help')}</p>
+            </>
+          )}
+          {(done || over) && <Button size="sm" variant="outline" onClick={() => { setDone(false); begin(); }}>{t('companion.qr_again')}</Button>}
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section aria-label={t('companion.qr_title')} className="flex flex-col items-start gap-2.5 text-[11.5px] leading-[16px] text-muted-foreground">

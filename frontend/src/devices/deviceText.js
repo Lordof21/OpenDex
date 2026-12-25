@@ -1,6 +1,6 @@
 // Cihaz yöneticisinin metinleri: durum satırı, eylem etiketleri, kapalı eylemin nedeni. Tek yerde ki panel, pencere ve bağlam
 // menüsü aynı cümleyi kursun.
-import { LINK_WIFI, knownAddress } from './deviceModel.js';
+import { LINK_WIFI, WAY_APP, WAY_PAIRED, WAY_PLAIN, knownAddress } from './deviceModel.js';
 import { activeLocale, t } from '../i18n/index.js';
 
 export const linkLabel = (link) => (link === LINK_WIFI ? 'Wi-Fi' : 'USB');
@@ -74,6 +74,14 @@ export const REASON_TEXT = {
   busy: () => t('devices.reason_busy'),
   'needs-cable': () => t('devices.reason_needs_cable'),
   unauthorized: () => t('devices.hint_unauthorized'),
+  'no-wifi-way': () => t('devices.reason_no_wifi_way'),
+};
+
+/** The ways over Wi-Fi: [name, what it means]. */
+export const WAY_TEXT = {
+  [WAY_APP]: () => [t('devices.way_app'), t('devices.way_app_desc')],
+  [WAY_PAIRED]: () => [t('devices.way_paired'), t('devices.way_paired_desc')],
+  [WAY_PLAIN]: () => [t('devices.way_plain'), t('devices.way_plain_desc')],
 };
 
 /** Süren eylemin fiili ("Bağlanıyor…"). */
@@ -81,6 +89,7 @@ export const BUSY_TEXT = {
   connect: () => t('common.baglaniyor'),
   'switch-usb': () => t('devices.busy_switch_usb'),
   'switch-wifi': () => t('devices.busy_switch_wifi'),
+  'switch-app': () => t('devices.busy_switch_app'),
   disconnect: () => t('devices.busy_disconnect'),
   forget: () => t('devices.busy_forget'),
   rename: () => t('devices.busy_rename'),

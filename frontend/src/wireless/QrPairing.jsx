@@ -7,13 +7,17 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, LayoutGroup, motion } from 'framer-motion';
 import QRCode from 'qrcode';
-import { AlertTriangle, ArrowRight, Cable, CheckCircle2, Hash, QrCode, RefreshCw, RotateCw, Smartphone, Wifi, Zap } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Cable, CheckCircle2, Hash, LockKeyhole, QrCode, RefreshCw, RotateCw, Smartphone, Wifi, Zap } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { useSystemStore } from '../state/systemStore.js';
 import { cn } from '../lib/utils.js';
 import { isWirelessLink } from './connectionStatus.js';
 import { usePairingStore } from './pairingStore.js';
 import { useDeviceHubStore } from '../devices/deviceHubStore.js';
+import { useCompanionStore } from '../devices/companionStore.js';
+import { useDevices } from '../devices/useDevices.js';
+import { WAY_APP, wayOf } from '../devices/deviceModel.js';
+import PhonePairQr from '../devices/PhonePairQr.jsx';
 import { useWifiSafetyStore } from '../devices/wifiSafety/wifiSafetyStore.js';
 import { isPlainTcpPort } from '../devices/wifiSafety/wifiSafetyModel.js';
 import { inTauri } from '../lib/isTauri.js';
@@ -29,7 +33,6 @@ const INK = 'flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1
 const SOFT = 'flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-muted px-4 text-[12.5px] font-semibold text-foreground outline-none transition-[transform,background-color] duration-150 hover:bg-accent active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-ring';
 const BODY = 'text-[12.5px] leading-[18px] text-foreground';
 const HELP = 'text-[11.5px] leading-[16px] text-muted-foreground';
-const MORPH = { duration: 0.32, ease: [0.32, 0.72, 0, 1] };
 const RENEW_BEFORE_S = 10;      // a new code is asked for this long before the old one stops being listened for
 const CODE_HINT_MS = 45_000;    // still not scanned: the way that does not need the phone to be found on the network
 const USB_CAUSES_MS = 20_000;   // no phone on the cable for this long: say why that can be
@@ -476,9 +479,51 @@ export function ManualIpEntry() {
   );
 }
 
+// ── OpenDeX uygulamasıyla ─────────────────────────────────────────────────────
+/** The encrypted line of the phone app: what is missing before it can carry the phone here, and one button once nothing is. */
+export function AppMethod() {
+  const phones = useCompanionStore((s) => s.status?.phones);
+  const { all } = useDevices();
+  const busy = useDeviceHubStore((s) => s.busy);
+  // One that was added by QR code and never seen over adb is not known to be any phone here; it only matters while it is alone.
+  const named = (phones ?? []).filter((phone) => phone.android_id);
+  const paired = named.length ? named : (phones ?? []).slice(0, 1);
+  return (
+    <>
+    {paired.length > 0 && <ul className="flex flex-col gap-1.5">
+      {paired.map((phone) => {
+        const group = all.find((g) => phone.android_id && g.androidId === phone.android_id)
+          || { key: `id:${phone.android_id}`, androidId: phone.android_id, active: false, links: [] };
+        const on = group.active && wayOf(group.activeLink) === WAY_APP;
+        const live = group.links.some((link) => link.state === 'device');
+        const can = Boolean(phone.android_id) && !on && (live || phone.connected);
+        const working = busy?.key === group.key && busy.action === 'switch-app';
+        return (
+          <li key={phone.phone} className={cn(CARD, 'flex items-center gap-3 p-3')}>
+            <span className={cn('grid size-10 shrink-0 place-items-center rounded-full', on || can ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground')}>
+              <LockKeyhole className="size-[18px]" strokeWidth={1.8} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className={cn(BODY, 'truncate font-semibold')}>{group.name || phone.name || phone.model}</p>
+              <p className={HELP}>{on ? t('pair.app_on') : can ? t('pair.app_ready') : phone.android_id ? t('devices.app_open_it') : t('pair.app_step_cable')}</p>
+            </div>
+            {can && (
+              <button type="button" disabled={Boolean(busy)} onClick={() => useDeviceHubStore.getState().connectByApp(group)} className={INK}>
+                {working ? <Spinner /> : null}{working ? t('common.baglaniyor') : t('common.baglan')}
+              </button>
+            )}
+          </li>
+        );
+      })}
+    </ul>}
+    <div className={cn(CARD, 'p-3')}><PhonePairQr inline /></div>
+    </>
+  );
+}
+
 // ── Ağ uyarısı ───────────────────────────────────────────────────────────────
 /** Only where it is true: Windows calls the network public (its firewall then hides the phone), or the phone is the hotspot. */
-function NetworkWarning() {
+function NetworkWarning({ hasApp }) {
   const [seen, setSeen] = useState(null);
   useEffect(() => {
     let alive = true;
@@ -493,7 +538,7 @@ function NetworkWarning() {
       <AlertTriangle className="mt-px size-4 shrink-0 text-warning" />
       <div className="min-w-0 flex-1">
         <p className={cn(BODY, 'font-semibold')}>{phoneHosts ? t('pair.net_hotspot') : t('pair.net_public')}</p>
-        <p className={HELP}>{phoneHosts ? t('pair.net_hotspot_help') : t('pair.net_public_help')}</p>
+        <p className={HELP}>{phoneHosts ? (hasApp ? t('pair.net_hotspot_app') : t('pair.net_hotspot_help')) : t('pair.net_public_help')}</p>
         {isPublic && !phoneHosts && inTauri() && (
           <button type="button" onClick={() => invokeShell('open_network_settings')} className={cn(SOFT, 'mt-2 h-8')}>{t('pair.net_open')}</button>
         )}
@@ -507,7 +552,7 @@ function NetworkWarning() {
 function Tiles({ id, label, tiles, value, onChange }) {
   return (
     <LayoutGroup id={id}>
-      <div role="group" aria-label={label} className="grid shrink-0 gap-1.5" style={{ gridTemplateColumns: `repeat(${tiles.length}, minmax(0, 1fr))` }}>
+      <div role="group" aria-label={label} className="grid shrink-0 gap-1.5" style={{ gridTemplateColumns: `repeat(${tiles.length > 3 ? 2 : tiles.length}, minmax(0, 1fr))` }}>
         {tiles.map(({ id: key, label: text, desc, icon: Icon, tip }) => {
           const active = value === key;
           return (
@@ -536,13 +581,15 @@ function Tiles({ id, label, tiles, value, onChange }) {
   );
 }
 
-const WIRELESS = ['qr', 'code', 'ip'];
+const WIRELESS = ['app', 'qr', 'code', 'ip'];
 
 export default function PairingMethods({ className, usb = 'none' }) {
   // The Wi-Fi safety dialog sends people here ("connect with a pairing code"): show that method.
   const requested = useDeviceHubStore((s) => s.pairingTab);
   const [how, setHow] = useState(requested?.id ? 'wireless' : 'cable');
-  const [method, setMethod] = useState(WIRELESS.includes(requested?.id) ? requested.id : 'qr');
+  const hasApp = useCompanionStore((s) => Boolean(s.status?.supported));
+  const [method, setMethod] = useState(WIRELESS.includes(requested?.id) ? requested.id : null);
+  const shown = method ?? (hasApp ? 'app' : 'qr');
   useEffect(() => {
     if (!requested?.id) return;
     setHow('wireless');
@@ -550,7 +597,7 @@ export default function PairingMethods({ className, usb = 'none' }) {
   }, [requested]);
 
   return (
-    <div className={cn('flex flex-col gap-3', className)}>
+    <div className={cn('flex min-h-0 flex-col gap-3', className)}>
       <Tiles
         id="pairing-how"
         label={t('devices.add_new_device')}
@@ -561,29 +608,34 @@ export default function PairingMethods({ className, usb = 'none' }) {
           { id: 'wireless', label: t('pair.how_wireless'), desc: t('pair.how_wireless_desc'), icon: Wifi },
         ]}
       />
-      <motion.div layout transition={{ layout: MORPH }} className="relative">
+      {/* The tiles stay where they are; only what is under them changes, and scrolls where it is longer. */}
+      <div className="relative flex min-h-0 flex-1 flex-col">
         {how === 'cable' ? (
-          <div className="flex flex-col gap-1.5"><CableMethod usb={usb} /></div>
+          <div className="dex-scroll flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto pb-1"><CableMethod usb={usb} /></div>
         ) : (
-          <div className="flex flex-col gap-2.5">
-            <NetworkWarning />
+          <div className="flex min-h-0 flex-1 flex-col gap-2.5">
             <Tiles
               id="pairing-methods"
               label={t('pair.how_wireless')}
-              value={method}
+              value={shown}
               onChange={setMethod}
               tiles={[
+                ...(hasApp ? [{ id: 'app', label: t('pair.tab_app'), icon: LockKeyhole }] : []),
                 { id: 'qr', label: t('pair.tab_qr'), icon: QrCode },
                 { id: 'code', label: t('pair.tab_code'), icon: Hash },
                 { id: 'ip', label: t('pair.tab_5555'), icon: Zap, tip: t('wifisafety.tooltip_5555') },
               ]}
             />
-            {method === 'qr' && <QrMethod onUseCode={() => setMethod('code')} />}
-            {method === 'code' && <PairingCodeEntry />}
-            {method === 'ip' && <ManualIpEntry />}
+            <div className="dex-scroll flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto pb-1">
+            {shown !== 'app' && <NetworkWarning hasApp={hasApp} />}
+            {shown === 'app' && <AppMethod />}
+            {shown === 'qr' && <QrMethod onUseCode={() => setMethod('code')} />}
+            {shown === 'code' && <PairingCodeEntry />}
+            {shown === 'ip' && <ManualIpEntry />}
+            </div>
           </div>
         )}
-      </motion.div>
+      </div>
     </div>
   );
 }

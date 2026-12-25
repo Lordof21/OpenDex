@@ -12,7 +12,7 @@ vi.mock('../src/lib/api.js', async (importOriginal) => ({
 import HotspotBandHint, { NEVER_KEY } from '../src/wireless/HotspotBandHint.jsx';
 import { useSystemStore } from '../src/state/systemStore.js';
 
-const wifi = [{ serial: '10.39.184.121:5555', transport: 'wireless', is_active: true }];
+const wifi = [{ serial: '10.20.30.121:5555', transport: 'wireless', is_active: true }];
 const usb = [{ serial: 'ABC123', transport: 'usb', is_active: true }];
 const connect = (devices) => act(() => { useSystemStore.setState({ connectionState: 'connected', devices }); });
 const drop = () => act(() => { useSystemStore.setState({ connectionState: 'disconnected', devices: [] }); });

@@ -89,9 +89,23 @@ describe('what the user can do', () => {
     expect(linkChoices(a).usb.reason).toBe('unauthorized');
   });
 
+  it('a lost link leaves the other one open as the way out', () => {
+    const lost = { phase: 'lost' };
+    expect(linkChoices(groupDevices({ devices: [active(WIFI), USB], session: lost }).active).usb).toEqual({ available: true, reason: null });
+    expect(linkChoices(groupDevices({ devices: [active(USB), WIFI], session: lost }).active).wifi.available).toBe(true);
+    expect(linkChoices(groupDevices({ devices: [active(USB)], session: lost }).active).wifi).toMatchObject({ available: false, reason: 'no-wifi-way' });
+  });
+
+  it('a lost cable: the address that the phone had on Wi-Fi is a way out, and opens no port', () => {
+    const known = [{ android_id: USB.android_id, last_transport: 'usb', last_known_ip: '10.0.0.7' }];
+    const { active: a } = groupDevices({ devices: [active(USB)], known, session: { phase: 'lost' } });
+    expect(linkChoices(a).wifi).toMatchObject({ available: true, reason: null, viaKnown: true, opens5555: false });
+    expect(linkChoices({ ...a, status: 'connected' }).wifi).toMatchObject({ available: true, viaKnown: false, opens5555: true });
+  });
+
   it('nothing switches while the session is busy', () => {
     const { active: a } = groupDevices({ devices: [active(USB), WIFI], session: { phase: 'binding' } });
-    expect(linkChoices(a).wifi).toEqual({ available: false, reason: 'busy', opens5555: false });
+    expect(linkChoices(a).wifi).toMatchObject({ available: false, reason: 'busy', opens5555: false });
   });
 
   it('the context menu offers what applies, with separators only between groups', () => {

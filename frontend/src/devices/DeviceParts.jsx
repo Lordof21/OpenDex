@@ -2,11 +2,11 @@
 // ilerleme şeridi ve satır içi not.
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { AlertCircle, Check, Info, Loader2, Pencil, Smartphone, Tablet, Usb, Wifi } from 'lucide-react';
+import { AlertCircle, Check, Info, Loader2, LockKeyhole, LockKeyholeOpen, Pencil, Smartphone, Tablet, Usb, Wifi } from 'lucide-react';
 import { cn } from '../lib/utils.js';
 import { pushEscapeHandler } from '../lib/escapeStack.js';
-import { LINK_USB, LINK_WIFI } from './deviceModel.js';
-import { REASON_TEXT, TONE_DOT, linkLabel, statusLine } from './deviceText.js';
+import { LINK_USB, LINK_WIFI, WAY_PLAIN } from './deviceModel.js';
+import { REASON_TEXT, TONE_DOT, WAY_TEXT, linkLabel, statusLine } from './deviceText.js';
 import { DEFAULT_TCP_PORT } from './deviceHubStore.js';
 import { t } from '../i18n/index.js';
 import { isImeKey } from '../lib/ime.js';
@@ -125,6 +125,41 @@ export function LinkSwitcher({ choices, pending, onPick, className }) {
               {linkLabel(link)}
               {selected && <Check className="size-3 text-status-active" strokeWidth={3} aria-hidden="true" />}
             </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** The ways over Wi-Fi, one row each: which one carries the phone now, whether it is encrypted, one press to change. */
+export function WayList({ ways, pending, onPick, className }) {
+  if (!ways.length) return null;
+  return (
+    <div role="radiogroup" aria-label={t('devices.way_title')} className={cn('flex flex-col gap-0.5', className)}>
+      {ways.map(({ way, active, available }) => {
+        const [name, meaning] = WAY_TEXT[way]();
+        const Icon = way === WAY_PLAIN ? LockKeyholeOpen : LockKeyhole;
+        return (
+          <button
+            key={way}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            aria-disabled={!active && !available ? true : undefined}
+            data-tooltip={!active && !available && way === WAY_PLAIN ? t('devices.reason_needs_cable') : undefined}
+            onClick={() => { if (!active && available && !pending) onPick(way); }}
+            className={cn(
+              'flex min-h-10 items-center gap-2.5 rounded-2xl px-2.5 py-1.5 text-left outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring',
+              active ? 'bg-foreground/[0.055]' : available ? 'cursor-pointer hover:bg-foreground/[0.035]' : 'cursor-not-allowed opacity-55',
+            )}
+          >
+            <Icon className={cn('size-4 shrink-0', way === WAY_PLAIN ? 'text-warning' : 'text-status-active')} strokeWidth={1.9} aria-hidden="true" />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[11.5px] font-semibold leading-4 text-foreground">{name}</span>
+              <span className="block truncate text-[11px] leading-[14px] text-muted-foreground">{meaning}</span>
+            </span>
+            {pending === way ? <Loader2 className="size-3.5 shrink-0 animate-spin text-muted-foreground" /> : active && <Check className="size-3.5 shrink-0 text-status-active" strokeWidth={3} aria-hidden="true" />}
           </button>
         );
       })}

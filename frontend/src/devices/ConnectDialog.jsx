@@ -24,8 +24,6 @@ import { COLLAPSE } from './DeviceParts.jsx';
 import PairingMethods from '../wireless/QrPairing.jsx';
 import { t } from '../i18n/index.js';
 
-const CARD_LAYOUT = { layout: true, transition: { layout: { duration: 0.32, ease: [0.32, 0.72, 0, 1] } } };
-
 export default function ConnectDialog({ open, onClose }) {
   return (
     <Dialog
@@ -34,8 +32,8 @@ export default function ConnectDialog({ open, onClose }) {
       label={t('devices.connect_device')}
       align="top"
       overlayClassName="p-3 pb-10 pt-6 sm:p-6 sm:pt-10"
-      className="relative flex max-w-[880px] shrink-0 flex-col overflow-hidden rounded-[24px]"
-      cardProps={CARD_LAYOUT}
+      // One size, whatever is shown in it: a page that is longer scrolls inside.
+      className="relative flex h-[min(660px,calc(100vh-5rem))] max-w-[880px] shrink-0 flex-col overflow-hidden rounded-[24px]"
     >
       <ConnectDialogBody onClose={onClose} />
     </Dialog>
@@ -83,9 +81,9 @@ function ConnectDialogBody({ onClose }) {
         </IconButton>
       </header>
 
-      <div className="grid min-h-0 grid-cols-1 gap-3 px-3 pb-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.12fr)]">
+      <div className="dex-scroll grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto px-3 pb-3 md:grid-rows-1 md:overflow-hidden md:grid-cols-[minmax(0,1fr)_minmax(0,1.12fr)]">
         {/* ── Cihazlarım ─────────────────────────────────────────────── */}
-        <section aria-label={t('devices.my_devices')} className="flex min-w-0 flex-col gap-2.5 rounded-[20px] bg-muted/50 p-2.5">
+        <section aria-label={t('devices.my_devices')} className="dex-scroll flex min-w-0 flex-col gap-2.5 rounded-[20px] bg-muted/50 p-2.5 md:min-h-0 md:overflow-y-auto">
           <h3 className="px-2 pt-1 text-[12.5px] font-semibold tracking-[-0.01em] text-foreground">{t('devices.my_devices')}</h3>
 
           <AnimatePresence initial={false}>
@@ -128,12 +126,12 @@ function ConnectDialogBody({ onClose }) {
         </section>
 
         {/* ── Yeni cihaz ekle ────────────────────────────────────────── */}
-        <section aria-label={t('devices.add_new_device')} className="min-w-0 px-1.5 pt-1">
+        <section aria-label={t('devices.add_new_device')} className="flex min-w-0 flex-col px-1.5 pt-1 md:min-h-0">
           <h3 className="mb-2.5 flex items-center gap-1.5 px-0.5 text-[12.5px] font-semibold tracking-[-0.01em] text-foreground">
             <Plus className="size-3.5 text-muted-foreground" strokeWidth={2.2} />
             {t('devices.add_new_device')}
           </h3>
-          <PairingMethods usb={usbState(devices.all)} />
+          <PairingMethods usb={usbState(devices.all)} className="md:min-h-0 md:flex-1" />
         </section>
       </div>
     </DeviceInteractionProvider>

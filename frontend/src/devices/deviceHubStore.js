@@ -8,7 +8,8 @@
 import { create } from 'zustand';
 import { api } from '../lib/api.js';
 import { useSystemStore } from '../state/systemStore.js';
-import { LINK_USB, LINK_WIFI, connectRoute } from './deviceModel.js';
+import { LINK_USB, LINK_WIFI, WAY_APP, WAY_PAIRED, appLine, connectRoute, linkChoices, wifiWays } from './deviceModel.js';
+import { useCompanionStore } from './companionStore.js';
 import { usePortExitStore } from './wifiSafety/portExitStore.js';
 import { resetWifiSafety, useWifiSafetyStore } from './wifiSafety/wifiSafetyStore.js';
 import { isPlainTcpPort } from './wifiSafety/wifiSafetyModel.js';
@@ -29,6 +30,19 @@ function readPort() {
     return DEFAULT_TCP_PORT;
   }
 }
+
+/** Why the encrypted line of the app did not come up (`code` of POST /device/app-line), as what to do about it. */
+const APP_LINE_TEXT = {
+  app_missing: () => t('devices.app_missing'),
+  not_installed: () => t('devices.app_missing'),
+  app_old: () => t('devices.app_old'),
+  app_silent: () => t('devices.app_silent'),
+  open_app: () => t('devices.app_open_it'),
+  needs_cable: () => t('devices.app_needs_cable'),
+  no_network: () => t('companion.why_no_network'),
+  remote_off: () => t('companion.why_remote_off'),
+};
+const appLineText = (code) => (APP_LINE_TEXT[code] || (() => t('devices.app_failed')))();
 
 const noteTimers = new Map();
 let watchers = 0;
@@ -183,10 +197,49 @@ export const useDeviceHubStore = create((set, get) => {
       return ok;
     },
 
-    /** Etkin cihazın hattını değiştir. Wi-Fi: aynı telefonun açık Wi-Fi hattı varsa ona geçer, yoksa USB'den `adb tcpip`. */
+    /** The session onto the encrypted line of the phone app. `group` may be a phone that is not connected but has the app open. */
+    async connectByApp(group) {
+      const ok = await run(group.key, 'switch-app', async () => {
+        try {
+          await api.post('/api/device/app-line', { android_id: group.androidId });
+        } catch (err) {
+          throw { detail: appLineText(err?.code) };
+        }
+      }, { success: t('devices.toast_on_app'), failure: t('devices.app_failed') });
+      if (ok) get().fetchKnown();
+      return ok;
+    },
+
+    /** One of the rows under Wi-Fi was pressed (deviceModel.wifiWays). */
+    async switchWay(group, way) {
+      const row = wifiWays(group, useCompanionStore.getState().status, get().port).find((one) => one.way === way);
+      if (!row?.available || row.active) return false;
+      if (way === WAY_APP) return get().connectByApp(group);
+      if (row.link) {
+        if (way !== WAY_PAIRED) {
+          if (get().busy) return false;
+          if (!(await confirmPlainTcp(group.key, 'switch-wifi'))) return false;
+        }
+        return run(group.key, 'switch-wifi', () => api.post('/api/device/bind', { serial: row.link.serial }),
+          { success: t('devices.toast_on_wifi'), failure: t('devices.error_switch_wifi') });
+      }
+      if (way === WAY_PAIRED) {
+        get().openConnectDialog('add', 'code');
+        return false;
+      }
+      return get().switchPlain(group);
+    },
+
+    /**
+     * Etkin cihazın hattını değiştir. Wi-Fi: telefonda OpenDeX uygulaması eşliyse HER ZAMAN onun şifreli hattı; yoksa aynı telefonun
+     * açık Wi-Fi hattı, o da yoksa USB'den `adb tcpip`.
+     */
     async switchLink(group, target) {
       if (!group?.active || (target !== LINK_USB && target !== LINK_WIFI)) return false;
       const usb = target === LINK_USB;
+      if (!usb && appLine(group, useCompanionStore.getState().status) && linkChoices(group)[LINK_WIFI].reason !== 'busy') {
+        return get().connectByApp(group);
+      }
       const link = usb ? group.usbLink : group.wifiLink;
       if (link?.state === 'device' && (usb || !link.active)) {
         return run(group.key, `switch-${target}`, () => api.post('/api/device/bind', { serial: link.serial }), usb
@@ -197,6 +250,21 @@ export const useDeviceHubStore = create((set, get) => {
         note(group.key, 'info', t('devices.note_plug_usb'));
         return false;
       }
+      // The cable is gone: nothing can open the port now, but the phone may still answer where it was on Wi-Fi the last time. Fails
+      // before the session is touched, so its windows go on waiting for the cable.
+      if (linkChoices(group)[LINK_WIFI].viaKnown) {
+        if (get().busy) return false;
+        if (!group.known.wireless_debugging_paired && !(await confirmPlainTcp(group.key, 'connect'))) return false;
+        return run(group.key, 'switch-wifi', () => api.post(`/api/devices/known/${encodeURIComponent(group.known.android_id)}/connect`), {
+          success: t('devices.toast_on_wifi'),
+          failure: t('devices.error_lost_wifi'),
+        });
+      }
+      return get().switchPlain(group);
+    },
+
+    /** `adb tcpip`: the cable stays in until the phone has answered over Wi-Fi. */
+    async switchPlain(group) {
       const port = get().port;
       if (!(Number(port) >= 1 && Number(port) <= 65535)) {
         note(group.key, 'error', t('devices.error_port'));

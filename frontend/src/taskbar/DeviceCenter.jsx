@@ -36,10 +36,11 @@ import { IconButton } from '../ui/IconButton.jsx';
 import { THERMAL_LABEL, batteryTemperatureC, formatTemperature, thermalTone } from '../state/deviceThermal.js';
 import { useSystemStore } from '../state/systemStore.js';
 import { useDeviceHubStore } from '../devices/deviceHubStore.js';
+import { useCompanionStore } from '../devices/companionStore.js';
 import { useDevices, useWatchKnownDevices } from '../devices/useDevices.js';
-import { LINK_USB, LINK_WIFI, linkChoices } from '../devices/deviceModel.js';
+import { LINK_USB, LINK_WIFI, WAY_APP, appLine, linkChoices, wayOf, wifiWays } from '../devices/deviceModel.js';
 import { BUSY_TEXT, TONE_TEXT, linkLabel, statusLine, suggestsUsb } from '../devices/deviceText.js';
-import { DeviceGlyph, EASE, InlineNote, LinkSwitcher, PortChip, ProgressStrip } from '../devices/DeviceParts.jsx';
+import { DeviceGlyph, EASE, InlineNote, LinkSwitcher, PortChip, ProgressStrip, WayList } from '../devices/DeviceParts.jsx';
 import { DeviceInteractionProvider, useDeviceInteractions } from '../devices/DeviceInteractions.jsx';
 import { DeviceName, DeviceSection, GroupConfirm, MoreButton } from '../devices/DeviceList.jsx';
 import { syncDeviceState } from '../wireless/deviceState.js';
@@ -240,6 +241,8 @@ const ActiveDeviceCard = forwardRef(function ActiveDeviceCard({ group }, ref) {
   const port = useDeviceHubStore((s) => s.port);
   const setPort = useDeviceHubStore((s) => s.setPort);
   const switchLink = useDeviceHubStore((s) => s.switchLink);
+  const switchWay = useDeviceHubStore((s) => s.switchWay);
+  const companion = useCompanionStore((s) => s.status);
   const batteryInfo = useSystemStore((s) => s.batteryInfo);
   const thermalLevel = useSystemStore((s) => s.thermalLevel);
 
@@ -248,7 +251,7 @@ const ActiveDeviceCard = forwardRef(function ActiveDeviceCard({ group }, ref) {
   const choices = linkChoices(group);
   const working = busy?.key === group.key ? busy.action : null;
   // The link being switched to: this panel's own action, or one the backend reports under way (started elsewhere).
-  const pendingLink = working === 'switch-usb' ? LINK_USB : working === 'switch-wifi' ? LINK_WIFI
+  const pendingLink = working === 'switch-usb' ? LINK_USB : working === 'switch-wifi' || working === 'switch-app' ? LINK_WIFI
     : group.status === 'switching' ? (choices.current === LINK_USB ? LINK_WIFI : LINK_USB) : null;
   const switching = group.status === 'switching' || group.status === 'binding' || Boolean(pendingLink);
   // Canlı ölçümler yalnız bu panel açıkken ve cihaz gerçekten bağlıyken sorgulanır (media/telemetry.js). Hat değişirken (Wi-Fi ⇄ USB)
@@ -264,10 +267,17 @@ const ActiveDeviceCard = forwardRef(function ActiveDeviceCard({ group }, ref) {
   const temperature = connected ? batteryTemperatureC(batteryInfo) : null;
   const handlers = ui.menuHandlers(group);
   const onUsb = choices.current === LINK_USB;
+  const byApp = Boolean(appLine(group, companion));
+  const way = wayOf(group.activeLink, port);
+  if (byApp && onUsb) {                                 // Wi-Fi then means the app's encrypted line, also after the cable has gone
+    const { reason } = choices[LINK_WIFI];
+    choices[LINK_WIFI] = { ...choices[LINK_WIFI], opens5555: false, available: reason !== 'busy', reason: reason === 'busy' ? reason : null };
+  }
 
   let footnote;
   if (switching) footnote = pendingLink === LINK_USB || (!pendingLink && !onUsb) ? t('devices.foot_switching_usb') : t('devices.foot_switching_wifi');
   else if (group.status === 'reconnecting') footnote = t('devices.foot_reconnecting');
+  else if (onUsb && byApp) footnote = t('devices.foot_usb_app');
   else if (onUsb) footnote = group.wifiLink?.state === 'device' ? t('devices.foot_usb_wifi_ready') : t('devices.foot_usb');
   else if (suggestsUsb(group)) footnote = t('devices.foot_wifi_usb_ready');
   else footnote = t('devices.foot_wifi');
@@ -300,7 +310,7 @@ const ActiveDeviceCard = forwardRef(function ActiveDeviceCard({ group }, ref) {
           <span className={cn('block truncate text-[11px] font-medium', TONE_TEXT[status.tone])}>
             {working ? BUSY_TEXT[working]?.() || status.text : status.text}
           </span>
-          <span className="mt-0.5 block truncate font-mono text-[11px] text-muted-foreground">{group.activeLink?.serial}</span>
+          <span className="mt-0.5 block truncate font-mono text-[11px] text-muted-foreground">{way === WAY_APP ? t('devices.way_app_desc') : group.activeLink?.serial}</span>
         </span>
         <MoreButton group={group} />
       </div>
@@ -315,8 +325,16 @@ const ActiveDeviceCard = forwardRef(function ActiveDeviceCard({ group }, ref) {
         <p className={cn('line-clamp-2 min-w-0 flex-1 text-[11px] leading-snug', suggestsUsb(group) && !switching ? 'text-foreground' : 'text-muted-foreground')}>
           {footnote}
         </p>
-        {onUsb && !switching && group.wifiLink?.state !== 'device' && <PortChip port={port} onChange={setPort} />}
+        {onUsb && !byApp && !switching && group.wifiLink?.state !== 'device' && <PortChip port={port} onChange={setPort} />}
       </div>
+      {!onUsb && (
+        <WayList
+          className="mt-1"
+          ways={wifiWays(group, companion, port)}
+          pending={working === 'switch-app' ? WAY_APP : null}
+          onPick={(next) => switchWay(group, next)}
+        />
+      )}
       <InlineNote note={note} />
 
       <div className="mt-2.5 grid grid-cols-3 gap-1.5">

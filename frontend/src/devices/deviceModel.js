@@ -9,6 +9,41 @@
 export const LINK_USB = 'usb';
 export const LINK_WIFI = 'wifi';
 
+// The ways over Wi-Fi, best first. `app`: inside the encrypted line of OpenDeX's phone app (adb sees a port of this PC, see
+// backend/opendex_remote/tunnel.py) · `paired`: Android's own wireless debugging · `plain`: `adb tcpip`, not encrypted.
+export const WAY_APP = 'app';
+export const WAY_PAIRED = 'paired';
+export const WAY_PLAIN = 'plain';
+const APP_LINE = /^127\.0\.0\.1:2813[0-2]$/;
+
+/** Which of the ways a Wi-Fi link takes; null for a cable. `port`: the one the user chose for `adb tcpip`. */
+export function wayOf(link, port = '5555') {
+  if (!link || link.transport !== LINK_WIFI) return null;
+  if (APP_LINE.test(link.serial)) return WAY_APP;
+  return link.port === 5555 || String(link.port) === String(port) ? WAY_PLAIN : WAY_PAIRED;
+}
+
+/** OpenDeX's app on this phone, from GET /companion: 'ready' (paired) or null. */
+export function appLine(group, companion) {
+  if (!companion?.supported || !group?.androidId) return null;
+  return companion.phones?.some((phone) => phone.android_id === group.androidId) ? 'ready' : null;
+}
+
+/** The rows under "Wi-Fi": [{ way, active, available, link }]. `companion`: the status of the phone app. */
+export function wifiWays(group, companion, port) {
+  if (!group?.active) return [];
+  const busy = group.status !== 'connected' && group.status !== 'weak' && group.status !== 'reconnecting';
+  const linkOn = (way) => group.links.find((link) => wayOf(link, port) === way && usable(link)) || null;
+  const current = wayOf(group.activeLink, port);
+  const cable = usable(group.usbLink);
+  const row = (way, reachable) => ({ way, active: current === way, link: linkOn(way), available: !busy && (current === way || Boolean(linkOn(way)) || reachable) });
+  return [
+    ...(appLine(group, companion) || current === WAY_APP ? [row(WAY_APP, true)] : []),
+    row(WAY_PAIRED, true),              // without a link yet it leads to the pairing window
+    row(WAY_PLAIN, cable),
+  ];
+}
+
 /** adb'nin hat durumu → arayüz durumu. Bilinmeyen değer "offline" sayılır (kullanılamaz). */
 const ADB_STATE = { device: 'device', unauthorized: 'unauthorized', offline: 'offline', 'no permissions': 'no-permission' };
 
@@ -154,12 +189,18 @@ export function primaryAction(group) {
 }
 
 /**
- * Etkin cihazın hat seçici durumu: her hat için { available, reason } — reason: 'busy' | 'needs-cable' | 'unauthorized'.
+ * Etkin cihazın hat seçici durumu: her hat için { available, reason } — reason: 'busy' | 'needs-cable' | 'unauthorized' | 'no-wifi-way'.
  * Wi-Fi her zaman denenebilir (USB'den `adb tcpip`); USB yalnız AYNI telefonun kullanılabilir USB hattı varken.
  */
 export function linkChoices(group) {
   if (!group?.active) return null;
-  const busy = group.status !== 'connected' && group.status !== 'weak';
+  // A lost link is no work in progress: the other one is then the way out. `adb tcpip` needs a live cable, so Wi-Fi has to be
+  // there already, or the phone answers where it was the last time (`viaKnown`).
+  const lost = group.status === 'reconnecting';
+  const busy = !lost && group.status !== 'connected' && group.status !== 'weak';
+  const open = usable(group.wifiLink);
+  const viaKnown = lost && !open && knownAddress(group.known) !== null;
+  const wifiReason = busy ? 'busy' : lost && !open && !viaKnown ? 'no-wifi-way' : null;
   const current = group.activeLink?.transport || LINK_USB;
   const usb = group.usbLink;
   const usbReason = usable(usb) ? null : usb?.state === 'unauthorized' ? 'unauthorized' : 'needs-cable';
@@ -167,7 +208,7 @@ export function linkChoices(group) {
     current,
     [LINK_USB]: current === LINK_USB ? { available: true, reason: null } : { available: !busy && !usbReason, reason: busy ? 'busy' : usbReason },
     // `opens5555`: with no Wi-Fi link open yet the switch runs `adb tcpip` — the password-less mode the interface warns about.
-    [LINK_WIFI]: current === LINK_WIFI ? { available: true, reason: null } : { available: !busy, reason: busy ? 'busy' : null, opens5555: group.wifiLink?.state !== 'device' },
+    [LINK_WIFI]: current === LINK_WIFI ? { available: true, reason: null } : { available: !wifiReason, reason: wifiReason, viaKnown, opens5555: !open && !viaKnown },
   };
 }
 
@@ -194,7 +235,7 @@ export function deviceMenu(group, { busy = false } = {}) {
   if (group.known) items.push({ id: 'rename' });
   const serial = group.activeLink?.serial || group.usbLink?.serial || null;
   if (serial && !serial.includes(':')) items.push({ id: 'copy-serial' });
-  const ip = group.wifiLink?.ip || group.known?.discovered_ip || group.known?.last_known_ip || null;
+  const ip = (wayOf(group.wifiLink) === WAY_APP ? null : group.wifiLink?.ip) || group.known?.discovered_ip || group.known?.last_known_ip || null;
   if (ip) items.push({ id: 'copy-ip', value: ip });
   if (group.known) {
     sep();
