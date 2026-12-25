@@ -64,3 +64,12 @@ view.md
 !/CODE_OF_CONDUCT.md
 !/SECURITY.md
 !/THIRD_PARTY_NOTICES.md
+
+# Phone app: `expo prebuild` writes the Android project, the APK and its signing key stay on the maintainer's PC
+mobile/android/
+mobile/ios/
+mobile/.expo/
+mobile/**/build/
+backend/vendor/*.apk
+*.keystore
+*.jks

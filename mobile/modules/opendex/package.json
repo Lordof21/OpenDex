@@ -1,0 +1,14 @@
+{
+  "name": "opendex-native",
+  "version": "1.0.0",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "codegenConfig": {
+    "name": "OpenDexSpec",
+    "type": "all",
+    "jsSrcsDir": "../../src/native",
+    "android": {
+      "javaPackageName": "com.opendex.phone.spec"
+    }
+  }
+}

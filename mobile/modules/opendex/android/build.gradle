@@ -1,0 +1,34 @@
+apply plugin: 'com.android.library'
+apply plugin: 'com.facebook.react'
+
+def rootNumber = { name, fallback -> rootProject.ext.has(name) ? rootProject.ext.get(name) : fallback }
+
+android {
+  // The app itself owns com.opendex.phone, and two modules may not share a namespace.
+  namespace 'com.opendex.phone.lib'
+  compileSdk rootNumber('compileSdkVersion', 37)
+
+  defaultConfig {
+    minSdk rootNumber('minSdkVersion', 29)
+  }
+
+  compileOptions {
+    sourceCompatibility JavaVersion.VERSION_17
+    targetCompatibility JavaVersion.VERSION_17
+  }
+
+  testOptions {
+    unitTests.all {
+      // The tests read docs/phone_app_vectors.json, the examples that the PC's tests read too.
+      systemProperty 'opendex.docs', rootProject.file('../../docs').canonicalPath
+    }
+  }
+}
+
+dependencies {
+  implementation 'com.facebook.react:react-android'
+
+  testImplementation 'junit:junit:4.13.2'
+  // android.jar holds only stubs of org.json.
+  testImplementation 'org.json:json:20261213'
+}

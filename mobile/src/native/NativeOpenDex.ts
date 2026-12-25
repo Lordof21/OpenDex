@@ -1,0 +1,17 @@
+import type { CodegenTypes, TurboModule } from 'react-native';
+import { TurboModuleRegistry } from 'react-native';
+
+/**
+ * Codegen turns this into the Java class that OpenDexModule extends.
+ * Structured values cross as JSON text: the PC's messages already are, and a second mapping would only drift.
+ */
+export interface Spec extends TurboModule {
+  snapshot(): string;
+  send(type: string, json: string): void;
+  setMode(json: string): void;
+
+  readonly onLink: CodegenTypes.EventEmitter<string>;
+  readonly onMessage: CodegenTypes.EventEmitter<string>;
+}
+
+export default TurboModuleRegistry.getEnforcing<Spec>('OpenDex');

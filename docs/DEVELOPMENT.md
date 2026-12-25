@@ -11,11 +11,16 @@ backend/        Python 3.11+ — FastAPI app, the part that talks to adb / scrcp
   java/           the on-phone helper ("daemon", opendex-tools.jar) — Java sources, build script, JVM tests
   scrcpy/         the four patches OpenDeX applies to scrcpy-server v4.1, and the script that builds it
   vendor/         what the backend pushes to the phone: scrcpy-server (upstream + patched), opendex-tools.jar
-  tests/          pytest — the backend's contract and behaviour
+  opendex_remote/ the process the phone app talks to: mouse, keyboard, window pictures (Windows only, Python 3.12)
+  tests/          pytest — the backend's contract and behaviour; tests/remote/ covers opendex_remote
 frontend/       React 18 + Vite + Tailwind + Zustand — the desktop UI
   src/            desktop/ window/ taskbar/ files/ updates/ media/ settings/ notifications/ telemetry/ wireless/ state/ ui/ …
   src-tauri/      Tauri 2 shell (Rust): one native window, tray, the backend as a sidecar
   tests/          Vitest (jsdom)
+mobile/         the optional Android app: touchpad, keyboard and PC screen on the phone — [its README](../mobile/README.md)
+  src/            React Native screens and state (TypeScript); src/native/ is what Java sees
+  modules/opendex/  the native library (Java): connection, touch surface, video, files
+  tests/          Jest; the JVM tests are under modules/opendex/android/src/test/
 docs/           this documentation — hand-written pages plus generated ones (see below)
 scripts/        docgen.py, export_openapi.py, build_release.py, third-party-notices tooling, Windows helper scripts
 tools/          screenshots/ (documentation images) and the visual-verification harnesses used while building features
@@ -34,6 +39,7 @@ How the pieces fit together: [ARCHITECTURE.md](ARCHITECTURE.md).
 | Rust + Tauri CLI | **Only** for the native window (`npm run tauri dev`) — [Tauri prerequisites](https://tauri.app/start/prerequisites/) |
 | JDK 17+ | **Only** to run the daemon's JVM tests (they are skipped without one) |
 | Android SDK + a JDK | **Only** to rebuild `opendex-tools.jar` or the patched scrcpy-server |
+| Node.js 22.13+, JDK 21, Android SDK 37 | **Only** for the phone app in `mobile/` |
 
 ## Run it
 
@@ -75,6 +81,19 @@ The whole test suite and the screenshot tool run with no phone ([TESTING.md](TES
 `tools/screenshots/run.sh` (images) or serve the frontend and point it at
 [`tools/screenshots/mock/backend.cjs`](../tools/screenshots/mock/backend.cjs)'s world.
 
+### Phone app
+
+```bash
+cd mobile
+npm ci
+export OPENDEX_VARIANT=dev                          # PowerShell: $env:OPENDEX_VARIANT = "dev"
+npm run prebuild && npm run android                 # builds and opens "OpenDeX Dev" on the phone
+```
+
+Set `OPENDEX_ADB_PATH` to the Android SDK's own `platform-tools/adb` first and restart OpenDeX: Expo uses that one, and two adb versions
+stop each other's server. `mobile/android/` is generated — native code goes to `mobile/modules/opendex/`. Details:
+[mobile/README.md](../mobile/README.md).
+
 ### Docker (UI + API only)
 
 `docker compose up --build` starts the API and the UI behind nginx on loopback (`127.0.0.1:8710`, `127.0.0.1:80`). **It cannot drive a
@@ -95,6 +114,11 @@ cd frontend
 npm test                                 # vitest, ≈ 1700 tests
 npm run build                            # production bundle (minified; see BUILD_AND_RELEASE.md for the optional obfuscation)
 
+# phone app
+cd mobile
+npm run typecheck && npm test
+npm run test:java                        # JVM tests of the native library, after npm run prebuild
+
 # documentation (from the repository root)
 python scripts/docgen.py                 # regenerate API reference, configuration reference, protocol blocks
 python scripts/docgen.py --check         # what CI / the test suite runs
@@ -109,6 +133,7 @@ tools/screenshots/run.sh                 # regenerate docs/images
 | `docs/CONFIGURATION.md` | `backend/app/config.py` (the comment above each setting is its description) | same |
 | generated blocks in `docs/API.md`, `docs/DAEMON_PROTOCOL.md` | `websockets.py`, `events.py`, `OpenDexDaemon.java`, `CommandRouter.java`, `FsWire.java` | same |
 | `docs/images/*.webp` | the real UI against sample data | `tools/screenshots/run.sh` |
+| `mobile/android/` (not committed) | `mobile/app.config.ts`, `mobile/modules/opendex/` | `npm run prebuild` in `mobile/` |
 | `backend/vendor/opendex-tools.jar` | `backend/java/src` | `python backend/java/build.py` (Windows + Android SDK, below) |
 
 `backend/tests/test_docs_generated.py` and `test_openapi_snapshot.py` fail with the command to run when a generated file is stale — so
