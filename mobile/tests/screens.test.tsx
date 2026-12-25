@@ -1,8 +1,8 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { Dimensions, View } from 'react-native';
+import { View } from 'react-native';
+import { initialWindowMetrics } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { fireGestureHandler, getByGestureTestId } from 'react-native-gesture-handler/jest-utils';
-import { useSharedValue } from 'react-native-reanimated';
 import type { DevretItem, LinkInfo, PcState, PcWindow, Source } from '../src/protocol';
 
 const mockStored = new Map<string, string>();
@@ -45,6 +45,11 @@ jest.mock('react-native-reanimated', () => {
     useEvent: (handler: (event: object) => void) => (event: { nativeEvent: object }) => handler(event.nativeEvent),
   };
 });
+const mockCamera = { granted: true, canAskAgain: true, ask: jest.fn() };
+jest.mock('expo-camera', () => {
+  const { View } = jest.requireActual('react-native');
+  return { CameraView: View, useCameraPermissions: () => [mockCamera, mockCamera.ask] };
+});
 /** Whoever asked last is asked first, until one says that it has done something. */
 const mockBacks: (() => boolean)[] = [];
 jest.mock('react-native/Libraries/Utilities/BackHandler', () => ({
@@ -62,10 +67,12 @@ const mockNative = {
   send: jest.fn(),
   copy: jest.fn(),
   addTile: jest.fn(),
+  addShortcut: jest.fn(),
   setMode: jest.fn(),
   setVolumeTarget: jest.fn(),
   usePc: jest.fn(),
   openSettings: jest.fn(),
+  setLanguage: jest.fn(),
   leavePairing: jest.fn(),
   wake: jest.fn(async () => undefined),
   request: jest.fn(async (_type: string, _json: string) => '{}'),
@@ -80,13 +87,15 @@ jest.mock('../src/native/NativeOpenDex', () => ({
     usePc: (id: string) => mockNative.usePc(id),
     openSettings: (page: string) => mockNative.openSettings(page),
     leavePairing: () => mockNative.leavePairing(),
+    setLanguage: (tag: string) => mockNative.setLanguage(tag),
     wake: () => mockNative.wake(),
     request: (type: string, json: string) => mockNative.request(type, json),
     forgetPc: (id: string) => mockNative.forgetPc(id),
     pairFromLink: (url: string) => mockNative.pairFromLink(url),
-    snapshot: () => JSON.stringify({ screen: { xdpi: 400, ydpi: 400 }, app: { version: 1, sdk: 36, brand: 'POCO', model: 'X7' }, link: null, state: null, pictures: {}, locked: false, motion: { count: 12, p50: 100, p95: 2_500 } }),
+    snapshot: () => JSON.stringify({ screen: { xdpi: 400, ydpi: 400 }, app: { version: 1, sdk: 36, brand: 'POCO', model: 'X7', off_home: true }, link: null, state: null, pictures: {}, locked: false, motion: { count: 12, p50: 100, p95: 2_500 } }),
     setMode: (json: string) => mockNative.setMode(JSON.parse(json)),
     addTile: () => mockNative.addTile(),
+    addShortcut: () => mockNative.addShortcut(),
     haptic: jest.fn(),
     setVolumeTarget: (json: string) => mockNative.setVolumeTarget(json),
     onVolume: () => ({ remove: jest.fn() }),
@@ -116,8 +125,10 @@ jest.mock('../src/native/ScreenViewNativeComponent', () => {
 import App from '../src/App';
 import { contextButtons } from '../src/components/ContextStrip';
 import { TabBar } from '../src/components/TabBar';
+import { itemAt } from '../src/components/TabPeek';
 import { applyCaret, applyPower, useLink } from '../src/state/link';
-import { applyKey, applySources, closeQuick, openQuick, setQuick, useMedia } from '../src/state/media';
+import { applyKey, applySources, closeQuick, openQuick, setQuick, showList, useMedia } from '../src/state/media';
+import { useChosen } from '../src/state/language';
 import { applyDigits, onPairUrl, stopPairing } from '../src/state/pairing';
 import { useFiles, type Sent } from '../src/state/files';
 import { usePcStore } from '../src/state/pc';
@@ -125,7 +136,7 @@ import { setSetting, START, useSettings } from '../src/state/settings';
 import { setTab } from '../src/state/tab';
 import { timesOf, useTips } from '../src/state/tips';
 import { applyViewClosed, applyViewOpened, closeView, hydrateViews } from '../src/state/view';
-import { colors } from '../src/theme';
+import { colors, settle } from '../src/theme';
 
 const PC = { id: '0123456789abcdef', name: 'Desk', version: '0.9.5', endpoint: '' };
 const KNOWN = { id: PC.id, name: 'Desk', wired: true, valid: true };
@@ -241,10 +252,9 @@ test('the sheet explains, and names the line and the delay', async () => {
   await connect({ line: 'wifi', rtt: 7 }, { ...STATE, lock: 'locked' });
   await fireEvent.press(screen.getByText('PC kilitli'));
   expect(screen.getByText(/Kilidi PC'de aç/)).toBeTruthy();
-  expect(screen.getByText('Yerel ağ')).toBeTruthy();
-  expect(screen.getByText('Gecikme 7 ms')).toBeTruthy();
+  expect(screen.getByText('Yerel ağ · Gecikme 7 ms')).toBeTruthy();
   await press('Kapat');
-  expect(screen.queryByText('Yerel ağ')).toBeNull();
+  expect(screen.queryByText(/Yerel ağ/)).toBeNull();
 });
 
 test('a countdown turns the row into the way back', async () => {
@@ -293,11 +303,68 @@ test('another PC is chosen with a touch, and forgotten only after a question', a
 
 const LINK = 'opendex://pair?d=abcdefghijklmnop';
 
+test('the app reads the code itself, and the same one again when the first try failed', async () => {
+  await connect({ link: 'UNPAIRED', pc: null, pcs: [] }, null);
+  const see = (data: string) => fireEvent(screen.getByTestId('camera'), 'barcodeScanned', { data });
+  await press('Kodu okut');
+  await see('WIFI:T:ADB;S:studio-x;P:123;;');
+  expect(screen.getByText(/başka bir kod/)).toBeTruthy();
+  expect(mockNative.pairFromLink).not.toHaveBeenCalled();
+  await back();
+  expect(screen.queryByTestId('camera')).toBeNull();
+  for (const times of [1, 2]) {
+    await press('Kodu okut');
+    await see(LINK);
+    expect(mockNative.pairFromLink).toHaveBeenCalledTimes(times);
+    expect(screen.queryByTestId('camera')).toBeNull();
+    await act(() => stopPairing());
+  }
+});
+
+test('without the camera it says what it is for and asks', async () => {
+  await connect({ link: 'UNPAIRED', pc: null, pcs: [] }, null);
+  mockCamera.granted = false;
+  await press('Kodu okut');
+  expect(screen.queryByTestId('camera')).toBeNull();
+  await press('Kameraya izin ver');
+  expect(mockCamera.ask).toHaveBeenCalled();
+  mockCamera.granted = true;
+});
+
 test('without a PC both ways are explained', async () => {
   await connect({ link: 'UNPAIRED', pc: null, pcs: [] }, null);
-  expect(screen.getByText('USB ile')).toBeTruthy();
-  expect(screen.getByText('Kablosuz')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Kodu okut' })).toBeTruthy();
+  expect(screen.queryByText(/USB kablosuyla/)).toBeNull();
+  await fireEvent.press(screen.getByRole('radio', { name: 'USB ile' }));
+  expect(screen.getByText(/USB kablosuyla/)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Kodu okut' })).toBeNull();
   expect(screen.queryByTestId('pad')).toBeNull();
+});
+
+test('the first screen puts OpenDeX on the home screen, and says why it may not be there', async () => {
+  await connect({ link: 'UNPAIRED', pc: null, pcs: [] }, null);
+  await fireEvent.press(screen.getByText('Ana ekrana ekle'));
+  expect(mockNative.addShortcut).toHaveBeenCalledTimes(1);
+  expect(screen.getByText(/Ana ekran kısayolları/)).toBeTruthy();
+});
+
+test('the language is chosen before anything else, and Android keeps it', async () => {
+  await connect({ link: 'UNPAIRED', pc: null, pcs: [] }, null);
+  await press('Dil: Türkçe');
+  expect(screen.getByRole('radio', { name: 'Türkçe' }).props.accessibilityState.checked).toBe(true);
+  await fireEvent.press(screen.getByRole('radio', { name: 'Deutsch' }));
+  expect(mockNative.setLanguage).toHaveBeenLastCalledWith('de');
+  await press('Dil: Türkçe');
+  await press('Telefonun dili');
+  expect(mockNative.setLanguage).toHaveBeenLastCalledWith('');
+});
+
+test('an Android without a language for each app leaves it to us', async () => {
+  await connect({ link: 'UNPAIRED', pc: null, pcs: [] }, null);
+  await act(() => useChosen.setState({ language: 'en' }));
+  expect(screen.getByText('Connect this phone to your PC')).toBeTruthy();
+  await act(() => useChosen.setState({ language: null }));
+  expect(screen.getByText("Telefonunu PC'ne bağla")).toBeTruthy();
 });
 
 test('the digits are shown until the PC has agreed', async () => {
@@ -306,7 +373,7 @@ test('the digits are shown until the PC has agreed', async () => {
   await act(async () => void onPairUrl(LINK));
   expect(screen.getByText('PC\'ye ulaşılıyor')).toBeTruthy();
   await act(() => applyDigits('0482'));
-  expect(screen.getByText('0482')).toBeTruthy();
+  expect(screen.getByLabelText('0 4 8 2')).toBeTruthy();
   await act(async () => agree());
   expect(screen.getByTestId('pad')).toBeTruthy();
 });
@@ -318,6 +385,9 @@ test('a used link is not taken again, a new one ends the old one', async () => {
   mockNative.pairFromLink.mockRejectedValueOnce(Object.assign(new Error('no'), { code: 'pair_closed' }));
   await act(async () => void onPairUrl(`${LINK}q`));
   expect(screen.getByText('Eşleme süresi doldu')).toBeTruthy();
+  await press('Yeniden okut');
+  expect(screen.getByTestId('camera')).toBeTruthy();
+  await back();
   await press('Kapat');
   expect(screen.getByTestId('pad')).toBeTruthy();
 });
@@ -600,7 +670,8 @@ async function adjust(...items: Source[]) {
 
 test('the button opens it with the volume of the PC, and Done closes it', async () => {
   await adjust();
-  expect(target()).toMatchObject({ kind: 'volume', src: 'pc:main', level: 40, source: 0, count: 1 });
+  expect(target()).toMatchObject({ kind: 'volume', src: 'pc:main', level: 40, source: 0 });
+  expect(target()).not.toHaveProperty('rows');       // nothing to choose from
   expect(screen.getByText('PC sesi')).toBeTruthy();
   expect(screen.queryByRole('radio', { name: 'Video' })).toBeNull();
   await press('Bitti');
@@ -616,7 +687,7 @@ test('it closes 8 seconds after the last touch, and not while a finger or the li
   expect(target()).not.toBeNull();
   await fingers('nothing');
   await seconds(7.9);
-  await fireEvent.press(screen.getByRole('button', { name: 'PC sesi' }));
+  await act(() => showList(true));
   await seconds(30);
   expect(target()).not.toBeNull();
   await press('Kapat');
@@ -626,15 +697,16 @@ test('it closes 8 seconds after the last touch, and not while a finger or the li
   expect(target()).toBeNull();
 });
 
-test('a tap closes it once something was adjusted', async () => {
+test('a tap or a swipe from the side closes it', async () => {
   await adjust();
-  const tap = () => fireEvent(screen.getByTestId('pad'), 'padGesture', { nativeEvent: { name: 'tap' } });
-  await tap();
-  expect(target()).not.toBeNull();
+  const gesture = (name: string) => fireEvent(screen.getByTestId('pad'), 'padGesture', { nativeEvent: { name } });
+  await gesture('adjust_back');
+  expect(target()).toBeNull();
+  await act(() => openQuick());
   await fingers('start');
   await fingers('end', { value: 52 });
   expect(target()).toMatchObject({ level: 52 });
-  await tap();
+  await gesture('adjust_tap');
   expect(target()).toBeNull();
 });
 
@@ -684,12 +756,22 @@ test('the three buttons are for the video also while the volume is chosen', asyn
 
 test('another source is picked with a finger or from the list, and the volume keys follow', async () => {
   await adjust(CHROME, RADIO);
-  expect(target()).toMatchObject({ source: 0, count: 3 });
+  expect(target()).toMatchObject({ source: 0 });
+  const { left, right, at } = target()!.rows;
+  expect(at).toHaveLength(6);
+  expect(at[1] - at[0]).toBeGreaterThan(at[3] - at[2]);      // the chosen one is the largest
+  expect(right).toBeGreaterThan(left);
+  await fingers('source_open');
+  expect(screen.getByText("Radyo, PC'deki sesi")).toBeTruthy();
   await fingers('source', { source: 1 });
+  expect(target()).toMatchObject({ src: 'pc:main' });
+  await fingers('source_cancel', { source: 1 });
+  expect(target()).toMatchObject({ src: 'pc:main' });
+  await fingers('source_open');
+  await fingers('source_end', { source: 1 });
   expect(target()).toMatchObject({ src: CHROME.id, level: 70, source: 1 });
   expect(mockNative.setVolumeTarget).toHaveBeenLastCalledWith(JSON.stringify({ src: CHROME.id, level: 70 }));
-  await press('Chrome');
-  await fireEvent.press(screen.getByRole('radio', { name: /Radyo/ }));
+  await fingers('source_tap', { source: 2 });
   expect(target()).toMatchObject({ src: RADIO.id, level: 30, source: 2 });
   await press('Bitti');
   expect(mockNative.setVolumeTarget).toHaveBeenLastCalledWith(JSON.stringify({ src: 'pc:main', level: 40 }));
@@ -808,8 +890,9 @@ test('an app of the phone goes there from its window', async () => {
 
 /** A touch on the card, the layout of the glass, and the PC's answer. */
 const openNotes = async (view: number, title = 'Notes, Notepad') => {
-  mockNative.request.mockImplementationOnce(async () => {
-    applyViewOpened({ view, w: 1080, h: 2400, context: 'other', input: 'touch', resizable: true, secure: false });
+  mockNative.request.mockImplementationOnce(async (_type: string, json: string) => {
+    const input = JSON.parse(json).mobile ? 'touch' : 'mouse';
+    applyViewOpened({ view, w: 1080, h: 2400, context: 'other', input, resizable: true, secure: false });
     return JSON.stringify({ ok: true, data: { view } });
   });
   await press(title);
@@ -821,17 +904,18 @@ test('a touch on a window opens it, and back closes it', async () => {
   await showWindows([WHOLE, NOTES]);
   await openNotes(7);
   expect(mockNative.request).toHaveBeenLastCalledWith('view.open', expect.stringContaining('"id":"w1a"'));
-  expect(mockNative.setMode).toHaveBeenLastCalledWith({ immersive: true, awake: true });
+  expect(mockNative.setMode).toHaveBeenLastCalledWith({ immersive: true, awake: true, back: true });
   expect(mockNative.send).toHaveBeenCalledWith('surface', { name: 'view' });
-  expect(screen.getByTestId('live').props).toMatchObject({ view: 7, input: 'touch', enabled: true });
+  expect(screen.getByTestId('live').props).toMatchObject({ view: 7, input: 'mouse', enabled: true });
   expect(screen.queryByText('Desk')).toBeNull();          // all is well, so the pill leaves the picture alone
 
   mockNative.send.mockClear();
   await back();
   expect(screen.queryByTestId('live')).toBeNull();
   expect(mockNative.send).toHaveBeenCalledWith('view.close', { view: 7 });
+  await act(() => jest.advanceTimersByTime(500));
   expect(mockNative.send).toHaveBeenCalledWith('win.list', expect.anything());
-  expect(mockNative.setMode).toHaveBeenLastCalledWith({ immersive: false, awake: false });
+  expect(mockNative.setMode).toHaveBeenLastCalledWith({ immersive: false, awake: false, back: false });
 });
 
 test('a picture ends when the user goes to another screen, and when its window is closed on the PC', async () => {
@@ -863,10 +947,10 @@ test('the strip changes how the window is looked at, and what a finger is', asyn
   await openNotes(7);
   mockNative.send.mockClear();
   await fireEvent.press(screen.getByRole('switch', { name: 'Mobil' }));
-  expect(mockNative.send).toHaveBeenLastCalledWith('view.set', { view: 7, mobile: false, input: 'mouse' });
+  expect(mockNative.send).toHaveBeenLastCalledWith('view.set', { view: 7, mobile: true, input: 'touch' });
   await fireEvent.press(screen.getByRole('switch', { name: 'Parmak dokunma olarak çalışsın' }));
-  expect(mockNative.send).toHaveBeenLastCalledWith('view.set', { view: 7, mobile: false, input: 'touch' });
-  expect(screen.getByTestId('live').props.input).toBe('touch');
+  expect(mockNative.send).toHaveBeenLastCalledWith('view.set', { view: 7, mobile: true, input: 'mouse' });
+  expect(screen.getByTestId('live').props.input).toBe('mouse');
   await press('Çevir');
   expect(mockNative.setMode).toHaveBeenLastCalledWith({ orientation: 'landscape' });
   await back();
@@ -901,6 +985,7 @@ test('the sound is turned with two fingers also over a picture that takes touche
   await showWindows([WHOLE, NOTES]);
   await hearLevel(40);
   await openNotes(7);
+  await fireEvent.press(screen.getByRole('switch', { name: 'Mobil' }));
   expect(screen.getByTestId('live').props).toMatchObject({ input: 'touch', adjust: '' });
   await press('Ses');
   expect(screen.getByTestId('live').props).toMatchObject({ input: 'mouse', adjust: expect.stringContaining('"volume"') });
@@ -927,6 +1012,7 @@ test('behind the lock of the PC the list stays, and nothing in it can be touched
   await press('Notepad: seçenekler');
   expect(usePcStore.getState().picked).toBeNull();
   await connect({}, ON);
+  await act(() => jest.advanceTimersByTime(500));
   expect(mockNative.send).toHaveBeenCalledWith('win.list', expect.anything());
 });
 
@@ -961,22 +1047,29 @@ const TABS = [
   { tab: 'devret', name: 'sheet.settings', icon: Sign },
 ] as const;
 
-function Bar({ compact, onChange }: { compact: boolean; onChange: (tab: string) => void }) {
+type Peek = Parameters<typeof TabBar>[0]['peek'];
+function Bar({ compact, onChange, peek }: { compact: boolean; onChange: (tab: string) => void; peek?: Peek }) {
   return (
     <GestureHandlerRootView>
-      <TabBar tabs={TABS} tab="pad" compact={compact} mirrored={false} dot="devret" onChange={onChange} slide={useSharedValue(0)} />
+      <TabBar tabs={TABS} tab="pad" compact={compact} mirrored={false} dot="devret" onChange={onChange} peek={peek} />
     </GestureHandlerRootView>
   );
 }
 
 /** The middle of the cell with this number, in a bar that stands in the middle of the screen. */
-const cell = (index: number) => Dimensions.get('window').width / 2 + (index - 1) * 84;
+const cell = (index: number) => initialWindowMetrics!.frame.width / 2 + (index - 1) * 84;
 const slideTo = (index: number, up = 0) =>
-  act(() => fireGestureHandler(getByGestureTestId('tabs.hold'), [
+  act(() => fireGestureHandler(getByGestureTestId('tabs.drag'), [
     { absoluteX: cell(0) },
     { absoluteX: cell(index), translationX: 84 * index, translationY: -up },
     { absoluteX: cell(index), translationX: 84 * index, translationY: -up },
   ]));
+
+test('what a gesture calls on the UI thread may run there', () => {
+  // Jest has one thread and would not notice; on a phone the app closes at the first touch of the tab bar.
+  expect(settle(0.24)).toEqual({ duration: 240, dampingRatio: 1 });
+  expect(settle).toHaveProperty('__workletHash');
+});
 
 test('a tab is chosen with a touch, or by sliding to it', async () => {
   const onChange = jest.fn();
@@ -996,17 +1089,40 @@ test('a slide is given up by going away from the bar, and a rest chooses nothing
   expect(onChange).not.toHaveBeenCalled();
 });
 
+test('a held tab shows what is behind it, and one of that is a touch or a slide away', async () => {
+  const [onChange, onPress] = [jest.fn(), jest.fn()];
+  const items = ['Notes', 'Film'].map((title) => ({ key: title, title, lead: null, onPress: () => onPress(title) }));
+  await render(<Bar compact={false} onChange={onChange} peek={(tab) => (tab === 'pc' ? items : null)} />);
+  const hold = (index: number, ...more: object[]) => act(() => fireGestureHandler(getByGestureTestId('tabs.hold'), [
+    { absoluteX: cell(index), absoluteY: 0, translationX: 0, translationY: 0 }, ...more,
+  ]));
+  await hold(0);
+  expect(screen.queryByTestId('peek')).toBeNull();         // nothing is behind it
+  await hold(1);
+  await fireEvent.press(screen.getByText('Film'));
+  expect(onPress).toHaveBeenLastCalledWith('Film');
+  await act(() => jest.advanceTimersByTime(1_000));
+  expect(screen.queryByTestId('peek')).toBeNull();
+  await hold(1);
+  await fireEvent.press(screen.getByRole('button', { name: 'Kapat' }));
+  await act(() => jest.advanceTimersByTime(1_000));
+  expect(screen.queryByTestId('peek')).toBeNull();
+  expect(onChange).not.toHaveBeenCalled();
+});
+
+test('which of the things over the bar is under the finger', () => {
+  expect([-5, 0, 57, 58, 200].map((above) => itemAt(above, 3))).toEqual([-1, 0, 0, 1, -1]);
+});
+
 test('the small one opens for a moment', async () => {
   const onChange = jest.fn();
   await render(<Bar compact onChange={onChange} />);
-  expect(screen.queryByText('Pad')).toBeNull();
   expect(screen.getByTestId('dot.pad')).toBeTruthy();       // there is only this one to carry the news
   await act(() => fireGestureHandler(getByGestureTestId('tabs.touch'), [{ x: 20 }]));
   expect(screen.queryByTestId('dot.pad')).toBeNull();
   expect(screen.getByTestId('dot.devret')).toBeTruthy();
-  expect(screen.getByText('Pad')).toBeTruthy();
   await act(() => jest.advanceTimersByTime(4_000));
-  expect(screen.queryByText('Pad')).toBeNull();
+  expect(screen.getByTestId('dot.pad')).toBeTruthy();
   expect(onChange).not.toHaveBeenCalled();
   await fireEvent(screen.getByRole('tab', { name: 'Durum' }), 'accessibilityAction', { nativeEvent: { actionName: 'activate' } });
   expect(onChange).toHaveBeenCalledWith('pc');

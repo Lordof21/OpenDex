@@ -1,12 +1,14 @@
 package com.opendex.phone;
 
 import android.app.Activity;
+import android.app.LocaleManager;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
 import android.os.Build;
 import android.os.Handler;
+import android.os.LocaleList;
 import android.os.Looper;
 import android.provider.Settings;
 import android.util.DisplayMetrics;
@@ -27,6 +29,7 @@ import com.opendex.phone.pad.Haptics;
 import com.opendex.phone.pad.PadInput;
 import com.opendex.phone.screen.VideoDecoder;
 import com.opendex.phone.spec.NativeOpenDexSpec;
+import com.opendex.phone.system.HomeShortcut;
 import com.opendex.phone.system.PadTileService;
 import com.opendex.phone.system.WindowModes;
 import com.opendex.phone.system.WindowTap;
@@ -110,7 +113,7 @@ final class OpenDexModule extends NativeOpenDexSpec implements LifecycleEventLis
                     .put("ydpi", PadInput.dpi(metrics.ydpi, metrics.densityDpi)))
                 .put("app", new JSONObject()
                     .put("version", link.version()).put("sdk", Build.VERSION.SDK_INT).put("brand", Build.BRAND)
-                    .put("model", Build.MODEL))
+                    .put("model", Build.MODEL).put("off_home", HomeShortcut.isMissing(getReactApplicationContext())))
                 .toString();
         } catch (JSONException impossible) {   // constant names, finite numbers
             throw new IllegalStateException(impossible);
@@ -206,6 +209,13 @@ final class OpenDexModule extends NativeOpenDexSpec implements LifecycleEventLis
     }
 
     @Override
+    public void setLanguage(String tag) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return;
+        getReactApplicationContext().getSystemService(LocaleManager.class)
+            .setApplicationLocales(LocaleList.forLanguageTags(tag));   // an empty text is an empty list
+    }
+
+    @Override
     public void setMode(String json) {
         ui.post(() -> {
             try {
@@ -219,6 +229,11 @@ final class OpenDexModule extends NativeOpenDexSpec implements LifecycleEventLis
     @Override
     public void addTile() {
         ui.post(() -> PadTileService.offer(getReactApplicationContext()));
+    }
+
+    @Override
+    public void addShortcut() {
+        ui.post(() -> HomeShortcut.offer(getReactApplicationContext()));
     }
 
     /** {@code retry} or {@code cancel}; {@code list} only asks for {@code onFiles}. */

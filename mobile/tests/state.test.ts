@@ -50,7 +50,7 @@ import { pickedWindow, pickWindow, usePcStore } from '../src/state/pc';
 import { hydrateSettings, setSetting, START, useSettings } from '../src/state/settings';
 import { hydrateTab, onPadUrl, setTab, shownTab, useTab } from '../src/state/tab';
 import {
-  askTileOnce, currentTip, endTips, hasEnded, hydrateTips, noteGesture, noteOpened, saveCounts, summaryText, timesOf, useTips,
+  askNoticesOnce, askTileOnce, currentTip, endTips, hasEnded, hydrateTips, noteGesture, noteOpened, saveCounts, summaryText, timesOf, useTips,
 } from '../src/state/tips';
 
 const STATE: PcState = {
@@ -177,6 +177,16 @@ test('the tile is offered once, from the second opening on', () => {
   expect(ask).toHaveBeenCalledTimes(1);
   hydrateTips();
   askTileOnce(ask);
+  expect(ask).toHaveBeenCalledTimes(1);
+});
+
+test('the question about notices comes once', () => {
+  hydrateTips();
+  const ask = jest.fn();
+  askNoticesOnce(ask);
+  askNoticesOnce(ask);
+  hydrateTips();
+  askNoticesOnce(ask);
   expect(ask).toHaveBeenCalledTimes(1);
 });
 

@@ -1,4 +1,4 @@
-import { getLocales, useLocales, type Locale } from 'expo-localization';
+import { getLocales, type Locale } from 'expo-localization';
 import i18next from 'i18next';
 import type tr from './locales/tr.json';
 
@@ -32,7 +32,7 @@ export const LANGUAGES: Record<string, () => Texts> = {
 };
 
 /** The desktop's rule: the exact language, then its family, then English. */
-function pickLanguage(locales: readonly Locale[]): string {
+export function pickLanguage(locales: readonly Locale[]): string {
   const codes = Object.keys(LANGUAGES);
   for (const tag of locales.map((one) => one.languageTag.toLowerCase())) {
     // Chinese goes by its script, which the country does not always tell.
@@ -46,24 +46,19 @@ function pickLanguage(locales: readonly Locale[]): string {
   return 'en';
 }
 
-/** Before the first frame. The app does not ask for a language: Android has a setting for each app. */
+/** Before the first frame, and again when another one is wanted (state/language.ts). */
 export function initI18n(language = pickLanguage(getLocales())): void {
   void i18next.init({
     lng: language,
     resources: { [language]: { translation: LANGUAGES[language]!() } },
-    initImmediate: false,
+    initAsync: false,
     keySeparator: false,
     nsSeparator: false,
     interpolation: { escapeValue: false },
   });
 }
 
-/** The one that Android wants now. Whoever draws with it as a `key` begins anew when the user has changed it there. */
-export function useLanguage(): string {
-  const language = pickLanguage(useLocales());
-  if (language !== i18next.language) initI18n(language);
-  return language;
-}
+export const shownLanguage = (): string => i18next.language;
 
 export function t(key: Key, values?: Record<string, string | number>): string {
   return i18next.t(key, values);

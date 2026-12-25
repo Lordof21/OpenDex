@@ -17,11 +17,14 @@ const become = (now: Pairing) => usePairing.setState({ now });
 
 let turn = 0;
 
-/** Android opens the app with such a link, and brings the same one again when the app returns from the list of recent apps. */
-export async function onPairUrl(url: string | null | undefined): Promise<void> {
+/**
+ * Android opens the app with such a link, and brings the same one again when the app returns from the list of recent
+ * apps. `isScanned`: the user has just read it with the app itself, so the same one again is meant.
+ */
+export async function onPairUrl(url: string | null | undefined, isScanned = false): Promise<void> {
   if (!url?.startsWith('opendex://pair')) return;
   const mark = url.slice(-12);              // enough to know it again, and nothing that could be used
-  if (Storage.getItemSync(KEY) === mark) return;
+  if (!isScanned && Storage.getItemSync(KEY) === mark) return;
   Storage.setItemSync(KEY, mark);
   const mine = ++turn;
   become({ step: 'asking', digits: null });
