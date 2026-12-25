@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  What the .msi does for the remote control process (remote\opendex-remote.exe). nsis/remote.nsh does the same for the setup .exe:
+  keep the two in step.
+  Tauri's bundler loads the two WiX extensions because it finds their namespaces here.
+-->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi"
+     xmlns:fire="http://schemas.microsoft.com/wix/FirewallExtension"
+     xmlns:util="http://schemas.microsoft.com/wix/UtilExtension">
+  <Fragment>
+    <DirectoryRef Id="INSTALLDIR">
+      <Component Id="RemoteFirewall" Guid="7C0E8D7B-7B0E-4E0C-9F57-3D1B4B2C6A11">
+        <!-- Phones come over the local network, one UDP port, never from a public network or from outside. Without these rules
+             Windows asks the user at the first start. A failure is no reason to stop: the cable works without them. -->
+        <fire:FirewallException Id="RemotePrivate" Name="OpenDeX Remote" Program="[INSTALLDIR]remote\opendex-remote.exe"
+                                Protocol="udp" Port="28120" Scope="localSubnet" Profile="private" IgnoreFailure="yes" />
+        <fire:FirewallException Id="RemoteDomain" Name="OpenDeX Remote (domain)" Program="[INSTALLDIR]remote\opendex-remote.exe"
+                                Protocol="udp" Port="28120" Scope="localSubnet" Profile="domain" IgnoreFailure="yes" />
+        <RegistryValue Root="HKLM" Key="Software\OpenDeX\Remote" Name="Firewall" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+    <!-- It outlives OpenDeX and holds its own files: asked to close before an update and before it is removed, ended after 5 s. -->
+    <util:CloseApplication Id="CloseRemote" Target="opendex-remote.exe" CloseMessage="yes" ElevatedCloseMessage="yes"
+                           Timeout="5" TerminateProcess="0" RebootPrompt="no" />
+  </Fragment>
+</Wix>

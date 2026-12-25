@@ -25,6 +25,9 @@ def pub(tmp_path, monkeypatch):
     (release / "opendex-backend.exe").write_bytes(b"sidecar")
     (release / "vendor" / "opendex-tools.jar").write_bytes(b"jar")
     (release / "vendor" / "scrcpy-server-v4.1-opendex").write_bytes(b"scrcpy")
+    (release / "remote" / "iroh").mkdir(parents=True)
+    (release / "remote" / "opendex-remote.exe").write_bytes(b"remote")
+    (release / "remote" / "iroh" / "iroh_ffi.dll").write_bytes(b"iroh")
     (release / "bundle" / "msi" / "OpenDeX_0.1.0_x64_tr-TR.msi").write_bytes(b"msi")
     legal = tmp_path / "repo"
     (legal / "LICENSES").mkdir(parents=True)
@@ -45,6 +48,7 @@ def test_publishes_zip_installer_and_checksums_of_this_build(pub):
         assert sorted(archive.namelist()) == [
             "OpenDeX/LICENSE", "OpenDeX/LICENSES/Apache-2.0.txt", "OpenDeX/THIRD_PARTY_NOTICES.md",
             "OpenDeX/opendex-backend.exe", "OpenDeX/opendex.exe",
+            "OpenDeX/remote/iroh/iroh_ffi.dll", "OpenDeX/remote/opendex-remote.exe",
             "OpenDeX/vendor/opendex-tools.jar", "OpenDeX/vendor/scrcpy-server-v4.1-opendex",
         ]
     assert (out / "OpenDeX_0.1.0_x64_tr-TR.msi").read_bytes() == b"msi"
@@ -84,6 +88,30 @@ def test_old_prebuilt_vendor_files_do_not_block_a_publish_but_a_stale_jar_does(p
     os.utime(pub.RELEASE_DIR / "vendor" / "opendex-tools.jar", (old, old))
     with pytest.raises(RuntimeError, match="opendex-tools.jar"):
         pub.publish(since=time.time() - 3600)
+
+
+def test_the_phone_app_may_be_old_but_has_to_be_the_described_one(pub):
+    import hashlib
+    import json
+    import os
+
+    apk = pub.RELEASE_DIR / "vendor" / "opendex-mobile.apk"
+    apk.write_bytes(b"signed")
+    apk.with_suffix(".json").write_text(json.dumps({"sha256": hashlib.sha256(b"signed").hexdigest()}), encoding="utf-8")
+    old = time.time() - 86400 * 30
+    os.utime(apk, (old, old))
+    pub.publish(since=time.time() - 3600)
+    with zipfile.ZipFile(pub.DOWNLOAD_DIR / "OpenDeX_0.1.0_windows-x64_portable.zip") as archive:
+        assert archive.read("OpenDeX/vendor/opendex-mobile.apk") == b"signed"
+    apk.write_bytes(b"another")
+    with pytest.raises(RuntimeError, match="opendex-mobile"):
+        pub.publish(since=time.time() - 3600)
+
+
+def test_a_package_without_the_remote_control_process_is_refused(pub):
+    (pub.RELEASE_DIR / "remote" / "opendex-remote.exe").unlink()
+    with pytest.raises(RuntimeError, match="opendex-remote.exe"):
+        pub.publish(since=0)
 
 
 @pytest.mark.parametrize("platform, names", [

@@ -2,7 +2,8 @@
 <!--
   The SignPath artifact configuration for OpenDeX (docs/CODE_SIGNING.md says where to paste it).
   The artifact is the zip that .github/workflows/release.yml uploads as "opendex-unsigned": the installer and the portable package.
-  The installer gets its own signature; the portable package keeps its zip and has the two executables inside it signed.
+  The installer gets its own signature; the portable package keeps its zip and has the three executables inside it signed.
+  vendor/opendex-mobile.apk is not among them: Android packages carry their own signature, made with the maintainer's key.
 -->
 <artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
   <zip-file>
@@ -20,6 +21,11 @@
         <pe-file path="opendex-backend.exe">
           <authenticode-sign />
         </pe-file>
+        <directory path="remote">
+          <pe-file path="opendex-remote.exe">
+            <authenticode-sign />
+          </pe-file>
+        </directory>
       </directory>
     </zip-file>
   </zip-file>

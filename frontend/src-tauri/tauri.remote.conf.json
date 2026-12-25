@@ -1,0 +1,17 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "resources": {
+      "../../backend/dist/opendex-remote/": "remote/"
+    },
+    "windows": {
+      "wix": {
+        "fragmentPaths": ["wix/remote.wxs"],
+        "componentRefs": ["RemoteFirewall"]
+      },
+      "nsis": {
+        "installerHooks": "nsis/remote.nsh"
+      }
+    }
+  }
+}

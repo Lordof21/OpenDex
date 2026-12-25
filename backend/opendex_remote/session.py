@@ -210,7 +210,7 @@ class Session:
 
     def _collect(self) -> dict[str, Any]:
         """Every field of the protocol's `state`."""
-        app = "ok"
+        app = "update" if self.app < self._remote.bundled else "ok"
         if self.proto != protocol.PROTO:
             app = "app_old" if self.proto < protocol.PROTO else "pc_old"
         control = "on" if self.phone.control else "off"

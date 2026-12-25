@@ -34,7 +34,43 @@ env:
   PYTHONIOENCODING: utf-8
 
 jobs:
+  # The phone app is built and signed on the maintainer's PC (scripts/build_mobile.py --upload): its key is not on GitHub. The .apk waits in
+  # a draft release; only what the committed backend/vendor/opendex-mobile.json describes goes on from here.
+  mobile-assets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write      # reading a draft release needs it; the job that runs the build does not get it
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Fetch the signed phone app and compare it
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          about=backend/vendor/opendex-mobile.json
+          tag="mobile-$(jq -r .version_code "$about")"
+          # A draft has no tag yet, so it is looked up by its name.
+          asset=$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+            --jq ".[] | select(.name == \"${tag}\") | .assets[] | select(.name == \"opendex-mobile.apk\") | .id" | head -n 1)
+          if [ -z "$asset" ]; then
+            echo "::error::No release named ${tag} holds opendex-mobile.apk. Run: python scripts/build_mobile.py --upload"
+            exit 1
+          fi
+          gh api -H "Accept: application/octet-stream" "repos/${GITHUB_REPOSITORY}/releases/assets/${asset}" > opendex-mobile.apk
+          echo "$(jq -r .sha256 "$about")  opendex-mobile.apk" | sha256sum --check
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: opendex-mobile
+          path: opendex-mobile.apk
+          if-no-files-found: error
+          retention-days: 14
+
   build:
+    needs: mobile-assets
     runs-on: windows-latest
     timeout-minutes: 120
     outputs:
@@ -75,10 +111,15 @@ jobs:
         working-directory: frontend
         run: npm ci
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: opendex-mobile
+          path: backend/vendor
+
       # No Android SDK on the runner: the phone helper is the committed backend/vendor/opendex-tools.jar (committed with every change
-      # under backend/java/). About 20 minutes: Nuitka compiles the backend to native code.
-      - name: Build (backend sidecar, interface, installer, portable package)
-        run: python -u scripts/build_release.py --skip-java
+      # under backend/java/). About 30 minutes: Nuitka compiles the backend and the remote control process to native code.
+      - name: Build (backend sidecar, remote control process, interface, installer, portable package)
+        run: python -u scripts/build_release.py --skip-java --skip-mobile
 
       - name: Smoke test the packaged backend
         shell: pwsh
@@ -102,6 +143,8 @@ jobs:
           } finally {
             taskkill /PID $p.Id /T /F | Out-Null
           }
+          $remote = Start-Process "$env:RUNNER_TEMP\smoke\OpenDeX\remote\opendex-remote.exe" -ArgumentList '--version' -PassThru -Wait
+          if ($remote.ExitCode -ne 0) { throw "opendex-remote.exe --version ended with $($remote.ExitCode)" }
 
       # One artifact holding exactly the files to sign. SignPath reads it by id; docs/CODE_SIGNING.md has its artifact configuration.
       - name: Upload the unsigned build

@@ -9,12 +9,16 @@ signing to the project ([signpath.org](https://signpath.org/)); nothing here is 
   Windows runner (the only origin SignPath accepts), starts the packaged backend once as a smoke test and uploads the two files as the
   artifact `opendex-unsigned`.
 * The `sign` job sends that artifact to SignPath. [`.signpath/artifact-configuration.xml`](../.signpath/artifact-configuration.xml) says
-  what is signed: the `.msi`, and `opendex.exe` and `opendex-backend.exe` inside the portable zip. Nothing else (no third-party file).
+  what is signed: the `.msi`, and `opendex.exe`, `opendex-backend.exe` and `remote/opendex-remote.exe` inside the portable zip. Nothing else (no third-party file).
 * The `release` job puts the result in `download/`, writes `SHA256SUMS.txt` for exactly those files and creates a **draft** release with
   `scripts/release_github.py`. The release notes are written by hand, then the draft is published.
 
 The jar the phone runs (`backend/vendor/opendex-tools.jar`) is not built in CI (there is no Android SDK on the runner): the committed one
 ships. It is committed together with every change under `backend/java/`.
+
+The phone app (`vendor/opendex-mobile.apk`) is not built on GitHub either: it is built and signed with its own Android key on the maintainer's PC and
+fetched from a draft release (see [BUILD_AND_RELEASE.md](BUILD_AND_RELEASE.md#the-phone-app)). The `.msi` that SignPath signs contains it. **Ask
+about this in the application**: if SignPath does not accept it, the `.apk` has to be built on GitHub too, and its key becomes a protected secret there.
 
 ## One-time setup (after the application is approved)
 

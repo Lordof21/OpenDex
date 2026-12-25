@@ -1,13 +1,15 @@
 """
 OpenDeX Release Build Pipeline — compiles every layer, then produces the installer:
-  [1/4] Java daemon   : javac + d8 (backend/java/build.py)
-  [2/4] Frontend SPA  : Vite build (minified)
+  [1/6] Java daemon   : javac + d8 (backend/java/build.py)
+  [2/6] Phone app     : the signed .apk (scripts/build_mobile.py), Windows only; nothing to do when mobile/ has not changed
+  [3/6] Frontend SPA  : Vite build (minified)
                         (frontend/vite.config.js)
-  [3/4] Python backend: Nuitka native-code compilation, copied to frontend/src-tauri/binaries/ as the Tauri
+  [4/6] Python backend: Nuitka native-code compilation, copied to frontend/src-tauri/binaries/ as the Tauri
                         sidecar (backend/build_nuitka.py --package-sidecar)
                         `--pyinstaller`: the quick alternative (backend/opendex-backend.spec) — a minute instead of tens of
                         minutes, same sidecar path; it ships the .pyc bytecode, which is fine for a public-source project
-  [4/4] Installer     : `tauri build` — packages steps 1-3's outputs into the signed .msi/.dmg
+  [5/6] Remote control: the process the phone app talks to (backend/build_remote.py), Windows only
+  [6/6] Installer     : `tauri build` — packages the outputs of steps 1-5 into the signed .msi/.dmg
 
 Each earlier version of this pipeline step either silently skipped on a missing tool (Java) or built an artifact
 nobody downstream actually used (the backend step used to land in a release/OpenDeX/ folder that `tauri build`
@@ -29,6 +31,7 @@ OBFUSCATE = "--obfuscate" in sys.argv
 if OBFUSCATE:
     os.environ["OPENDEX_OBFUSCATE"] = "1"
 USE_PYINSTALLER = "--pyinstaller" in sys.argv
+WINDOWS = sys.platform == "win32"
 
 
 def banner(msg: str):
@@ -37,19 +40,24 @@ def banner(msg: str):
     print("=" * 70 + "\n")
 
 
-def step_1_java():
-    banner("[1/4] Compiling the Java daemon (d8)")
+def step_java():
+    banner("[1/6] Compiling the Java daemon (d8)")
     subprocess.check_call([sys.executable, str(BACKEND_DIR / "java" / "build.py"), *(["--obfuscate"] if OBFUSCATE else [])])
 
 
-def step_2_frontend():
-    banner("[2/4] Building the frontend (Vite)")
+def step_mobile():
+    banner("[2/6] Building the phone app")
+    subprocess.check_call([sys.executable, str(ROOT_DIR / "scripts" / "build_mobile.py")])
+
+
+def step_frontend():
+    banner("[3/6] Building the frontend (Vite)")
     npm_cmd = "npm.cmd" if os.name == "nt" else "npm"
     subprocess.check_call([npm_cmd, "run", "build"], cwd=str(FRONTEND_DIR))
 
 
-def step_3_backend_sidecar():
-    banner("[3/4] Compiling the Python backend to native code (Nuitka) and packaging the sidecar")
+def step_backend_sidecar():
+    banner("[4/6] Compiling the Python backend to native code (Nuitka) and packaging the sidecar")
     subprocess.check_call(
         [sys.executable, str(BACKEND_DIR / "build_nuitka.py"), "--package-sidecar"],
         cwd=str(BACKEND_DIR),
@@ -64,10 +72,10 @@ def _host_triple() -> str:
     raise RuntimeError(f"Could not parse 'host:' from `rustc -vV`: {out}")
 
 
-def step_3_backend_sidecar_pyinstaller():
+def step_backend_sidecar_pyinstaller():
     """The same sidecar file `tauri build` bundles (binaries/opendex-backend-<triple>.exe), built from backend/opendex-backend.spec.
     The spec embeds vendor/ in the exe (sys._MEIPASS, see app/config.py), so the sidecar needs nothing next to it."""
-    banner("[3/4] Packaging the Python backend with PyInstaller (quick build) as the sidecar")
+    banner("[4/6] Packaging the Python backend with PyInstaller (quick build) as the sidecar")
     dist, work = BACKEND_DIR / "dist" / "pyinstaller", BACKEND_DIR / "build" / "pyinstaller"
     subprocess.check_call(
         [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--distpath", str(dist), "--workpath", str(work),
@@ -84,6 +92,11 @@ def step_3_backend_sidecar_pyinstaller():
     print(f"[OK] Sidecar ready: {dest} ({dest.stat().st_size} bytes)")
 
 
+def step_remote():
+    banner("[5/6] Compiling the remote control process")
+    subprocess.check_call([sys.executable, str(BACKEND_DIR / "build_remote.py")], cwd=str(BACKEND_DIR))
+
+
 def _rust_path_remap_env() -> dict:
     """Keeps the builder's home / checkout paths out of the shipped exe: rustc embeds absolute source paths (panic locations,
     `file!()`), e.g. `<home>\\.cargo\\registry\\src\\...\\tauri-2.x\\src\\plugin.rs`. `CARGO_ENCODED_RUSTFLAGS` (0x1f-separated, so
@@ -97,10 +110,12 @@ def _rust_path_remap_env() -> dict:
     return {"CARGO_ENCODED_RUSTFLAGS": "\x1f".join(flags)}
 
 
-def step_4_tauri_build():
-    banner("[4/4] Building the installer (tauri build)")
+def step_installer():
+    banner("[6/6] Building the installer (tauri build)")
     npm_cmd = "npm.cmd" if os.name == "nt" else "npm"
-    subprocess.check_call([npm_cmd, "run", "tauri", "build"], cwd=str(FRONTEND_DIR), env={**os.environ, **_rust_path_remap_env()})
+    # Not in a tauri.windows.conf.json: `tauri dev` would read that too, and stop without the compiled process.
+    remote = ["--", "--config", "src-tauri/tauri.remote.conf.json"] if WINDOWS else []
+    subprocess.check_call([npm_cmd, "run", "tauri", "build", *remote], cwd=str(FRONTEND_DIR), env={**os.environ, **_rust_path_remap_env()})
 
 
 def main():
@@ -115,21 +130,33 @@ def main():
         # every change under backend/java/, so it is current in a clean checkout.
         print("\n[INFO] Phone helper build skipped (--skip-java): the committed backend/vendor/opendex-tools.jar is used.")
     else:
-        step_1_java()
-    step_2_frontend()
+        step_java()
+
+    if WINDOWS and "--skip-mobile" in sys.argv:
+        # CI: neither the SDK nor the signing key is on the runner; release.yml has put the signed .apk there.
+        state = "is used" if (BACKEND_DIR / "vendor" / "opendex-mobile.apk").is_file() else "is MISSING: this build cannot install the phone app"
+        print(f"\n[INFO] Phone app build skipped (--skip-mobile): backend/vendor/opendex-mobile.apk {state}.")
+    elif WINDOWS:
+        step_mobile()
+    step_frontend()
 
     if skip_backend:
         print("\n[INFO] Backend compilation skipped (--skip-backend) — the installer step needs a sidecar already")
         print("       in frontend/src-tauri/binaries/ from a previous run, or it will fail.")
     elif USE_PYINSTALLER:
-        step_3_backend_sidecar_pyinstaller()
+        step_backend_sidecar_pyinstaller()
     else:
-        step_3_backend_sidecar()
+        step_backend_sidecar()
+
+    # The quick build is for trying OpenDeX itself: the process of an earlier build will do.
+    has_remote = (BACKEND_DIR / "dist" / "opendex-remote").is_dir()
+    if WINDOWS and not (has_remote and (skip_backend or USE_PYINSTALLER)):
+        step_remote()
 
     if skip_installer:
         print("\n[INFO] Installer step skipped (--skip-installer).")
     else:
-        step_4_tauri_build()
+        step_installer()
 
     # download/ gets this build's installer and portable zip (scripts/publish_download.py). Not for the quick PyInstaller
     # sidecar (a build for testing, not for shipping), and never when the installer was skipped.

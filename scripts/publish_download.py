@@ -2,7 +2,7 @@
 
 download/ holds what a user downloads. It is a build output, NOT committed (.gitignore); scripts/release_github.py uploads it to a
 GitHub Release (derle_tam.bat --release):
-  * OpenDeX_<version>_windows-x64_portable.zip — the app folder as the installer ships it (the Tauri exe, its sidecar and vendor/),
+  * OpenDeX_<version>_windows-x64_portable.zip — the app folder as the installer ships it (the Tauri exe, its sidecar, remote/ and vendor/),
     unzipped it runs as-is: the folder layout is the one `tauri build` leaves in frontend/src-tauri/target/release;
   * OpenDeX_<version>_x64-setup.exe — the installer that asks for its language (when tauri.conf.json has "nsis" as a target);
   * OpenDeX_<version>_x64_<wix-language>.msi — one per language in tauri.conf.json;
@@ -71,10 +71,18 @@ def _sha256(path: pathlib.Path) -> str:
     return digest.hexdigest()
 
 
+def _check_apk(apk: pathlib.Path) -> None:
+    """The phone app is built only when mobile/ changed, so its age says nothing: it has to be the one that is described beside it."""
+    about = json.loads(apk.with_suffix(".json").read_text(encoding="utf-8"))
+    if _sha256(apk) != about["sha256"]:
+        raise RuntimeError(f"{apk.name}, {apk.stem}.json'da yazan paket değil — python scripts/build_mobile.py")
+
+
 def build_portable_zip(target: pathlib.Path, since: float, conf: dict) -> None:
     exe = RELEASE_DIR / "opendex.exe"
     sidecar = RELEASE_DIR / "opendex-backend.exe"
     vendor = RELEASE_DIR / "vendor"
+    remote = RELEASE_DIR / "remote"
     for path in (exe, sidecar):
         _fresh(path, since)
     vendor_files = sorted(p for p in vendor.iterdir() if p.is_file()) if vendor.is_dir() else []
@@ -85,6 +93,11 @@ def build_portable_zip(target: pathlib.Path, since: float, conf: dict) -> None:
     for path in vendor_files:
         if path.suffix == ".jar":
             _fresh(path, since)
+        elif path.suffix == ".apk":
+            _check_apk(path)
+    remote_files = sorted(p for p in remote.rglob("*") if p.is_file())
+    if remote / "opendex-remote.exe" not in remote_files:
+        raise RuntimeError(f"{remote} içinde opendex-remote.exe yok — telefon uygulaması bu paketle çalışmaz")
 
     # Written beside the target and renamed into place: a failed zip never replaces the last good one.
     fd, tmp_name = tempfile.mkstemp(suffix=".zip", dir=str(target.parent))
@@ -96,6 +109,8 @@ def build_portable_zip(target: pathlib.Path, since: float, conf: dict) -> None:
             archive.write(sidecar, f"{APP_FOLDER}/{sidecar.name}")
             for path in vendor_files:
                 archive.write(path, f"{APP_FOLDER}/vendor/{path.name}")
+            for path in remote_files:
+                archive.write(path, f"{APP_FOLDER}/remote/{path.relative_to(remote).as_posix()}")
             # The licence texts and notices travel with the binaries (GPL-3.0, and the MIT/BSD/Apache/OFL notices of what is bundled).
             for name in LEGAL_FILES:
                 archive.write(ROOT_DIR / name, f"{APP_FOLDER}/{name}")

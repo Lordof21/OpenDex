@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from ..apps.dropped_files import classify
+from ..companion_key import CERT_SHA256
 from ..config import VENDOR_DIR
 from ..events import Coalescer, EventBus, cancel_and_wait, spawn_background
 from ..fs.adb_sync import AdbSync
@@ -624,6 +625,9 @@ def _read_package(apk: Path) -> Package | None:
         about = json.loads(apk.with_suffix(".json").read_text("utf-8"))
         with apk.open("rb") as source:
             digest = hashlib.file_digest(source, "sha256").hexdigest()
+        if not CERT_SHA256 or about["cert_sha256"] != CERT_SHA256:
+            log.error("[Companion] opendex-mobile.json names a signer that is not ours")
+            return None
         if digest != about["sha256"]:
             log.error("[Companion] opendex-mobile.apk is not the one that opendex-mobile.json describes")
             return None

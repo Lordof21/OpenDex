@@ -8,16 +8,18 @@ How the installer is made from source, what each build artefact is, and what is 
 
 ## The artefacts
 
-OpenDeX ships **four** things that are built, three of which are committed or bundled as binaries:
+OpenDeX ships **six** things that are built:
 
 | Artefact | Built from | By | Lives in git? | Ends up |
 |---|---|---|---|---|
 | **UI bundle** | `frontend/src` | `npm run build` (Vite) | no (`frontend/dist/` is ignored) | inside the Tauri app |
 | **Backend sidecar** `opendex-backend-<triple>[.exe]` | `backend/app` | `python backend/build_nuitka.py --package-sidecar` (Nuitka → native code) | **no** — a build output, `frontend/src-tauri/binaries/*` is ignored (the folder is kept with a `.gitkeep`) | the installer, started by the Tauri shell |
 | **Phone helper** `opendex-tools.jar` | `backend/java/src` | `python backend/java/build.py` (javac + d8) | **yes** — `backend/vendor/opendex-tools.jar` (the backend pushes it to the phone, and runs from a checkout need it) | `vendor/` next to the app |
+| **Phone app** `opendex-mobile.apk` (optional for the user) | `mobile/` | `python scripts/build_mobile.py` (Expo + Gradle, then our signature) | **no** — but `backend/vendor/opendex-mobile.json`, which describes it, is | `vendor/` next to the app |
+| **Remote control process** `opendex-remote.exe` | `backend/opendex_remote` | `python backend/build_remote.py` (Nuitka, a folder; Windows only) | **no** — `backend/dist/` is ignored | `remote/` next to the app, started by the Tauri shell |
 | **scrcpy-server** | upstream `v4.1` and a patched build | `backend/scrcpy/build.py`; upstream fetched by `scripts/fetch-scrcpy-server.ps1` | **yes** — `backend/vendor/scrcpy-server-v4.1`, `…-opendex` (+ `.sha256`) | `vendor/` next to the app |
 
-Why binaries are committed for the last two: the backend must find them in a source checkout, and a rebuild needs an Android SDK most
+Why binaries are committed for the phone helper and scrcpy-server: the backend must find them in a source checkout, and a rebuild needs an Android SDK most
 contributors do not have. The patched server's provenance is auditable: [`backend/scrcpy/patches/`](../backend/scrcpy/patches) are the
 four patches (≈ 185 lines of Java) applied to the tagged upstream commit, and `build.py` rebuilds the binary from them and writes the
 checksum. See [`backend/scrcpy/README.md`](../backend/scrcpy/README.md) and [../THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
@@ -25,10 +27,11 @@ checksum. See [`backend/scrcpy/README.md`](../backend/scrcpy/README.md) and [../
 ## One command
 
 ```bash
-python scripts/build_release.py                 # all four steps
+python scripts/build_release.py                 # all six steps (four on macOS and Linux)
 python scripts/build_release.py --skip-backend  # reuse the sidecar already in frontend/src-tauri/binaries/
 python scripts/build_release.py --skip-installer
 python scripts/build_release.py --skip-java     # use the committed backend/vendor/opendex-tools.jar (what CI does: no Android SDK needed)
+python scripts/build_release.py --skip-mobile   # use the backend/vendor/opendex-mobile.apk that is there (what CI does)
 python scripts/build_release.py --obfuscate     # obfuscated JS bundle and jar (see "Hardening", below)
 ```
 
@@ -37,12 +40,17 @@ Every step either finishes or stops the whole run; nothing is skipped silently:
 1. **Java helper** — `backend/java/build.py`: compiles with `javac`, dexes with d8, writes `backend/vendor/opendex-tools.jar`.
    Needs the Android SDK (`platforms/android-*/android.jar`, `build-tools/*/d8`) and a JDK. The jar is not obfuscated; `--obfuscate`
    runs R8 over it instead (`backend/java/proguard.pro`).
-2. **UI** — `npm run build` in `frontend/`.
-3. **Backend sidecar** — `backend/build_nuitka.py --package-sidecar`: compiles the whole backend (interpreter included) to one native
+2. **Phone app** (Windows) — `scripts/build_mobile.py`, below. Over in a second when nothing in `mobile/` has changed.
+3. **UI** — `npm run build` in `frontend/`.
+4. **Backend sidecar** — `backend/build_nuitka.py --package-sidecar`: compiles the whole backend (interpreter included) to one native
    binary, verifies that no distinctive source text survived inside it, and copies it to
    `frontend/src-tauri/binaries/opendex-backend-<rustc host triple>.exe` — the name Tauri's `externalBin` expects.
-4. **Installer** — `npm run tauri build` (in `frontend/`): bundles the UI, the sidecar and `backend/vendor/` (as a Tauri *resource*, landing
-   next to the installed exe, where `resolve_backend_root()` in `config.py` looks for it) into an `.msi`.
+5. **Remote control process** (Windows) — `backend/build_remote.py`: makes `backend/.venv-remote` with Python 3.12 and the pinned libraries of
+   `backend/opendex_remote/requirements.txt`, compiles a folder, and starts the result once with `--version` from another folder.
+6. **Installer** — `npm run tauri build` (in `frontend/`): bundles the UI, the sidecar and `backend/vendor/` (as a Tauri *resource*, landing
+   next to the installed exe, where `resolve_backend_root()` in `config.py` looks for it) into an `.msi`. On Windows
+   `src-tauri/tauri.remote.conf.json` adds `remote/`, and the two installers' firewall rule and closing of that process
+   (`wix/remote.wxs`, `nsis/remote.nsh`). It is a file of its own because `tauri dev` has to work without the compiled process.
 
 ### The backend sidecar
 
@@ -60,6 +68,34 @@ no sidecar, which is why `npm run tauri dev` works from the first command as des
 > `python scripts/build_release.py --pyinstaller` builds the whole chain with it (a minute instead of tens of minutes for the backend
 > step) and writes the same `binaries/opendex-backend-<triple>.exe`. It packs bytecode, not native code, and embeds `vendor/` in the exe.
 > The source is public, so that is a size/start-time trade-off, not a secrecy one; the Nuitka build stays the default.
+
+### The phone app
+
+Needs Node.js 22.13+, a JDK 21, and the Android SDK 37 with NDK 27.1 (React Native asks for them). Two environment variables name the key:
+
+```powershell
+$env:OPENDEX_KEYSTORE = 'D:\keys\opendex.jks'
+$env:OPENDEX_KEYSTORE_PASS = Read-Host -MaskInput
+python scripts\build_mobile.py            # the .apk and its .json into backend/vendor/; commit the .json
+python scripts\build_mobile.py --upload   # the .apk into the draft release `mobile-<version code>`, for GitHub's build
+python scripts\build_mobile.py --dev      # a debug build beside the installed app; needs no key
+```
+
+* **Version.** Raise `versionCode` in `mobile/app.config.ts` whenever `mobile/` or the message format changed (`version` in `mobile/package.json` when
+  users should notice). The script compares the sources with the last build and stops when the number was forgotten: OpenDeX offers an update by it.
+* **The key is made once, by the maintainer**, and Android accepts an update only with the same one. Whoever loses it forces every user to remove
+  the app and pair again. Keep two copies offline and the password somewhere else; neither goes into the repository, CI or a log.
+
+  ```powershell
+  keytool -genkeypair -keystore opendex.jks -alias opendex -keyalg RSA -keysize 4096 -validity 10950
+  ```
+
+  The first build then stops and names the certificate's SHA-256: write it into `backend/app/companion_key.py`. OpenDeX installs no app of another signer,
+  whatever stands in the `.json`.
+* **GitHub's build** has neither the SDK nor the key. The job `mobile-assets` in `release.yml` takes the `.apk` from the draft release and stops when
+  its checksum is not the one in the committed `.json`.
+* **Gradle's libraries** are pinned by checksum in `mobile/gradle/verification-metadata.xml`. After an upgrade, in `mobile/android/`:
+  `./gradlew --write-verification-metadata sha256 :app:assembleRelease`, then copy the file back.
 
 ## Hardening of release builds (obfuscation) — and why you may not want it
 

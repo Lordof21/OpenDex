@@ -255,6 +255,11 @@ class Remote:
         return {}
 
 
+@pytest.fixture(autouse=True)
+def our_key(monkeypatch):
+    monkeypatch.setattr(module, "CERT_SHA256", OURS)
+
+
 def apk(version, protocol=5, cert=OURS, size=5 * module.CHUNK):
     return json.dumps([version, protocol, cert]).encode().ljust(size)
 
@@ -595,6 +600,12 @@ async def test_a_package_that_is_not_the_described_one_counts_as_missing(pc, tmp
     assert await pc.companion.bundled() is None
     apk_file.unlink()
     assert await pc.companion.bundled() is None
+
+
+async def test_a_package_of_another_signer_counts_as_missing(phone, tmp_path, monkeypatch):
+    assert await Pc(tmp_path / "one", phone, cert=THEIRS).companion.bundled() is None
+    monkeypatch.setattr(module, "CERT_SHA256", "")          # before there is a key
+    assert await Pc(tmp_path / "two", phone, cert="").companion.bundled() is None
 
 
 async def test_elsewhere_than_on_windows_nothing_happens(phone, tmp_path):

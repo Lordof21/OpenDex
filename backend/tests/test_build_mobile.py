@@ -1,0 +1,153 @@
+"""scripts/build_mobile.py and backend/build_remote.py: what decides whether something is built, and what would stop a wrong package.
+The builds themselves need the Android SDK, the signing key and Windows."""
+import hashlib
+import importlib.util
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "backend"))
+import build_remote  # noqa: E402
+
+CERT = "ab" * 32
+
+
+@pytest.fixture
+def mobile(tmp_path, monkeypatch):
+    spec = importlib.util.spec_from_file_location("build_mobile", ROOT / "scripts" / "build_mobile.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.setattr(module, "APK", tmp_path / "opendex-mobile.apk")
+    monkeypatch.setattr(module, "ABOUT", tmp_path / "opendex-mobile.json")
+    return module
+
+
+@pytest.fixture
+def checkout(tmp_path):
+    root = tmp_path / "repo"
+    for name, text in (("mobile/src/App.tsx", "a\n"), ("mobile/tests/a.test.ts", "t"), ("mobile/README.md", "r"),
+                       ("docs/PHONE_APP_PROTOCOL.md", "p"), (".gitignore", "mobile/android/\n")):
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_bytes(text.encode())
+    subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+    subprocess.run(["git", "add", "."], cwd=root, check=True)
+    return root
+
+
+def test_only_what_ends_up_in_the_app_counts_as_a_change(mobile, checkout):
+    before = mobile.source_hash(checkout)
+    (checkout / "mobile/tests/a.test.ts").write_text("other")
+    (checkout / "mobile/README.md").write_text("other")
+    (checkout / "mobile/android").mkdir()
+    (checkout / "mobile/android/build.gradle").write_text("generated")
+    (checkout / "mobile/src/App.tsx").write_bytes(b"a\r\n")
+    assert mobile.source_hash(checkout) == before
+    (checkout / "mobile/src/New.tsx").write_text("not committed yet")
+    changed = mobile.source_hash(checkout)
+    assert changed != before
+    (checkout / "docs/PHONE_APP_PROTOCOL.md").write_text("q")
+    assert mobile.source_hash(checkout) not in (before, changed)
+
+
+def test_an_app_is_current_only_as_the_very_file_that_was_built(mobile):
+    signed = mobile.APK.with_name("signed.apk")
+    signed.write_bytes(b"signed")
+    mobile.publish(signed, {"version_code": 3, "source": "s"})
+    about = mobile.known()
+    assert about == {"version_code": 3, "source": "s", "sha256": hashlib.sha256(b"signed").hexdigest()}
+    assert mobile.is_current(about, "s") and not mobile.is_current(about, "other")
+    mobile.APK.write_bytes(b"else")
+    assert not mobile.is_current(about, "s")
+    assert not mobile.is_current({}, "s")
+
+
+def test_a_change_needs_a_higher_version(mobile):
+    before = {"source": "old", "version_code": 7}
+    mobile.check_version({}, "new", 1)
+    mobile.check_version(before, "new", 8)
+    mobile.check_version(before, "old", 7)       # the .apk was lost, nothing else has changed
+    with pytest.raises(mobile.BuildError, match="8 yap"):
+        mobile.check_version(before, "new", 7)
+
+
+def test_the_version_is_read_from_the_real_file(mobile):
+    assert mobile.written_version((ROOT / "mobile" / "app.config.ts").read_text(encoding="utf-8")) >= 1
+
+
+def test_the_finished_app_describes_itself(mobile):
+    output = "package: name='com.opendex.phone' versionCode='4' versionName='1.1.0' platformBuildVersionName='17'\nsdkVersion:'29'\n"
+    assert mobile.described(output) == {"package": "com.opendex.phone", "version_code": 4, "version_name": "1.1.0"}
+    with pytest.raises(mobile.BuildError):
+        mobile.described(output.replace("com.opendex.phone", "com.opendex.phone.dev"))
+
+
+def test_two_signers_are_no_signer(mobile):
+    line = "Signer #1 certificate SHA-256 digest: {}\n"
+    assert mobile.cert_of("Verifies\n" + line.format(CERT)) == CERT
+    for output in ("", line.format(CERT) + line.format("cd" * 32)):
+        with pytest.raises(mobile.BuildError):
+            mobile.cert_of(output)
+
+
+def test_the_password_is_never_in_a_command_line(mobile, tmp_path, monkeypatch):
+    commands = []
+    monkeypatch.setenv("OPENDEX_KEYSTORE", "key.jks")
+    monkeypatch.setenv("OPENDEX_KEYSTORE_PASS", "secret-word")
+    monkeypatch.setattr(mobile, "run", lambda *command, **_env: commands.append(command))
+    monkeypatch.setattr(mobile, "told", lambda *command: commands.append(command) or f"certificate SHA-256 digest: {CERT}")
+    signed = mobile.sign(tmp_path / "app-release.apk", tmp_path, CERT)
+    assert signed == tmp_path / "opendex-mobile.apk"
+    assert not any("secret-word" in str(part) for command in commands for part in command)
+    with pytest.raises(mobile.BuildError, match="companion_key"):
+        mobile.sign(tmp_path / "app-release.apk", tmp_path, "cd" * 32)
+    monkeypatch.delenv("OPENDEX_KEYSTORE_PASS")
+    with pytest.raises(mobile.BuildError, match="OPENDEX_KEYSTORE"):
+        mobile.sign(tmp_path / "app-release.apk", tmp_path, CERT)
+
+
+# --- the remote control process ---
+
+
+def test_the_process_is_a_folder_without_a_console():
+    args = build_remote.nuitka_args(Path("python"))
+    assert "--standalone" in args and "--onefile" not in args
+    assert "--windows-console-mode=disable" in args
+    assert args[-1] == str(build_remote.ENTRY_POINT) and build_remote.ENTRY_POINT.is_file() and build_remote.ICON.is_file()
+
+
+def test_a_missing_library_stops_the_build(tmp_path):
+    python = tmp_path / "Scripts" / "python.exe"
+    with pytest.raises(build_remote.BuildError):
+        build_remote.add_iroh(tmp_path, python)
+    package = tmp_path / "Lib" / "site-packages" / "iroh"
+    package.mkdir(parents=True)
+    (package / "iroh_ffi.dll").write_bytes(b"library")
+    out = tmp_path / "out"
+    out.mkdir()
+    build_remote.add_iroh(out, python)
+    assert (out / "iroh" / "iroh_ffi.dll").read_bytes() == b"library"
+
+
+# --- the two installers ---
+
+
+def test_both_installers_open_the_same_door():
+    """One UDP port, for this program, from the local network."""
+    from opendex_remote.protocol import UDP_PORT
+
+    tauri = ROOT / "frontend" / "src-tauri"
+    conf = json.loads((tauri / "tauri.remote.conf.json").read_text(encoding="utf-8"))["bundle"]
+    msi = (tauri / conf["windows"]["wix"]["fragmentPaths"][0]).read_text(encoding="utf-8")
+    setup = (tauri / conf["windows"]["nsis"]["installerHooks"]).read_text(encoding="utf-8")
+    assert conf["windows"]["wix"]["componentRefs"] == re.findall(r'<Component Id="(\w+)"', msi)
+    assert re.findall(r'Port="(\d+)"', msi) == [str(UDP_PORT)] * 2 and f"localport={UDP_PORT} " in setup
+    assert msi.count(r'Program="[INSTALLDIR]remote\opendex-remote.exe"') == 2 and r'program="$INSTDIR\remote\opendex-remote.exe"' in setup
+    assert msi.count('Scope="localSubnet"') == 2 and "remoteip=localsubnet" in setup
+    assert set(re.findall(r'Profile="(\w+)"', msi)) == {"private", "domain"} and "profile=private,domain" in setup
+    for rule in re.findall(r'FirewallException Id="\w+" Name="([^"]+)"', msi):
+        assert f'delete rule name="{rule}"' in setup       # going from one installer to the other leaves no second rule

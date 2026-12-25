@@ -25,6 +25,9 @@ NO_PORT = 3
 
 def main(until: Callable[[], Awaitable[object]] | None = None) -> int:
     """Runs until Ctrl+C, until there is nothing left to do, or until what `until` gives is over."""
+    if "--version" in sys.argv:                # build_remote.py: was everything packed?
+        print(__version__)
+        return 0
     if sys.platform != "win32":
         print("The remote control process runs on Windows only.", file=sys.stderr)
         return 1

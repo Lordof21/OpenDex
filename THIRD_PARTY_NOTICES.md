@@ -6,8 +6,8 @@ It is built on, and ships with, the open-source components below. This file says
 * The full texts of the licences that need to travel with a copy are in [`LICENSES/`](LICENSES) (Apache-2.0, OFL-1.1); the GPL is in [`LICENSE`](LICENSE).
 * **Source code.** The complete corresponding source of every release is the public repository <https://github.com/Lordof21/OpenDex>, at the tag named in the
   release (a release `v0.9` is the tag `v0.9`). This notice and the licence texts ship inside the installer and the portable zip.
-* Every dependency's exact version is pinned in a lock file: `frontend/package-lock.json` (npm), `frontend/src-tauri/Cargo.lock` (Rust).
-  Python dependencies are declared in `backend/pyproject.toml`.
+* Every dependency's exact version is pinned in a lock file: `frontend/package-lock.json` and `mobile/package-lock.json` (npm), `frontend/src-tauri/Cargo.lock`
+  (Rust), `backend/opendex_remote/requirements.txt` (the remote control process). The backend's Python dependencies are declared in `backend/pyproject.toml`.
 * **Compatibility.** Every licence below is compatible with distributing OpenDeX under GPL-3.0-or-later: Apache-2.0, MIT, BSD, ISC, PSF, Zlib, OFL, Unicode and
   MPL-2.0 (file-level copyleft, no "incompatible with secondary licences" notice) code may be combined into a GPL-3.0 work; LGPL-2.1-or-later (see *zeroconf*) allows being
   used under the GPL-3.0. A consequence worth knowing: because Apache-2.0 is compatible with GPL **3** but not GPL 2, OpenDeX cannot be re-licensed "GPL-2.0-only".
@@ -86,6 +86,37 @@ packaged backend is a Nuitka-compiled bundle, so in a source checkout you can ru
 The packaged backend is compiled with Nuitka and embeds the **CPython** runtime (PSF-2.0, <https://docs.python.org/3/license.html>).
 Test and lint tools (pytest, pytest-asyncio, httpx, ruff, openapi-spec-validator) are not distributed. The screenshot generator in `tools/screenshots` uses
 [Playwright](https://playwright.dev) (Apache-2.0) at development time only.
+
+## Remote control process (Python — Windows only)
+
+`remote/opendex-remote.exe` is compiled with Nuitka from `backend/opendex_remote` and embeds CPython 3.12 (PSF-2.0). Its libraries, unmodified:
+
+| Package | Licence |
+|---|---|
+| iroh (the connection over the local network; a Rust library with its crates) | MIT OR Apache-2.0 |
+| httpx, httpcore, idna, psutil, websockets | BSD-3-Clause |
+| anyio, h11, ifaddr, comtypes, pycaw, winrt-runtime and the winrt-Windows.* projections | MIT |
+| Pillow | MIT-CMU (HPND) |
+| certifi (a list of certificates that httpx brings along; not used here) | MPL-2.0 |
+| **zeroconf** | **LGPL-2.1-or-later** — as in the backend, above |
+| PyAV, with FFmpeg | BSD-3-Clause; FFmpeg: GPL-2.0-or-later (its source: <https://ffmpeg.org>, the version named in the package) |
+
+## Phone app (Android — optional)
+
+`vendor/opendex-mobile.apk` is built from `mobile/` (OpenDeX's own TypeScript, Java and Kotlin, GPL-3.0-or-later). Its direct dependencies; the ones they bring along are MIT, ISC, BSD,
+0BSD and Apache-2.0:
+
+| Package | Licence |
+|---|---|
+| react, react-native (with Hermes), expo and its modules expo-font, expo-localization, expo-sqlite | MIT |
+| react-native-gesture-handler, -keyboard-controller, -reanimated, -safe-area-context, -svg, -worklets | MIT |
+| zustand, i18next | MIT |
+| lucide-react-native | ISC (+ MIT for the Feather-derived icons) |
+| SQLite (via expo-sqlite) | public domain |
+| iroh-android (computer.iroh) | MIT OR Apache-2.0 |
+| JNA (via iroh-android) | Apache-2.0 OR LGPL-2.1-or-later — OpenDeX takes the Apache-2.0 option |
+| Kotlin standard library, kotlinx-coroutines, AndroidX | Apache-2.0 — [`LICENSES/Apache-2.0.txt`](LICENSES/Apache-2.0.txt) |
+| Manrope, IBM Plex Mono (`@expo-google-fonts`) | OFL-1.1 — the copyright lines stand under *Fonts*, above |
 
 ## Desktop shell (Rust / Tauri)
 

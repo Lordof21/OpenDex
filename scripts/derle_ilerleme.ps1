@@ -1,9 +1,9 @@
 ﻿# derle_tam.bat'ın ilerleme sarmalayıcısı: build_release.py'yi çalıştırır, çıktısını (log dosyasına da) aktarır ve
 # aşamalara göre yüzdelik ilerleme çubuğu gösterir.
 #
-# Aşama sınırları build_release.py'nin "[n/4]" başlıklarından okunur (kesin). Aşama İÇİ yüzde tahmindir: geçen süre / beklenen süre
+# Aşama sınırları build_release.py'nin "[n/6]" başlıklarından okunur (kesin). Aşama İÇİ yüzde tahmindir: geçen süre / beklenen süre
 # (en çok %97'ye kadar; aşama gerçekten bitince bir sonrakine atlar). Beklenen süreler son BAŞARILI derlemeden öğrenilir
-# (build_logs\asama_sureleri.json); ilk çalıştırmada varsayılanlar kullanılır.
+# (build_logs\asama_sureleri_6.json); ilk çalıştırmada varsayılanlar kullanılır.
 param(
     [Parameter(Mandatory = $true)][string]$LogFile,
     [string]$BuildArgsText = '',   # derle_tam.bat'a verilen parametreler (boşlukla ayrık)
@@ -13,16 +13,18 @@ param(
 $ErrorActionPreference = 'Stop'
 $BuildArgs = @($BuildArgsText -split '\s+' | Where-Object { $_ })
 $root = Split-Path -Parent $PSScriptRoot
-$timesFile = Join-Path $root 'build_logs\asama_sureleri.json'
+$timesFile = Join-Path $root 'build_logs\asama_sureleri_6.json'
 
 # Aşama: ad, varsayılan süre (sn). Sıra = build_release.py sırası.
 $stages = @(
     @{ Key = '1'; Name = 'Java daemon (d8)';              Expected = 40 },
-    @{ Key = '2'; Name = 'Arayüz (Vite)             ';     Expected = 90 },
-    @{ Key = '3'; Name = 'Backend (Nuitka / PyInstaller)'; Expected = 720 },
-    @{ Key = '4'; Name = 'Kurulum paketi (Tauri)';         Expected = 300 }
+    @{ Key = '2'; Name = 'Telefon uygulaması (Gradle)';    Expected = 420 },
+    @{ Key = '3'; Name = 'Arayüz (Vite)';                  Expected = 90 },
+    @{ Key = '4'; Name = 'Backend (Nuitka / PyInstaller)'; Expected = 720 },
+    @{ Key = '5'; Name = 'Kumanda süreci (Nuitka)';        Expected = 420 },
+    @{ Key = '6'; Name = 'Kurulum paketi (Tauri)';         Expected = 300 }
 )
-if ($BuildArgs -contains '--pyinstaller') { $stages[2].Expected = 90 }
+if ($BuildArgs -contains '--pyinstaller') { $stages[3].Expected = 90 }
 if (Test-Path $timesFile) {
     try {
         $saved = Get-Content $timesFile -Raw | ConvertFrom-Json
@@ -93,8 +95,8 @@ function Enter-Stage([int]$idx) {
     $script:stageStart = Get-Date
     $s = $stages[$idx]
     $script:pct = $s.From
-    $script:status = "Aşama $($idx + 1)/4: $($s.Name)"
-    $line = "`n[%{0,3:N0}] {1} Aşama {2}/4 — {3}`n" -f $s.From, (Format-Bar $s.From), ($idx + 1), $s.Name
+    $script:status = "Aşama $($idx + 1)/6: $($s.Name)"
+    $line = "`n[%{0,3:N0}] {1} Aşama {2}/6 — {3}`n" -f $s.From, (Format-Bar $s.From), ($idx + 1), $s.Name
     Write-Host $line -ForegroundColor Cyan
     $logWriter.WriteLine($line)
 }
@@ -110,9 +112,9 @@ while (-not $proc.HasExited -or -not $queue.IsEmpty) {
         $drained++
         $logWriter.WriteLine($line)
         Write-Host $line
-        if ($line -match '^\s*\[(\d)/4\]') {
+        if ($line -match '^\s*\[(\d)/6\]') {
             $idx = [int]$Matches[1] - 1
-            if ($idx -ge 0 -and $idx -lt 4 -and $idx -ne $current) { Enter-Stage $idx }
+            if ($idx -ge 0 -and $idx -lt 6 -and $idx -ne $current) { Enter-Stage $idx }
         } elseif ($line -match 'Release build finished') {
             $status = 'Tamamlanıyor'
         }

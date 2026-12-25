@@ -3,7 +3,8 @@
 # PyInstaller ships the .pyc bytecode almost unchanged, so unlike the Nuitka build (backend/build_nuitka.py, native code,
 # the default of scripts/build_release.py) the Python source can be recovered from the exe. The source of this project is
 # public, so that costs no secrecy; the trade is a larger exe and a slower first start (onefile unpacks to a temp dir).
-# `vendor/` is embedded below and found through sys._MEIPASS (app/config.py).
+# `vendor/` is embedded below and found through sys._MEIPASS (app/config.py), without the phone app: this exe unpacks itself at every
+# start, and 40 MB more would be felt. A quick build therefore cannot install the app.
 from PyInstaller.utils.hooks import collect_submodules
 
 hiddenimports = ['aiosqlite']
@@ -27,11 +28,13 @@ if os.path.exists(conda_bin_dir):
         if f.lower().endswith('.dll') and any(f.lower().startswith(p) for p in needed_dll_prefixes):
             extra_binaries.append((os.path.join(conda_bin_dir, f), '.'))
 
+vendor_files = [(os.path.join('vendor', f), 'vendor') for f in os.listdir('vendor') if not f.endswith('.apk')]
+
 a = Analysis(
     ['pyinstaller_entry.py'],
     pathex=['.'],
     binaries=extra_binaries,
-    datas=[('vendor', 'vendor')],
+    datas=vendor_files,
     hiddenimports=hiddenimports,
     hookspath=[],
     hooksconfig={},

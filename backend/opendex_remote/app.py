@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 from collections.abc import Callable
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from . import __version__, protocol
@@ -30,6 +32,19 @@ STOP_S = 2
 FAREWELL_S = 0.2
 
 
+def bundled_version() -> int:
+    """The version code of the phone app that OpenDeX would install, 0 without one. Its folder
+    `vendor` lies beside ours when installed, and one level higher in the sources."""
+    here = Path(__file__)
+    for place in (here.parents[2], here.parents[1]):
+        try:
+            about = json.loads((place / "vendor" / "opendex-mobile.json").read_text("utf-8"))
+            return int(about["version_code"])
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return 0
+
+
 class Remote:
     def __init__(self, store: Store, win: WinInput, desk: Desk, tray: Tray) -> None:
         self.store = store
@@ -47,6 +62,7 @@ class Remote:
         self.watchers: set[Callable[[], None]] = set()
         # Nothing is left to do: the last phone was unpaired, or Windows wants the process closed.
         self.over = asyncio.Event()
+        self.bundled = bundled_version()       # an update of OpenDeX replaces this process too
 
     async def start(self) -> None:
         """Raises OSError when no port is free."""
@@ -219,5 +235,5 @@ class Remote:
             "front": "admin" if is_open and self.desk.front_is_higher() else "normal",
             "opendex": self.backend.state, "own_window": self.desk.over_opendex(),
             "scroll_natural": self.desk.scrolls_naturally(),
-            "bundled": 0, "can_sleep": False, "wired": self._nearby.network.wired,
+            "bundled": self.bundled, "can_sleep": False, "wired": self._nearby.network.wired,
         }

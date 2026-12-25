@@ -1,0 +1,213 @@
+"""Builds the phone app (mobile/), signs it and puts it where OpenDeX ships it from.
+
+    python scripts/build_mobile.py            # backend/vendor/opendex-mobile.apk and .json; does nothing when both are current
+    python scripts/build_mobile.py --upload   # and into the draft release that release.yml fetches the .apk from
+    python scripts/build_mobile.py --dev      # a debug build beside the installed app; not signed by us, not put into vendor/
+
+Needs Node.js, a JDK 21 and the Android SDK (docs/BUILD_AND_RELEASE.md). The signing key never enters the repository or CI:
+    OPENDEX_KEYSTORE        path of the keystore
+    OPENDEX_KEYSTORE_PASS   its password
+
+The .json is committed, the .apk is not: GitHub's build takes the .apk from the draft release and compares it with the .json.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+
+ROOT_DIR = pathlib.Path(__file__).parent.parent.resolve()
+MOBILE_DIR = ROOT_DIR / "mobile"
+VENDOR_DIR = ROOT_DIR / "backend" / "vendor"
+APK = VENDOR_DIR / "opendex-mobile.apk"
+ABOUT = VENDOR_DIR / "opendex-mobile.json"
+PACKAGE = "com.opendex.phone"
+# What ends up in the app. The tests and the text for contributors do not, so a change there needs no new version.
+SOURCES = ("mobile", "docs/PHONE_APP_PROTOCOL.md", ":!mobile/tests", ":!mobile/*.md")
+WINDOWS = os.name == "nt"
+
+sys.path[:0] = [str(ROOT_DIR / "backend"), str(ROOT_DIR / "scripts")]
+
+
+class BuildError(RuntimeError):
+    """What the maintainer has to put right."""
+
+
+def run(*command: str | pathlib.Path, cwd: pathlib.Path = MOBILE_DIR, **env: str) -> None:
+    subprocess.check_call([str(part) for part in command], cwd=cwd, env={**os.environ, **env})
+
+
+def told(*command: str | pathlib.Path) -> str:
+    return subprocess.run([str(part) for part in command], capture_output=True, text=True, encoding="utf-8", check=True).stdout
+
+
+# --- is there anything to do ---
+
+
+def source_hash(root: pathlib.Path = ROOT_DIR) -> str:
+    """Over the names and contents of the sources as they lie there, committed or not; .gitignore keeps out what is generated."""
+    names = subprocess.run(
+        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *SOURCES],
+        cwd=root, capture_output=True, check=True,
+    ).stdout.decode().split("\0")
+    digest = hashlib.sha256()
+    for name in sorted(filter(None, names)):
+        path = root / name
+        if path.is_file():               # deleted, and not yet from the index
+            # A checkout on Windows may have other line ends; the app does not.
+            digest.update(name.encode() + b"\0" + path.read_bytes().replace(b"\r\n", b"\n") + b"\0")
+    return digest.hexdigest()
+
+
+def sha256(path: pathlib.Path) -> str:
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def known() -> dict:
+    return json.loads(ABOUT.read_text("utf-8")) if ABOUT.is_file() else {}
+
+
+def is_current(before: dict, source: str) -> bool:
+    return before.get("source") == source and APK.is_file() and sha256(APK) == before["sha256"]
+
+
+def check_version(before: dict, source: str, version: int) -> None:
+    """Android installs only a higher number over an older app, and OpenDeX decides by it."""
+    if before and before["source"] != source and version <= before["version_code"]:
+        raise BuildError(
+            f"mobile/ değişti ama versionCode hâlâ {version}. mobile/app.config.ts'te {before['version_code'] + 1} yap.")
+
+
+def written_version(config: str) -> int:
+    match = re.search(r"^\s*versionCode: (\d+),$", config, re.MULTILINE)
+    if match is None:
+        raise BuildError("mobile/app.config.ts içinde versionCode bulunamadı.")
+    return int(match.group(1))
+
+
+# --- the build ---
+
+
+def build_tools() -> pathlib.Path:
+    """The newest build-tools of the SDK: apksigner and aapt2."""
+    places = [os.environ.get(name) for name in ("ANDROID_HOME", "ANDROID_SDK_ROOT")]
+    if WINDOWS:
+        places.append(os.path.expandvars(r"%LOCALAPPDATA%\Android\Sdk"))
+    for place in filter(None, places):
+        found = sorted(pathlib.Path(place).glob("build-tools/*"), key=lambda p: [int(n) for n in re.findall(r"\d+", p.name)])
+        if found:
+            return found[-1]
+    raise BuildError("Android SDK bulunamadı (ANDROID_HOME).")
+
+
+def build(dev: bool) -> pathlib.Path:
+    npm, npx = ("npm.cmd", "npx.cmd") if WINDOWS else ("npm", "npx")
+    variant = {"OPENDEX_VARIANT": "dev"} if dev else {}
+    run(npm, "ci")
+    run(npx, "expo", "prebuild", "--platform", "android", "--clean", "--no-install", **variant)
+    project = MOBILE_DIR / "android"
+    pinned = MOBILE_DIR / "gradle" / "verification-metadata.xml"
+    if pinned.is_file():                 # the checksums of every library that Gradle fetches
+        shutil.copy2(pinned, project / "gradle")
+    kind = "debug" if dev else "release"
+    run(project / ("gradlew.bat" if WINDOWS else "gradlew"), f":app:assemble{kind.capitalize()}", cwd=project, **variant)
+    return project / "app" / "build" / "outputs" / "apk" / kind / f"app-{kind}.apk"
+
+
+def sign(unsigned: pathlib.Path, tools: pathlib.Path, cert: str) -> pathlib.Path:
+    """Expo signs with a debug key that everybody has; this puts our signature in its place."""
+    keystore = os.environ.get("OPENDEX_KEYSTORE", "")
+    if not keystore or not os.environ.get("OPENDEX_KEYSTORE_PASS"):
+        raise BuildError("İmza anahtarı yok: OPENDEX_KEYSTORE ve OPENDEX_KEYSTORE_PASS ayarla (docs/BUILD_AND_RELEASE.md).")
+    apksigner = tools / ("apksigner.bat" if WINDOWS else "apksigner")
+    signed = unsigned.with_name("opendex-mobile.apk")
+    # The password is named and not passed: a command line can be read by every program of this user.
+    run(apksigner, "sign", "--ks", keystore, "--ks-pass", "env:OPENDEX_KEYSTORE_PASS", "--v1-signing-enabled", "false",
+        "--v2-signing-enabled", "true", "--v3-signing-enabled", "true", "--out", signed, unsigned)
+    signer = cert_of(told(apksigner, "verify", "--print-certs", signed))
+    if signer != cert:
+        raise BuildError(f"Bu anahtarın özeti {signer}, backend/app/companion_key.py'deki ise {cert or 'boş'}.")
+    return signed
+
+
+def cert_of(output: str) -> str:
+    found = re.findall(r"certificate SHA-256 digest: ([0-9a-f]{64})", output)
+    if len(set(found)) != 1:
+        raise BuildError("APK'nın imzası okunamadı ya da birden çok imzası var.")
+    return found[0]
+
+
+def described(badging: str) -> dict:
+    """What the finished .apk says about itself, which is what the phone will see."""
+    match = re.search(r"^package: name='([^']+)' versionCode='(\d+)' versionName='([^']+)'", badging, re.MULTILINE)
+    if match is None or match.group(1) != PACKAGE:
+        raise BuildError(f"APK {PACKAGE} değil.")
+    return {"package": match.group(1), "version_code": int(match.group(2)), "version_name": match.group(3)}
+
+
+def publish(signed: pathlib.Path, about: dict) -> None:
+    """The .json last: it never describes a file that is not there."""
+    shutil.copy2(signed, APK)
+    ABOUT.write_text(json.dumps({**about, "sha256": sha256(APK)}, indent=2) + "\n", "utf-8", newline="\n")
+
+
+# --- for GitHub's build ---
+
+
+def upload(about: dict) -> None:
+    import release_github as github
+
+    repo, tag = github.repo_slug(), f"mobile-{about['version_code']}"
+    print(f"[mobile] {APK.name} ({APK.stat().st_size / 1e6:.1f} MB, {about['version_name']}) → {repo}, taslak yayın {tag}")
+    token = github.find_token()
+    base = f"{github.API}/repos/{repo}/releases"
+    # A draft has no tag yet, so asking for it by its tag finds nothing.
+    drafts = [one for one in github.request("GET", f"{base}?per_page=100", token) or [] if one["name"] == tag and one["draft"]]
+    draft = drafts[0] if drafts else github.request("POST", base, token, {
+        "tag_name": tag, "name": tag, "draft": True,
+        "body": "The signed phone app for .github/workflows/release.yml. Stays a draft: users get it with OpenDeX."})
+    for old in draft["assets"]:
+        if old["name"] == APK.name:
+            github.request("DELETE", f"{base}/assets/{old['id']}", token)
+    github.request("POST", f"{github.UPLOADS}/repos/{repo}/releases/{draft['id']}/assets?name={APK.name}", token, file=APK)
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("--dev", action="store_true", help="a debug build beside the installed app")
+    parser.add_argument("--upload", action="store_true", help="put the .apk into its draft release on GitHub")
+    given = parser.parse_args(argv)
+    if given.dev:
+        print(f"[mobile] hazır: {build(dev=True)}")
+        return
+
+    from app.companion_key import CERT_SHA256
+    from opendex_remote.protocol import PROTO
+
+    source, before = source_hash(), known()
+    if is_current(before, source):
+        print(f"[mobile] güncel: {before['version_name']} ({before['version_code']})")
+    else:
+        check_version(before, source, written_version((MOBILE_DIR / "app.config.ts").read_text("utf-8")))
+        tools = build_tools()
+        signed = sign(build(dev=False), tools, CERT_SHA256)
+        about = described(told(tools / ("aapt2.exe" if WINDOWS else "aapt2"), "dump", "badging", signed))
+        publish(signed, {**about, "protocol": PROTO, "cert_sha256": CERT_SHA256, "source": source})
+        print(f"[mobile] hazır: {APK} ({APK.stat().st_size / 1e6:.1f} MB). backend/vendor/{ABOUT.name} commit'e girer.")
+    if given.upload:
+        upload(known())
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (BuildError, subprocess.CalledProcessError) as error:
+        print(f"[mobile] DURDU: {error}", file=sys.stderr)
+        sys.exit(1)
