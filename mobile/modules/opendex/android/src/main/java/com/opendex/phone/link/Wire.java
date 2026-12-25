@@ -121,6 +121,17 @@ public final class Wire {
         throw new Problem("bad_frame");
     }
 
+    /** {@code message("ping", "n", 3)}: a name, then fields and values in turn. A field without a value is left out. */
+    public static JSONObject message(String name, Object... fields) {
+        try {
+            JSONObject message = new JSONObject().put("t", name);
+            for (int i = 0; i < fields.length; i += 2) message.put((String) fields[i], fields[i + 1]);
+            return message;
+        } catch (JSONException impossible) {   // only for a null name or a number that is not finite
+            throw new IllegalArgumentException(impossible);
+        }
+    }
+
     static void writeJson(OutputStream out, JSONObject message) throws IOException {
         byte[] body = message.toString().getBytes(UTF_8);
         writeRaw(out, JSON, body, body.length);
