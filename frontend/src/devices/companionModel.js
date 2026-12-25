@@ -27,6 +27,17 @@ export const LATER = { old_ok: 'later', foreign: 'later', old_broken: 'later_bro
 /** Why the panel does not open by itself right now, or null. */
 export const mustWait = (busy) => ['screen', 'window', 'files', 'call', 'question'].find((reason) => busy[reason]) ?? null;
 
+/**
+ * Whether a notification can be answered here: 'ok', what is missing before it can ('need_app' | 'need_update' |
+ * 'need_access'), or 'none' where nothing the user does would help.
+ */
+export function replyGate(status) {
+  if (!status?.supported || !status.state || HOPELESS.has(status.obstacle)) return 'none';
+  if (status.state === 'old_broken') return 'need_update';
+  if (!status.installed || status.state === 'foreign') return 'need_app';
+  return status.reply_access ? 'ok' : 'need_access';
+}
+
 /** What closing the panel means: an installation goes on without it, everything before and after it is put away. */
 export function closeMeans({ job }) {
   if (!job) return 'later';
@@ -49,6 +60,7 @@ const WHY = {
   interrupted: () => t('companion.why_interrupted'),
   device_offline: () => t('companion.why_interrupted'),
   no_device: () => t('companion.why_no_device'),
+  not_installed: () => t('companion.removed'),
   not_allowed: () => t('companion.why_not_allowed'),
   remote_off: () => t('companion.why_remote_off'),
   no_network: () => t('companion.why_no_network'),

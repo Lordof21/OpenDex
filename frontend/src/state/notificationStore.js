@@ -8,6 +8,7 @@ import { ART_RETRY_DELAYS_MS, VERIFY_DELAYS_MS, formatTime, isStaleMediaEvent, r
 import { useSystemStore } from './systemStore.js';
 import { t as tt } from '../i18n/index.js';
 import { noteMediaCommand } from '../audioFocus/focusNudge.js';
+import { followNotifications, isOwnEcho, isWriting, replyDrafts } from './replyDrafts.js';
 
 // Set while something outside the page announces notifications (Windows notifications, winToasts/): its sound replaces the chime.
 let announcedElsewhere = null;
@@ -143,7 +144,20 @@ function capNotifications(list) {
   return list.length > MAX_NOTIFICATIONS ? list.slice(0, MAX_NOTIFICATIONS) : list;
 }
 
+const MAX_TOASTS = 3;
+
+/** The heads-up cards with `toast` on them: the newest in front, unless an answer is being written. That card stays where it is. */
+function withToast(toasts, toast, drafts) {
+  const writing = (one) => isWriting(drafts[one.id]);
+  if (writing(toast) && toasts.some((one) => one.id === toast.id)) return toasts.map((one) => (one.id === toast.id ? toast : one));
+  const others = toasts.filter((one) => one.id !== toast.id);
+  if (!others.some(writing)) return [toast, ...others].slice(0, MAX_TOASTS);
+  if (others.length >= MAX_TOASTS) others.splice(others.findLastIndex((one) => !writing(one)), 1);
+  return [...others, toast];
+}
+
 export const useNotificationStore = create((set, get) => ({
+  ...replyDrafts(set, get),
   notifications: [],       // Persistent drawer history list
   activeToasts: [],        // Live 3.5s heads-up toast queue (max 3, strict LIFO)
   privacyMode: false,      // Censors message text for screen sharing / presentations
@@ -204,9 +218,8 @@ export const useNotificationStore = create((set, get) => ({
       // Toasts: Do NOT create screen toasts for media player or ongoing system notifications (hotspot, battery, etc.)!
       let updatedToasts = state.activeToasts;
       if (!isOngoing) {
-        const filteredToasts = state.activeToasts.filter((t) => t.id !== item.id);
         toastSeq += 1;
-        updatedToasts = [{ ...itemWithUnread, toastSeq }, ...filteredToasts].slice(0, 3);
+        updatedToasts = withToast(state.activeToasts, { ...itemWithUnread, toastSeq }, state.drafts);
       }
 
       // Sound: NEVER play sound for media player or ongoing system notifications! And only the main window sounds: the tray panel
@@ -233,6 +246,9 @@ export const useNotificationStore = create((set, get) => ({
       }
       return {
         notifications: state.notifications.map((n) => (n.id === clean.id ? { ...n, ...clean } : n)),
+        activeToasts: state.activeToasts.some((n) => n.id === clean.id)
+          ? state.activeToasts.map((n) => (n.id === clean.id ? { ...n, ...clean } : n))
+          : state.activeToasts,
       };
     });
   },
@@ -298,25 +314,7 @@ export const useNotificationStore = create((set, get) => ({
     }
   },
 
-  // 5. Send Direct Reply (RemoteInput)
-  sendReply: async (id, message) => {
-    // Never optimistic: a reply the phone did not send must not be shown as sent.
-    try {
-      const res = await api.post('/api/notifications/reply', { id, message });
-      set((state) => ({
-        notifications: state.notifications.map((n) =>
-          n.id === id ? { ...n, replied: message, read: true } : n
-        ),
-        activeToasts: state.activeToasts.filter((t) => t.id !== id),
-      }));
-      return res;
-    } catch (err) {
-      logger.error('notifications', 'bildirim yanıtı gönderilemedi', err);
-      throw err;
-    }
-  },
-
-  // 6. Invoke notification action button
+  // 5. Invoke notification action button
   invokeAction: async (id, actionId) => {
     try {
       const res = await api.post('/api/notifications/action', { id, action_id: actionId });
@@ -778,7 +776,7 @@ export const useNotificationStore = create((set, get) => ({
       // If new, or if content (text/title/post_time) changed, trigger full addNotification
       // so screen toast appears, chime plays, and unread state is set!
       const isContentChanged = !existing || existing.text !== item.text || existing.title !== item.title;
-      if (isContentChanged) {
+      if (isContentChanged && !isOwnEcho(get().drafts[item.id], item)) {
         get().addNotification(item);
       } else {
         get().updateNotification(item);
@@ -799,3 +797,5 @@ export const useNotificationStore = create((set, get) => ({
     }
   },
 }));
+
+followNotifications(useNotificationStore);

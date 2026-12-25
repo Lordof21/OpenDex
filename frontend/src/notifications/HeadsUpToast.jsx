@@ -1,11 +1,12 @@
 // Sağ üst anlık bildirim (heads-up). Kart, bildirim merkezindekiyle AYNI bileşendir (NotificationCard): aynı dil, aynı
 // eylemler. Süre fareyle üzerine gelince kaldığı yerden duraklar (baştan başlamaz); geri sayım çizgisi de onunla donar.
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNotificationStore } from '../state/notificationStore.js';
 import { useNotificationWindowRouting } from '../window/useNotificationWindowRouting.js';
 import NotificationCard from './NotificationCard.jsx';
 import { toCardModel } from './notificationVisuals.js';
 import { openUrlOnPc } from '../links/pageLinks.js';
+import { isWriting } from '../state/replyDrafts.js';
 
 export const TOAST_DURATION_MS = 5000;
 
@@ -16,11 +17,15 @@ const STACK_SCALE = 0.05;
 const STACK_OPACITY = [1, 0.85, 0.6];
 
 
-const HeadsUpToast = React.forwardRef(function HeadsUpToast({ toast, index = 0, stacked = false, paused = false }, ref) {
+const HeadsUpToast = React.forwardRef(function HeadsUpToast({ toast, index = 0, stacked = false, paused: hovered = false }, ref) {
   const dismissToast = useNotificationStore((s) => s.dismissToast);
   const markRead = useNotificationStore((s) => s.markRead);
   const privacyMode = useNotificationStore((s) => s.privacyMode);
   const openWindowForNotification = useNotificationWindowRouting();
+  // The time also stands still in the open answer field: while it has the focus, or has something in it.
+  const draft = useNotificationStore((s) => s.drafts[toast.id]);
+  const [focused, setFocused] = useState(false);
+  const paused = hovered || isWriting(draft) || (focused && draft?.state === 'EDITING');
 
   // Remaining-time timer: pausing keeps what is left instead of restarting the full duration.
   const remainingRef = useRef(TOAST_DURATION_MS);
@@ -68,7 +73,12 @@ const HeadsUpToast = React.forwardRef(function HeadsUpToast({ toast, index = 0, 
     : undefined;
 
   return (
-    <div ref={ref} className={stacked ? 'pointer-events-none absolute inset-x-0 bottom-0' : 'pointer-events-auto relative'} style={{ zIndex: 10 - index }}>
+    <div
+      ref={ref}
+      onFocus={(event) => setFocused(event.target.tagName === 'TEXTAREA')}
+      onBlur={() => setFocused(false)}
+      className={stacked ? 'pointer-events-none absolute inset-x-0 bottom-0' : 'pointer-events-auto relative'} style={{ zIndex: 10 - index }}
+    >
       <NotificationCard
         model={model}
         variant="toast"

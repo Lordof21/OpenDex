@@ -5,13 +5,14 @@
 //   * sağa kaydır                  → kapat (telefonda da silinir)
 //   * üzerine gel                  → zamanın yerini "okundu" ve "kapat" alır
 //   * ⌄                            → uzun metni aç/kapat (yalnız merkez; genişletilebilir içerik varsa)
-//   * eylem hapları                → bildirimin kendi Android eylemleri
+//   * Yanıtla                      → yazı kutusu (ReplyBox.jsx); kutudaki tıklama, tuş ve sürükleme karta geçmez
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { motion, useMotionValue, useReducedMotion, useTransform } from 'framer-motion';
 import { ChevronDown } from 'lucide-react';
 import { cn } from '../lib/utils.js';
 import AppIcon from '../ui/AppIcon.jsx';
 import NotificationActionButtons from './NotificationActionButtons.jsx';
+import Reply from './ReplyBox.jsx';
 import {
   cardIconVariants,
   cardLineVariants,
@@ -345,6 +346,7 @@ function NotificationCard({
           </button>
         )}
       </motion.div>
+      {interactive && <Reply model={model} privacy={privacy} onOpen={onOpen} className={isToast ? 'ml-[50px]' : 'ml-12'} />}
       {footer}
     </motion.article>
     </motion.div>

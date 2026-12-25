@@ -165,9 +165,9 @@ describe('notification center', () => {
     expect(screen.getByText('Daha eski')).toBeInTheDocument();
   });
 
-  it('phone-side action buttons (Okundu olarak işaretle, Yanıtla …) are not shown; marking read stays local', () => {
+  it('phone-side action buttons (Okundu olarak işaretle …) are not shown; marking read stays local', () => {
     render(<ClockCalendar now={new Date()} />);
-    // The phone-side buttons need the helper app (RemoteInput) — the card shows none of them.
+    // Answering has a field of its own (replyBox.test.jsx); the phone's other buttons are not repeated here.
     expect(screen.queryByText('Okundu olarak işaretle')).toBeNull();
     // The card's own "mark as read" (hover) only flips the local unread state: no request goes to the backend.
     fireEvent.click(screen.getAllByRole('button', { name: 'Okundu olarak işaretle' })[0]);

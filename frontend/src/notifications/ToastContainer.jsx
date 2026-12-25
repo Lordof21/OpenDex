@@ -2,16 +2,18 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, LayoutGroup } from 'framer-motion';
 import { useNotificationStore } from '../state/notificationStore.js';
 import HeadsUpToast from './HeadsUpToast.jsx';
+import { isWriting } from '../state/replyDrafts.js';
 import { t } from '../i18n/index.js';
 
 // Sağ üst anlık bildirimler: en yenisi önde, eskileri arkasında yığın (iOS). Fareyle üzerine gelince yığın açılır ve
-// süreler durur — okurken hiçbir bildirim elinizin altından kaybolmaz.
+// süreler durur — okurken hiçbir bildirim elinizin altından kaybolmaz. Yanıt yazılırken de yığın açık kalır.
 export default function ToastContainer() {
   const activeToasts = useNotificationStore((s) => s.activeToasts);
+  const writing = useNotificationStore((s) => s.activeToasts.some((toast) => isWriting(s.drafts[toast.id])));
   const [hover, setHover] = useState(false);
   const stackRef = useRef(null);
   const empty = activeToasts.length === 0;
-  const expanded = hover || activeToasts.length <= 1;
+  const expanded = hover || writing || activeToasts.length <= 1;
 
   // A card that goes away under the pointer sends no mouseleave. Without these two, the pause outlives it and the next
   // notification stays on screen: nothing listed means nothing is hovered, and a pointer seen elsewhere has left.

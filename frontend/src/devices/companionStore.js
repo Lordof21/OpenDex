@@ -210,5 +210,12 @@ export const useCompanionStore = create((set, get) => {
     },
 
     allow: (phone, on) => ask(() => api.put('/api/companion/permission', { phone, on })),
-    cut: (phone) => ask(() => api.post('/api/companion/cut', { phone })),  };
+    cut: (phone) => ask(() => api.post('/api/companion/cut', { phone })),
+
+    /** Notification access for the app. A phone that refuses it over adb now shows its own page for it. */
+    async allowReplies(on) {
+      const answer = await ask(() => api.put('/api/companion/reply-access', { on }));
+      if (answer?.result === 'open_on_phone') useSystemStore.getState().pushToast(t('companion.access_on_phone'), { tone: 'info' });
+    },
+  };
 });

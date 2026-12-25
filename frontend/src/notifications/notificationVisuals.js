@@ -62,6 +62,10 @@ export function toCardModel(n) {
     ongoing: Boolean(n.is_ongoing),
     webUrl,
     webHost: webUrl ? hostOfUrl(webUrl) : '',
+    canReply: !isDemo && n.can_reply === true,
+    conversation: n.conversation ?? '',
+    replyHint: n.reply_hint ?? '',
+    replyChoices: n.reply_choices ?? [],
     raw: isDemo ? null : n,
   };
 }

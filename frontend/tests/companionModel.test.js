@@ -1,6 +1,6 @@
 // OpenDeX's own phone app: what is shown in which state, when the panel has to wait, and what each step says.
 import { describe, expect, it } from 'vitest';
-import { closeMeans, mustWait, stepView, surfaceFor, why } from '../src/devices/companionModel.js';
+import { closeMeans, mustWait, replyGate, stepView, surfaceFor, why } from '../src/devices/companionModel.js';
 
 const NOW = 1_000_000;
 const status = (state, more = {}) => ({
@@ -114,5 +114,22 @@ describe('the steps', () => {
     expect(closeMeans(status('old_ok'))).toBe('later');
     for (const step of ['checking', 'blocked', 'copying', 'done', 'failed']) expect(closeMeans(working(step))).toBe('cancel');
     for (const step of ['installing', 'verifying', 'pairing']) expect(closeMeans(working(step))).toBe('minimise');
+  });
+});
+
+describe('answering a notification', () => {
+  const gate = (state, more) => replyGate(status(state, { reply_access: true, ...more }));
+
+  it.each([
+    ['same', {}, 'ok'], ['newer_ok', {}, 'ok'], ['old_ok', {}, 'ok'], ['same', { reply_access: false }, 'need_access'],
+    ['old_broken', {}, 'need_update'], ['not_installed', { installed: null }, 'need_app'], ['removed', { installed: null }, 'need_app'],
+    ['foreign', {}, 'need_app'], ['not_installed', { installed: null, obstacle: 'unsupported' }, 'none'], [null, { installed: null }, 'none'],
+  ])('%s %o: %s', (state, more, expected) => {
+    expect(gate(state, more)).toBe(expected);
+  });
+
+  it('is not offered before the first answer and where there is no phone app', () => {
+    expect(replyGate(null)).toBe('none');
+    expect(gate('same', { supported: false })).toBe('none');
   });
 });

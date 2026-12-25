@@ -117,4 +117,18 @@ describe('starting with Windows', () => {
     await tell({ ...SAME, phones: [], remote: 'off' });
     expect(autostart()).toEqual([]);
   });
+
+  it('gives the app notification access, and says where to go when the phone wants to be asked itself', async () => {
+    render(<PhoneAppGroup />);
+    await tell(SAME);
+    put.mockResolvedValue({ result: 'open_on_phone' });
+    await press(/Bildirimlere PC'den cevap ver/);
+    expect(put).toHaveBeenCalledWith('/api/companion/reply-access', { on: true });
+    expect(useSystemStore.getState().toasts.map((toast) => toast.message).join()).toContain("OpenDeX'e izin ver");
+    await tell({ ...SAME, reply_access: true });
+    await press(/Bildirimlere PC'den cevap ver/);
+    expect(put).toHaveBeenLastCalledWith('/api/companion/reply-access', { on: false });
+    await tell(EMPTY);
+    expect(screen.queryByRole('button', { name: /cevap ver/ })).toBeNull();
+  });
 });

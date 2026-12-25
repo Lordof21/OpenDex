@@ -15,9 +15,12 @@ import { BellRing, ChevronDown, ListFilter, X } from 'lucide-react';
 import { cardSpring, centerCardVariants } from '../ui/motion.js';
 import AppIcon from '../ui/AppIcon.jsx';
 import NotificationActionButtons from './NotificationActionButtons.jsx';
+import Reply from './ReplyBox.jsx';
 import { cn } from '../lib/utils.js';
 import { bucketModels } from './notificationModel.js';
 import { GLIDE, heightPresence } from './notificationMotion.js';
+import { useNotificationStore } from '../state/notificationStore.js';
+import { isWriting } from '../state/replyDrafts.js';
 import { t } from '../i18n/index.js';
 
 /** Kapalı grupta görünen mesaj sayısı. */
@@ -88,7 +91,22 @@ function onListKeyDown(event) {
   row?.scrollIntoView?.({ block: 'nearest' });
 }
 
-export default function NotificationCenterList({ models, now, filtered = false, onResetFilter, privacy, onOpen, onOpenOnPc, onDismiss, onDismissMany, onMarkRead }) {
+/** While an answer is being written the list keeps its order, so the card stays under the hand; what arrives joins afterwards. */
+function useCalm(models) {
+  const writing = useNotificationStore((s) => Object.values(s.drafts).some(isWriting));
+  const order = useRef([]);
+  return useMemo(() => {
+    if (!writing) {
+      order.current = models.map((model) => model.id);
+      return models;
+    }
+    const byId = new Map(models.map((model) => [model.id, model]));
+    return order.current.map((id) => byId.get(id)).filter(Boolean);
+  }, [models, writing]);
+}
+
+export default function NotificationCenterList({ models: arriving, now, filtered = false, onResetFilter, privacy, onOpen, onOpenOnPc, onDismiss, onDismissMany, onMarkRead }) {
+  const models = useCalm(arriving);
   const sections = useMemo(() => bucketModels(models, now ? now.getTime() : Date.now()), [models, now]);
   const [openGroups, setOpenGroups] = useState(() => new Set());
   const [openTexts, setOpenTexts] = useState(() => new Set());   // messages unfolded one by one
@@ -408,6 +426,7 @@ function Message({ model, compact, unfolded, canUnfold, onToggleText, privacy, o
           )}
         </AnimatePresence>
       </div>
+      {!compact && <Reply model={model} privacy={privacy} onOpen={onOpen} />}
     </div>
   );
 }

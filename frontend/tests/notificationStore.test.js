@@ -96,14 +96,8 @@ describe('Notification System & Store Architecture', () => {
     expect(useNotificationStore.getState().privacyMode).toBe(false);
   });
 
-  it('sends direct reply via API and invokes actions', async () => {
+  it('invokes actions', async () => {
     const store = useNotificationStore.getState();
-
-    await store.sendReply('n1', 'Tamam geliyorum');
-    expect(api.post).toHaveBeenCalledWith('/api/notifications/reply', {
-      id: 'n1',
-      message: 'Tamam geliyorum',
-    });
 
     await store.invokeAction('n1', 2);
     expect(api.post).toHaveBeenCalledWith('/api/notifications/action', {

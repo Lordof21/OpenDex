@@ -257,6 +257,12 @@ export const SETTING_ITEMS = {
     description: t('companion.allow_hint'),
     keywords: ['kumanda', 'izin', 'fare', 'klavye', 'eşleşme', 'remote', 'control', 'permission', 'mouse', 'keyboard'],
   },
+  phoneReplies: {
+    section: 'phone',
+    title: t('companion.replies'),
+    description: t('companion.replies_hint'),
+    keywords: ['bildirim', 'cevap', 'yanıt', 'mesaj', 'notification', 'reply', 'answer', 'message'],
+  },
   phoneAutostart: {
     section: 'phone',
     title: t('companion.autostart'),
