@@ -27,16 +27,26 @@ final class Ballistics {
     }
 
     void apply(double dx, double dy, long dt) {
-        double ms = Math.max(dt, SHORTEST_MS);
-        // The share grows with the gap: a phone that samples half as often must not feel twice as sluggish.
-        speed += (Math.hypot(dx, dy) * 1000 / ms - speed) * (1 - Math.pow(1 - SHARE, ms / SAMPLE_MS));
+        speed = follow(speed, Math.hypot(dx, dy), dt);
         double gain = pointerSpeed * (linear ? 1 : curve(speed));
         x = dx * gain;
         y = dy * gain;
     }
 
     static double curve(double speed) {
-        double t = Math.min(1, Math.max(0, (speed - SLOW) / (FAST - SLOW)));
-        return LOW + (HIGH - LOW) * t * t * (3 - 2 * t);
+        return LOW + (HIGH - LOW) * between(speed, SLOW, FAST);
+    }
+
+    /** The smoothed speed of a finger in mm/s, after it has gone this way in this time. */
+    static double follow(double speed, double way, long dt) {
+        double ms = Math.max(dt, SHORTEST_MS);
+        // The share grows with the gap: a phone that samples half as often must not feel twice as sluggish.
+        return speed + (way * 1000 / ms - speed) * (1 - Math.pow(1 - SHARE, ms / SAMPLE_MS));
+    }
+
+    /** 0 up to {@code slow}, 1 from {@code fast} on, and a smooth step between them. */
+    static double between(double speed, double slow, double fast) {
+        double t = Math.min(1, Math.max(0, (speed - slow) / (fast - slow)));
+        return t * t * (3 - 2 * t);
     }
 }
