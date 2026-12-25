@@ -320,19 +320,32 @@ public class GestureMachineTest {
     @Test
     public void againstTheEdgeADragGoesOnByItself() {
         dragging();
-        move(0, 66.9, 60);
+        move(0, 64.9, 60);
+        rest(400);
+        move(0, 64.9, 60);                           // it came to rest: the push takes its slowest pace
         said.clear();
-        move(0, 67, 60);
+        move(0, 65, 60);
         assertSaid("pointer 0.10 0.00");
         assertEquals(now + 8, machine.nextDeadline());
         rest(8);
-        assertSaid("pointer 0.32 0.00");
+        assertSaid("pointer 0.80 0.00");
         rest(96);
-        assertEquals(3.84, recorder.sumX(), 1e-6);   // 96 ms at 40 mm/s
+        assertEquals(9.6, recorder.sumX(), 1e-6);    // 96 ms at 100 mm/s
         said.clear();
-        move(0, 66.95, 60);
-        assertSaid("pointer 0.32 0.00", "pointer -0.05 0.00");
+        move(0, 63.9, 60);
         assertEquals("the finger turned back", -1, machine.nextDeadline());
+        rest(100);
+        assertSaid("pointer 0.80 0.00", "pointer -1.10 0.00");
+    }
+
+    @Test
+    public void aTremblingFingerAtTheLeftEdgeKeepsPushing() {
+        dragging();
+        for (double x = 30; x >= 4; x -= 1) move(0, x, 60);   // 125 mm/s
+        said.clear();
+        for (int i = 0; i < 50; i++) move(0, i % 2 == 0 ? 4.4 : 4, 60);
+        assertEquals("400 ms as fast as it came", -50, recorder.sumX(), 4);
+        assertTrue(machine.nextDeadline() > 0);
     }
 
     @Test

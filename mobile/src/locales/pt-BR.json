@@ -297,5 +297,14 @@
   "live.enlarge": "Ampliar",
   "live.whole": "Mostrar a imagem inteira",
   "gesture.glass": "Deixe um dedo parado e afaste outros dois",
-  "gesture.glass_does": "Amplia a tela neste telefone até quatro vezes. Deslize os dois para percorrer"
+  "gesture.glass_does": "Amplia a tela neste telefone até quatro vezes. Deslize os dois para percorrer",
+  "gesture.unknown": "Ainda não testado",
+  "lesson.known": "Você conhece {{done}} de {{all}} gestos",
+  "lesson.all_known": "Você conhece todos os gestos",
+  "lesson.learn_next": "Aprender o próximo",
+  "lesson.try": "Agora faça você aqui",
+  "lesson.safe": "Nada do que você faz aqui chega ao PC",
+  "lesson.other": "Isso foi: {{name}}. Tente de novo",
+  "lesson.done": "Isso aí, você aprendeu",
+  "lesson.next": "Próximo"
 }

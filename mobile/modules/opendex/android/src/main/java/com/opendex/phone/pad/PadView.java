@@ -25,10 +25,14 @@ public final class PadView extends View {
 
     PadView(Context context, PadInput.Out out) {
         super(context);
-        this.out = out;
-        input = new PadInput(getResources().getDisplayMetrics(), new Haptics(context), out, new PadEvents(this));
+        this.out = new PadInput.Practice(out, this::isPractice);
+        input = new PadInput(getResources().getDisplayMetrics(), new Haptics(context), this.out, new PadEvents(this));
         access = context.getSystemService(AccessibilityManager.class);
         setWillNotDraw(true);
+    }
+
+    private boolean isPractice() {
+        return input.settings.practice;
     }
 
     @SuppressLint("ClickableViewAccessibility")   // clicks and scrolls are offered as accessibility actions below

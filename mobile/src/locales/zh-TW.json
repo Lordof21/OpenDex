@@ -297,5 +297,14 @@
   "live.enlarge": "放大",
   "live.whole": "顯示完整畫面",
   "gesture.glass": "一指按住，另外兩指張開",
-  "gesture.glass_does": "在這支手機上將螢幕放大，最多四倍。兩指一起滑動可查看各處"
+  "gesture.glass_does": "在這支手機上將螢幕放大，最多四倍。兩指一起滑動可查看各處",
+  "gesture.unknown": "還沒試過",
+  "lesson.known": "你已學會 {{done}} / {{all}} 個手勢",
+  "lesson.all_known": "你已學會所有手勢",
+  "lesson.learn_next": "學習下一個",
+  "lesson.try": "現在在這裡試試",
+  "lesson.safe": "在這裡的操作不會傳到電腦",
+  "lesson.other": "剛才是：{{name}}。再試一次",
+  "lesson.done": "對了，你學會了",
+  "lesson.next": "下一個"
 }

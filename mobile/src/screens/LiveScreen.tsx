@@ -7,7 +7,7 @@ import {
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { setMode } from '../bridge';
 import { ContextStrip } from '../components/ContextStrip';
-import { KeyboardPanel, useKeyboard } from '../components/KeyboardPanel';
+import { KeyboardPanel, useFloatingRow, useKeyboard } from '../components/KeyboardPanel';
 import { Round, useButtonAreas } from '../components/PadChrome';
 import { MirrorNote, useMirrorNote } from '../components/MirrorNote';
 import { QuickAdjust, useQuickAdjust } from '../components/QuickAdjust';
@@ -42,7 +42,7 @@ type Props = Pick<ScreenProps, 'isActive' | 'reserved'> & {
 };
 
 /** A window of the PC, or its whole screen, as it is now, and the fingers on it. */
-export function LiveScreen({ isActive, reserved, area: { x: left, y: top, width, height } }: Props) {
+export function LiveScreen({ isActive, reserved, area: { x: left, y: top, width, height: most } }: Props) {
   const window = useView((view) => view.window);
   const step = useView((view) => view.step);
   const opened = useView((view) => view.opened);
@@ -58,6 +58,9 @@ export function LiveScreen({ isActive, reserved, area: { x: left, y: top, width,
   const mirror = useMirrorNote();
   const isBarOpen = useTab((tabs) => tabs.isBarOpen);
   const whole = useWindowSize();
+  // Nothing of it lies under the keys: with a keyboard that floats, all of the rest is to be seen.
+  const row = useFloatingRow(keyboard.panel.open);
+  const height = row > 0 ? Math.min(most, whole.height - row - top) : most;
   const above = { ...corner, bottom: whole.height - (button?.y ?? 0) + size.space[1] };
   const quick = useQuickAdjust({
     isUsable: isUsable && isActive && !keyboard.panel.open, isSpoken: false, corner: above, origin: { x: left, y: top },
@@ -120,7 +123,7 @@ export function LiveScreen({ isActive, reserved, area: { x: left, y: top, width,
       {hasFrame && <GlassNote place={{ top: top + size.space[2], [mirrored ? 'right' : 'left']: size.space[2] + (mirrored ? whole.width - left - width : left) }} />}
       <QuickAdjust quick={quick} corner={above} mirrored={mirrored} />
       {mirror.isShown && <MirrorNote />}
-      <KeyboardPanel {...keyboard.panel} />
+      <KeyboardPanel {...keyboard.panel} isPicture />
     </View>
   );
 }

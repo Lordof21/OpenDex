@@ -109,7 +109,8 @@ function Shell({ isAdding, setAdding }: { isAdding: boolean; setAdding: (is: boo
   const isWhole = isOnPad || isLive;
   const scheme = useColorScheme();
 
-  usePrefs();
+  const isLearning = useTab((state) => state.isLearning);
+  usePrefs(isWhole || isLearning);
   useSurface(isWelcome ? 'none' : isLive ? 'view' : tab);
   const isStill = useAfterSlide(isWhole, isLive);
   useEffect(() => setMode({ immersive: isStill, awake: isStill, back: isLive }), [isStill, isLive]);
@@ -179,13 +180,27 @@ function useAfterSlide(value: boolean, isLive: boolean): boolean {
   return isAtOnce ? value : late;
 }
 
-/** Whether the PC says what can be felt. Without vibration there is nothing to say. */
-function usePrefs() {
+/**
+ * Whether the PC says what can be felt. Without vibration there is nothing to say. And whether a touchpad is in front: then the PC
+ * keeps the phone's own shortcuts for three fingers off, which the app itself may not do.
+ */
+function usePrefs(isPad: boolean) {
+  const own = useInFront() && isPad;
   const isThere = useLink((link) => link.link === 'CONNECTED');
   const feel = useSettings((settings) => settings.feelDesktop && settings.haptics);
   useEffect(() => {
-    if (isThere) send({ t: 'prefs', feel });
-  }, [isThere, feel]);
+    if (isThere) send({ t: 'prefs', feel, own });
+  }, [isThere, feel, own]);
+}
+
+/** False as soon as another app, or the home screen, is there. */
+function useInFront(): boolean {
+  const [isInFront, setInFront] = useState(AppState.currentState !== 'background');
+  useEffect(() => {
+    const states = AppState.addEventListener('change', (state) => setInFront(state !== 'background'));
+    return () => states.remove();
+  }, []);
+  return isInFront;
 }
 
 /** The PC knows which screen is in front, also when it has just come back. */

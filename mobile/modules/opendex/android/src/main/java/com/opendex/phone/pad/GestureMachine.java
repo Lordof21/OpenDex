@@ -93,8 +93,11 @@ final class GestureMachine {
     static final double START_MM = 0.8;        // a finger that has only landed trembles less than this
     static final long HOLD_MS = 180;
     static final long LIFT_MS = 400;
-    static final double PUSH_EDGE_MM = 3;
-    static final double PUSH_SPEED = 0.04;     // mm per ms
+    static final double PUSH_EDGE_MM = 5;      // a fingertip's centre hardly gets closer to the end of the glass than 3
+    static final double PUSH_LEAVE_MM = 8;
+    static final double PUSH_BACK_MM = 1;      // a resting finger trembles less than this
+    static final double PUSH_SLOWEST = 0.1;    // mm per ms: an unhurried finger. The push goes on as fast as the finger came
+    static final double PUSH_FASTEST = 0.25;
     static final long PUSH_STEP_MS = 8;
     static final double PALM_MM = 15;
     static final double PALM_EDGE_MM = 4;
@@ -139,6 +142,12 @@ final class GestureMachine {
     private boolean fresh;                     // DRAG began with a second tap and not after a lift
     private double pushX;                      // -1, 0 or 1: a drag leans against this edge
     private double pushY;
+    private double outX;                       // the nearest the finger got to that edge
+    private double outY;
+    private double pushSpeed;
+    private double dragSpeed;                  // of the dragging finger, smoothed, in mm per second
+    private double owedX;                      // its own way while the drag pushes: told together with the push
+    private double owedY;
     private double anchorX;                    // centre of the fingers when their number last changed
     private double anchorY;
     private double anchorSpan;
@@ -202,7 +211,8 @@ final class GestureMachine {
                 enter(State.DRAG, NEVER);
                 fresh = false;
                 since = time;
-                travel = pushX = pushY = 0;
+                travel = 0;
+                standFree();
             }
             case ONE, MOVE -> second(time);
             case TWO, SCROLL -> {
@@ -330,8 +340,18 @@ final class GestureMachine {
                 if (travel > START_MM) drag();
             }
             case DRAG -> {
-                if (dx != 0 || dy != 0) sink.pointer(dx, dy, dt);
+                boolean wasPushing = isPushing();
+                dragSpeed = Ballistics.follow(dragSpeed, Math.hypot(dx, dy), dt);
                 lean(dx, dy, time);
+                if (wasPushing && isPushing()) {   // two reports for one moment would look like a slower finger
+                    owedX += dx;
+                    owedY += dy;
+                    return;
+                }
+                dx += owedX;
+                dy += owedY;
+                owedX = owedY = 0;
+                if (dx != 0 || dy != 0) sink.pointer(dx, dy, dt);
             }
             case TWO -> two();
             case SCROLL -> {
@@ -539,7 +559,8 @@ final class GestureMachine {
             case DRAG_READY -> drag();
             case DRAG -> {
                 long dt = time - deadline + PUSH_STEP_MS;
-                sink.pointer(pushX * PUSH_SPEED * dt, pushY * PUSH_SPEED * dt, dt);
+                sink.pointer(pushX * pushSpeed * dt + owedX, pushY * pushSpeed * dt + owedY, dt);
+                owedX = owedY = 0;
                 deadline = time + PUSH_STEP_MS;
             }
             default -> deadline = NEVER;
@@ -553,26 +574,45 @@ final class GestureMachine {
     private void drag() {
         enter(State.DRAG, NEVER);
         fresh = true;
-        pushX = pushY = 0;
+        standFree();
         sink.haptic("start");
         sink.gesture("drag");
     }
 
-    /** Against the edge of a small phone a drag goes on by itself, while the finger's last move pointed outwards. */
+    private void standFree() {
+        pushX = pushY = owedX = owedY = dragSpeed = 0;
+        outX = outY = PUSH_LEAVE_MM;
+    }
+
+    private boolean isPushing() {
+        return pushX != 0 || pushY != 0;
+    }
+
+    /** Against the edge of a small phone a drag goes on by itself, as fast as the finger came, until the finger turns back. */
     private void lean(double dx, double dy, long time) {
-        pushX = lean(pushX, dx, centreX, config.width());
-        pushY = lean(pushY, dy, centreY, config.height());
-        if (pushX == 0 && pushY == 0) {
+        pushX = lean(pushX, dx, centreX, config.width(), outX);
+        pushY = lean(pushY, dy, centreY, config.height(), outY);
+        outX = pushX == 0 ? PUSH_LEAVE_MM : Math.min(outX, toEdge(pushX, centreX, config.width()));
+        outY = pushY == 0 ? PUSH_LEAVE_MM : Math.min(outY, toEdge(pushY, centreY, config.height()));
+        if (!isPushing()) {
             deadline = NEVER;
         } else if (deadline == NEVER) {
             deadline = time + PUSH_STEP_MS;
+            pushSpeed = Math.max(PUSH_SLOWEST, Math.min(PUSH_FASTEST, dragSpeed / 1000));
         }
     }
 
-    private static double lean(double now, double moved, double at, double size) {
+    private static double lean(double now, double moved, double at, double size, double out) {
+        if (now != 0) {
+            double left = toEdge(now, at, size);
+            return left <= PUSH_LEAVE_MM && left - out < PUSH_BACK_MM ? now : 0;
+        }
         double side = at <= PUSH_EDGE_MM ? -1 : at >= size - PUSH_EDGE_MM ? 1 : 0;
-        if (side == 0) return 0;
-        return moved == 0 ? now : Math.signum(moved) == side ? side : 0;
+        return side != 0 && Math.signum(moved) == side ? side : 0;
+    }
+
+    private static double toEdge(double side, double at, double size) {
+        return side < 0 ? at : size - at;
     }
 
     // --- endings ---

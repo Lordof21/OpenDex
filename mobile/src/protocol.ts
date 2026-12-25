@@ -221,7 +221,8 @@ export type Outgoing =
   | { t: 'view.close'; view: number }
   | { t: 'strip'; act: StripAct }
   | { t: 'devret.list' }
-  | { t: 'prefs'; feel: boolean };
+  /** `own`: a touchpad is in front, and three fingers on it are no shortcut of the phone. */
+  | { t: 'prefs'; feel: boolean; own: boolean };
 
 /** Answered by one `result`; the native side adds `rid`. */
 export type Request =

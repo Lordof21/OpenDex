@@ -297,5 +297,14 @@
   "live.enlarge": "Phóng to",
   "live.whole": "Hiện toàn bộ hình ảnh",
   "gesture.glass": "Giữ yên một ngón, tách hai ngón khác",
-  "gesture.glass_does": "Phóng to màn hình trên điện thoại này đến bốn lần. Trượt cả hai để xem xung quanh"
+  "gesture.glass_does": "Phóng to màn hình trên điện thoại này đến bốn lần. Trượt cả hai để xem xung quanh",
+  "gesture.unknown": "Chưa thử",
+  "lesson.known": "Bạn đã biết {{done}} trên {{all}} cử chỉ",
+  "lesson.all_known": "Bạn đã biết mọi cử chỉ",
+  "lesson.learn_next": "Học cử chỉ tiếp theo",
+  "lesson.try": "Giờ bạn hãy thử ở đây",
+  "lesson.safe": "Những gì bạn làm ở đây không đến PC",
+  "lesson.other": "Đó là: {{name}}. Thử lại nhé",
+  "lesson.done": "Đúng rồi, bạn đã biết",
+  "lesson.next": "Tiếp theo"
 }

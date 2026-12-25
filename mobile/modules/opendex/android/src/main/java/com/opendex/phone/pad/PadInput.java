@@ -11,6 +11,7 @@ import com.opendex.phone.link.Wire;
 import com.opendex.phone.pad.GestureMachine.Button;
 import com.opendex.phone.pad.GestureMachine.State;
 import com.opendex.phone.system.Fingers;
+import java.util.function.BooleanSupplier;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -35,6 +36,37 @@ public final class PadInput implements GestureMachine.Sink, QuickAdjust.Out {
         void holdBeat(boolean on);
     }
 
+    /** Between the fingers and the PC, so that a gesture can be learned without anything happening there. */
+    static final class Practice implements Out {
+        private final Out out;
+        private final BooleanSupplier isOn;
+
+        Practice(Out out, BooleanSupplier isOn) {
+            this.out = out;
+            this.isOn = isOn;
+        }
+
+        @Override
+        public void sendMotion(int mode, int gesture, long seq, long time, int x, int y) {
+            if (!isOn.getAsBoolean()) out.sendMotion(mode, gesture, seq, time, x, y);
+        }
+
+        @Override
+        public void send(JSONObject message) {
+            if (!isOn.getAsBoolean()) out.send(message);
+        }
+
+        @Override
+        public void request(JSONObject message, Requests.Answer answer) {
+            if (!isOn.getAsBoolean()) out.request(message, answer);
+        }
+
+        @Override
+        public void holdBeat(boolean on) {
+            if (!isOn.getAsBoolean()) out.holdBeat(on);
+        }
+    }
+
     /** What the screen around the surface learns. */
     public interface Screen {
         void padButton(String id);
@@ -53,6 +85,8 @@ public final class PadInput implements GestureMachine.Sink, QuickAdjust.Out {
     /** The view's properties. A gesture keeps the values that it began with, see {@link #settingsChanged}. */
     static final class Settings {
         boolean enabled;
+        /** The user learns: everything is recognised and felt, and nothing goes to the PC. See {@link Practice}. */
+        boolean practice;
         /** The phone's keyboard is open: a swipe from the side is the system's, and closes it. */
         boolean typing;
         double pointerSpeed = 1;
@@ -174,7 +208,7 @@ public final class PadInput implements GestureMachine.Sink, QuickAdjust.Out {
             case MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 if (action == MotionEvent.ACTION_DOWN) {
                     begin();
-                    mirrored = Fingers.areFromAPc(event);
+                    mirrored = !settings.practice && Fingers.areFromAPc(event);   // practice moves no pointer
                     noticed = false;
                     stopGlide(time);
                 }

@@ -297,5 +297,14 @@
   "live.enlarge": "확대",
   "live.whole": "그림 전체 보기",
   "gesture.glass": "한 손가락을 대고 다른 두 손가락 벌리기",
-  "gesture.glass_does": "이 휴대폰에서 화면을 네 배까지 확대합니다. 둘을 함께 밀면 둘러볼 수 있습니다"
+  "gesture.glass_does": "이 휴대폰에서 화면을 네 배까지 확대합니다. 둘을 함께 밀면 둘러볼 수 있습니다",
+  "gesture.unknown": "아직 해 보지 않음",
+  "lesson.known": "제스처 {{all}}개 중 {{done}}개를 익혔습니다",
+  "lesson.all_known": "모든 제스처를 익혔습니다",
+  "lesson.learn_next": "다음 배우기",
+  "lesson.try": "이제 여기서 해 보세요",
+  "lesson.safe": "여기서 하는 동작은 PC로 가지 않습니다",
+  "lesson.other": "방금은 {{name}}입니다. 다시 해 보세요",
+  "lesson.done": "됐습니다, 익혔어요",
+  "lesson.next": "다음"
 }

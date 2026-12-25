@@ -297,5 +297,14 @@
   "live.enlarge": "Agrandir",
   "live.whole": "Afficher toute l’image",
   "gesture.glass": "Gardez un doigt posé, écartez-en deux autres",
-  "gesture.glass_does": "Agrandit l’écran sur ce téléphone, jusqu’à quatre fois. Glissez les deux pour vous déplacer"
+  "gesture.glass_does": "Agrandit l’écran sur ce téléphone, jusqu’à quatre fois. Glissez les deux pour vous déplacer",
+  "gesture.unknown": "Pas encore essayé",
+  "lesson.known": "Vous connaissez {{done}} gestes sur {{all}}",
+  "lesson.all_known": "Vous connaissez tous les gestes",
+  "lesson.learn_next": "Apprendre le suivant",
+  "lesson.try": "À vous, ici",
+  "lesson.safe": "Rien de ce que vous faites ici n’atteint le PC",
+  "lesson.other": "C’était : {{name}}. Réessayez",
+  "lesson.done": "C’est ça, vous y êtes",
+  "lesson.next": "Suivant"
 }

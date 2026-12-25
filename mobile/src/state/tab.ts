@@ -13,9 +13,11 @@ type Tabs = {
   isLocked: boolean;
   /** The small bar has been opened and covers what is beside it. */
   isBarOpen: boolean;
+  /** A gesture is being learned: its pad covers everything. */
+  isLearning: boolean;
 };
 
-export const useTab = create<Tabs>(() => ({ tab: 'pad', isLocked: false, isBarOpen: false }));
+export const useTab = create<Tabs>(() => ({ tab: 'pad', isLocked: false, isBarOpen: false, isLearning: false }));
 
 /** Whoever holds a locked phone gets the pad and nothing else. */
 export const shownTab = ({ tab, isLocked }: Tabs): Tab => (isLocked ? 'pad' : tab);

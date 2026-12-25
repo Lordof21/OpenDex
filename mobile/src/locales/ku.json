@@ -297,5 +297,14 @@
   "live.enlarge": "Mezin bike",
   "live.whole": "Tevahiya wêneyê nîşan bide",
   "gesture.glass": "Tiliyekê bigire, duduyên din veke",
-  "gesture.glass_does": "Ekranê li ser vê telefonê heta çar qatan mezin dike. Herduyan bixuşîne ku li dorê binêrî"
+  "gesture.glass_does": "Ekranê li ser vê telefonê heta çar qatan mezin dike. Herduyan bixuşîne ku li dorê binêrî",
+  "gesture.unknown": "Hîn nehatiye ceribandin",
+  "lesson.known": "Tu {{done}} ji {{all}} tevgeran dizanî",
+  "lesson.all_known": "Tu hemû tevgeran dizanî",
+  "lesson.learn_next": "Ya din hîn bibe",
+  "lesson.try": "Niha tu li vir bike",
+  "lesson.safe": "Tiştên ku li vir dikî naçin PC",
+  "lesson.other": "Ev ev bû: {{name}}. Dîsa hewl bide",
+  "lesson.done": "Çêbû, tu fêr bûyî",
+  "lesson.next": "Ya din"
 }

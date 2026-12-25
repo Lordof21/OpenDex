@@ -4,12 +4,13 @@ import ArrowRight from 'lucide-react-native/icons/arrow-right';
 import ArrowUp from 'lucide-react-native/icons/arrow-up';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { KeyboardEvents, KeyboardStickyView, useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
+import { KeyboardEvents, KeyboardStickyView, useKeyboardState, useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { send } from '../bridge';
 import { t, type Key as Text } from '../i18n';
 import KeyInput from '../native/KeyInputNativeComponent';
 import type { KeyName, Modifier } from '../protocol';
+import { useLowerRoom } from '../lib/window';
 import { canControl, useLink } from '../state/link';
 import { size, useTheme } from '../theme';
 import type { Icon } from '../ui/Button';
@@ -19,6 +20,8 @@ import { Txt } from '../ui/Txt';
 const STAY_CLOSED_MS = 10_000;
 const FADE_MS = 5_000;
 const PANEL = 96;
+/** A keyboard that is set free to float takes nothing, or no more than Android's lower bar, from the bottom of the screen. */
+const FLOATS = 100;
 
 type Props = {
   open: boolean;
@@ -26,6 +29,8 @@ type Props = {
   password: boolean;
   /** Counts what may have taken the PC's text cursor elsewhere. */
   moved: number;
+  /** What is typed can be read in the picture: while the keyboard floats only the keys stand below it. */
+  isPicture?: boolean;
 };
 
 /** When the panel is open: the user asks for it, or a click on the pad has gone into a text box on the PC. */
@@ -57,8 +62,17 @@ export function useKeyboard(isActive: boolean) {
   return { show, panel: { open: wanted && canType, onClose, password: caret?.password ?? false, moved }, noteGesture };
 }
 
+/** What the panel takes of a picture while the keyboard floats: one row, above Android's lower bar. Otherwise 0. */
+export function useFloatingRow(isOpen: boolean): number {
+  const isFloating = useKeyboardState((keyboard) => keyboard.isVisible && keyboard.height < FLOATS);
+  const room = useLowerRoom();
+  return isOpen && isFloating ? size.space[1] + size.row + 2 * size.space[0] + room : 0;
+}
+
 /** Two rows on top of the phone's own keyboard. The field that it writes into is native and not seen. */
-export function KeyboardPanel({ open, onClose, password, moved }: Props) {
+export function KeyboardPanel({ open, onClose, password, moved, isPicture = false }: Props) {
+  const isFloating = useFloatingRow(open) > 0;
+  const room = useLowerRoom();
   const theme = useTheme(true);
   const [typed, setTyped] = useState('');
   const [mods, setMods] = useState<Mods>({});
@@ -77,7 +91,7 @@ export function KeyboardPanel({ open, onClose, password, moved }: Props) {
 
   // It goes down with the keyboard, and all the way: otherwise it would stand there alone until that is gone.
   const { progress } = useReanimatedKeyboardAnimation();
-  const along = useAnimatedStyle(() => ({ transform: [{ translateY: PANEL * (1 - progress.value) }] }));
+  const along = useAnimatedStyle(() => ({ transform: [{ translateY: (PANEL + room) * (1 - progress.value) }] }));
 
   const release = () => setMods(onlyLocked);
   const sendKey = (key: KeyName) => {
@@ -103,8 +117,9 @@ export function KeyboardPanel({ open, onClose, password, moved }: Props) {
       />
       {open && (
         <KeyboardStickyView style={styles.panel}>
-          <Animated.View style={[styles.rows, { backgroundColor: theme.card }, along]}>
-          <Preview text={typed} />
+          <Animated.View testID="keys.panel"
+            style={[styles.rows, { backgroundColor: theme.card, paddingBottom: isFloating ? room : 0 }, along]}>
+          {!(isFloating && isPicture) && <Preview text={typed} />}
           <ModRow mods={mods} onMod={(mod) => setMods((now) => ({ ...now, [mod]: NEXT[now[mod] ?? 'off'] }))}
             onKey={sendKey} />
           </Animated.View>

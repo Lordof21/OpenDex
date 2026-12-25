@@ -297,5 +297,14 @@
   "live.enlarge": "Perbesar",
   "live.whole": "Tampilkan seluruh gambar",
   "gesture.glass": "Diamkan satu jari, renggangkan dua lainnya",
-  "gesture.glass_does": "Memperbesar layar di ponsel ini hingga empat kali. Geser keduanya untuk melihat sekeliling"
+  "gesture.glass_does": "Memperbesar layar di ponsel ini hingga empat kali. Geser keduanya untuk melihat sekeliling",
+  "gesture.unknown": "Belum dicoba",
+  "lesson.known": "Anda menguasai {{done}} dari {{all}} gerakan",
+  "lesson.all_known": "Anda menguasai semua gerakan",
+  "lesson.learn_next": "Pelajari berikutnya",
+  "lesson.try": "Sekarang coba di sini",
+  "lesson.safe": "Tidak ada yang Anda lakukan di sini sampai ke PC",
+  "lesson.other": "Itu tadi: {{name}}. Coba lagi",
+  "lesson.done": "Benar, Anda sudah bisa",
+  "lesson.next": "Berikutnya"
 }

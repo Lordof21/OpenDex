@@ -1,6 +1,6 @@
 {
   "name": "opendex-phone",
-  "version": "1.0.0",
+  "version": "0.9.6",
   "private": true,
   "license": "GPL-3.0-or-later",
   "main": "index.ts",

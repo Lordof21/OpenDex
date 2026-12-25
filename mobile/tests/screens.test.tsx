@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { View } from 'react-native';
 import { initialWindowMetrics } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -135,7 +135,8 @@ import { useFiles, type Sent } from '../src/state/files';
 import { usePcStore } from '../src/state/pc';
 import { setSetting, START, useSettings } from '../src/state/settings';
 import { setTab } from '../src/state/tab';
-import { timesOf, useTips } from '../src/state/tips';
+import { LESSONS } from '../src/lib/gestures';
+import { hydrateTips, timesOf, useTips } from '../src/state/tips';
 import { applyViewClosed, applyViewOpened, closeView, hydrateViews } from '../src/state/view';
 import { colors, settle } from '../src/theme';
 
@@ -1151,4 +1152,63 @@ test('the small one opens for a moment', async () => {
   expect(onChange).not.toHaveBeenCalled();
   await fireEvent(screen.getByRole('tab', { name: 'Durum' }), 'accessibilityAction', { nativeEvent: { actionName: 'activate' } });
   expect(onChange).toHaveBeenCalledWith('pc');
+});
+
+test('a sheet is drawn down by its head wherever its rows stand, and by the rows only from their beginning', async () => {
+  await connect({});
+  await fireEvent.press(screen.getByText('Desk'));
+  await fireEvent.press(screen.getByText('Hareketler'));
+  await fireEvent(screen.getByTestId('sheet'), 'layout', { nativeEvent: { layout: { height: 500, width: 390, x: 0, y: 0 } } });
+  await act(() => jest.advanceTimersByTime(2_000));
+  await act(() => fireGestureHandler(getByGestureTestId('Hareketler.head'), [{ translationY: 0 }, { translationY: -900 }, { translationY: -900 }]));
+  await act(() => jest.advanceTimersByTime(2_000));
+  await fireEvent.scroll(screen.getByTestId('sheet.list'), { nativeEvent: { contentOffset: { y: 300, x: 0 } } });
+  const draw = (by: string) => act(() => fireGestureHandler(getByGestureTestId(by), [
+    { translationY: 0 }, { translationY: 200 }, { translationY: 900 }, { translationY: 900, velocityY: 3_000 }]));
+  await draw('Hareketler.rows');
+  expect(screen.getByText('Dört parmakla dokun')).toBeTruthy();
+  await draw('Hareketler.head');
+  expect(screen.queryByText('Dört parmakla dokun')).toBeNull();
+});
+
+// --- learning a gesture ---
+
+async function openGestures() {
+  hydrateTips();
+  await connect({});
+  await fireEvent.press(screen.getByText('Desk'));
+  await fireEvent.press(screen.getByText('Hareketler'));
+}
+const practise = (name: string) => fireEvent(screen.getByTestId('practice'), 'padGesture', { nativeEvent: { name } });
+
+test('a gesture is tried where the PC hears nothing, and is ticked off for good', async () => {
+  await openGestures();
+  const row = () => screen.getByRole('button', { name: /^Üç parmağı aşağı kaydır/, includeHiddenElements: true });
+  expect(row().props.accessibilityValue.text).toBe('Henüz denemedin');
+  await fireEvent.press(row());
+  expect(screen.getByTestId('practice').props).toMatchObject({ enabled: true, practice: true });
+  await practise('tap3');
+  await act(() => jest.advanceTimersByTime(1_000));
+  expect(screen.getByText(/Üç parmakla dokun\. Bir daha/)).toBeTruthy();
+  await practise('swipe3_down');
+  expect(screen.getByText('Oldu, öğrendin')).toBeTruthy();
+  expect(JSON.parse(mockStored.get('counts.v1')!).swipe3_down).toBe(1);
+  await press('Sıradaki');
+  expect(screen.getByRole('header', { name: 'Üç parmağı yana kaydır' })).toBeTruthy();
+  await back();
+  expect(screen.queryByTestId('lesson')).toBeNull();
+  expect(row().props.accessibilityValue.text).toBe('Denedin');
+});
+
+test('every lesson can be shown and left', async () => {
+  await openGestures();
+  await press('Sıradakini öğren');
+  const seen = new Set<string>();
+  for (let lesson = 0; lesson < LESSONS.length; lesson++) {
+    seen.add(within(screen.getByTestId('lesson')).getByRole('header').props.children);
+    await press('Geç');
+  }
+  expect(seen.size).toBe(new Set(LESSONS.map(({ name }) => name)).size);
+  await fireEvent.press(within(screen.getByTestId('lesson')).getByRole('button', { name: 'Kapat' }));
+  expect(screen.queryByTestId('lesson')).toBeNull();
 });

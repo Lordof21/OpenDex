@@ -297,5 +297,14 @@
   "live.enlarge": "Enlarge",
   "live.whole": "Show the whole picture",
   "gesture.glass": "Rest one finger, spread two others",
-  "gesture.glass_does": "Enlarges the screen on this phone, up to four times. Slide both to look around"
+  "gesture.glass_does": "Enlarges the screen on this phone, up to four times. Slide both to look around",
+  "gesture.unknown": "Not tried yet",
+  "lesson.known": "You know {{done}} of {{all}} gestures",
+  "lesson.all_known": "You know every gesture",
+  "lesson.learn_next": "Learn the next one",
+  "lesson.try": "Now try it here",
+  "lesson.safe": "Nothing you do here reaches the PC",
+  "lesson.other": "That was: {{name}}. Try again",
+  "lesson.done": "That's it, you've got it",
+  "lesson.next": "Next"
 }

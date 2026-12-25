@@ -297,5 +297,14 @@
   "live.enlarge": "Vergrößern",
   "live.whole": "Das ganze Bild zeigen",
   "gesture.glass": "Einen Finger ruhen lassen, zwei andere spreizen",
-  "gesture.glass_does": "Vergrößert den Bildschirm auf diesem Smartphone bis zu viermal. Beide schieben, um dich umzusehen"
+  "gesture.glass_does": "Vergrößert den Bildschirm auf diesem Smartphone bis zu viermal. Beide schieben, um dich umzusehen",
+  "gesture.unknown": "Noch nicht ausprobiert",
+  "lesson.known": "Du kennst {{done}} von {{all}} Gesten",
+  "lesson.all_known": "Du kennst alle Gesten",
+  "lesson.learn_next": "Nächste lernen",
+  "lesson.try": "Jetzt du, hier",
+  "lesson.safe": "Nichts davon erreicht den PC",
+  "lesson.other": "Das war: {{name}}. Noch einmal",
+  "lesson.done": "Geschafft, das kannst du",
+  "lesson.next": "Weiter"
 }

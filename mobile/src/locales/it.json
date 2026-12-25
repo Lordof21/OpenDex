@@ -297,5 +297,14 @@
   "live.enlarge": "Ingrandisci",
   "live.whole": "Mostra tutta l'immagine",
   "gesture.glass": "Tieni fermo un dito e allargane altri due",
-  "gesture.glass_does": "Ingrandisce lo schermo su questo telefono fino a quattro volte. Scorri con entrambe per spostarti"
+  "gesture.glass_does": "Ingrandisce lo schermo su questo telefono fino a quattro volte. Scorri con entrambe per spostarti",
+  "gesture.unknown": "Non ancora provato",
+  "lesson.known": "Conosci {{done}} gesti su {{all}}",
+  "lesson.all_known": "Conosci tutti i gesti",
+  "lesson.learn_next": "Impara il prossimo",
+  "lesson.try": "Ora prova tu qui",
+  "lesson.safe": "Niente di ciò che fai qui arriva al PC",
+  "lesson.other": "Era: {{name}}. Riprova",
+  "lesson.done": "Ecco, ci sei",
+  "lesson.next": "Avanti"
 }

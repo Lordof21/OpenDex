@@ -297,5 +297,14 @@
   "live.enlarge": "Büyüt",
   "live.whole": "Görüntünün tamamını göster",
   "gesture.glass": "Bir parmağını tut, öteki ikisini aç",
-  "gesture.glass_does": "Ekranı bu telefonda büyütür, dört kata kadar. İkisini kaydırınca görüntü gezinir"
+  "gesture.glass_does": "Ekranı bu telefonda büyütür, dört kata kadar. İkisini kaydırınca görüntü gezinir",
+  "gesture.unknown": "Henüz denemedin",
+  "lesson.known": "{{done}} / {{all}} hareketi öğrendin",
+  "lesson.all_known": "Bütün hareketleri öğrendin",
+  "lesson.learn_next": "Sıradakini öğren",
+  "lesson.try": "Şimdi burada sen yap",
+  "lesson.safe": "Burada yaptıkların PC'ye gitmez",
+  "lesson.other": "Bu şuydu: {{name}}. Bir daha dene",
+  "lesson.done": "Oldu, öğrendin",
+  "lesson.next": "Sıradaki"
 }

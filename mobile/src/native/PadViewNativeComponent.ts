@@ -38,6 +38,8 @@ export interface NativeProps extends ViewProps {
   tapDrag?: CodegenTypes.WithDefault<boolean, true>;
   dragLock?: CodegenTypes.WithDefault<boolean, false>;
   gameMode?: CodegenTypes.WithDefault<boolean, false>;
+  /** Gestures are recognised and felt, and nothing goes to the PC. */
+  practice?: CodegenTypes.WithDefault<boolean, false>;
   /** The phone's keyboard is open, and a swipe from the side closes it. */
   typing?: CodegenTypes.WithDefault<boolean, false>;
   /** A finger that rests tells `lens_start` and, whatever it does then, `lens_end`. */

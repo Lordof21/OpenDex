@@ -50,6 +50,11 @@ public final class PadViewManager extends PadManager<PadView> implements OpenDex
     }
 
     @Override
+    public void setPractice(PadView view, boolean value) {
+        view.input.settings.practice = value;
+    }
+
+    @Override
     public void setTyping(PadView view, boolean value) {
         view.input.settings.typing = value;
     }

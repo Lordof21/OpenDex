@@ -1,5 +1,8 @@
 package com.opendex.phone;
 
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.content.pm.ApplicationInfo;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import com.facebook.react.BaseReactPackage;
@@ -34,7 +37,16 @@ public final class OpenDexPackage extends BaseReactPackage {
     @NonNull
     @Override
     public List<ViewManager> createViewManagers(@NonNull ReactApplicationContext context) {
+        keepFingers(context);
         LinkCore link = LinkCore.get(context);
         return List.of(new PadViewManager(link), new KeyInputViewManager(link), new ScreenViewManager(link));
+    }
+
+    /** Expo's menu in a development build opens when three fingers rest, which they do on the pad. Shaking the phone still opens
+     * it, and whoever switches the gesture on in that menu keeps it (DevMenuPreferences.kt). */
+    private static void keepFingers(Context context) {
+        if ((context.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) == 0) return;
+        SharedPreferences menu = context.getSharedPreferences("expo.modules.devmenu.sharedpreferences", Context.MODE_PRIVATE);
+        if (!menu.contains("touchGestureEnabled")) menu.edit().putBoolean("touchGestureEnabled", false).apply();
     }
 }

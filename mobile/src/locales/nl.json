@@ -297,5 +297,14 @@
   "live.enlarge": "Vergroten",
   "live.whole": "Het hele beeld tonen",
   "gesture.glass": "Laat één vinger rusten, spreid er twee andere",
-  "gesture.glass_does": "Vergroot het scherm op deze telefoon, tot vier keer. Schuif beide om rond te kijken"
+  "gesture.glass_does": "Vergroot het scherm op deze telefoon, tot vier keer. Schuif beide om rond te kijken",
+  "gesture.unknown": "Nog niet geprobeerd",
+  "lesson.known": "Je kent {{done}} van {{all}} gebaren",
+  "lesson.all_known": "Je kent alle gebaren",
+  "lesson.learn_next": "De volgende leren",
+  "lesson.try": "Nu jij, hier",
+  "lesson.safe": "Niets wat je hier doet bereikt de pc",
+  "lesson.other": "Dat was: {{name}}. Probeer opnieuw",
+  "lesson.done": "Gelukt, je kunt het",
+  "lesson.next": "Volgende"
 }

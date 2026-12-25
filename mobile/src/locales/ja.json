@@ -297,5 +297,14 @@
   "live.enlarge": "拡大",
   "live.whole": "画像全体を表示",
   "gesture.glass": "1本の指を置いたまま、別の2本を広げる",
-  "gesture.glass_does": "このスマートフォンの画面を最大4倍に拡大します。2本を滑らせると見る場所が動きます"
+  "gesture.glass_does": "このスマートフォンの画面を最大4倍に拡大します。2本を滑らせると見る場所が動きます",
+  "gesture.unknown": "まだ試していません",
+  "lesson.known": "{{all}} 個中 {{done}} 個のジェスチャーを習得",
+  "lesson.all_known": "すべてのジェスチャーを習得しました",
+  "lesson.learn_next": "次を学ぶ",
+  "lesson.try": "ここで試してみましょう",
+  "lesson.safe": "ここでの操作はPCに届きません",
+  "lesson.other": "今のは「{{name}}」です。もう一度どうぞ",
+  "lesson.done": "できました",
+  "lesson.next": "次へ"
 }

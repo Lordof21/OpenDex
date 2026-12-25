@@ -76,6 +76,7 @@ Var olan anahtarın **Türkçe metni değiştiğinde** ekle; çeviri turunda o a
 | 2026-12-20 | 2 anahtar × 18 dil (36 metin): pano satırındaki iki bağlantı düğmesinin ipucu (links.pano_pc_de_ac_ipucu yeni; links.telefonda_ac_ipucu metni değişti: "Panodaki bağlantıyı…" → "Bilgisayar panosundaki bağlantıyı…"); `i18n:todo` boş | Sonnet 5.5 (elle, dil dil; yer tutucu yok) |
 | 2026-12-25 | 131 anahtar × 18 dil masaüstünde (`companion.*`, `reply.*`, `errors.*`'ın yanıt kısmı, `shell.remote_*`), 262 anahtar × 18 dil telefonda (`--phone`), 25 yazı × 18 dil Android'in kendi gösterdikleri (`values-*/strings.xml`) | Opus 5.6 (elle, dil dil; yer tutucular ve sıra betikle denetlendi) |
 | 2026-12-25 | 261 anahtar × 18 dil masaüstünde, 51 anahtar × 18 dil telefonda (metni değişenler dahil), 6 Android yazısı × 18 dil: kurulum ve eşleşme, kapatma/başlatma, bildirim seçimi, şifreli hat, sayı yazarak eşleşme, pad hareketleri, büyütme; bekleyen kalmadı | Opus 5.6 (elle, dil dil; yer tutucular betikle doğrulandı) |
+| 2026-12-25 | 4 anahtar × 18 dil masaüstünde (footprint.three_fingers_*), 9 anahtar × 18 dil telefonda (gesture.unknown, lesson.*); bekleyen kalmadı | Opus 5.6 (elle, dil dil; yer tutucular betikle doğrulandı) |
 
 ## Notlar
 
