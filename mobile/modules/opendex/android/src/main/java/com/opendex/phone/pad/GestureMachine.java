@@ -1,0 +1,599 @@
+package com.opendex.phone.pad;
+
+/**
+ * Turns fingers into meaning. Lengths are millimetres, times are milliseconds of the samples themselves; no Android
+ * class and no clock, so GestureMachineTest can play every situation. After a down, an up or a whole sample the caller
+ * asks {@link #nextDeadline} and calls {@link #tick} then.
+ *
+ * <p>One rule stands above the table of states: whatever path leaves a gesture, a button that was pressed is released.
+ */
+final class GestureMachine {
+    enum State {
+        IDLE, ONE, MOVE, TAP_HELD, DRAG_READY, DRAG, DRAG_LIFTED, TWO, SCROLL, PINCH, THREE, SWITCH, FOUR, DEAD
+    }
+
+    /** What the fingers mean. Called on the thread that brings the samples. */
+    interface Sink {
+        void pointer(double dx, double dy, long dt);
+
+        /** The finger only tapped: what it moved the pointer on the way is taken back. */
+        void rewind();
+
+        void scroll(double dx, double dy);
+
+        void pinch(double ratio);
+
+        void press(String button, boolean down);
+
+        /** The running gesture is over. Without one, nothing. */
+        void end();
+
+        void swipe(int fingers, String direction);
+
+        void switcher(String phase, int step);
+
+        void tapFour();
+
+        void key(String key, String modifier);
+
+        void button(String id);
+
+        void haptic(String kind);
+
+        /** The gesture's name, once it is known. */
+        void gesture(String name);
+    }
+
+    /** An area in which a resting finger is a button. */
+    record Button(String id, double x, double y, double w, double h) {
+        boolean holds(double px, double py) {
+            return px >= x && px < x + w && py >= y && py < y + h;
+        }
+    }
+
+    record Config(
+        double width, double height, Button[] buttons,
+        String sideStrip, String threeTap, boolean tapDrag, boolean dragLock) {}
+
+    static final long TAP_MS = 240;
+    static final double TAP_MM = 2;
+    static final double START_MM = 0.8;        // a finger that has only landed trembles less than this
+    static final long HOLD_MS = 180;
+    static final long LIFT_MS = 400;
+    static final double PUSH_EDGE_MM = 3;
+    static final double PUSH_SPEED = 0.04;     // mm per ms
+    static final long PUSH_STEP_MS = 8;
+    static final double PALM_MM = 15;
+    static final double PALM_EDGE_MM = 4;
+    static final double SCROLL_MM = 1.5;
+    static final double PINCH_MM = 3;
+    static final double SWIPE_MM = 8;
+    static final double SWITCH_MM = 12;
+    static final long JOIN_MS = 100;           // a further finger of the same hand lands within this
+    static final double BUTTON_MM = 3;
+    static final double STRIP_MM = 12;
+
+    private static final int MOST = 10;
+    private static final long NEVER = -1;
+
+    private final Sink sink;
+    private Config config = new Config(0, 0, new Button[0], "off", "none", true, false);
+
+    private State state = State.IDLE;
+    private long deadline = NEVER;
+    private String pressed;                    // the button that is down on the PC, or null
+
+    // Fingers on the glass. The first `count` entries are used; `counts` is false for a palm and for a late finger.
+    private int count;
+    private final int[] ids = new int[MOST];
+    private final double[] xs = new double[MOST];
+    private final double[] ys = new double[MOST];
+    private final double[] fromX = new double[MOST];
+    private final double[] fromY = new double[MOST];
+    private final boolean[] counts = new boolean[MOST];
+
+    // The gesture
+    private long since;                        // when its first finger landed
+    private long joined;                       // when its last finger landed
+    private double travel;                     // farthest any of its fingers got from where it landed
+    private boolean edge;                      // began where a palm usually rests
+    private boolean strip;
+    private boolean named;                     // a move told its name
+    private Button button;
+    private boolean fresh;                     // DRAG began with a second tap and not after a lift
+    private double pushX;                      // -1, 0 or 1: a drag leans against this edge
+    private double pushY;
+    private double anchorX;                    // centre of the fingers when their number last changed
+    private double anchorY;
+    private double anchorSpan;
+    private double centreX;                    // centre and spread at the last sample
+    private double centreY;
+    private double span;
+    private long last;                         // time of the last sample
+
+    GestureMachine(Sink sink) {
+        this.sink = sink;
+    }
+
+    State state() {
+        return state;
+    }
+
+    int fingers() {
+        return count;
+    }
+
+    /** Only between gestures: a running one keeps the settings that it began with. */
+    void configure(Config next) {
+        if (state == State.IDLE) config = next;
+    }
+
+    // --- samples ---
+
+    void down(int id, double x, double y, double size, long time) {
+        tick(time);
+        if (count == MOST) return;
+        int at = count++;
+        ids[at] = id;
+        xs[at] = fromX[at] = x;
+        ys[at] = fromY[at] = y;
+        boolean palm = size > PALM_MM;
+        counts[at] = !palm;
+
+        if (count >= 5) {
+            abandon(State.DEAD);
+            return;
+        }
+        if (palm) {
+            if (count == 1) abandon(State.DEAD);
+            return;
+        }
+        switch (state) {
+            case IDLE -> begin(x, y, time);
+            case TAP_HELD -> {
+                if (buttonAt(x, y) == null) {
+                    enter(State.DRAG_READY, time + TAP_MS);
+                    since = time;
+                    travel = 0;
+                } else {   // a tap, and then quickly the keyboard button: not a double click
+                    release();
+                    begin(x, y, time);
+                }
+            }
+            case DRAG_LIFTED -> {
+                enter(State.DRAG, NEVER);
+                fresh = false;
+                since = time;
+                travel = pushX = pushY = 0;
+            }
+            case ONE, MOVE -> {
+                sink.end();
+                enter(State.TWO, NEVER);
+            }
+            case TWO, SCROLL -> {
+                if (counted() == 2) {   // until now one finger scrolled, in the strip
+                    sink.end();
+                    enter(State.TWO, NEVER);
+                } else if (counted() == 3 && time - joined <= JOIN_MS) {
+                    sink.end();
+                    enter(State.THREE, NEVER);
+                } else {
+                    counts[at] = false;
+                }
+            }
+            case THREE -> {
+                if (counted() == 4 && time - joined <= JOIN_MS) {
+                    enter(State.FOUR, NEVER);
+                } else {
+                    counts[at] = false;
+                }
+            }
+            case DRAG_READY, DRAG -> { }   // the hand that drags may put down another finger
+            default -> counts[at] = false;
+        }
+        if (counts[at]) joined = time;
+        anchor(time);
+    }
+
+    private void begin(double x, double y, long time) {
+        enter(State.ONE, NEVER);
+        since = time;
+        travel = 0;
+        named = false;
+        edge = x < PALM_EDGE_MM || y < PALM_EDGE_MM
+            || x > config.width() - PALM_EDGE_MM || y > config.height() - PALM_EDGE_MM;
+        button = buttonAt(x, y);
+        strip = button == null && switch (config.sideStrip()) {
+            case "left" -> x < STRIP_MM;
+            case "right" -> x > config.width() - STRIP_MM;
+            default -> false;
+        };
+    }
+
+    /** Where one finger is now. {@link #moved} follows once every finger of the sample is told. */
+    void move(int id, double x, double y, double size) {
+        int at = indexOf(id);
+        if (at < 0) return;
+        xs[at] = x;
+        ys[at] = y;
+        if (!counts[at]) return;
+        if (size > PALM_MM) {
+            becamePalm(at);
+        } else {
+            travel = Math.max(travel, Math.hypot(x - fromX[at], y - fromY[at]));
+        }
+    }
+
+    void moved(long time) {
+        tick(time);
+        double x = centreX;
+        double y = centreY;
+        double spread = span;
+        long dt = time - last;
+        measure();
+        last = time;
+        double dx = centreX - x;
+        double dy = centreY - y;
+        switch (state) {
+            case ONE -> {
+                if (travel <= (button == null ? START_MM : BUTTON_MM)) return;
+                // The way up to here is dropped: the pointer starts from rest instead of jumping.
+                enter(strip ? State.SCROLL : State.MOVE, NEVER);
+                if (strip) sink.gesture("strip");
+            }
+            case MOVE -> {
+                if (!named && travel > TAP_MM) {   // up to there it can still turn out to be a tap
+                    named = true;
+                    sink.gesture("move");
+                }
+                if (dx != 0 || dy != 0) sink.pointer(dx, dy, dt);
+            }
+            case DRAG_READY -> {
+                if (travel > START_MM) drag();
+            }
+            case DRAG -> {
+                if (dx != 0 || dy != 0) sink.pointer(dx, dy, dt);
+                lean(dx, dy, time);
+            }
+            case TWO -> two();
+            case SCROLL -> {
+                if (dx != 0 || dy != 0) sink.scroll(dx, dy);
+            }
+            case PINCH -> {
+                if (span != spread && spread >= 1 && span >= 1) sink.pinch(span / spread);
+            }
+            case THREE -> three();
+            case SWITCH -> {
+                for (int step = steps(); step != 0; step = steps()) {
+                    anchorX += step * SWITCH_MM;
+                    sink.switcher("step", step);
+                    sink.haptic("tick");
+                }
+            }
+            case FOUR -> {
+                double way = centreX - anchorX;
+                if (counted() == 4 && Math.abs(way) >= SWIPE_MM && Math.abs(way) > Math.abs(centreY - anchorY)) {
+                    swipe(4, way < 0 ? "left" : "right");
+                }
+            }
+            default -> { }
+        }
+    }
+
+    private int steps() {
+        double way = centreX - anchorX;
+        return Math.abs(way) < SWITCH_MM ? 0 : way < 0 ? -1 : 1;
+    }
+
+    private void two() {
+        if (counted() < 2) return;   // one has lifted: only the tap is still open
+        if (Math.abs(span - anchorSpan) >= PINCH_MM) {
+            enter(State.PINCH, NEVER);
+            sink.gesture("pinch");
+        } else if (Math.hypot(centreX - anchorX, centreY - anchorY) >= SCROLL_MM) {
+            enter(State.SCROLL, NEVER);
+            sink.gesture("scroll");
+        }
+    }
+
+    private void three() {
+        double dx = centreX - anchorX;
+        double dy = centreY - anchorY;
+        if (counted() < 3) return;
+        if (Math.abs(dx) >= SWIPE_MM && Math.abs(dx) > Math.abs(dy)) {
+            enter(State.SWITCH, NEVER);
+            anchorX = centreX;
+            sink.switcher("start", 0);
+            sink.haptic("start");
+            sink.gesture("switch");
+        } else if (Math.abs(dy) >= SWIPE_MM) {
+            swipe(3, dy < 0 ? "up" : "down");
+        }
+    }
+
+    private void swipe(int fingers, String direction) {
+        sink.swipe(fingers, direction);
+        sink.haptic("start");
+        sink.gesture("swipe" + fingers + "_" + direction);
+        enter(State.DEAD, NEVER);
+    }
+
+    void up(int id, long time) {
+        tick(time);
+        int at = indexOf(id);
+        if (at < 0) return;
+        boolean counted = counts[at];
+        remove(at);
+        if (counted) lifted(time);
+        if (count == 0 && state == State.DEAD) enter(State.IDLE, NEVER);
+        anchor(time);
+    }
+
+    private void lifted(long time) {
+        boolean tap = time - since <= TAP_MS && travel <= TAP_MM;
+        switch (state) {
+            case ONE, MOVE -> {
+                if (button != null && state == State.ONE) {
+                    sink.haptic("light");
+                    sink.button(button.id());
+                    sink.gesture("button");
+                    finish();
+                } else if (tap && !edge) {
+                    click(time, "tap");
+                } else {
+                    finish();
+                }
+            }
+            case DRAG_READY -> {
+                if (counted() == 0) doubleClick(time);
+            }
+            case DRAG -> {
+                if (counted() > 0) return;
+                if (tap && fresh) {
+                    doubleClick(time);
+                } else if (tap) {   // a tap instead of dragging on: let go
+                    release();
+                } else {
+                    enter(State.DRAG_LIFTED, config.dragLock() ? NEVER : time + LIFT_MS);
+                }
+            }
+            case TWO, THREE, FOUR -> {
+                if (counted() > 0) return;
+                if (tap) manyTapped();
+                finish();
+            }
+            case SCROLL, PINCH -> finish();
+            case SWITCH -> {
+                sink.switcher("end", 0);
+                finish();
+            }
+            default -> { }
+        }
+    }
+
+    private void click(long time, String name) {
+        sink.rewind();
+        press("left");
+        sink.haptic("light");
+        sink.gesture(name);
+        // Released at once and pressed again for a drag, Windows would count a double click.
+        if (config.tapDrag()) {
+            enter(State.TAP_HELD, time + HOLD_MS);
+        } else {
+            release();
+        }
+    }
+
+    private void doubleClick(long time) {
+        sink.rewind();   // before the release, so that a trembling second tap does not become a tiny drag
+        sink.press(pressed, false);
+        click(time, "double_tap");
+    }
+
+    private void manyTapped() {
+        switch (state) {
+            case TWO -> tapWith("right", "tap2");
+            case THREE -> {
+                switch (config.threeTap()) {
+                    case "middle" -> tapWith("middle", "tap3");
+                    case "search" -> {
+                        sink.key("s", "win");
+                        sink.haptic("light");
+                        sink.gesture("tap3");
+                    }
+                    default -> { }
+                }
+            }
+            default -> {
+                sink.tapFour();
+                sink.haptic("light");
+                sink.gesture("tap4");
+            }
+        }
+    }
+
+    private void tapWith(String name, String gesture) {
+        press(name);
+        sink.press(name, false);
+        pressed = null;
+        sink.haptic("light");
+        sink.gesture(gesture);
+    }
+
+    // --- time ---
+
+    /** When {@link #tick} has something to do, or -1. */
+    long nextDeadline() {
+        return deadline;
+    }
+
+    void tick(long time) {
+        if (deadline == NEVER || time < deadline) return;
+        switch (state) {
+            case TAP_HELD, DRAG_LIFTED -> release();
+            case DRAG_READY -> drag();
+            case DRAG -> {
+                long dt = time - deadline + PUSH_STEP_MS;
+                sink.pointer(pushX * PUSH_SPEED * dt, pushY * PUSH_SPEED * dt, dt);
+                deadline = time + PUSH_STEP_MS;
+            }
+            default -> deadline = NEVER;
+        }
+    }
+
+    private void drag() {
+        enter(State.DRAG, NEVER);
+        fresh = true;
+        pushX = pushY = 0;
+        sink.haptic("start");
+        sink.gesture("drag");
+    }
+
+    /** Against the edge of a small phone a drag goes on by itself, while the finger's last move pointed outwards. */
+    private void lean(double dx, double dy, long time) {
+        pushX = lean(pushX, dx, centreX, config.width());
+        pushY = lean(pushY, dy, centreY, config.height());
+        if (pushX == 0 && pushY == 0) {
+            deadline = NEVER;
+        } else if (deadline == NEVER) {
+            deadline = time + PUSH_STEP_MS;
+        }
+    }
+
+    private static double lean(double now, double moved, double at, double size) {
+        double side = at <= PUSH_EDGE_MM ? -1 : at >= size - PUSH_EDGE_MM ? 1 : 0;
+        if (side == 0) return 0;
+        return moved == 0 ? now : Math.signum(moved) == side ? side : 0;
+    }
+
+    // --- endings ---
+
+    /** The pad was switched off. Fingers that stay on the glass mean nothing until all of them are up. */
+    void cancel() {
+        abandon(count == 0 ? State.IDLE : State.DEAD);
+    }
+
+    /** The system took the touch away: for the fingers still on the glass no up will follow. */
+    void forget() {
+        if (count == 0) return;   // a tap whose button is still held has no finger to lose
+        count = 0;
+        cancel();
+    }
+
+    private void abandon(State next) {
+        if (state == State.SWITCH) sink.switcher("cancel", 0);
+        release();
+        enter(next, NEVER);
+    }
+
+    private void release() {
+        if (pressed != null) {
+            sink.press(pressed, false);
+            pressed = null;
+        }
+        finish();
+    }
+
+    private void finish() {
+        sink.end();
+        enter(count == 0 ? State.IDLE : State.DEAD, NEVER);
+    }
+
+    private void press(String name) {
+        pressed = name;
+        sink.press(name, true);
+    }
+
+    private void enter(State next, long until) {
+        state = next;
+        deadline = until;
+    }
+
+    // --- fingers ---
+
+    private void becamePalm(int at) {
+        counts[at] = false;
+        int left = counted();
+        switch (state) {
+            case TWO, SCROLL, PINCH -> {
+                if (left == 1) {   // the heel of the hand lay down beside the finger: the finger goes on alone
+                    sink.end();
+                    enter(State.MOVE, NEVER);
+                    travel = Double.MAX_VALUE;   // but it is no tap any more
+                } else {
+                    abandon(State.DEAD);
+                }
+            }
+            case DRAG_READY, DRAG -> {
+                if (left == 0) abandon(State.DEAD);
+            }
+            case IDLE, DEAD -> { }
+            default -> abandon(State.DEAD);
+        }
+        anchor(last);
+    }
+
+    /** The number of fingers changed, so their centre jumped: measure from here. */
+    private void anchor(long time) {
+        measure();
+        anchorX = centreX;
+        anchorY = centreY;
+        anchorSpan = span;
+        last = time;
+    }
+
+    private void measure() {
+        double x = 0;
+        double y = 0;
+        int n = 0;
+        int first = -1;
+        double spread = 0;
+        for (int i = 0; i < count; i++) {
+            if (!counts[i]) continue;
+            x += xs[i];
+            y += ys[i];
+            if (n++ == 0) {
+                first = i;
+            } else if (n == 2) {
+                spread = Math.hypot(xs[i] - xs[first], ys[i] - ys[first]);
+            }
+        }
+        if (n == 0) return;
+        centreX = x / n;
+        centreY = y / n;
+        span = spread;
+    }
+
+    private int counted() {
+        int n = 0;
+        for (int i = 0; i < count; i++) {
+            if (counts[i]) n++;
+        }
+        return n;
+    }
+
+    private int indexOf(int id) {
+        for (int i = 0; i < count; i++) {
+            if (ids[i] == id) return i;
+        }
+        return -1;
+    }
+
+    private void remove(int at) {
+        count--;
+        int behind = count - at;
+        System.arraycopy(ids, at + 1, ids, at, behind);
+        System.arraycopy(xs, at + 1, xs, at, behind);
+        System.arraycopy(ys, at + 1, ys, at, behind);
+        System.arraycopy(fromX, at + 1, fromX, at, behind);
+        System.arraycopy(fromY, at + 1, fromY, at, behind);
+        System.arraycopy(counts, at + 1, counts, at, behind);
+    }
+
+    private Button buttonAt(double x, double y) {
+        for (Button each : config.buttons()) {
+            if (each.holds(x, y)) return each;
+        }
+        return null;
+    }
+}
