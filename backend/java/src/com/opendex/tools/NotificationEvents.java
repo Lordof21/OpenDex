@@ -2,10 +2,12 @@ package com.opendex.tools;
 
 import android.app.Notification;
 import android.app.PendingIntent;
+import android.app.RemoteInput;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.Intent;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.HandlerThread;
 import android.os.Looper;
@@ -38,6 +40,8 @@ final class NotificationEvents extends NotificationListenerService {
     private static final int USER_ALL = -1;
     private static final int MAX_TEXT = 5000;
     private static final int MAX_LINES = 20;
+    private static final int MAX_CHOICES = 3;
+    private static final int MAX_LABEL = 60;
     private static final ComponentName COMPONENT =
             new ComponentName(ShellContext.PACKAGE, "com.opendex.tools.NotificationEvents");
 
@@ -221,6 +225,14 @@ final class NotificationEvents extends NotificationListenerService {
         Json.put(item, "ticker", clip(n.tickerText));
         Json.put(item, "lines", lines(extras));
         Json.put(item, "actions", actions(n));
+        try {
+            JSONObject reply = replyInfo(n);
+            if (reply != null) {
+                Json.put(item, "reply", reply);
+                Json.put(item, "chat", ReplyFacts.chat(
+                        text(extras, Notification.EXTRA_CONVERSATION_TITLE), text(extras, Notification.EXTRA_TITLE)));
+            }
+        } catch (Throwable ignored) {}
         boolean media = template != null && template.contains("MediaStyle");
         try { media |= extras != null && extras.containsKey(Notification.EXTRA_MEDIA_SESSION); } catch (Throwable ignored) {}
         Json.put(item, "media", media || Notification.CATEGORY_TRANSPORT.equals(n.category));
@@ -388,6 +400,44 @@ final class NotificationEvents extends NotificationListenerService {
             out.put(a != null && a.title != null ? clip(a.title) : "");
         }
         return out;
+    }
+
+    /**
+     * How this notification is answered in writing, or null: {index, label, choices, auth}. Sending is the phone app's work
+     * (reply/ReplyListener.java there), because a messaging app may ignore an answer that comes from the shell. A group's
+     * summary stands for several chats, so it has no answer.
+     */
+    private static JSONObject replyInfo(Notification n) {
+        if (n.actions == null || (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return null;
+        int count = n.actions.length;
+        RemoteInput[] fields = new RemoteInput[count];
+        boolean[] takesText = new boolean[count];
+        boolean[] sends = new boolean[count];
+        int[] meaning = new int[count];
+        for (int i = 0; i < count; i++) {
+            Notification.Action action = n.actions[i];
+            if (action == null) continue;
+            RemoteInput[] inputs = action.getRemoteInputs();
+            for (int k = 0; inputs != null && k < inputs.length && fields[i] == null; k++) {
+                if (inputs[k].getAllowFreeFormInput()) fields[i] = inputs[k];
+            }
+            takesText[i] = fields[i] != null;
+            sends[i] = action.actionIntent != null;
+            meaning[i] = action.getSemanticAction();
+        }
+        int index = ReplyFacts.pick(takesText, sends, meaning);
+        if (index < 0) return null;
+        RemoteInput field = fields[index];
+        JSONArray choices = new JSONArray();
+        CharSequence[] offered = field.getChoices();
+        for (int i = 0; offered != null && i < offered.length && choices.length() < MAX_CHOICES; i++) {
+            if (offered[i] != null && offered[i].length() > 0) choices.put(ReplyFacts.clip(offered[i], MAX_LABEL));
+        }
+        return Json.obj(
+                "index", index,
+                "label", field.getLabel() == null ? "" : ReplyFacts.clip(field.getLabel(), MAX_LABEL),
+                "choices", choices,
+                "auth", Build.VERSION.SDK_INT >= 31 && n.actions[index].isAuthenticationRequired());
     }
 
     /**

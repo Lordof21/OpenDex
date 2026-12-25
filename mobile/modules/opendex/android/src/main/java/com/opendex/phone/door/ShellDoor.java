@@ -18,6 +18,7 @@ import com.opendex.phone.link.LinkCore;
 import com.opendex.phone.link.PairStore.Pair;
 import com.opendex.phone.link.Wire;
 import com.opendex.phone.link.Wire.Problem;
+import com.opendex.phone.reply.ReplyListener;
 import java.io.IOException;
 import java.util.regex.Pattern;
 import org.json.JSONArray;
@@ -32,7 +33,9 @@ import org.json.JSONObject;
 public final class ShellDoor extends ContentProvider {
     private static final int SHELL_UID = 2000;
     private static final int LARGEST = 64 * 1024;
+    private static final int LONGEST_REPLY = 4_000;
     private static final Pattern HEX_16 = Pattern.compile("[0-9a-f]{16}");
+    private static final Pattern HEX_32 = Pattern.compile("[0-9a-f]{32}");
 
     @Override
     public boolean onCreate() {
@@ -52,6 +55,7 @@ public final class ShellDoor extends ContentProvider {
                 case "pair" -> pair(link, given);
                 case "unpair" -> unpair(link, given);
                 case "state" -> state(link);
+                case "reply" -> reply(given);
                 default -> throw new Problem("bad_message");
             };
             answer.put("ok", true);
@@ -98,6 +102,22 @@ public final class ShellDoor extends ContentProvider {
         JSONArray pcs = new JSONArray();
         for (Pair pair : link.pairs()) pcs.put(new JSONObject().put("pc", pair.pc()).put("valid", pair.valid()));
         return about(link).put("pairs", pcs);
+    }
+
+    /**
+     * {@code key, chat_id, chat, text, number} in. Waits for a listener that Android has to bind first, so the caller
+     * needs more patience than for the rest.
+     */
+    private JSONObject reply(JSONObject given) throws JSONException, Problem {
+        String text = given.getString("text");
+        String number = given.getString("number");
+        if (text.isBlank() || text.length() > LONGEST_REPLY || !HEX_32.matcher(number).matches()) {
+            throw new Problem("bad_message");
+        }
+        String code = ReplyListener.reply(
+            context(), given.getString("key"), given.optString("chat_id"), given.optString("chat"), text, number);
+        if (code != null) throw new Problem(code);
+        return new JSONObject();
     }
 
     private JSONObject about(LinkCore link) throws JSONException, IOException {

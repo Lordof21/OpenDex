@@ -110,6 +110,7 @@ process, a key and a permission of its own, apart from the backend and its token
 | The same, UDP `28120` on the local network | everybody in that network | the iroh endpoint identity (Ed25519 over TLS 1.3); an unknown one is closed before any message | open only while a phone is paired; the installer's firewall rule: local subnet, private and domain networks |
 | Channel `host` of the TCP door | the backend | the same HMAC with the API token as the key | pairing, permission, status; no input |
 | `content://com.opendex.phone.door` in the app | adb's `shell` user | Android's `DUMP` permission **and** the caller's uid | 64 KB a call |
+| Notification access of the app (`ReplyListener`) | nobody from outside; its `reply` call goes through the door above | as above, and only after you switched the answers on in OpenDeX | looks at the one notification it is asked to answer, never at what is posted; a text goes out only if the notification still belongs to the same chat; each answer has a number and is sent once |
 | `opendex://pair` in the app | every app and web page on the phone | a code from the screen of the PC: single use, 120 s; both screens show the same four digits and **the person at the PC agrees** | one code at a time |
 
 * **An app on the phone that takes the port first** and passes every byte on to the PC fails: `adb reverse` then lands on the next port, and the port is part of the proof.

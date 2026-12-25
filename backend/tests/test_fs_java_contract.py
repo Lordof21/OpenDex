@@ -12,7 +12,7 @@ import pytest
 from app.fs import daemon_wire as wire
 
 JAVA = Path(__file__).resolve().parent.parent / "java"
-SOURCES = [JAVA / "src/com/opendex/tools" / f"{n}.java" for n in ("ShellRunner", "ShellWire", "DaemonAuth", "ProcProbe", "FsWire", "FsPolicy", "FsOps", "PlayoutClock", "BatteryFacts", "PtsClock", "ProbeTone", "MultiFocusFacts", "CompanionFacts")]
+SOURCES = [JAVA / "src/com/opendex/tools" / f"{n}.java" for n in ("ShellRunner", "ShellWire", "DaemonAuth", "ProcProbe", "FsWire", "FsPolicy", "FsOps", "PlayoutClock", "BatteryFacts", "PtsClock", "ProbeTone", "MultiFocusFacts", "CompanionFacts", "ReplyFacts")]
 SELF_TEST = JAVA / "test/com/opendex/tools/PureClassesSelfTest.java"
 
 pytestmark = pytest.mark.skipif(shutil.which("javac") is None or shutil.which("java") is None, reason="no JDK (javac/java) on PATH")

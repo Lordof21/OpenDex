@@ -102,6 +102,7 @@ public final class PureClassesSelfTest {
                 probeTone();
                 multiFocusFacts();
                 companionFacts();
+                replyFacts();
                 System.out.println("ALL OK (" + checks + " checks)");
         }
     }
@@ -375,6 +376,34 @@ public final class PureClassesSelfTest {
         eq(CompanionFacts.fingerprint(Arrays.asList(a, b)), CompanionFacts.fingerprint(Arrays.asList(b, a)), "the order of two signers is no matter");
         isTrue(!CompanionFacts.fingerprint(Arrays.asList(a, b)).equals(CompanionFacts.fingerprint(Arrays.asList(a))), "two signers are not one");
         eq("", CompanionFacts.fingerprint(new ArrayList<byte[]>()), "no signer");
+    }
+
+    private static void replyFacts() {
+        int none = 0, delete = 4, reply = ReplyFacts.REPLY;
+        eq(0, pick(new Object[][] {{true, true, reply}}), "one button to answer with");
+        eq(1, pick(new Object[][] {{false, true, delete}, {true, true, reply}}), "it need not be the first");
+        eq(1, pick(new Object[][] {{true, true, none}, {true, true, reply}}), "of two fields the one the app calls a reply");
+        eq(1, pick(new Object[][] {{false, true, none}, {true, true, none}}), "without a meaning the first field");
+        eq(-1, pick(new Object[][] {{false, true, reply}}), "ready choices alone take no text");
+        eq(-1, pick(new Object[][] {{true, false, reply}}), "a button that sends nothing");
+        eq(-1, pick(new Object[0][]), "no button");
+
+        eq("Aile", ReplyFacts.chat("Aile", "Ali"), "a group has a name of its own");
+        eq("Ali", ReplyFacts.chat(null, "Ali"), "one person is the title");
+        eq("Ali", ReplyFacts.chat("", "Ali"), "an empty name is none");
+        eq("", ReplyFacts.chat(null, null), "neither");
+        eq(120, ReplyFacts.chat(String.join("", java.util.Collections.nCopies(200, "x")), null).length(), "a long name is cut");
+    }
+
+    private static int pick(Object[][] buttons) {
+        boolean[] takesText = new boolean[buttons.length], sends = new boolean[buttons.length];
+        int[] meaning = new int[buttons.length];
+        for (int i = 0; i < buttons.length; i++) {
+            takesText[i] = (Boolean) buttons[i][0];
+            sends[i] = (Boolean) buttons[i][1];
+            meaning[i] = (Integer) buttons[i][2];
+        }
+        return ReplyFacts.pick(takesText, sends, meaning);
     }
 
     private static void probeTone() {
