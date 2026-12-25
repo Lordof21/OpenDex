@@ -150,6 +150,7 @@ class AppAudioRouter:
     RESTART_WINDOW_S = 60.0
     RESTART_DELAY_S = 1.0
     RETRY_AFTER_TIMEOUT_S = 2.0
+    LIVE_EVERY_S = 0.2            # how often the page hears of a volume that is still moving
     TRANSFER_GRACE_S = 20.0       # a transferred app missing from the phone's media sessions this long ends its transfer
 
     def __init__(
@@ -199,6 +200,9 @@ class AppAudioRouter:
         self._timers: set[asyncio.Task] = set()
         self._standalone: set[str] = set()                 # Media Center transfers (apps that may have no window)
         self._gone_since: dict[str, float] = {}            # transferred package → first media update without its session
+
+        self._live: set[str] = set()                       # packages whose volume a finger is moving right now
+        self._live_task: asyncio.Task | None = None
 
         events.on("device_daemon_connected", self._on_daemon_connected)
         events.on("device_media_update", self._on_media_update)
@@ -303,6 +307,29 @@ class AppAudioRouter:
         if tracked:
             await self._emit(state)
         return state.public()
+
+    def set_live_volume(self, package: str, volume: float) -> None:
+        """A finger slides on the phone: heard at once, and not saved. The last value comes through :meth:`set_prefs`. An app
+        whose sound is not here has nothing to change."""
+        state = self._apps.get(package)
+        if state is None:
+            return
+        state.volume = max(0.0, min(1.0, volume))
+        if volume > 0:
+            state.muted = False
+        self._live.add(package)
+        if self._live_task is None or self._live_task.done():
+            self._live_task = spawn_background(self._tell_live(), name="app-audio-live")
+
+    async def _tell_live(self) -> None:
+        """The first value goes out at once, the last one always."""
+        while self._live:
+            packages, self._live = self._live, set()
+            for package in packages:
+                state = self._apps.get(package)
+                if state is not None:
+                    await self._emit(state)
+            await asyncio.sleep(self.LIVE_EVERY_S)
 
     async def _set_standalone_locked(self, package: str, on: bool) -> tuple[list[AppAudioState], dict[str, Any]]:
         """Starts/ends a transfer and lets the reconcile do the rest. A transfer the phone cannot carry out is taken back

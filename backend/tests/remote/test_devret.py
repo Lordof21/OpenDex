@@ -50,6 +50,8 @@ def opendex(pc: Pc, desktop: Desktop) -> Desktop:
             window(1, CHAT, focused=True), window(2, MAPS, minimized=True),
             window(3, MAIL, handoff_to_phone=True)],
         f"/apps/icon-v2/{CHAT}": png(400),
+        "/media/status": {"active": False}, "/device/volumes": {"ok": False, "streams": []},
+        "/audio/apps": {"mode": "off", "apps": []},
     }
     desktop.answer = httpx.Response(200, json={"ok": True})
     use_backend(pc.remote, Backend(httpx.MockTransport(desktop), desktop.events))

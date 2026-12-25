@@ -441,6 +441,25 @@ async def test_preferences_are_saved_and_follow_the_package(_prefs):
     assert h.daemon.calls[-1] == ("com.a", "both")
 
 
+async def test_a_volume_that_is_still_moving_is_heard_and_not_saved(_prefs, monkeypatch):
+    monkeypatch.setattr(AppAudioRouter, "LIVE_EVERY_S", 0.01)
+    h = _Harness()
+    await h.per_app()
+    await h.open("w1", "com.a")
+    told: list[float] = []
+    h.bus.on("app_audio_state", lambda **state: told.append(state["volume"]))
+    for step in range(10):
+        h.router.set_live_volume("com.a", step / 10)
+    h.router.set_live_volume("com.gone", 0.5)
+    await asyncio.sleep(0.05)
+    assert told == [0.9]                         # overtaken ones never reach the page
+    assert "com.a" not in _prefs
+    h.router.set_live_volume("com.a", 0.3)
+    await asyncio.sleep(0.05)
+    await h.router.set_prefs("com.a", volume=0.3)
+    assert told[1] == 0.3 and _prefs["com.a"].volume == 0.3
+
+
 async def test_a_bad_route_is_rejected():
     h = _Harness()
     with pytest.raises(ValueError):

@@ -90,7 +90,11 @@ async def put_app_audio(
     """Saves the package's preference (device-independent) and applies it to its open windows, if any. With
     `standalone: true` (the Media Center's transfer) an app WITHOUT a window is played on the PC too; the answer carries
     `error` when the phone could not carry it out (the transfer is then already taken back). 409 + a code
-    (`not_supported`: no per-app audio on this device; `internal_package`) when it cannot start at all."""
+    (`not_supported`: no per-app audio on this device; `internal_package`) when it cannot start at all.
+    `live: true` with a `volume` changes what is heard now and saves nothing; the answer is then only `{ok}`."""
+    if body.live and body.volume is not None:
+        ctx.app_audio.set_live_volume(package, body.volume)
+        return {"ok": True}
     try:
         return await ctx.app_audio.set_prefs(
             package, route=body.route, volume=body.volume, muted=body.muted, standalone=body.standalone,

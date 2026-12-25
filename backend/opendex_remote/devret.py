@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 from .protocol import SLOW_REPLY_MS, Problem
 
 if TYPE_CHECKING:
+    from .app_names import AppNames
     from .backend_client import Backend
 
 log = logging.getLogger(__name__)
@@ -37,21 +38,25 @@ class Devret:
     """Belongs to the event loop. `tell` is called when a phone that looks at the list needs a new
     one."""
 
-    def __init__(self, backend: Backend, tell: Callable[[], None]) -> None:
+    def __init__(self, backend: Backend, names: AppNames, tell: Callable[[], None]) -> None:
         self._backend = backend
+        self._names = names
         self._tell = tell
         self._phone = ""                       # the ANDROID_ID of the one that OpenDeX works with
         self._lost = False                     # it is being connected again, which takes a while
         self._asking: set[str] = set()         # windows whose app waits behind its own lock
-        self._names: dict[str, str] = {}
         self._settling: asyncio.TimerHandle | None = None
-        backend.listener = self
+        backend.listeners.append(self)
 
     @property
     def state(self) -> str:
         """`opendex` in the phone's `state`."""
         state = self._backend.state
         return "reconnecting" if self._lost and state == "running" else state
+
+    def works_with(self, phone: str) -> bool:
+        """Whether OpenDeX is connected with this one of the two phones that may be here."""
+        return bool(phone) and self._phone == phone
 
     # --- what the backend tells ---
 
@@ -106,16 +111,16 @@ class Devret:
             return {"phone": "other" if self._phone else "none", "items": []}
         try:
             windows = await self._backend.read("/windows")
-            await self._learn_names({window["package"] for window in windows})
         except Problem as problem:
             log.info("no list of windows: %s", problem.code)
             return None
+        await self._names.learn({window["package"] for window in windows})
         self._asking &= {window["window_id"] for window in windows}
         front = _front(windows)
         return {"phone": "this", "items": [
             {
                 "id": window["window_id"], "package": window["package"],
-                "name": self._names.get(window["package"], window["package"])[:60],
+                "name": self._names.of(window["package"]),
                 "where": "phone" if window["handoff_to_phone"] else "pc",
                 "front": window is front, "locked": window["window_id"] in self._asking,
                 "icon": _slot(window["package"]),
@@ -167,14 +172,6 @@ class Devret:
             raise Problem("phone_reconnecting")
         if self._phone != phone:
             raise Problem("other_phone" if self._phone else "no_window")
-
-    async def _learn_names(self, packages: set[str]) -> None:
-        if packages <= self._names.keys():
-            return
-        for app in await self._backend.read("/apps"):
-            self._names[app["package"]] = app["display_name"]
-        for package in packages:               # not one of the launcher's: it is not asked again
-            self._names.setdefault(package, package)
 
 
 def _front(windows: list[dict[str, Any]]) -> dict[str, Any] | None:

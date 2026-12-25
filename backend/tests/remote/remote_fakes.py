@@ -24,7 +24,9 @@ from opendex_remote.line_iroh import IrohReader, IrohWriter
 from opendex_remote.announce import Network
 from opendex_remote.backend_client import Backend
 from opendex_remote.devret import Devret
-from opendex_remote.sources import NOTHING
+from opendex_remote.app_names import AppNames
+from opendex_remote.sources import Message, Messages
+from opendex_remote.phone_media import PhoneMedia, PhoneSound
 from opendex_remote.store import Phone, Store, new_phone
 from opendex_remote.win_input import Monitor
 
@@ -140,9 +142,15 @@ class FakeDesk:
 
 class FakeSources:
     def __init__(self) -> None:
-        self.message = NOTHING
+        self.messages = Messages()
         self.runs = False
         self.wishes: list[tuple[str, int]] = []
+        self.asked: list[tuple[Any, ...]] = []
+        self.with_keys: set[str] = set()       # whose window is in front
+        self.phone: PhoneSound | None = None
+
+    def show(self, message: Message) -> None:
+        self.messages = Messages(message, message)
 
     def start(self) -> None:
         self.runs = True
@@ -150,8 +158,26 @@ class FakeSources:
     def stop(self) -> None:
         self.runs = False
 
-    def set_volume(self, source: str, level: int) -> None:
+    def set_volume(self, source: str, level: int, _final: bool) -> None:
         self.wishes.append((source, level))
+
+    def listen_to(self, phone_media: PhoneMedia) -> None:
+        self.phone_media = phone_media
+
+    def phone_plays(self, phone: PhoneSound) -> None:
+        self.phone = phone
+
+    def takes_keys(self, source: str) -> bool:
+        return source in self.with_keys
+
+    async def seek(self, source: str, to: int) -> None:
+        self.asked.append(("seek", source, to))
+
+    async def jump(self, source: str, by: int) -> None:
+        self.asked.append(("jump", source, by))
+
+    async def toggle(self, source: str) -> None:
+        self.asked.append(("toggle", source))
 
 
 class FakeSwitch:
@@ -284,7 +310,9 @@ def make_remote(
 
 def use_backend(remote: Remote, backend: Backend) -> None:
     remote.backend = backend
-    remote.devret = Devret(backend, remote._devret_changed)
+    names = AppNames(backend)
+    remote.devret = Devret(backend, names, remote._devret_changed)
+    remote.sources.listen_to(PhoneMedia(backend, names, remote.sources.phone_plays))
 
 
 class PhoneEnd:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from collections.abc import Awaitable, Callable, Coroutine
 from typing import TYPE_CHECKING, Any
 
@@ -11,7 +12,7 @@ from . import protocol
 from .keyboard import Keyboard
 from .pointer import ZOOM, Pointer
 from .protocol import Beat, Motion, Problem
-from .sources import NOTHING
+from .sources import NOTHING, stamped
 
 if TYPE_CHECKING:
     from .app import Remote
@@ -23,19 +24,21 @@ log = logging.getLogger(__name__)
 LOOK_S = 0.1                                   # between two looks at the gates and the clocks
 ZOOMING, SWITCHING = "zoom", "switcher"        # stand beside the buttons that are held
 SETTLE_S = 0.12                                # a click opens a page or moves the text cursor
+ARROW_S = 0.03                                 # between two arrow keys for a player
 MOST_MESSAGES, MOST_REQUESTS = 1_000, 200      # in one second
 
 # They act on the PC, so they pass both gates: the phone's permission and an open lock.
 GATED = frozenset((
-    "press", "end", "swipe", "switcher", "launcher", "key", "text", "file.show",
+    "press", "end", "swipe", "switcher", "launcher", "key", "text", "arrows",
+    "file.show",
 ))
 # These start something that does no harm behind a lock.
 FORBIDDEN = GATED | {
-    "volume", "power", "devret.list", "devret.move", "go", "file.offer", "opendex.start",
-    "update.ask",
+    "volume", "seek", "media", "power", "devret.list", "devret.move", "go", "file.offer",
+    "opendex.start", "update.ask",
 }
 
-# What Windows' own touchpads do. The desktops move with the fingers, so the next one is on the right.
+# What Windows' own touchpads do. The desktops move with the fingers: the next is on the right.
 SWIPES = {
     (3, "up"): ("tab", ("win",)), (3, "down"): ("d", ("win",)),
     (4, "left"): ("right", ("ctrl", "win")), (4, "right"): ("left", ("ctrl", "win")),
@@ -64,7 +67,8 @@ class Session:
         self.has_moved = False                 # whether a finger has moved the pointer yet
         self._remote = remote
         self._channel = channel
-        self._pointer = Pointer(remote.win, remote.input, remote.desk.looks_around, remote.tray.halo)
+        self._pointer = Pointer(
+            remote.win, remote.input, remote.desk.looks_around, remote.tray.halo)
         self._keyboard = Keyboard(remote.win, remote.input)
         self._sources = NOTHING                # the list that the phone has
         self._volumes = -1                     # the number of its last wish
@@ -96,8 +100,11 @@ class Session:
             "file.cancel": lambda message: self._later(
                 remote.files.cancel(phone.id, message["file"])),
         }
-        # What has a `rid`, and so gets an answer: it may take a while, and the pointer must not wait.
+        # What has a `rid`, and so gets an answer: it may take a while, and the pointer must not.
         self._works: dict[str, Work] = {
+            "seek": self._on_seek,
+            "media": self._on_media,
+            "arrows": self._on_arrows,
             "power": self._on_power,
             "devret.move": self._on_devret_move,
             "go": self._on_go,
@@ -275,7 +282,30 @@ class Session:
     def _on_volume(self, message: dict[str, Any]) -> None:
         if message["n"] > self._volumes:
             self._volumes = message["n"]
-            self._remote.sources.set_volume(message["src"], message["level"])
+            self._remote.sources.set_volume(message["src"], message["level"], message["final"])
+
+    async def _on_seek(self, message: dict[str, Any]) -> None:
+        await self._remote.sources.seek(message["src"], message["to"])
+
+    async def _on_media(self, message: dict[str, Any]) -> None:
+        sources, source = self._remote.sources, message["src"]
+        if message["act"] == "jump":
+            await sources.jump(source, message["by"])
+        elif not sources.takes_keys(source):
+            await sources.toggle(source)
+        elif self._open():
+            self._keyboard.key("space", ())
+        else:
+            raise Problem("pc_locked")
+
+    async def _on_arrows(self, message: dict[str, Any]) -> None:
+        """As if someone at the PC pressed them, so only for the window in front."""
+        steps = message["n"]
+        for _ in range(abs(steps)):
+            if not self._remote.sources.takes_keys(message["src"]) or not self._open():
+                raise Problem("source_gone")
+            self._keyboard.key("right" if steps > 0 else "left", ())
+            await asyncio.sleep(ARROW_S)
 
     def _on_surface(self, message: dict[str, Any]) -> None:
         self._surface = message["name"]
@@ -392,10 +422,14 @@ class Session:
 
     def _tell_sources(self) -> None:
         """Names of programs are for a phone that may control this PC."""
-        sources = self._remote.sources.message if self._state["control"] == "on" else NOTHING
+        sources = NOTHING
+        if self._state["control"] == "on":
+            messages = self._remote.sources.messages
+            is_ours = self._remote.devret.works_with(self.phone.android_id)
+            sources = messages.whole if is_ours else messages.pc
         if sources is not self._sources:
             self._sources = sources
-            self._channel.tell("sources", **sources)
+            self._channel.tell("sources", **stamped(sources, int(time.time() * 1_000)))
 
     def _let_go(self) -> None:
         self._holding.clear()

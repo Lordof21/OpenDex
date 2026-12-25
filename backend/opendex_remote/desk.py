@@ -120,6 +120,10 @@ class Desk:
         """An administrator's window is in front. Windows drops our input without telling us."""
         return self._program(self._user32.GetForegroundWindow()).higher
 
+    def front(self) -> str:
+        """The .exe of the window in front, in lower case."""
+        return self._program(self._user32.GetForegroundWindow()).name
+
     def over_opendex(self) -> bool:
         return self._program(self._under_pointer()).name == OPENDEX
 

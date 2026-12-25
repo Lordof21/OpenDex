@@ -357,6 +357,10 @@ public final class MediaSessions {
                         .put("position", Math.min(pos, duration > 0 ? duration : pos))
                         .put("duration", duration)
                         .put("speed", speed);
+                // Without a state nobody knows; the reader then tries.
+                if (state != null) {
+                    sessionObj.put("can_seek", duration > 0 && (state.getActions() & PlaybackState.ACTION_SEEK_TO) != 0);
+                }
 
                 sessionsArr.put(sessionObj);
 
@@ -398,6 +402,7 @@ public final class MediaSessions {
                .put("duration", mainSession.optLong("duration", 0))
                .put("speed", mainSession.optDouble("speed", 0.0))
                .put("sessions", sessionsArr);
+            if (mainSession.has("can_seek")) res.put("can_seek", mainSession.getBoolean("can_seek"));
 
             return res;
         } catch (Throwable t) {

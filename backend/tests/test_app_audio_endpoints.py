@@ -35,6 +35,13 @@ def test_a_bad_route_or_volume_is_rejected_by_validation():
     assert client.put("/api/audio/apps/com.a%0Aexec", json={"muted": True}).status_code == 422
 
 
+def test_a_live_volume_goes_alone():
+    client = _client()
+    assert client.put("/api/audio/apps/com.a", json={"volume": 0.4, "live": True}).json() == {"ok": True}
+    assert client.put("/api/audio/apps/com.a", json={"live": True}).status_code == 422
+    assert client.put("/api/audio/apps/com.a", json={"volume": 0.4, "live": True, "route": "pc"}).status_code == 422
+
+
 def test_a_media_center_transfer_without_per_app_audio_is_a_409_with_its_reason():
     client = _client()           # no device bound: per-app audio is "off"
     res = client.put("/api/audio/apps/com.spotify.music", json={"route": "pc", "standalone": True})

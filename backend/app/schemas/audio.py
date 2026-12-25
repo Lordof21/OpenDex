@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 AudioRoute = Literal["pc", "both", "phone"]
 AUDIO_ROUTES: tuple[str, ...] = ("pc", "both", "phone")
@@ -35,6 +35,14 @@ class AppAudioPatch(BaseModel):
     # Media Center "transfer": play this app's sound on the PC although it has NO window (it plays on the phone). True
     # starts the transfer (the route defaults to "pc"), False ends it; choosing route "phone" ends it too.
     standalone: bool | None = None
+    # A finger is still on the slider: `volume` is applied to what plays now and not saved. Only with `volume`.
+    live: bool = False
+
+    @model_validator(mode="after")
+    def _live_is_for_the_volume(self) -> AppAudioPatch:
+        if self.live and (self.volume is None or self.model_fields_set - {"live", "volume"}):
+            raise ValueError("live goes with volume and nothing else")
+        return self
 
 
 class MultiAudioFocusPatch(BaseModel):

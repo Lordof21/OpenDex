@@ -10,11 +10,13 @@ from typing import TYPE_CHECKING, Any
 
 from . import __version__, protocol
 from .announce import Neighbourhood
+from .app_names import AppNames
 from .backend_client import Backend, start_opendex
 from .devret import Devret
 from .files import Files
 from .line_iroh import IrohLine
 from .line_tcp import Channel, TcpLine
+from .phone_media import PhoneMedia
 from .pointer import InputThread
 from .power import Power
 from .protocol import Problem
@@ -62,7 +64,9 @@ class Remote:
         self.desk = desk
         self.sources = sources
         self.backend = Backend()
-        self.devret = Devret(self.backend, self._devret_changed)
+        names = AppNames(self.backend)
+        self.devret = Devret(self.backend, names, self._devret_changed)
+        sources.listen_to(PhoneMedia(self.backend, names, sources.phone_plays))
         self.input = InputThread(win)
         self.tray = tray
         self.power = Power(switch, self._tell_power)

@@ -1332,6 +1332,7 @@ Saves the package's preference (device-independent) and applies it to its open w
 `standalone: true` (the Media Center's transfer) an app WITHOUT a window is played on the PC too; the answer carries
 `error` when the phone could not carry it out (the transfer is then already taken back). 409 + a code
 (`not_supported`: no per-app audio on this device; `internal_package`) when it cannot start at all.
+`live: true` with a `volume` changes what is heard now and saves nothing; the answer is then only `{ok}`.
 
 *token required*
 
@@ -1347,6 +1348,7 @@ Saves the package's preference (device-independent) and applies it to its open w
 | `volume` | number (0–1) (nullable) | no |  |
 | `muted` | boolean (nullable) | no |  |
 | `standalone` | boolean (nullable) | no |  |
+| `live` | boolean | no | default `false` |
 
 **Responses:** `200` Successful Response · `422` Validation Error · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
 

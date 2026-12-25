@@ -36,7 +36,7 @@ PROGRAM = Path(__file__).parents[2] / "opendex.exe"   # the package lies in Open
 
 
 class Listener(Protocol):
-    """Whoever wants to know what happens in OpenDeX (devret.py)."""
+    """Whoever wants to know what happens in OpenDeX (devret.py, phone_media.py)."""
 
     async def joined(self) -> None:
         """From now on nothing is missed; what was before can be read."""
@@ -71,7 +71,7 @@ class Backend:
             limits=httpx.Limits(max_connections=MOST_AT_ONCE),
         )
         self._events = events
-        self.listener: Listener | None = None
+        self.listeners: list[Listener] = []
         self._token: str | None = None        # while the listener is known to be the backend
         self._watching: asyncio.Task[None] | None = None
 
@@ -103,19 +103,22 @@ class Backend:
 
     async def _listen(self) -> None:
         """Until the stream of events ends. While it runs it is the sign of life."""
-        listener, token = self.listener, self._token
-        if listener is None or token is None:
+        token = self._token
+        if token is None:
             return
         try:
             async with self._events(token) as events:
-                await listener.joined()
+                for listener in self.listeners:
+                    await listener.joined()
                 async for text in events:
                     event = json.loads(text)
-                    listener.heard(event["type"], event["payload"])
+                    for listener in self.listeners:
+                        listener.heard(event["type"], event["payload"])
         except (OSError, WebSocketException, Problem, ValueError, KeyError) as error:
             log.info("no events of the backend: %s", type(error).__name__)
         finally:
-            listener.left()
+            for listener in self.listeners:
+                listener.left()
 
     async def _prove(self) -> bool:
         """Also the sign of life."""
@@ -141,9 +144,10 @@ class Backend:
 
     async def change(
         self, path: str, body: dict[str, Any], otherwise: str, within: float = READ_S,
+        method: str = "POST",
     ) -> Any:
         """The answer's JSON."""
-        answer = await self._ask("POST", path, body, otherwise=otherwise, within=within)
+        answer = await self._ask(method, path, body, otherwise=otherwise, within=within)
         return answer.json() if answer.content else None
 
     async def _ask(

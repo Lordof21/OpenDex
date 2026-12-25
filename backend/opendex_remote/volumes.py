@@ -67,7 +67,23 @@ class Volumes:
                 any(one.playing for one in sessions),
             )
             for program, sessions in self._groups()
+            if not program.is_opendex
         ]
+
+    def own(self) -> int | None:
+        """How loud OpenDeX itself is here, None while it is silent. On an older Android all that
+        the phone plays comes in this one stream."""
+        levels = [
+            one.level() for program, sessions in self._groups() if program.is_opendex
+            for one in sessions
+        ]
+        return max(levels, default=None)
+
+    def set_own(self, level: int) -> None:
+        for program, sessions in self._groups():
+            if program.is_opendex:
+                for session in sessions:
+                    session.set(level)
 
     def set_app(self, key: str, level: int) -> bool:
         """All of its streams, as Windows' own mixer does. False when it is gone."""
@@ -85,7 +101,7 @@ class Volumes:
         self._known = {one.pid: self._program(one.pid) for one in sessions}
         for session in sessions:
             program = self._known[session.pid]
-            if program is not None and not program.is_opendex:
+            if program is not None:
                 groups.setdefault(program.key, (program, []))[1].append(session)
         return list(groups.values())
 

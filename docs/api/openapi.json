@@ -3898,7 +3898,7 @@
           "audio"
         ],
         "summary": "Put App Audio",
-        "description": "Saves the package's preference (device-independent) and applies it to its open windows, if any. With\n`standalone: true` (the Media Center's transfer) an app WITHOUT a window is played on the PC too; the answer carries\n`error` when the phone could not carry it out (the transfer is then already taken back). 409 + a code\n(`not_supported`: no per-app audio on this device; `internal_package`) when it cannot start at all.",
+        "description": "Saves the package's preference (device-independent) and applies it to its open windows, if any. With\n`standalone: true` (the Media Center's transfer) an app WITHOUT a window is played on the PC too; the answer carries\n`error` when the phone could not carry it out (the transfer is then already taken back). 409 + a code\n(`not_supported`: no per-app audio on this device; `internal_package`) when it cannot start at all.\n`live: true` with a `volume` changes what is heard now and saves nothing; the answer is then only `{ok}`.",
         "operationId": "put_app_audio_api_v1_audio_apps__package__put",
         "parameters": [
           {
@@ -8160,6 +8160,11 @@
               }
             ],
             "title": "Standalone"
+          },
+          "live": {
+            "type": "boolean",
+            "title": "Live",
+            "default": false
           }
         },
         "type": "object",

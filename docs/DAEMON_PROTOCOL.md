@@ -149,7 +149,7 @@ values; every reply also carries `req_id` when the request had one, and `ok` is 
 
 | Command | Arguments | Reply |
 |---|---|---|
-| `media_get` | `[package]` | `media_update` — the active session (title, artist, album, duration, position, state, art …). |
+| `media_get` | `[package]` | `media_update` — the active session (title, artist, album, duration, position, state, art, `can_seek` …). |
 | `media_action` | `play`\|`pause`\|`toggle`\|`play_pause`\|`next`\|`prev`\|`previous` `[package]` | `media_action_result {ok, action}`; a fresh `media_update` follows ~150 ms later. |
 | `media_seek` | `<ms> [package]` | `media_seek_result {ok, position}`. |
 | `get_focus` | — | `focus_update` — the focused display/package/activity/task. |
