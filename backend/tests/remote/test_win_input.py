@@ -15,6 +15,18 @@ from opendex_remote.win_input import CTRL, WinInput
 METRICS = {76: -1920, 77: 0, 78: 3840, 79: 1080}   # a second monitor on the left
 SWAPPED = 23
 
+# What VkKeyScanExW answers: the language is the low byte, as in Windows.
+ENGLISH, TURKISH, GERMAN, JAPANESE = 0x0409_0409, 0x041F_041F, 0x0407_0407, 0x0411_0411
+LETTERS = {"a": 0x041, "A": 0x141, "1": 0x031}
+LAYOUTS = {
+    ENGLISH: {"i": 0x049, "I": 0x149, "@": 0x132, "!": 0x131, "/": 0x0BF},
+    TURKISH: {"ı": 0x049, "I": 0x149, "i": 0x0DE, "İ": 0x1DE, "ş": 0x0BA, "!": 0x131,
+              "/": 0x137, "@": 0x651, "^": 0x133},
+    GERMAN: {"@": 0x651, "^": 0x0DC, "/": 0x137},
+    JAPANESE: {},
+}
+DEAD = "^"
+
 
 class User32:
     """Only the functions whose answers matter; every other one says yes."""
@@ -22,6 +34,9 @@ class User32:
     def __init__(self) -> None:
         self.metrics = dict(METRICS)
         self.takes = True
+        self.layout = ENGLISH
+        self.caps = False
+        self.method_is_open = False
         self.sent: list[Any] = []
 
     def __getattr__(self, name: str) -> Any:
@@ -34,8 +49,35 @@ class User32:
     def GetSystemMetrics(self, index: int) -> int:
         return self.metrics.get(index, 0)
 
-    def MapVirtualKeyW(self, vk: int, _kind: int) -> int:
+    def MapVirtualKeyExW(self, vk: int, _kind: int, layout: int) -> int:
+        assert layout == self.layout
         return {CTRL: 0x1D, 0x26: 0x48, 0x41: 0x1E}.get(vk, 0)
+
+    def GetKeyboardLayout(self, _thread: int) -> int:
+        return self.layout
+
+    def GetKeyState(self, _vk: int) -> int:
+        return int(self.caps)
+
+    def VkKeyScanExW(self, char: str, layout: int) -> int:
+        """The key, and above it what is held: 1 Shift, 2 Ctrl, 4 Alt. -1 without one."""
+        return {**LETTERS, **LAYOUTS[layout]}.get(char, -1)
+
+    def ToUnicodeEx(
+        self, vk: int, _scan: int, state: Any, said: Any, _size: int, flags: int, layout: int,
+    ) -> int:
+        assert flags == 4, "the question must not change what is typed next"
+        shift, caps = state[0x10] >> 7, state[0x14]
+        for char, found in {**LETTERS, **LAYOUTS[layout]}.items():
+            held = shift ^ caps if char.isalpha() else shift
+            if found == vk | held << 8:
+                said.value = char
+                return -1 if char in DEAD else 1
+        return 0
+
+    def SendMessageTimeoutW(self, *arguments: Any) -> int:
+        arguments[-1]._obj.value = self.method_is_open
+        return 1
 
     def SendInput(self, count: int, array: Any, _size: int) -> int:
         if not self.takes:
@@ -57,7 +99,10 @@ class Function:
 @pytest.fixture
 def user32(monkeypatch: pytest.MonkeyPatch) -> User32:
     fake = User32()
-    for name in ("GetSystemMetrics", "MapVirtualKeyW", "SendInput"):
+    for name in (
+        "GetSystemMetrics", "MapVirtualKeyExW", "SendInput", "GetKeyboardLayout", "GetKeyState",
+        "VkKeyScanExW", "ToUnicodeEx", "SendMessageTimeoutW",
+    ):
         setattr(fake, name, Function(getattr(fake, name)))
     monkeypatch.setattr(ctypes, "WinDLL", lambda _name, **_: fake, raising=False)
     monkeypatch.setattr(ctypes, "WINFUNCTYPE", ctypes.CFUNCTYPE, raising=False)
@@ -114,6 +159,48 @@ def test_keys_travel_as_scan_codes(user32: User32) -> None:
     keys = [(e.key.vk, e.key.scan, e.key.flags) for e in user32.sent]
     assert keys == [
         (CTRL, 0x1D, 0x8), (up_arrow, 0x48, 0x9), (letter, 0x1E, 0xA), (print_screen, 0, 0),
+    ]
+
+
+@pytest.mark.parametrize(("layout", "keys", "without"), [
+    (ENGLISH, "aAiI1@!/", "ıİş😀"),
+    (TURKISH, "aAıIiİş1!/", "@^😀"),       # AltGr+Q, and a key that waits for the next letter
+    (GERMAN, "aA1/", "@^ı"),
+])
+def test_a_character_has_its_own_key_or_none(
+    user32: User32, layout: int, keys: str, without: str,
+) -> None:
+    user32.layout = layout
+    win = WinInput()
+    expected = {**LETTERS, **LAYOUTS[layout]}
+    for char in keys:
+        assert win.stroke(char) == (expected[char] & 0xFF, bool(expected[char] >> 8)), char
+    assert [win.stroke(char) for char in without] == [None] * len(without)
+
+
+def test_caps_lock_does_not_turn_a_letter_around(user32: User32) -> None:
+    user32.caps = True
+    win = WinInput()
+    assert win.stroke("a") is None and win.stroke("A") is None
+    assert win.stroke("1") == (0x31, False)
+
+
+def test_an_input_method_counts_only_while_it_is_open(user32: User32) -> None:
+    win = WinInput()
+    user32.method_is_open = True
+    assert not win.composes(), "an English window has none"
+    user32.layout = JAPANESE
+    assert win.composes()
+    user32.method_is_open = False
+    assert not win.composes()
+
+
+def test_a_character_without_a_key_travels_in_its_halves(user32: User32) -> None:
+    WinInput().unicode("ş")
+    WinInput().unicode("😀")
+    sent = [(e.key.vk, e.key.scan, e.key.flags) for e in user32.sent]
+    assert sent == [
+        (0, unit, flags) for unit in (0x015F, 0xD83D, 0xDE00) for flags in (0x4, 0x6)
     ]
 
 

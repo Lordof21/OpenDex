@@ -19,6 +19,7 @@ async def test_the_log_keeps_quiet(pc: Pc, caplog: pytest.LogCaptureFixture) -> 
     phone = pc.phone(known)
     await phone.connect()
     phone.tell("text", n=1, ins=SECRET)                  # broken: `del` is missing
+    phone.tell("text", n=2, **{"del": 0}, ins=SECRET)
     phone.tell("key", key=SECRET, mods=[])
     phone.tell(SECRET, any=SECRET)
     phone.tell("update.ask", rid=1)

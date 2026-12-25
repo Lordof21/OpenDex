@@ -86,5 +86,11 @@
   "action.cancel": "Cancel",
   "tip.move": "Slide a finger to move the pointer",
   "tip.scroll": "Slide two fingers to scroll",
-  "tip.skip": "Skip"
+  "tip.skip": "Skip",
+  "keyboard.hint": "What you type goes to the PC",
+  "key.up": "Up",
+  "key.down": "Down",
+  "key.left": "Left",
+  "key.right": "Right",
+  "key.locked": "Held until you release it"
 }

@@ -13,7 +13,23 @@ jest.mock('expo-sqlite/kv-store', () => ({
 jest.mock('expo-localization', () => ({ getLocales: () => [{ languageTag: 'tr-TR' }] }));
 jest.mock('react-native-safe-area-context', () =>
   jest.requireActual('react-native-safe-area-context/jest/mock').default);
+jest.mock('react-native-keyboard-controller', () => {
+  const mock = jest.requireActual('react-native-keyboard-controller/jest');
+  const { View } = jest.requireActual('react-native');
+  return {
+    ...mock,
+    KeyboardProvider: View,
+    KeyboardEvents: {
+      addListener: (_name: string, listener: () => void) => {
+        mockNative.keyboardHides = listener;
+        return { remove: () => { mockNative.keyboardHides = () => undefined; } };
+      },
+    },
+  };
+});
 const mockNative = {
+  keyboardHides: () => undefined as void,
+  send: jest.fn(),
   usePc: jest.fn(),
   openSettings: jest.fn(),
   leavePairing: jest.fn(),
@@ -25,6 +41,7 @@ const mockNative = {
 jest.mock('../src/native/NativeOpenDex', () => ({
   __esModule: true,
   default: {
+    send: (type: string, json: string) => mockNative.send(type, JSON.parse(json)),
     usePc: (id: string) => mockNative.usePc(id),
     openSettings: (page: string) => mockNative.openSettings(page),
     leavePairing: () => mockNative.leavePairing(),
@@ -43,12 +60,18 @@ jest.mock('../src/native/PadViewNativeComponent', () => {
   const PadView = (props: object) => <View testID="pad" {...props} />;
   return { __esModule: true, default: PadView };
 });
+jest.mock('../src/native/KeyInputNativeComponent', () => {
+  const { View } = jest.requireActual('react-native');
+  const KeyInput = (props: object) => <View testID="keys" {...props} />;
+  return { __esModule: true, default: KeyInput };
+});
 
 import App from '../src/App';
-import { useLink } from '../src/state/link';
+import { applyCaret, useLink } from '../src/state/link';
 import { applyDigits, onPairUrl, stopPairing } from '../src/state/pairing';
 import { useSettings } from '../src/state/settings';
 import { useTips } from '../src/state/tips';
+import { colors } from '../src/theme';
 
 const PC = { id: '0123456789abcdef', name: 'Desk', version: '0.9.5', endpoint: '' };
 const KNOWN = { id: PC.id, name: 'Desk', wired: true, valid: true };
@@ -62,7 +85,7 @@ beforeEach(async () => {
   jest.useFakeTimers({ doNotFake: ['queueMicrotask'] });      // worklets reach React by it
   mockStored.clear();
   jest.clearAllMocks();
-  useLink.setState({ link: 'IDLE', reason: null, line: null, rtt: null, pc: PC, pcs: [KNOWN], state: null });
+  useLink.setState({ link: 'IDLE', reason: null, line: null, rtt: null, pc: PC, pcs: [KNOWN], state: null, caret: null });
   useTips.setState({ done: ['move', 'scroll'], shortcut: 'unseen' });
   useSettings.setState({ pointerSpeed: 1, scrollSpeed: 1, scrollNatural: null });
   await render(<App />);
@@ -237,4 +260,91 @@ test('a shortcut of the phone that takes gestures is said once', async () => {
   expect(mockNative.openSettings).toHaveBeenCalledWith('general');
   await fireEvent(pad, 'padNotice', { nativeEvent: { code: 'gesture_taken' } });
   expect(screen.queryByText(/kısayolu/)).toBeNull();
+});
+
+// --- typing ---
+
+const field = () => screen.getByTestId('keys', { includeHiddenElements: true });
+const caret = (editable: boolean, password = false) => act(() => applyCaret({ editable, password }));
+const pressKey = (name: string) => fireEvent.press(screen.getByRole('button', { name }));
+
+test('a click into a text box brings the keyboard, one beside it does not take it away', async () => {
+  await connect({});
+  expect(field().props.active).toBe(false);
+  await caret(true);
+  expect(field().props.active).toBe(true);
+  await caret(false);
+  expect(field().props.active).toBe(true);
+  expect(screen.getByText('Ctrl')).toBeTruthy();
+});
+
+test('whoever closes the keyboard is left alone for a while', async () => {
+  await connect({});
+  await caret(true);
+  await act(() => mockNative.keyboardHides());
+  expect(field().props.active).toBe(false);
+  await act(() => jest.advanceTimersByTime(9_000));
+  await caret(true);
+  expect(field().props.active).toBe(false);
+  await act(() => jest.advanceTimersByTime(2_000));
+  await caret(true);
+  expect(field().props.active).toBe(true);
+});
+
+test('nothing is typed on a PC that may not be controlled', async () => {
+  await connect({}, { ...STATE, control: 'off' });
+  await caret(true);
+  expect(field().props.active).toBe(false);
+  await connect({});
+  expect(field().props.active).toBe(false);
+  await caret(true);
+  await connect({ link: 'GRACE' });
+  expect(field().props.active).toBe(false);
+  await connect({});
+  expect(field().props.active).toBe(true);
+  await connect({}, { ...STATE, lock: 'locked' });
+  await connect({});
+  expect(field().props.active).toBe(false);
+});
+
+test('a modifier is for one key, and with a second touch until the third', async () => {
+  await connect({});
+  await caret(true);
+  await pressKey('Ctrl');
+  await pressKey('Shift');
+  await pressKey('Shift');
+  expect(field().props).toMatchObject({ onceMods: 'ctrl', lockedMods: 'shift' });
+  await pressKey('Sol');
+  expect(mockNative.send).toHaveBeenLastCalledWith('key', { key: 'left', mods: ['ctrl', 'shift'] });
+  await pressKey('Sol');
+  expect(mockNative.send).toHaveBeenLastCalledWith('key', { key: 'left', mods: ['shift'] });
+  await pressKey('Alt');
+  await fireEvent(field(), 'shortcut', { nativeEvent: null });
+  expect(field().props).toMatchObject({ onceMods: '', lockedMods: 'shift' });
+  await pressKey('Shift');
+  expect(field().props.lockedMods).toBe('');
+});
+
+test('the field begins anew when the text cursor may have moved', async () => {
+  await connect({});
+  await caret(true);
+  const before = field().props.moved;
+  await fireEvent(screen.getByTestId('pad'), 'padGesture', { nativeEvent: { name: 'move' } });
+  expect(field().props.moved).toBe(before);
+  await fireEvent(screen.getByTestId('pad'), 'padGesture', { nativeEvent: { name: 'tap' } });
+  await pressKey('Tab');
+  expect(field().props.moved).toBe(before + 2);
+});
+
+test('what was typed is shown and then steps back', async () => {
+  await connect({});
+  await caret(true, true);
+  expect(field().props.password).toBe(true);
+  await caret(true);
+  await fireEvent(field(), 'preview', { nativeEvent: { text: 'Merhaba.' } });
+  const colour = () => screen.getByText('Merhaba.').props.style[1].color;
+  expect(colour()).toBe(colors.pad.text);
+  await act(() => jest.advanceTimersByTime(5_000));
+  expect(colour()).toBe(colors.pad.muted);
+  expect([...mockStored.values()].join()).not.toContain('Merhaba');
 });

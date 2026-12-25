@@ -1,6 +1,6 @@
 import NativeOpenDex from './native/NativeOpenDex';
 import { parseLink, parseMessage, type LinkInfo, type Outgoing, type Request } from './protocol';
-import { applyLink, applyState } from './state/link';
+import { applyCaret, applyLink, applyState } from './state/link';
 import { applyDigits } from './state/pairing';
 
 /** The only TypeScript file that touches the native module. Nothing here writes a message into a log. */
@@ -46,6 +46,9 @@ function onMessage(json: string): void {
       applyState(state);
       break;
     }
+    case 'caret':
+      applyCaret({ editable: message.editable, password: message.password });
+      break;
     case 'digits':
       applyDigits(message.code);
       break;

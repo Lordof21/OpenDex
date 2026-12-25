@@ -86,5 +86,11 @@
   "action.cancel": "Vazgeç",
   "tip.move": "İmleci oynatmak için parmağını kaydır",
   "tip.scroll": "Sayfayı kaydırmak için iki parmağını kaydır",
-  "tip.skip": "Geç"
+  "tip.skip": "Geç",
+  "keyboard.hint": "Yazdıkların PC'ye gider",
+  "key.up": "Yukarı",
+  "key.down": "Aşağı",
+  "key.left": "Sol",
+  "key.right": "Sağ",
+  "key.locked": "Kapatana kadar basılı"
 }

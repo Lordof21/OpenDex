@@ -1,5 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { KeyboardPanel, useKeyboard } from '../components/KeyboardPanel';
 import { t } from '../i18n';
 import PadView from '../native/PadViewNativeComponent';
 import { canControl, useLink } from '../state/link';
@@ -17,17 +18,23 @@ const TrialBar = __DEV__
 /** The whole screen is the touchpad. Fingers never reach JavaScript; only settings go down and events come up. */
 export function PadScreen() {
   const enabled = useLink(canControl);
+  const keyboard = useKeyboard();
+  const onGesture = (name: string) => {
+    noteGesture(name);
+    keyboard.noteGesture(name);
+  };
   return (
     <View style={styles.screen}>
       <PadView
         {...usePadProps()}
         enabled={enabled}
-        onPadGesture={(event) => noteGesture(event.nativeEvent.name)}
+        onPadGesture={(event) => onGesture(event.nativeEvent.name)}
         onPadNotice={noteShortcut}
         style={StyleSheet.absoluteFill}
       />
       {enabled && <TipLine />}
       <TrialBar />
+      <KeyboardPanel {...keyboard.panel} />
     </View>
   );
 }

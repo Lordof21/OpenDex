@@ -13,6 +13,7 @@ import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction;
 import com.facebook.react.uimanager.events.NativeGestureUtil;
 import com.opendex.phone.link.Wire;
+import com.opendex.phone.system.ViewEvents;
 import java.util.List;
 import org.json.JSONArray;
 
@@ -26,7 +27,7 @@ public final class PadView extends View implements PadInput.Screen {
     private final PadInput.Out out;
     private final AccessibilityManager access;
     private final TouchExplorationStateChangeListener explored =
-        on -> PadViewManager.emit(this, "topPadAccess", "on", on);
+        on -> ViewEvents.emit(this, "topPadAccess", "on", on);
     private final int back;
 
     PadView(Context context, PadInput.Out out) {
@@ -58,17 +59,17 @@ public final class PadView extends View implements PadInput.Screen {
 
     @Override
     public void padButton(String id) {
-        PadViewManager.emit(this, "topPadButton", "id", id);
+        ViewEvents.emit(this, "topPadButton", "id", id);
     }
 
     @Override
     public void padGesture(String name) {
-        PadViewManager.emit(this, "topPadGesture", "name", name);
+        ViewEvents.emit(this, "topPadGesture", "name", name);
     }
 
     @Override
     public void padNotice(String code) {
-        PadViewManager.emit(this, "topPadNotice", "code", code);
+        ViewEvents.emit(this, "topPadNotice", "code", code);
     }
 
     @Override

@@ -162,7 +162,7 @@ All of them are JSON on `control`. ↑ phone to PC, ↓ PC to phone. The name is
 | `switcher` | `phase`: `start`, `step`, `end`, `cancel` · with `step` also `n` -1 or 1 | Three fingers sideways |
 | `launcher` | — | Tap with four fingers |
 | `key` | `key` ([below](#key-names)) · `mods`: up to 4 of `ctrl`, `alt`, `shift`, `win`; a repeated one counts once | Special key or shortcut |
-| `text` | `n` count, growing · `del` 0 to 500 characters to delete · `ins` up to 1,000 characters | Typing |
+| `text` | `n` count, growing · `del` 0 to 500 times Backspace, an emoji with all its parts counting once · `ins` up to 1,000 characters | Typing |
 | `volume` | `src` source id · `level` 0 to 100 · `final` bool · `n` count, growing | Volume, at most `volume_per_s` |
 | `seek` | `rid` · `src` · `to` ms, 0 to 2^53 | Once, when the fingers lift |
 | `media` | `rid` · `src` · `act`: `toggle`, `jump` · with `jump` also `by` -10,000 or 10,000 ms | Player buttons |
@@ -264,6 +264,8 @@ All fields come together every time. The phone finds the difference itself.
 
 `enter`, `backspace`, `delete`, `tab`, `escape`, `space`, `up`, `down`, `left`, `right`, `home`, `end`, `pageup`, `pagedown`, `insert`, `printscreen`, `win`, `f1` to `f12`,
 `media_play`. With at least one entry in `mods` also a single letter `a` to `z` or digit `0` to `9`.
+
+The PC leaves out `ctrl`+`alt`+`delete` and `win`+`l`: Windows does not take them from a program.
 
 ## Pairing by QR code
 

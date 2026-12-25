@@ -2,13 +2,15 @@
 is over, who has locked it. Only asks Windows and changes nothing.
 
 Each question costs microseconds, so whoever needs an answer asks again: no hook and no thread of
-its own is needed to notice a change. The module can be imported anywhere, but a `Desk` exists only
-on Windows.
+its own is needed to notice a change. Only `caret` may have to wait for another program. The module
+can be imported anywhere, but a `Desk` exists only on Windows.
 """
 from __future__ import annotations
 
+import asyncio
 import ctypes
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from ctypes import wintypes
 from typing import Any, NamedTuple
 
@@ -17,6 +19,7 @@ if sys.platform == "win32":
 
 OPENDEX = "opendex.exe"
 MOST_KNOWN = 32
+CARET_S = 0.25
 
 _TOUCHPAD = r"Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad"
 _QUERY_PROCESS, _QUERY_TOKEN = 0x1000, 0x0008
@@ -32,6 +35,13 @@ class Program(NamedTuple):
 
 
 NOTHING = Program("", False)
+
+
+class Caret(NamedTuple):
+    """What has the keyboard focus."""
+
+    editable: bool
+    password: bool
 
 
 class _Label(ctypes.Structure):
@@ -54,6 +64,7 @@ class Desk:
         self._advapi32: Any = ctypes.WinDLL("advapi32", use_last_error=True)
         self._wtsapi32: Any = ctypes.WinDLL("wtsapi32", use_last_error=True)
         self._declare()
+        self._questions = ThreadPoolExecutor(1, "caret")
         self._known: dict[tuple[int, int], Program] = {}
         self._rights = self._rights_of(self._kernel32.GetCurrentProcess())
 
@@ -128,6 +139,16 @@ class Desk:
         except OSError:
             return True
 
+    async def caret(self) -> Caret | None:
+        """None when the program in front does not say it in time. Ask only after a phone's click:
+        a browser that has been asked keeps a second, slower picture of its page."""
+        loop = asyncio.get_running_loop()
+        try:
+            async with asyncio.timeout(CARET_S):
+                return await loop.run_in_executor(self._questions, _look_for_caret)
+        except TimeoutError:
+            return None
+
     # --- below ---
 
     def _under_pointer(self) -> int | None:
@@ -181,3 +202,8 @@ class Desk:
             return int(self._advapi32.GetSidSubAuthority(sid, last)[0])
         finally:
             self._kernel32.CloseHandle(token)
+
+
+def _look_for_caret() -> Caret | None:
+    from .caret import look   # COM belongs to the thread that loads it first, and waits there
+    return look()

@@ -144,3 +144,12 @@ describe('settings', () => {
     expect(restarted).toEqual({ pointerSpeed: 1, scrollSpeed: 0.5, scrollNatural: false });
   });
 });
+
+test('what a click went into is forgotten with the line', () => {
+  const stop = start(LINK, STATE);
+  hear({ t: 'caret', editable: true, password: false });
+  expect(useLink.getState().caret).toEqual({ editable: true, password: false });
+  applyLink({ ...LINK, link: 'GRACE' });
+  expect(useLink.getState()).toMatchObject({ caret: null, state: STATE });
+  stop();
+});

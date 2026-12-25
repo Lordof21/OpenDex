@@ -16,6 +16,7 @@ import pytest
 
 from opendex_remote import announce, protocol, qr
 from opendex_remote.app import Remote
+from opendex_remote.desk import Caret
 from opendex_remote.line_iroh import IrohReader, IrohWriter
 from opendex_remote.announce import Network
 from opendex_remote.backend_client import Backend
@@ -23,6 +24,7 @@ from opendex_remote.store import Phone, Store, new_phone
 from opendex_remote.win_input import Monitor
 
 HERE = Network(("127.0.0.1",), ("02:11:22:33:44:55",), "127.255.255.255", True)
+LATIN = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
 ONE_MONITOR = (Monitor(0, 0, 1920, 1080, 1.0),)
 
 
@@ -46,6 +48,9 @@ class FakeWin:
         self.events: list[tuple[Any, ...]] = []
         self.is_open = True
         self.refused = 0
+        self.strokes = {char: (ord(char.upper()), char.isupper()) for char in LATIN}
+        self.method = False                    # an input method composes
+        self.held = 0                          # how many more looks find Ctrl held at the PC
         self._monitors = monitors
 
     def allowed(self) -> bool:
@@ -78,6 +83,20 @@ class FakeWin:
         self.events.extend(("key", vk, down) for vk, down in events)
         return True
 
+    def unicode(self, char: str) -> bool:
+        self.events.append(("char", char))
+        return True
+
+    def stroke(self, char: str) -> tuple[int, bool] | None:
+        return self.strokes.get(char)
+
+    def composes(self) -> bool:
+        return self.method
+
+    def modifiers_held(self) -> bool:
+        self.held -= 1
+        return self.held >= 0
+
     def release_owed(self) -> None:
         pass
 
@@ -90,6 +109,7 @@ class FakeDesk:
         self.locked_by = "locked"
         self.higher = self.over = self.looks = False
         self.natural = True
+        self.has_focus: Caret | None = Caret(False, False)
 
     def lock(self) -> str:
         return self.locked_by
@@ -105,6 +125,9 @@ class FakeDesk:
 
     def scrolls_naturally(self) -> bool:
         return self.natural
+
+    async def caret(self) -> Caret | None:
+        return self.has_focus
 
 
 class FakeTray:

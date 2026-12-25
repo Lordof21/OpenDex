@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { KeyboardController, KeyboardProvider } from 'react-native-keyboard-controller';
 import { initialWindowMetrics, SafeAreaProvider } from 'react-native-safe-area-context';
 import { setMode, startBridge } from './bridge';
 import { StatusPill } from './components/StatusPill';
@@ -27,7 +28,9 @@ export default function App() {
   return (
     <GestureHandlerRootView style={styles.whole}>
       <SafeAreaProvider initialMetrics={initialWindowMetrics}>
-        <Shell />
+        <KeyboardProvider>
+          <Shell />
+        </KeyboardProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );
@@ -46,6 +49,10 @@ function Shell() {
     if (isPairing) setAdding(false);
   }, [isPairing]);
 
+  const openSheet = () => {
+    void KeyboardController.dismiss();   // it would lie over the sheet
+    setSheetOpen(true);
+  };
   const add = () => {
     setSheetOpen(false);
     setAdding(true);
@@ -55,7 +62,7 @@ function Shell() {
     <>
       <View importantForAccessibility={isSheetOpen ? 'no-hide-descendants' : 'auto'} style={styles.whole}>
         <PadScreen />
-        <StatusPill onPad onOpen={() => setSheetOpen(true)} onPair={add} />
+        <StatusPill onPad onOpen={openSheet} onPair={add} />
       </View>
       <StatusSheet open={isSheetOpen} onClose={() => setSheetOpen(false)} onPair={add} />
     </>

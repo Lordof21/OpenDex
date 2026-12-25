@@ -1,7 +1,7 @@
 """The mouse and the keyboard of this PC: one thin layer over `SendInput`.
 
-Only the thread `input` may call it (pointer.py), `allowed` excepted. Nothing here raises: a call
-that Windows turned away returns False and is counted. The module can be imported anywhere, but a
+Only the thread `input` may send with it (pointer.py); questions may come from anywhere. Nothing
+here raises: a call that Windows turned away returns False and is counted. The module can be imported anywhere, but a
 `WinInput` exists only on Windows.
 """
 from __future__ import annotations
@@ -15,7 +15,7 @@ from typing import Any, NamedTuple
 # On every event we make: code that watches the mouse can tell our hand from the user's.
 MARK = 0x4F44_5058
 
-CTRL = 0x11
+SHIFT, CTRL, ALT, WINDOWS = 0x10, 0x11, 0x12, 0x5B
 
 _ALLOWED_FOR_S = 0.1
 
@@ -24,10 +24,13 @@ _MOVE, _WHEEL, _HWHEEL = 0x0001, 0x0800, 0x1000
 _ABSOLUTE = 0x8000 | 0x4000 | _MOVE   # over the whole virtual desktop, not only the main monitor
 _BUTTONS = {"left": (0x0002, 0x0004), "right": (0x0008, 0x0010), "middle": (0x0020, 0x0040)}
 _SWAPPED = {"left": "right", "right": "left"}
-_KEY_EXTENDED, _KEY_UP, _KEY_SCANCODE = 0x0001, 0x0002, 0x0008
+_KEY_EXTENDED, _KEY_UP, _KEY_UNICODE, _KEY_SCANCODE = 0x0001, 0x0002, 0x0004, 0x0008
 # Page, end, home, arrows, insert, delete, Windows: without the flag they are the number pad's.
-_EXTENDED = frozenset((*range(0x21, 0x29), 0x2D, 0x2E, 0x5B))
+_EXTENDED = frozenset((*range(0x21, 0x29), 0x2D, 0x2E, WINDOWS))
 _PRINT_SCREEN = 0x2C                  # its scan code means Alt+PrintScreen
+_CAPS_LOCK, _RIGHT_WINDOWS = 0x14, 0x5C
+_COMPOSED = frozenset((0x04, 0x11, 0x12))   # Chinese, Japanese and Korean go through a method
+_IME_CONTROL, _GET_OPEN, _ABORT_IF_HUNG, _IME_PATIENCE_MS = 0x0283, 0x0005, 0x0002, 50
 
 
 class Monitor(NamedTuple):
@@ -71,6 +74,7 @@ class WinInput:
         self._user32: Any = ctypes.WinDLL("user32", use_last_error=True)
         self._shcore: Any = ctypes.WinDLL("shcore", use_last_error=True)
         self._kernel32: Any = ctypes.WinDLL("kernel32", use_last_error=True)
+        self._imm32: Any = ctypes.WinDLL("imm32", use_last_error=True)
         self._monitor_proc: Any = ctypes.WINFUNCTYPE(
             wintypes.BOOL, wintypes.HMONITOR, wintypes.HDC, ctypes.POINTER(wintypes.RECT),
             wintypes.LPARAM,
@@ -80,12 +84,26 @@ class WinInput:
     def _declare(self) -> None:
         user32, kernel32 = self._user32, self._kernel32
         uint = ctypes.POINTER(wintypes.UINT)
+        window, layout = wintypes.HWND, wintypes.HKL
         for function, result, arguments in (
             (user32.SendInput, wintypes.UINT,
              (wintypes.UINT, ctypes.POINTER(_Input), ctypes.c_int)),
             (user32.GetCursorPos, wintypes.BOOL, (ctypes.POINTER(wintypes.POINT),)),
             (user32.GetSystemMetrics, ctypes.c_int, (ctypes.c_int,)),
-            (user32.MapVirtualKeyW, wintypes.UINT, (wintypes.UINT, wintypes.UINT)),
+            (user32.GetForegroundWindow, window, ()),
+            (user32.GetWindowThreadProcessId, wintypes.DWORD, (window, ctypes.c_void_p)),
+            (user32.GetKeyboardLayout, layout, (wintypes.DWORD,)),
+            (user32.GetAsyncKeyState, ctypes.c_short, (ctypes.c_int,)),
+            (user32.GetKeyState, ctypes.c_short, (ctypes.c_int,)),
+            (user32.VkKeyScanExW, ctypes.c_short, (wintypes.WCHAR, layout)),
+            (user32.MapVirtualKeyExW, wintypes.UINT, (wintypes.UINT, wintypes.UINT, layout)),
+            (user32.ToUnicodeEx, ctypes.c_int,
+             (wintypes.UINT, wintypes.UINT, ctypes.c_void_p, wintypes.LPWSTR, ctypes.c_int,
+              wintypes.UINT, layout)),
+            (user32.SendMessageTimeoutW, ctypes.c_ssize_t,
+             (window, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM, wintypes.UINT,
+              wintypes.UINT, ctypes.POINTER(ctypes.c_size_t))),
+            (self._imm32.ImmGetDefaultIMEWnd, window, (window,)),
             (user32.EnumDisplayMonitors, wintypes.BOOL,
              (wintypes.HDC, ctypes.POINTER(wintypes.RECT), self._monitor_proc, wintypes.LPARAM)),
             (user32.OpenInputDesktop, wintypes.HANDLE,
@@ -165,10 +183,66 @@ class WinInput:
 
     def keys(self, events: Sequence[tuple[int, bool]]) -> bool:
         """Virtual keys going down (True) or up, in this order and with nothing in between."""
-        return self._send(*(self._key(vk, down) for vk, down in events))
+        layout = self._layout()
+        return self._send(*(self._key(vk, down, layout) for vk, down in events))
 
-    def _key(self, vk: int, down: bool) -> _Input:
-        scan = 0 if vk == _PRINT_SCREEN else self._user32.MapVirtualKeyW(vk, 4)   # to scan code, EX
+    def unicode(self, char: str) -> bool:
+        """The character itself, without a key. Works in every layout, but not in every program."""
+        units = memoryview(char.encode("utf-16-le", "surrogatepass")).cast("H")
+        return self._send(*(
+            _Input(_KEYBOARD, _Either(key=_KeyInput(0, unit, _KEY_UNICODE | up, 0, MARK)))
+            for unit in units for up in (0, _KEY_UP)
+        ))
+
+    def stroke(self, char: str) -> tuple[int, bool] | None:
+        """The key that types this character in the window in front, and whether with Shift. None
+        when it takes more than that: AltGr, a dead key, Caps Lock, or a key that is not there."""
+        if ord(char) > 0xFFFF:
+            return None
+        layout = self._layout()
+        found = self._user32.VkKeyScanExW(char, layout) & 0xFFFF
+        vk, shift = found & 0xFF, found >> 8
+        if shift > 1:
+            return None
+        # The question the other way round finds out about dead keys and Caps Lock.
+        state, said = (ctypes.c_ubyte * 256)(), ctypes.create_unicode_buffer(8)
+        state[SHIFT] = 0x80 * shift
+        state[_CAPS_LOCK] = self._user32.GetKeyState(_CAPS_LOCK) & 1
+        only_asking = 0x4
+        count = self._user32.ToUnicodeEx(
+            vk, self._user32.MapVirtualKeyExW(vk, 0, layout), state, said, len(said), only_asking,
+            layout,
+        )
+        return (vk, bool(shift)) if count == 1 and said.value == char else None
+
+    def composes(self) -> bool:
+        """Whether an input method waits for keys in front, to make other characters of them."""
+        if self._layout() & 0xFF not in _COMPOSED:
+            return False
+        method = self._imm32.ImmGetDefaultIMEWnd(self._user32.GetForegroundWindow())
+        is_open = ctypes.c_size_t()
+        return bool(method and self._user32.SendMessageTimeoutW(
+            method, _IME_CONTROL, _GET_OPEN, 0, _ABORT_IF_HUNG, _IME_PATIENCE_MS,
+            ctypes.byref(is_open),
+        ) and is_open.value)
+
+    def modifiers_held(self) -> bool:
+        """Somebody at the PC, or a gesture, has one down: what we typed would become a shortcut."""
+        return any(
+            self._user32.GetAsyncKeyState(vk) < 0
+            for vk in (SHIFT, CTRL, ALT, WINDOWS, _RIGHT_WINDOWS)
+        )
+
+    def _layout(self) -> int:
+        """Every window may have one of its own."""
+        front = self._user32.GetForegroundWindow()
+        thread = self._user32.GetWindowThreadProcessId(front, None)
+        return self._user32.GetKeyboardLayout(thread) or 0
+
+    def _key(self, vk: int, down: bool, layout: int) -> _Input:
+        to_scan_code = 4
+        scan = 0 if vk == _PRINT_SCREEN else (
+            self._user32.MapVirtualKeyExW(vk, to_scan_code, layout))
         flags = 0 if down else _KEY_UP
         if vk in _EXTENDED or scan >> 8:
             flags |= _KEY_EXTENDED

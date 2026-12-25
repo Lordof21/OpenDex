@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Coroutine
 from typing import TYPE_CHECKING, Any
 
 from . import protocol
 from .backend_client import start_opendex
+from .keyboard import Keyboard
 from .pointer import ZOOM, Pointer
 from .protocol import Beat, Motion, Problem
 
@@ -21,10 +22,11 @@ log = logging.getLogger(__name__)
 
 LOOK_S = 0.1                                   # between two looks at the gates and the clocks
 ZOOMING = "zoom"                               # stands beside the buttons that are held
+SETTLE_S = 0.12                                # a click opens a page or moves the text cursor
 MOST_MESSAGES, MOST_REQUESTS = 1_000, 200      # in one second
 
 # They act on the PC, so they pass both gates: the phone's permission and an open lock.
-GATED = frozenset(("press", "end"))
+GATED = frozenset(("press", "end", "key", "text"))
 # These start something that does no harm behind a lock.
 FORBIDDEN = GATED | {"opendex.start", "update.ask"}
 
@@ -52,6 +54,7 @@ class Session:
         self._remote = remote
         self._channel = channel
         self._pointer = Pointer(remote.win, remote.input, remote.desk.looks_around)
+        self._keyboard = Keyboard(remote.win, remote.input)
         self._state = self._collect()
         self._clock = asyncio.get_running_loop().time
         self._heard = self._clock()
@@ -64,6 +67,8 @@ class Session:
             "ping": self._on_ping,
             "press": self._on_press,
             "end": self._on_end,
+            "key": self._on_key,
+            "text": self._on_text,
         }
         # What has a `rid`, and so gets an answer: it may take a while, and the pointer must not wait.
         self._works: dict[str, Work] = {
@@ -71,6 +76,7 @@ class Session:
             "update.ask": self._ask_update,
         }
         self._working: set[asyncio.Task[None]] = set()
+        self._looking: asyncio.Task[None] | None = None    # for the text cursor, after a click
 
     async def run(self) -> None:
         """Until the phone leaves, falls silent or talks nonsense."""
@@ -91,6 +97,7 @@ class Session:
             for work in self._working:
                 work.cancel()
             self._let_go()
+            self._keyboard.close()
             self._channel.close()
             log.info("phone %s: %s, Windows refused %d inputs so far",
                      self.phone.model, reason, self._remote.win.refused)
@@ -102,6 +109,7 @@ class Session:
             return
         self._closed = True
         self._let_go()
+        self._keyboard.drop()
         self._channel.tell("bye", reason=reason)
         self._channel.farewell()
 
@@ -131,11 +139,16 @@ class Session:
             return
         name, refusal = clean["t"], self._refusal(clean["t"])
         if name in self._works:
-            task = asyncio.create_task(self._work(name, clean, refusal))
-            self._working.add(task)
-            task.add_done_callback(self._working.discard)
+            self._begin(self._work(name, clean, refusal))
         elif name in self._handlers and refusal is None:
             self._handlers[name](clean)
+
+    def _begin(self, work: Coroutine[Any, Any, None]) -> asyncio.Task[None]:
+        """Something that takes a while. It ends with the connection."""
+        task = asyncio.create_task(work)
+        self._working.add(task)
+        task.add_done_callback(self._working.discard)
+        return task
 
     async def _work(self, name: str, message: dict[str, Any], refusal: str | None) -> None:
         """Every request gets exactly one answer."""
@@ -183,11 +196,28 @@ class Session:
         (self._holding.add if down else self._holding.discard)(button)
         place = (message["g"], message["s"], message["x"], message["y"])
         self._remote.input.post(self._pointer.press, button, down, *place)
+        if button == "left" and not down:
+            if self._looking is not None:
+                self._looking.cancel()
+            self._looking = self._begin(self._look_for_caret())
+
+    async def _look_for_caret(self) -> None:
+        """Whether the click has gone into a text box: then the phone brings its keyboard."""
+        await asyncio.sleep(SETTLE_S)
+        caret = await self._remote.desk.caret()
+        if caret is not None:
+            self._channel.tell("caret", **caret._asdict())
 
     def _on_end(self, message: dict[str, Any]) -> None:
         self._holding.discard(ZOOMING)
         place = (message["g"], message["s"], message["x"], message["y"])
         self._remote.input.post(self._pointer.end, message["mode"], *place)
+
+    def _on_key(self, message: dict[str, Any]) -> None:
+        self._keyboard.key(message["key"], message["mods"])
+
+    def _on_text(self, message: dict[str, Any]) -> None:
+        self._keyboard.text(message["del"], message["ins"])
 
     async def _start_opendex(self, _message: dict[str, Any]) -> None:
         start_opendex()
@@ -232,6 +262,7 @@ class Session:
                 self._channel.tell("state", **state)
                 if not self._open():
                     self._let_go()
+                    self._keyboard.drop()
             pause = min(LOOK_S, lost_at - now) if self._holding else LOOK_S
             await asyncio.sleep(max(pause, 0.001))
 
