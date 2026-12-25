@@ -1,5 +1,5 @@
 // What a shortcut, a pinned taskbar button or "Send to" asks of OpenDeX: `--open-app <package> [--name <app name>]` and
-// `--send <files…>`, and from the taskbar menu `--dex`, `--panel`, `--screenshot`. The shell only checks and queues the
+// `--send <files…>`, from the taskbar menu `--dex`, `--panel`, `--screenshot`, and from the phone app `--launcher`. The shell only checks and queues the
 // request (the desktop and the panel it opens itself); the main window carries it out (links/launches.js).
 
 use std::path::Path;
@@ -14,6 +14,7 @@ pub const SEND_FLAG: &str = "--send";
 pub const DEX_FLAG: &str = "--dex";
 pub const PANEL_FLAG: &str = "--panel";
 pub const SCREENSHOT_FLAG: &str = "--screenshot";
+pub const LAUNCHER_FLAG: &str = "--launcher";
 const LAUNCH_EVENT: &str = "opendex://launch";
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -22,6 +23,7 @@ pub enum Launch {
     OpenApp { package: String, name: String },
     Send { paths: Vec<String> },
     Screenshot,
+    Launcher,
     Dex,
     Panel,
 }
@@ -47,6 +49,7 @@ pub fn parse(args: &[String]) -> Option<Launch> {
             DEX_FLAG => return Some(Launch::Dex),
             PANEL_FLAG => return Some(Launch::Panel),
             SCREENSHOT_FLAG => return Some(Launch::Screenshot),
+            LAUNCHER_FLAG => return Some(Launch::Launcher),
             _ => {}
         }
         if arg == OPEN_FLAG {
@@ -125,8 +128,11 @@ pub fn receive(app: &AppHandle, args: &[String]) -> bool {
     let Some(launch) = parse(args) else {
         return false;
     };
+    if matches!(launch, Launch::Dex | Launch::Launcher) {
+        crate::desktop::show(app, None);
+    }
     match launch {
-        Launch::Dex => crate::desktop::show(app, None),
+        Launch::Dex => {}
         Launch::Panel => crate::flyout::show(app),
         launch => app.state::<LaunchQueue>().0.lock().unwrap().push(launch),
     }
@@ -202,6 +208,7 @@ mod tests {
         assert_eq!(parse(&args(&["--dex"])), Some(Launch::Dex));
         assert_eq!(parse(&args(&["--panel"])), Some(Launch::Panel));
         assert_eq!(parse(&args(&["--screenshot"])), Some(Launch::Screenshot));
+        assert_eq!(parse(&args(&["--launcher"])), Some(Launch::Launcher));
     }
 
     #[cfg(not(windows))]

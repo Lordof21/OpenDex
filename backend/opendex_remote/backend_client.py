@@ -117,14 +117,14 @@ def _code_of(answer: httpx.Response) -> str:
         return ""
 
 
-def start_opendex(program: Path | None = None) -> None:
+def start_opendex(*arguments: str, program: Path | None = None) -> None:
     """Also wakes it when it waits without a phone: a second copy hands over to the first."""
     program = program or PROGRAM
     if sys.platform != "win32" or not program.is_file():   # a development copy has none
         raise Problem("opendex_off")
     try:
         subprocess.Popen(
-            [program], cwd=program.parent, creationflags=subprocess.DETACHED_PROCESS,
+            [program, *arguments], cwd=program.parent, creationflags=subprocess.DETACHED_PROCESS,
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
     except OSError as error:

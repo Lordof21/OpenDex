@@ -13,7 +13,7 @@ import httpx
 import pytest
 from remote_fakes import Pc, PhoneEnd
 
-from opendex_remote import backend_client, local_api, protocol, session
+from opendex_remote import app, backend_client, local_api, protocol
 from opendex_remote.backend_client import Backend, start_opendex
 from opendex_remote.protocol import Problem
 from opendex_remote.tray import Item, Shown, Texts, menu, tip
@@ -68,7 +68,7 @@ async def test_a_request_is_answered_once(
     pc: Pc, phone: PhoneEnd, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     started = []
-    monkeypatch.setattr(session, "start_opendex", lambda: started.append(1))
+    monkeypatch.setattr(app, "start_opendex", lambda: started.append(1))
     phone.tell("opendex.start", rid=4)
     assert await phone.hears("result") == {"t": "result", "rid": 4, "ok": True}
     phone.tell("update.ask", rid=5)
@@ -78,7 +78,7 @@ async def test_a_request_is_answered_once(
     def broken() -> None:
         raise RuntimeError("no such thing")
 
-    monkeypatch.setattr(session, "start_opendex", broken)
+    monkeypatch.setattr(app, "start_opendex", broken)
     phone.tell("opendex.start", rid=6)
     assert (await phone.hears("result"))["code"] == "timeout"
     known = pc.store.find(ONE)
@@ -245,7 +245,7 @@ async def test_the_phone_sees_opendex_come_and_go(
 
 def test_a_copy_without_the_program_says_so(tmp_path: Path) -> None:
     with pytest.raises(Problem, match="opendex_off"):
-        start_opendex(tmp_path / "opendex.exe")
+        start_opendex(program=tmp_path / "opendex.exe")
 
 
 # --- on a real Windows, by hand ---

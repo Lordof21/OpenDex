@@ -1,0 +1,50 @@
+import type { Key } from '../i18n';
+
+/** A place in a square of 100 by 100. */
+type Point = readonly [x: number, y: number];
+
+export type Demo = {
+  /** Where each finger lands and lifts. The same place twice is a tap. */
+  fingers: readonly (readonly [from: Point, to: Point])[];
+  /** A tap before it, as before a drag. */
+  tapFirst?: boolean;
+};
+
+export type Gesture = {
+  name: Key;
+  does: Key;
+  /** The names that the pad gives it (GestureMachine.java): once one was seen, the user knows this gesture. */
+  seen: readonly string[];
+  demo: Demo;
+};
+
+const tap = (...places: Point[]): Demo => ({ fingers: places.map((place) => [place, place] as const) });
+const slide = (dx: number, dy: number, ...places: Point[]): Demo => ({
+  fingers: places.map(([x, y]) => [[x - dx, y - dy], [x + dx, y + dy]] as const),
+});
+
+const ONE: Point = [50, 50];
+const TWO: readonly Point[] = [[38, 50], [62, 46]];
+const THREE: readonly Point[] = [[28, 54], [50, 46], [72, 52]];
+const FOUR: readonly Point[] = [[20, 58], [40, 47], [60, 45], [80, 54]];
+
+export const PAD_GESTURES: readonly Gesture[] = [
+  { name: 'gesture.move', does: 'gesture.move_does', seen: ['move'], demo: slide(26, -12, ONE) },
+  { name: 'gesture.tap', does: 'gesture.tap_does', seen: ['tap', 'double_tap'], demo: tap(ONE) },
+  { name: 'gesture.drag', does: 'gesture.drag_does', seen: ['drag'], demo: { ...slide(24, 0, ONE), tapFirst: true } },
+  { name: 'gesture.scroll', does: 'gesture.scroll_does', seen: ['scroll'], demo: slide(0, 26, ...TWO) },
+  {
+    name: 'gesture.pinch', does: 'gesture.pinch_does', seen: ['pinch'],
+    demo: { fingers: [[[42, 58], [22, 78]], [[58, 42], [78, 22]]] },
+  },
+  { name: 'gesture.tap2', does: 'gesture.tap2_does', seen: ['tap2'], demo: tap(...TWO) },
+  { name: 'gesture.tap3', does: 'gesture.tap3_does', seen: ['tap3'], demo: tap(...THREE) },
+  { name: 'gesture.up3', does: 'gesture.up3_does', seen: ['swipe3_up'], demo: slide(0, -24, ...THREE) },
+  { name: 'gesture.down3', does: 'gesture.down3_does', seen: ['swipe3_down'], demo: slide(0, 24, ...THREE) },
+  { name: 'gesture.side3', does: 'gesture.side3_does', seen: ['switch'], demo: slide(18, 0, ...THREE) },
+  {
+    name: 'gesture.side4', does: 'gesture.side4_does', seen: ['swipe4_left', 'swipe4_right'],
+    demo: slide(14, 0, ...FOUR),
+  },
+  { name: 'gesture.tap4', does: 'gesture.tap4_does', seen: ['tap4'], demo: tap(...FOUR) },
+];

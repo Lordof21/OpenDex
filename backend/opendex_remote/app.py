@@ -52,7 +52,7 @@ class Remote:
         self.desk = desk
         self.backend = Backend()
         self.input = InputThread(win)
-        self._tray = tray
+        self.tray = tray
         self._cable = TcpLine(self)
         self._wireless = IrohLine(self)
         self._nearby = Neighbourhood(self._network_changed)
@@ -67,7 +67,7 @@ class Remote:
     async def start(self) -> None:
         """Raises OSError when no port is free."""
         await self._cable.start()
-        self._tray.start(self)
+        self.tray.start(self)
         self.input.start()
         await self._nearby.start()
         if self.store.all():
@@ -95,7 +95,7 @@ class Remote:
         await self._wireless.stop()
         await self.backend.stop()
         self.input.stop()
-        self._tray.stop()
+        self.tray.stop()
 
     # --- connections ---
 
@@ -129,7 +129,7 @@ class Remote:
 
     def changed(self) -> None:
         """Something in `status` may be different now."""
-        self._tray.show([
+        self.tray.show([
             Shown(phone.id, phone.name or phone.model, phone.control)
             for phone in self.store.all() if phone.id in self._sessions
         ])
@@ -180,6 +180,12 @@ class Remote:
         if session is not None:
             session.close(reason)
 
+    def open_opendex(self, *arguments: str) -> None:
+        """Starts it, or brings the one that runs in front. Raises `opendex_off` where it is not
+        installed."""
+        self.input.post(self.win.lend_foreground)
+        start_opendex(*arguments)
+
     # --- what this PC tells us (tray.py) ---
 
     async def choose(self, act: str | None, number: str) -> None:
@@ -187,7 +193,7 @@ class Remote:
         phone = self.store.find(number)
         try:
             if act == "open":
-                start_opendex()
+                self.open_opendex()
             elif phone and act == "cut":
                 self.cut(phone, "cut")
             elif phone and act == "forbid":

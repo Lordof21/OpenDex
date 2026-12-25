@@ -1,61 +1,59 @@
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KeyboardPanel, useKeyboard } from '../components/KeyboardPanel';
-import { t } from '../i18n';
+import { PadChrome, useButtonAreas } from '../components/PadChrome';
 import PadView from '../native/PadViewNativeComponent';
 import { canControl, useLink } from '../state/link';
 import { usePadProps } from '../state/settings';
-import { currentTip, noteGesture, noteShortcut, skipTips, useTips } from '../state/tips';
-import { colors, size } from '../theme';
-import { Button } from '../ui/Button';
-import { Txt } from '../ui/Txt';
+import { noteGesture, noteShortcut } from '../state/tips';
+import { colors } from '../theme';
 
 // Behind a condition and not an import: the release bundle then has neither the bar nor what it needs.
 const TrialBar = __DEV__
   ? (require('../trial/TrialBar') as typeof import('../trial/TrialBar')).TrialBar
   : () => null;
 
+export type ScreenProps = {
+  /** The other screens stay in memory and do nothing. */
+  isActive: boolean;
+  /** What the tab button takes of the lower corner, in dp. */
+  reserved: number;
+};
+
 /** The whole screen is the touchpad. Fingers never reach JavaScript; only settings go down and events come up. */
-export function PadScreen() {
-  const enabled = useLink(canControl);
-  const keyboard = useKeyboard();
+export function PadScreen({ isActive, reserved }: ScreenProps) {
+  const enabled = useLink(canControl) && isActive;
+  const pad = usePadProps();
+  const keyboard = useKeyboard(isActive);
+  const { areas, text } = useButtonAreas({ mirrored: pad.sideStrip === 'left', reserved });
+  const [isSpoken, setSpoken] = useState(false);
+
   const onGesture = (name: string) => {
     noteGesture(name);
     keyboard.noteGesture(name);
   };
+  const onButton = (id: string) => {
+    if (id !== 'keyboard') return;
+    noteGesture('keyboard');
+    keyboard.show();
+  };
   return (
     <View style={styles.screen}>
       <PadView
-        {...usePadProps()}
+        {...pad}
         enabled={enabled}
+        buttons={text}
+        onPadButton={(event) => onButton(event.nativeEvent.id)}
         onPadGesture={(event) => onGesture(event.nativeEvent.name)}
         onPadNotice={noteShortcut}
+        onPadAccess={(event) => setSpoken(event.nativeEvent.on)}
         style={StyleSheet.absoluteFill}
       />
-      {enabled && <TipLine />}
+      {enabled && !keyboard.panel.open && <PadChrome areas={areas} isSpoken={isSpoken} onButton={onButton} />}
       <TrialBar />
       <KeyboardPanel {...keyboard.panel} />
     </View>
   );
 }
 
-/** One sentence in the middle, where the first finger goes anyway. */
-function TipLine() {
-  const tip = useTips(currentTip);
-  const { bottom } = useSafeAreaInsets();
-  if (tip === null) return null;
-  return (
-    <View pointerEvents="box-none" style={[styles.tip, { paddingBottom: bottom }]}>
-      <Txt onPad tone="muted" pointerEvents="none" accessibilityLiveRegion="polite" style={styles.words}>
-        {t(tip === 'move' ? 'tip.move' : 'tip.scroll')}
-      </Txt>
-      <Button onPad small kind="ghost" label={t('tip.skip')} onPress={skipTips} />
-    </View>
-  );
-}
-
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.pad.background },
-  tip: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: size.space[1], padding: size.space[4] },
-  words: { textAlign: 'center' },
-});
+const styles = StyleSheet.create({ screen: { flex: 1, backgroundColor: colors.pad.background } });

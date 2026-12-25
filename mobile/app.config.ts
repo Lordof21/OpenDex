@@ -16,6 +16,19 @@ const gradle: Record<string, string> = {
   'android.packagingOptions.excludes': '/win32-*/**,/linux-*/**,/darwin-*/**,/com/sun/jna/**',
 };
 
+/** Built into the app: nothing is loaded at the start, and no text changes its shape. */
+const face = (name: string, file: string, weight: number) => ({
+  path: `./node_modules/@expo-google-fonts/${name}/${file}.ttf`, weight,
+});
+const fonts = [
+  {
+    fontFamily: 'Manrope',
+    fontDefinitions: [
+      face('manrope', '400Regular/Manrope_400Regular', 400), face('manrope', '600SemiBold/Manrope_600SemiBold', 600)],
+  },
+  { fontFamily: 'IBM Plex Mono', fontDefinitions: [face('ibm-plex-mono', '500Medium/IBMPlexMono_500Medium', 500)] },
+];
+
 const config: ExpoConfig = {
   name: dev ? 'OpenDeX Dev' : 'OpenDeX',
   slug: 'opendex-phone',
@@ -24,6 +37,7 @@ const config: ExpoConfig = {
   orientation: 'default',
   userInterfaceStyle: 'automatic',
   platforms: ['android'],
+  plugins: [['expo-font', { android: { fonts } }]],
   android: {
     package: dev ? 'com.opendex.phone.dev' : 'com.opendex.phone',
     // Raised by hand, only when mobile/ or docs/PHONE_APP_PROTOCOL.md changed.

@@ -1,0 +1,131 @@
+import Keyboard from 'lucide-react-native/icons/keyboard';
+import ArrowDown from 'lucide-react-native/icons/chevron-down';
+import ArrowLeft from 'lucide-react-native/icons/chevron-left';
+import ArrowRight from 'lucide-react-native/icons/chevron-right';
+import ArrowUp from 'lucide-react-native/icons/chevron-up';
+import { useEffect, useMemo, useState } from 'react';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { send } from '../bridge';
+import { t, type Key } from '../i18n';
+import type { KeyName } from '../protocol';
+import { currentTip, skipTips, useTips, type Tip } from '../state/tips';
+import { colors, size } from '../theme';
+import { Button, type Icon } from '../ui/Button';
+import { Txt } from '../ui/Txt';
+
+const BUTTON = 56;
+const DRIFT = 3;                // dp
+const DRIFT_MS = 60_000;
+
+type PadButton = { id: string; name: Key; icon: Icon };
+type Area = { id: string; x: number; y: number; w: number; h: number };
+
+const BUTTONS: readonly PadButton[] = [{ id: 'keyboard', name: 'pad.keyboard', icon: Keyboard }];
+
+const TIPS: Record<Tip, Key> = { move: 'tip.move', scroll: 'tip.scroll', keyboard: 'tip.keyboard' };
+
+const SCROLLS: readonly { key: KeyName; name: Key; icon: Icon }[] = [
+  { key: 'pageup', name: 'pad.scroll_up', icon: ArrowUp }, { key: 'pagedown', name: 'pad.scroll_down', icon: ArrowDown },
+  { key: 'left', name: 'pad.scroll_left', icon: ArrowLeft }, { key: 'right', name: 'pad.scroll_right', icon: ArrowRight },
+];
+
+/**
+ * Where the buttons of the pad are, from the bottom corner upwards. `reserved` is what the tab button takes there. The
+ * pad itself feels the touch (`text` is its property `buttons`), so that a finger that starts on one can still move
+ * the pointer.
+ */
+export function useButtonAreas({ mirrored, reserved }: { mirrored: boolean; reserved: number }) {
+  const { width, height } = useWindowDimensions();
+  const { bottom } = useSafeAreaInsets();
+  const { x: dx, y: dy } = useDrift();
+  return useMemo(() => {
+    const x = (mirrored ? size.space[3] : width - size.space[3] - BUTTON) + dx;
+    const lowest = height - Math.max(bottom, size.space[2]) - size.space[1] - reserved - BUTTON + dy;
+    const areas: Area[] = BUTTONS.map(({ id }, index) => (
+      { id, x, y: lowest - index * (BUTTON + size.space[2]), w: BUTTON, h: BUTTON }));
+    return { areas, text: JSON.stringify(areas) };
+  }, [mirrored, reserved, width, height, bottom, dx, dy]);
+}
+
+/** On a black screen that stays on for hours nothing may stand still. */
+function useDrift() {
+  const [at, setAt] = useState({ x: 0, y: 0 });
+  useEffect(() => {
+    const any = () => Math.round((Math.random() * 2 - 1) * DRIFT);
+    const timer = setInterval(() => setAt({ x: any(), y: any() }), DRIFT_MS);
+    return () => clearInterval(timer);
+  }, []);
+  return at;
+}
+
+type Props = {
+  areas: readonly Area[];
+  /** A screen reader takes the fingers, so what the pad would feel has to be real buttons. */
+  isSpoken: boolean;
+  onButton: (id: string) => void;
+};
+
+/** The few things that lie on the pad. */
+export function PadChrome({ areas, isSpoken, onButton }: Props) {
+  return (
+    <>
+      <TipLine />
+      {BUTTONS.map(({ id, name, icon }, index) => {
+        const area = areas[index];
+        return area && <Round key={id} name={name} icon={icon} x={area.x} y={area.y}
+          onPress={isSpoken ? () => onButton(id) : undefined} />;
+      })}
+      {isSpoken && (
+        <View style={styles.scrolls}>
+          {SCROLLS.map(({ key, name, icon }) => (
+            <Round key={key} name={name} icon={icon} onPress={() => send({ t: 'key', key, mods: [] })} />
+          ))}
+        </View>
+      )}
+    </>
+  );
+}
+
+type RoundProps = { name: Key; icon: Icon; x?: number; y?: number; onPress: (() => void) | undefined };
+
+function Round({ name, icon: Sign, x, y, onPress }: RoundProps) {
+  const place = x === undefined || y === undefined ? null : ({ position: 'absolute', left: x, top: y } as const);
+  const sign = <Sign size={22} color={colors.pad.muted} />;
+  if (!onPress) return <View pointerEvents="none" testID={`draws.${name}`} style={[styles.round, place]}>{sign}</View>;
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={t(name)} onPress={onPress} style={[styles.round, place]}>
+      {sign}
+    </Pressable>
+  );
+}
+
+/** One sentence at a time, below the pill. It goes when the user has done what it says. */
+function TipLine() {
+  const tip = useTips(currentTip);
+  const { top } = useSafeAreaInsets();
+  if (tip === null) return null;
+  return (
+    <Animated.View key={tip} entering={FadeIn} exiting={FadeOut.duration(400)} pointerEvents="box-none"
+      style={[styles.tip, { top: top + 64 }]}>
+      <Txt onPad tone="muted" pointerEvents="none" accessibilityLiveRegion="polite" style={styles.words}>
+        {t(TIPS[tip])}
+      </Txt>
+      <Button onPad small kind="ghost" label={t('tip.skip')} onPress={skipTips} />
+    </Animated.View>
+  );
+}
+
+const styles = StyleSheet.create({
+  tip: {
+    position: 'absolute', left: size.space[4], right: size.space[2], flexDirection: 'row', alignItems: 'center',
+    gap: size.space[1],
+  },
+  words: { flex: 1, textAlign: 'center' },
+  round: {
+    width: BUTTON, height: BUTTON, borderRadius: BUTTON / 2, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: colors.pad.card,
+  },
+  scrolls: { position: 'absolute', left: size.space[3], top: '40%', flexDirection: 'row', flexWrap: 'wrap', gap: size.space[1] },
+});

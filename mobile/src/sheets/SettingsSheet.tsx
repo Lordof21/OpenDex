@@ -1,0 +1,78 @@
+import Copy from 'lucide-react-native/icons/copy';
+import Scale from 'lucide-react-native/icons/scale';
+import { useState } from 'react';
+import { Linking, StyleSheet } from 'react-native';
+import { copy, snapshot } from '../bridge';
+import { t, type Key } from '../i18n';
+import { CHOICES, RANGE, setSetting, usePadProps, type Settings } from '../state/settings';
+import { summaryText } from '../state/tips';
+import { size } from '../theme';
+import { Row, Segment, Slider, Toggle } from '../ui/parts';
+import { Sheet } from '../ui/Sheet';
+import { Txt } from '../ui/Txt';
+import { version } from '../../package.json';
+
+const NOTICES = 'https://github.com/Lordof21/OpenDex/blob/main/THIRD_PARTY_NOTICES.md';
+
+/** Every setting there is. Each counts from the next gesture on, so there is nothing to save. */
+export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  return (
+    <Sheet open={open} onClose={onClose} title={t('sheet.settings')}>
+      <Speed name="pointerSpeed" title="set.pointer_speed" />
+      <Speed name="scrollSpeed" title="set.scroll_speed" />
+      <Switch name="scrollNatural" title="set.natural" under="set.natural_how" />
+      <Switch name="haptics" title="set.haptics" />
+      <Choice name="sideStrip" title="set.strip" />
+      <Txt role="second" tone="muted" accessibilityRole="header" style={styles.header}>{t('set.advanced')}</Txt>
+      <Switch name="linear" title="set.linear" under="set.linear_how" />
+      <Switch name="tapDrag" title="set.tap_drag" under="set.tap_drag_how" />
+      <Choice name="threeTap" title="set.three_tap" />
+      <Switch name="dragLock" title="set.drag_lock" under="set.drag_lock_how" />
+      <Switch name="gameMode" title="set.game" under="set.game_how" />
+      <About />
+    </Sheet>
+  );
+}
+
+type Of<T> = { [K in keyof Settings]: Settings[K] extends T ? K : never }[keyof Settings];
+
+const percent = (value: number) => t('set.percent', { value: Math.round(value * 100) });
+
+function Speed({ name, title }: { name: keyof typeof RANGE; title: Key }) {
+  const pad = usePadProps();
+  return <Slider label={t(title)} value={pad[name]} range={RANGE[name]} format={percent}
+    onChange={(value) => setSetting(name, value)} />;
+}
+
+function Switch({ name, title, under }: { name: Of<boolean | null>; title: Key; under?: Key }) {
+  const pad = usePadProps();
+  return <Toggle title={t(title)} under={under && t(under)} on={pad[name]} onChange={(on) => setSetting(name, on)} />;
+}
+
+function Choice<K extends keyof typeof CHOICES>({ name, title }: { name: K; title: Key }) {
+  const pad = usePadProps();
+  const options = CHOICES[name].map((value) => ({ value: value as Settings[K], label: t(`${title}_${value}` as Key) }));
+  return <Segment label={t(title)} value={pad[name] as Settings[K]} options={options}
+    onChange={(value) => setSetting(name, value)} />;
+}
+
+function About() {
+  const [isCopied, setCopied] = useState(false);
+  const { app } = snapshot();
+  const copySummary = () => {
+    copy(summaryText({ version, model: `${app.brand} ${app.model}`, sdk: app.sdk }));
+    setCopied(true);
+  };
+  return (
+    <>
+      <Row icon={Copy} title={t('set.copy')} under={t(isCopied ? 'set.copied' : 'set.copy_how')} onPress={copySummary} />
+      <Row icon={Scale} title={t('set.licences')} onPress={() => void Linking.openURL(NOTICES)} />
+      <Txt role="second" tone="muted" style={styles.version}>{t('set.version', { version })}</Txt>
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  header: { marginTop: size.space[3] },
+  version: { textAlign: 'center', marginTop: size.space[2] },
+});

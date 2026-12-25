@@ -144,6 +144,10 @@ export function connectLaunches(openApp) {
       enqueue(screenshotFocused);
       return;
     }
+    if (launch.kind === 'launcher') {                          // four fingers on the phone app; without a phone there is none
+      if (connected()) useSystemStore.getState().setLaunchpadOpen(true);
+      return;
+    }
     if (launch.kind === 'send') {
       invokeShell('flyout_show');                               // the desktop may be hidden: the panel says how it went
       enqueue(() => sendToPhone(launch.paths));

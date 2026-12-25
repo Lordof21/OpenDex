@@ -27,6 +27,7 @@ PIXELS_PER_MM = 12.0            # at 100 % scale
 WHEEL_PER_MM = 18.0
 WHEEL_PER_LOG = 120 / math.log(1.1)
 STRAY_PIXELS = 3
+AWAY_S = 10.0                   # after that the user may not know any more where the pointer is
 CLICK_APART_S = 0.020           # the taskbar of Windows 11 misses anything shorter
 RECENT_MS = 80
 GLIDE_S, GLIDE_FROM, GLIDE_TO, GLIDE_STEP_S = 0.325, 150.0, 20.0, 1 / 120
@@ -82,12 +83,14 @@ class Pointer:
 
     def __init__(
         self, win: WinInput, thread: InputThread, looks_around: Callable[[], bool],
+        returned: Callable[[], None],
         clock: Callable[[], float] = time.perf_counter,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self._win = win
         self._thread = thread
         self._looks_around = looks_around
+        self._returned = returned
         self._clock = clock
         self._sleep = sleep
 
@@ -99,6 +102,7 @@ class Pointer:
         self._clicked = -math.inf
         self._ctrl = False
 
+        self._pointed = -math.inf
         # The pointer in this gesture; None until it first moves.
         self._target: tuple[float, float] | None = None
         self._monitors: list[Monitor] = []
@@ -192,12 +196,15 @@ class Pointer:
         if self._target is None:
             self._monitor = self._monitors[0]
             self._anchor(here)
+            if self._clock() - self._pointed > AWAY_S:
+                self._returned()
         elif self._strayed(here):
             self._anchor(here)
         x, y = self._target or here
         pixels = PIXELS_PER_MM * self._monitor.scale / 1_000
         self._target = self._keep_in(x + dx * pixels, y + dy * pixels)
         place = (math.floor(self._target[0]), math.floor(self._target[1]))
+        self._pointed = self._clock()
         if place != self._sent[-1]:
             self._win.move_to(*place)
         self._sent.append(place)

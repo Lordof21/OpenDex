@@ -93,6 +93,9 @@ class FakeWin:
     def composes(self) -> bool:
         return self.method
 
+    def lend_foreground(self) -> None:
+        self.events.append(("lend",))
+
     def modifiers_held(self) -> bool:
         self.held -= 1
         return self.held >= 0
@@ -133,12 +136,16 @@ class FakeDesk:
 class FakeTray:
     def __init__(self) -> None:
         self.shown: list[Any] = []
+        self.halos = 0
 
     def start(self, remote: Remote) -> None:
         self.remote = remote
 
     def show(self, phones: Any) -> None:
         self.shown = list(phones)
+
+    def halo(self) -> None:
+        self.halos += 1
 
     def stop(self) -> None:
         self.shown = []
@@ -284,7 +291,7 @@ class Pc:
     def start_over(self) -> None:
         self.remote = make_remote(self.store, self.win)
         self.desk: Any = self.remote.desk
-        self.tray: Any = self.remote._tray
+        self.tray: Any = self.remote.tray
 
     async def pair(self, number: str) -> Phone:
         phone = new_phone(number, "phone", "model")

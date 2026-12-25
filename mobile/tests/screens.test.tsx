@@ -1,4 +1,8 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { Dimensions, View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { fireGestureHandler, getByGestureTestId } from 'react-native-gesture-handler/jest-utils';
+import { useSharedValue } from 'react-native-reanimated';
 import type { LinkInfo, PcState } from '../src/protocol';
 
 const mockStored = new Map<string, string>();
@@ -27,9 +31,22 @@ jest.mock('react-native-keyboard-controller', () => {
     },
   };
 });
+/** Whoever asked last is asked first, until one says that it has done something. */
+const mockBacks: (() => boolean)[] = [];
+jest.mock('react-native/Libraries/Utilities/BackHandler', () => ({
+  __esModule: true,
+  default: {
+    addEventListener: (_name: string, listener: () => boolean) => {
+      mockBacks.push(listener);
+      return { remove: () => void mockBacks.splice(mockBacks.indexOf(listener), 1) };
+    },
+  },
+}));
+const back = () => act(() => void [...mockBacks].reverse().some((listener) => listener()));
 const mockNative = {
   keyboardHides: () => undefined as void,
   send: jest.fn(),
+  copy: jest.fn(),
   usePc: jest.fn(),
   openSettings: jest.fn(),
   leavePairing: jest.fn(),
@@ -49,8 +66,10 @@ jest.mock('../src/native/NativeOpenDex', () => ({
     request: (type: string, json: string) => mockNative.request(type, json),
     forgetPc: (id: string) => mockNative.forgetPc(id),
     pairFromLink: (url: string) => mockNative.pairFromLink(url),
-    snapshot: () => JSON.stringify({ link: null, state: null, motion: { count: 12, p50: 100, p95: 2_500 } }),
+    snapshot: () => JSON.stringify({ app: { version: 1, sdk: 36, brand: 'POCO', model: 'X7' }, link: null, state: null, motion: { count: 12, p50: 100, p95: 2_500 } }),
     setMode: jest.fn(),
+    haptic: jest.fn(),
+    copy: (text: string) => mockNative.copy(text),
     onLink: () => ({ remove: jest.fn() }),
     onMessage: () => ({ remove: jest.fn() }),
   },
@@ -67,10 +86,11 @@ jest.mock('../src/native/KeyInputNativeComponent', () => {
 });
 
 import App from '../src/App';
+import { TabBar } from '../src/components/TabBar';
 import { applyCaret, useLink } from '../src/state/link';
 import { applyDigits, onPairUrl, stopPairing } from '../src/state/pairing';
-import { useSettings } from '../src/state/settings';
-import { useTips } from '../src/state/tips';
+import { setSetting, START, useSettings } from '../src/state/settings';
+import { timesOf, useTips } from '../src/state/tips';
 import { colors } from '../src/theme';
 
 const PC = { id: '0123456789abcdef', name: 'Desk', version: '0.9.5', endpoint: '' };
@@ -86,8 +106,8 @@ beforeEach(async () => {
   mockStored.clear();
   jest.clearAllMocks();
   useLink.setState({ link: 'IDLE', reason: null, line: null, rtt: null, pc: PC, pcs: [KNOWN], state: null, caret: null });
-  useTips.setState({ done: ['move', 'scroll'], shortcut: 'unseen' });
-  useSettings.setState({ pointerSpeed: 1, scrollSpeed: 1, scrollNatural: null });
+  useTips.setState({ done: ['move', 'scroll', 'keyboard'], shortcut: 'unseen' });
+  useSettings.setState(START);
   await render(<App />);
 });
 afterEach(() => jest.useRealTimers());
@@ -249,7 +269,7 @@ test('a tip ends with the gesture that it teaches', async () => {
   expect(screen.getByText(/Sayfayı kaydırmak/)).toBeTruthy();
   await press('Geç');
   expect(screen.queryByText(/Sayfayı kaydırmak/)).toBeNull();
-  expect(JSON.parse(mockStored.get('tips.v1')!).done).toEqual(['move', 'scroll']);
+  expect(JSON.parse(mockStored.get('tips.v1')!).done).toEqual(['move', 'scroll', 'keyboard']);
 });
 
 test('a shortcut of the phone that takes gestures is said once', async () => {
@@ -347,4 +367,126 @@ test('what was typed is shown and then steps back', async () => {
   await act(() => jest.advanceTimersByTime(5_000));
   expect(colour()).toBe(colors.pad.muted);
   expect([...mockStored.values()].join()).not.toContain('Merhaba');
+});
+
+// --- around the pad ---
+
+const areas = () => JSON.parse(screen.getByTestId('pad').props.buttons) as { id: string; x: number; y: number }[];
+const strip = (name: 'off' | 'left') => act(() => setSetting('sideStrip', name));
+
+test('the pad feels its buttons, and a left hand finds them on its side', async () => {
+  await connect({});
+  const [keyboard] = areas();
+  expect(keyboard?.id).toBe('keyboard');
+  await strip('left');
+  expect(areas()[0]!.x).toBeLessThan(keyboard!.x);
+  await fireEvent(screen.getByTestId('pad'), 'padButton', { nativeEvent: { id: 'keyboard' } });
+  expect(field().props.active).toBe(true);
+  expect(timesOf('keyboard')).toBeGreaterThan(0);
+  expect(screen.queryByTestId('draws.pad.keyboard')).toBeNull();
+});
+
+test('nothing stands still for ever on a black screen', async () => {
+  await connect({});
+  jest.spyOn(Math, 'random').mockReturnValue(1);
+  const before = areas()[0]!;
+  await act(() => jest.advanceTimersByTime(60_000));
+  expect([areas()[0]!.x - before.x, areas()[0]!.y - before.y]).toEqual([3, 3]);
+  jest.restoreAllMocks();
+});
+
+test('with a screen reader everything is a button', async () => {
+  await connect({});
+  expect(screen.queryByRole('button', { name: 'Klavye' })).toBeNull();
+  await fireEvent(screen.getByTestId('pad'), 'padAccess', { nativeEvent: { on: true } });
+  await press('Aşağı kaydır');
+  expect(mockNative.send).toHaveBeenLastCalledWith('key', { key: 'pagedown', mods: [] });
+  await press('Klavye');
+  expect(field().props.active).toBe(true);
+});
+
+test('the PC is told once which screen is in front, and again when it comes back', async () => {
+  const told = () => mockNative.send.mock.calls.filter(([type]) => type === 'surface').map(([, message]) => message.name);
+  await connect({});
+  await connect({ rtt: 4 });
+  expect(told()).toEqual(['pad']);
+  await connect({ link: 'RECONNECTING' });
+  await connect({});
+  expect(told()).toEqual(['pad', 'pad']);
+});
+
+test('back closes the sheet, and on the pad it does nothing', async () => {
+  await connect({});
+  await fireEvent.press(screen.getByText('Desk'));
+  await fireEvent.press(screen.getByText('Hareketler'));
+  expect(screen.getByText('Dört parmakla dokun')).toBeTruthy();
+  await back();
+  expect(screen.queryByText('Dört parmakla dokun')).toBeNull();
+  await back();
+  expect(screen.getByTestId('pad').props.enabled).toBe(true);
+});
+
+test('a setting counts at once', async () => {
+  await connect({});
+  await fireEvent.press(screen.getByText('Desk'));
+  await fireEvent.press(screen.getByText('Ayarlar'));
+  await fireEvent.press(screen.getByRole('switch', { name: 'Oyun modu' }));
+  await fireEvent.press(screen.getByRole('radio', { name: 'Arama' }));
+  expect(screen.getByTestId('pad', { includeHiddenElements: true }).props)
+    .toMatchObject({ gameMode: true, threeTap: 'search' });
+  await fireEvent.press(screen.getByText('Özeti kopyala'));
+  expect(mockNative.copy).toHaveBeenCalledWith(expect.stringContaining('POCO X7, Android API 36'));
+  expect(screen.getByText('Kopyalandı')).toBeTruthy();
+});
+
+// --- the bar ---
+
+const Sign = () => <View />;
+const TABS = [
+  { tab: 'pad', name: 'tab.pad', icon: Sign }, { tab: 'pc', name: 'sheet.title', icon: Sign },
+  { tab: 'devret', name: 'sheet.settings', icon: Sign },
+] as const;
+
+function Bar({ compact, onChange }: { compact: boolean; onChange: (tab: string) => void }) {
+  return <TabBar tabs={TABS} tab="pad" compact={compact} mirrored={false} onChange={onChange} slide={useSharedValue(0)} />;
+}
+
+/** The middle of the cell with this number, in a bar that stands in the middle of the screen. */
+const cell = (index: number) => Dimensions.get('window').width / 2 + (index - 1) * 84;
+const slideTo = (index: number, up = 0) =>
+  act(() => fireGestureHandler(getByGestureTestId('tabs.hold'), [
+    { absoluteX: cell(0) },
+    { absoluteX: cell(index), translationX: 84 * index, translationY: -up },
+    { absoluteX: cell(index), translationX: 84 * index, translationY: -up },
+  ]));
+
+test('a tab is chosen with a touch, or by sliding to it', async () => {
+  const onChange = jest.fn();
+  await render(<Bar compact={false} onChange={onChange} />);
+  await act(() => fireGestureHandler(getByGestureTestId('tabs.touch'), [{ x: 100 }]));
+  expect(onChange).toHaveBeenLastCalledWith('pc');
+  await slideTo(2);
+  expect(onChange).toHaveBeenLastCalledWith('devret');
+  expect(onChange).toHaveBeenCalledTimes(2);
+});
+
+test('a slide is given up by going away from the bar, and a rest chooses nothing', async () => {
+  const onChange = jest.fn();
+  await render(<Bar compact={false} onChange={onChange} />);
+  await slideTo(2, 60);
+  await slideTo(0);
+  expect(onChange).not.toHaveBeenCalled();
+});
+
+test('the small one opens for a moment', async () => {
+  const onChange = jest.fn();
+  await render(<Bar compact onChange={onChange} />);
+  expect(screen.queryByText('Pad')).toBeNull();
+  await act(() => fireGestureHandler(getByGestureTestId('tabs.touch'), [{ x: 20 }]));
+  expect(screen.getByText('Pad')).toBeTruthy();
+  await act(() => jest.advanceTimersByTime(4_000));
+  expect(screen.queryByText('Pad')).toBeNull();
+  expect(onChange).not.toHaveBeenCalled();
+  await fireEvent(screen.getByRole('tab', { name: 'Durum' }), 'accessibilityAction', { nativeEvent: { actionName: 'activate' } });
+  expect(onChange).toHaveBeenCalledWith('pc');
 });

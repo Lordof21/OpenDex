@@ -17,6 +17,8 @@ from ctypes import wintypes
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple
 
+from .halo import FRAME_MS, Halo
+
 if TYPE_CHECKING:
     from .app import Remote
 
@@ -36,7 +38,8 @@ SLEEP_S = 1.0
 
 _DESTROY, _CLOSE, _ENDSESSION = 0x0002, 0x0010, 0x0016
 _CONTEXTMENU, _POWER, _NULL = 0x007B, 0x0218, 0x0000
-_ICON, _SHOW, _STOP = 0x8001, 0x8002, 0x8003          # our own, from WM_APP on
+_ICON, _SHOW, _STOP, _HALO = 0x8001, 0x8002, 0x8003, 0x8004    # our own, from WM_APP on
+_TIMER = 0x0113
 _SELECT, _KEYSELECT = 0x0400, 0x0401
 _SUSPEND, _RESUME = 0x0004, 0x0012
 _ADD, _MODIFY, _DELETE, _SETVERSION = 0, 1, 2, 4
@@ -150,6 +153,8 @@ class Tray:
             (user32.PostMessageW, wintypes.BOOL, message),
             (user32.DestroyWindow, wintypes.BOOL, (window,)),
             (user32.PostQuitMessage, None, (ctypes.c_int,)),
+            (user32.SetTimer, ctypes.c_size_t, (window, ctypes.c_size_t, number, pointer)),
+            (user32.KillTimer, wintypes.BOOL, (window, ctypes.c_size_t)),
             (user32.GetMessageW, wintypes.BOOL, (pointer, window, number, number)),
             (user32.DispatchMessageW, long, (pointer,)),
             (user32.RegisterWindowMessageW, number, (wintypes.LPCWSTR,)),
@@ -181,6 +186,10 @@ class Tray:
         if tuple(phones) != self._phones:
             self._phones = tuple(phones)
             self._post(_SHOW)
+
+    def halo(self) -> None:
+        """From any thread: shows where the pointer is."""
+        self._post(_HALO)
 
     def stop(self) -> None:
         """Without this the icon would stay until the pointer passes over it."""
@@ -217,6 +226,7 @@ class Tray:
         if not self._window:
             log.error("no window for the icon: %d", ctypes.get_last_error())
             return
+        self._halo = Halo(user32, self._shell32, instance)
         self._draw()                           # a phone may have come before the window
         message = wintypes.MSG()
         while user32.GetMessageW(ctypes.byref(message), None, 0, 0) > 0:
@@ -229,6 +239,12 @@ class Tray:
                 self._open_menu(window)
         elif message == _SHOW:
             self._draw()
+        elif message == _HALO:
+            if self._halo.show():
+                self._user32.SetTimer(window, 1, FRAME_MS, None)
+        elif message == _TIMER:
+            if not self._halo.frame():
+                self._user32.KillTimer(window, 1)
         elif message == self._taskbar_created:   # the taskbar crashed and is new
             self._has_icon = False
             self._draw()

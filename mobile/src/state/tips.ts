@@ -2,7 +2,7 @@ import Storage from 'expo-sqlite/kv-store';
 import { create } from 'zustand';
 
 /** In the order in which they are shown, one at a time. Each ends when the user does what it says. */
-const ORDER = ['move', 'scroll'] as const;
+const ORDER = ['move', 'scroll', 'keyboard'] as const;
 export type Tip = (typeof ORDER)[number];
 
 type Tips = {
@@ -13,19 +13,32 @@ type Tips = {
 
 const START: Tips = { done: [], shortcut: 'unseen' };
 const KEY = 'tips.v1';
+const COUNTS = 'counts.v1';
 
 export const useTips = create<Tips>(() => START);
 
-export function hydrateTips(): void {
+/** How often what was done, for the marks in the list of gestures and the summary. Never leaves the phone by itself. */
+const counts = new Map<string, number>();
+const began = Date.now();
+let hasMoved = false;
+
+function stored(key: string): Record<string, unknown> {
   try {
-    const stored = Object(JSON.parse(Storage.getItemSync(KEY) ?? '{}')) as Record<string, unknown>;
-    const done = Array.isArray(stored.done) ? stored.done : [];
-    useTips.setState({
-      done: ORDER.filter((tip) => done.includes(tip)),
-      shortcut: stored.shortcut === 'told' ? 'told' : 'unseen',
-    });
+    return Object(JSON.parse(Storage.getItemSync(key) ?? '{}'));
   } catch {
-    // A broken record: the tips begin anew.
+    return {};   // a broken record: it begins anew
+  }
+}
+
+export function hydrateTips(): void {
+  const { done, shortcut } = stored(KEY);
+  useTips.setState({
+    done: ORDER.filter((tip) => Array.isArray(done) && done.includes(tip)),
+    shortcut: shortcut === 'told' ? 'told' : 'unseen',
+  });
+  counts.clear();
+  for (const [name, times] of Object.entries(stored(COUNTS))) {
+    if (typeof times === 'number' && Number.isFinite(times)) counts.set(name, times);
   }
 }
 
@@ -34,8 +47,13 @@ function change(next: Partial<Tips>): void {
   Storage.setItemSync(KEY, JSON.stringify(useTips.getState()));
 }
 
-/** Every finished gesture of the pad comes by, so it must cost nothing once there is nothing left to teach. */
+/** Every finished gesture of the pad comes by, so it costs next to nothing: the counts are written when the app rests. */
 export function noteGesture(name: string): void {
+  count(name);
+  if (name === 'move' && !hasMoved) {
+    hasMoved = true;
+    count('first_move_ms', Date.now() - began);   // the sum; `opened` tells of how many
+  }
   const { done, shortcut } = useTips.getState();
   const tip = ORDER.find((one) => one === name);
   if (tip && !done.includes(tip)) change({ done: [...done, tip] });
@@ -56,4 +74,22 @@ export function noteShortcut(): void {
 
 export function shortcutTold(): void {
   if (useTips.getState().shortcut === 'seen') change({ shortcut: 'told' });
+}
+
+// --- counting ---
+
+export function count(name: string, by = 1): void {
+  counts.set(name, timesOf(name) + by);
+}
+
+export const timesOf = (name: string): number => counts.get(name) ?? 0;
+
+export function saveCounts(): void {
+  Storage.setItemSync(COUNTS, JSON.stringify(Object.fromEntries(counts)));
+}
+
+/** What the user may copy and send to us: numbers and what kind of phone it is. No name of a PC, a window or a network. */
+export function summaryText(about: { version: string; model: string; sdk: number }): string {
+  const lines = [...counts].sort(([a], [b]) => a.localeCompare(b, 'en')).map(([name, times]) => `${name}: ${times}`);
+  return [`OpenDeX ${about.version}`, `${about.model}, Android API ${about.sdk}`, ...lines].join('\n');
 }

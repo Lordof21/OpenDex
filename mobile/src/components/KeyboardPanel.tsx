@@ -27,8 +27,8 @@ type Props = {
 };
 
 /** When the panel is open: the user asks for it, or a click on the pad has gone into a text box on the PC. */
-export function useKeyboard() {
-  const canType = useLink(canControl);
+export function useKeyboard(isActive: boolean) {
+  const canType = useLink(canControl) && isActive;
   // A line that was lost only for a moment brings the keyboard back with it.
   const isOver = useLink((link) => !canControl(link) && link.link !== 'GRACE');
   const caret = useLink((link) => link.caret);
@@ -37,11 +37,11 @@ export function useKeyboard() {
   const closed = useRef(-Infinity);
 
   useEffect(() => {
-    if (caret?.editable && Date.now() - closed.current > STAY_CLOSED_MS) setWanted(true);
+    if (caret?.editable && canType && Date.now() - closed.current > STAY_CLOSED_MS) setWanted(true);
   }, [caret]);
   useEffect(() => {
-    if (isOver) setWanted(false);
-  }, [isOver]);
+    if (isOver || !isActive) setWanted(false);
+  }, [isOver, isActive]);
 
   const onClose = () => {
     closed.current = Date.now();
@@ -51,7 +51,8 @@ export function useKeyboard() {
   const noteGesture = (name: string) => {
     if (/^(tap|double_tap|drag)/.test(name)) setMoved((count) => count + 1);
   };
-  return { panel: { open: wanted && canType, onClose, password: caret?.password ?? false, moved }, noteGesture };
+  const show = () => setWanted(true);
+  return { show, panel: { open: wanted && canType, onClose, password: caret?.password ?? false, moved }, noteGesture };
 }
 
 /** Two rows on top of the phone's own keyboard. The field that it writes into is native and not seen. */

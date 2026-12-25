@@ -1,29 +1,51 @@
-import { useEffect, useState } from 'react';
-import { Linking, StyleSheet, View } from 'react-native';
+import Touchpad from 'lucide-react-native/icons/touchpad';
+import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
+import { AppState, Linking, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardController, KeyboardProvider } from 'react-native-keyboard-controller';
+import Animated, { useAnimatedStyle, useSharedValue, type SharedValue } from 'react-native-reanimated';
 import { initialWindowMetrics, SafeAreaProvider } from 'react-native-safe-area-context';
-import { setMode, startBridge } from './bridge';
+import { send, setMode, startBridge } from './bridge';
 import { StatusPill } from './components/StatusPill';
+import { CORNER, TabBar, type TabItem } from './components/TabBar';
 import { initI18n } from './i18n';
-import { PadScreen } from './screens/PadScreen';
+import { PadScreen, type ScreenProps } from './screens/PadScreen';
 import { WelcomeScreen } from './screens/WelcomeScreen';
+import { GesturesSheet } from './sheets/GesturesSheet';
+import { SettingsSheet } from './sheets/SettingsSheet';
 import { StatusSheet } from './sheets/StatusSheet';
 import { useLink } from './state/link';
 import { onPairUrl, usePairing } from './state/pairing';
-import { hydrateSettings } from './state/settings';
-import { hydrateTips } from './state/tips';
+import { hydrateSettings, useSettings } from './state/settings';
+import { hydrateTab, setTab, useBack, useTab, type Tab } from './state/tab';
+import { count, hydrateTips, saveCounts } from './state/tips';
 
 initI18n();
 hydrateSettings();
 hydrateTips();
+count('opened');
+
+type Screen = TabItem<Tab> & { Screen: ComponentType<ScreenProps> };
+
+/** From left to right. A bar appears with the second one. */
+const SCREENS: readonly Screen[] = [{ tab: 'pad', name: 'tab.pad', icon: Touchpad, Screen: PadScreen }];
+hydrateTab(SCREENS.map(({ tab }) => tab));
+
+/** How far the screens follow a bubble that slides along the bar, in dp: the next one looks in from the side. */
+const PEEK = 24;
 
 export default function App() {
   useEffect(startBridge, []);
   useEffect(() => {
     void Linking.getInitialURL().then(onPairUrl);
-    const subscription = Linking.addEventListener('url', ({ url }) => void onPairUrl(url));
-    return () => subscription.remove();
+    const links = Linking.addEventListener('url', ({ url }) => void onPairUrl(url));
+    const states = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') saveCounts();
+    });
+    return () => {
+      links.remove();
+      states.remove();
+    };
   }, []);
   return (
     <GestureHandlerRootView style={styles.whole}>
@@ -36,37 +58,89 @@ export default function App() {
   );
 }
 
+type SheetName = 'status' | 'settings' | 'gestures';
+
 function Shell() {
   const hasNoPc = useLink((link) => link.link === 'UNPAIRED');
   const isPairing = usePairing((pairing) => pairing.now.step !== 'none');
   const [isAdding, setAdding] = useState(false);
-  const [isSheetOpen, setSheetOpen] = useState(false);
+  const [sheet, setSheet] = useState<SheetName | null>(null);
+  const tab = useTab((state) => state.tab);
   const isWelcome = hasNoPc || isPairing || isAdding;
+  const isOnPad = tab === 'pad' && !isWelcome;
 
-  useEffect(() => setMode({ immersive: !isWelcome, awake: !isWelcome }), [isWelcome]);
+  useSurface(isWelcome ? 'none' : tab);
+  useEffect(() => setMode({ immersive: isOnPad, awake: isOnPad }), [isOnPad]);
   // The digits have been accepted, or the user has gone back: either way the way to the pad is free again.
   useEffect(() => {
     if (isPairing) setAdding(false);
   }, [isPairing]);
 
-  const openSheet = () => {
+  const openSheet = (name: SheetName) => {
     void KeyboardController.dismiss();   // it would lie over the sheet
-    setSheetOpen(true);
+    setSheet(name);
   };
+  const closeSheet = () => setSheet(null);
   const add = () => {
-    setSheetOpen(false);
+    closeSheet();
     setAdding(true);
   };
   if (isWelcome) return <WelcomeScreen onLeave={hasNoPc ? undefined : () => setAdding(false)} />;
   return (
     <>
-      <View importantForAccessibility={isSheetOpen ? 'no-hide-descendants' : 'auto'} style={styles.whole}>
-        <PadScreen />
-        <StatusPill onPad onOpen={openSheet} onPair={add} />
+      <View importantForAccessibility={sheet ? 'no-hide-descendants' : 'auto'} style={styles.whole}>
+        <Screens tab={tab} />
+        <StatusPill onPad={tab === 'pad'} onOpen={() => openSheet('status')} onPair={add} />
       </View>
-      <StatusSheet open={isSheetOpen} onClose={() => setSheetOpen(false)} onPair={add} />
+      <StatusSheet open={sheet === 'status'} onClose={closeSheet} onPair={add} onOpen={openSheet} />
+      <SettingsSheet open={sheet === 'settings'} onClose={closeSheet} />
+      <GesturesSheet open={sheet === 'gestures'} onClose={closeSheet} />
     </>
   );
 }
 
-const styles = StyleSheet.create({ whole: { flex: 1 } });
+/** The PC knows which screen is in front, also when it has just come back. */
+function useSurface(name: Tab | 'none') {
+  const isThere = useLink((link) => link.link === 'CONNECTED');
+  useEffect(() => {
+    if (isThere) send({ t: 'surface', name });
+  }, [isThere, name]);
+}
+
+/** All of them stay in memory side by side, and one is in front. */
+function Screens({ tab }: { tab: Tab }) {
+  useBack();
+  const slide = useSharedValue(0);
+  const mirrored = useSettings((settings) => settings.sideStrip === 'left');
+  const active = SCREENS.findIndex((screen) => screen.tab === tab);
+  const hasBar = SCREENS.length > 1;
+  return (
+    <View style={styles.stage}>
+      {SCREENS.map(({ tab: name, Screen }, index) => (
+        <Side key={name} away={index - active} slide={slide}>
+          <Screen isActive={index === active} reserved={hasBar && name === 'pad' ? CORNER : 0} />
+        </Side>
+      ))}
+      {hasBar && (
+        <TabBar tabs={SCREENS} tab={tab} compact={tab === 'pad'} mirrored={mirrored} onChange={setTab} slide={slide} />
+      )}
+    </View>
+  );
+}
+
+/** `away`: how many screens to the right of the one in front. */
+function Side({ away, slide, children }: { away: number; slide: SharedValue<number>; children: ReactNode }) {
+  const { width } = useWindowDimensions();
+  const style = useAnimatedStyle(() => ({ transform: [{ translateX: away * width - slide.value * PEEK }] }));
+  return (
+    <Animated.View
+      pointerEvents={away === 0 ? 'auto' : 'none'}
+      importantForAccessibility={away === 0 ? 'auto' : 'no-hide-descendants'}
+      style={[StyleSheet.absoluteFill, style]}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
+const styles = StyleSheet.create({ whole: { flex: 1 }, stage: { flex: 1, overflow: 'hidden' } });

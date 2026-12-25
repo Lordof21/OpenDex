@@ -11,7 +11,7 @@ import pytest
 from remote_fakes import FakeWin
 
 from opendex_remote.pointer import (
-    CLICK_APART_S, GLIDE_STEP_S, PIXELS_PER_MM, POINTER, RAW, SCROLL, WHEEL_PER_MM, ZOOM,
+    AWAY_S, CLICK_APART_S, GLIDE_STEP_S, PIXELS_PER_MM, POINTER, RAW, SCROLL, WHEEL_PER_MM, ZOOM,
     InputThread, Pointer,
 )
 from opendex_remote.protocol import Motion
@@ -26,11 +26,15 @@ class Hand:
         self.thread = InputThread(self.win)   # never started: the test is the thread
         self.now = 100.0
         self.looks = False
+        self.returns = 0
         self.pointer = self.connect()
 
     def connect(self) -> Pointer:
-        return Pointer(self.win, self.thread, lambda: self.looks,
+        return Pointer(self.win, self.thread, lambda: self.looks, self.come_back,
                        clock=lambda: self.now, sleep=self.wait)
+
+    def come_back(self) -> None:
+        self.returns += 1
 
     def wait(self, seconds: float) -> None:
         self.now += seconds
@@ -69,6 +73,17 @@ def hand() -> Hand:
 def test_millimetres_become_pixels(hand: Hand) -> None:
     hand.move(1, 0, 10_000, -5_000)
     assert hand.win.at == (960 + 10 * PIXELS_PER_MM, 540 - 5 * PIXELS_PER_MM)
+
+
+def test_who_was_away_is_shown_the_pointer(hand: Hand) -> None:
+    hand.swipe(1, [(100, 0), (200, 0)])
+    hand.swipe(2, [(100, 0)])
+    assert hand.returns == 1, "the first movement of a connection is one, too"
+    hand.wait(AWAY_S + 1)
+    hand.swipe(3, [(0, 100)], mode=SCROLL)
+    assert hand.returns == 1
+    hand.swipe(4, [(100, 0), (200, 0)])
+    assert hand.returns == 2
 
 
 def test_a_game_that_has_caught_the_pointer_gets_ways(hand: Hand) -> None:

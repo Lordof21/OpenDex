@@ -1,6 +1,8 @@
 import Cable from 'lucide-react-native/icons/cable';
+import Hand from 'lucide-react-native/icons/hand';
 import Monitor from 'lucide-react-native/icons/monitor';
 import Plus from 'lucide-react-native/icons/plus';
+import Sliders from 'lucide-react-native/icons/sliders-horizontal';
 import Wifi from 'lucide-react-native/icons/wifi';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -17,14 +19,21 @@ import { Row } from '../ui/parts';
 import { Sheet } from '../ui/Sheet';
 import { Txt } from '../ui/Txt';
 
-type Props = { open: boolean; onClose: () => void; onPair: () => void };
+type Props = {
+  open: boolean;
+  onClose: () => void;
+  onPair: () => void;
+  onOpen: (sheet: 'gestures' | 'settings') => void;
+};
 
 /** What the pill has no room for: the whole sentence, the line, and the paired PCs. */
-export function StatusSheet({ open, onClose, onPair }: Props) {
+export function StatusSheet({ open, onClose, onPair, onOpen }: Props) {
   return (
     <Sheet open={open} onClose={onClose} title={t('sheet.title')}>
       <Now onPair={onPair} />
       <LineRow />
+      <Row icon={Hand} title={t('sheet.gestures')} onPress={() => onOpen('gestures')} />
+      <Row icon={Sliders} title={t('sheet.settings')} onPress={() => onOpen('settings')} />
       <Computers onPair={onPair} />
     </Sheet>
   );

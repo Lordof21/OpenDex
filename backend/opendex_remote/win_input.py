@@ -93,6 +93,7 @@ class WinInput:
             (user32.GetForegroundWindow, window, ()),
             (user32.GetWindowThreadProcessId, wintypes.DWORD, (window, ctypes.c_void_p)),
             (user32.GetKeyboardLayout, layout, (wintypes.DWORD,)),
+            (user32.AllowSetForegroundWindow, wintypes.BOOL, (wintypes.DWORD,)),
             (user32.GetAsyncKeyState, ctypes.c_short, (ctypes.c_int,)),
             (user32.GetKeyState, ctypes.c_short, (ctypes.c_int,)),
             (user32.VkKeyScanExW, ctypes.c_short, (wintypes.WCHAR, layout)),
@@ -249,6 +250,15 @@ class WinInput:
         if scan:   # games and remote desktops read only this
             flags |= _KEY_SCANCODE
         return _Input(_KEYBOARD, _Either(key=_KeyInput(vk, scan & 0xFF, flags, 0, MARK)))
+
+    # --- other programs ---
+
+    def lend_foreground(self) -> None:
+        """Lets the next program that asks come in front. Windows grants that only to whoever has made
+        the last input, so a movement of nothing goes first."""
+        any_program = 0xFFFF_FFFF
+        self.move_by(0, 0)
+        self._user32.AllowSetForegroundWindow(any_program)
 
     # --- below ---
 

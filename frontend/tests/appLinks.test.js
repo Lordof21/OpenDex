@@ -94,6 +94,25 @@ describe('launch requests', () => {
   });
 });
 
+describe('four fingers on the phone app', () => {
+  it('open the list of apps, never close it, and do nothing without a phone', async () => {
+    const isOpen = () => useSystemStore.getState().launchpadOpen;
+    useSystemStore.setState({ launchpadOpen: false });
+    shell.launches.push({ kind: 'launcher' });
+    stop = connectLaunches(openApp);
+    await flush();
+    expect(isOpen()).toBe(false);
+    stop();
+    useSystemStore.setState({ connectionState: 'connected' });
+    shell.launches.push({ kind: 'launcher' }, { kind: 'launcher' });
+    stop = connectLaunches(openApp);
+    await flush();
+    expect(isOpen()).toBe(true);
+    expect(openApp).not.toHaveBeenCalled();
+    useSystemStore.setState({ launchpadOpen: false });
+  });
+});
+
 describe('Windows shortcuts', () => {
   it('are for real phone apps only', () => {
     expect(isPhoneApp('com.whatsapp')).toBe(true);

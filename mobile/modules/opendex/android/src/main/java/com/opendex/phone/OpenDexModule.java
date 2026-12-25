@@ -1,6 +1,8 @@
 package com.opendex.phone;
 
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Intent;
 import android.os.Build;
 import android.os.Handler;
@@ -15,6 +17,7 @@ import com.facebook.react.bridge.ReactApplicationContext;
 import com.opendex.phone.link.LinkCore;
 import com.opendex.phone.link.Requests;
 import com.opendex.phone.link.Wire;
+import com.opendex.phone.pad.Haptics;
 import com.opendex.phone.pad.PadInput;
 import com.opendex.phone.spec.NativeOpenDexSpec;
 import com.opendex.phone.system.WindowModes;
@@ -42,10 +45,12 @@ final class OpenDexModule extends NativeOpenDexSpec implements LifecycleEventLis
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final WindowModes modes = new WindowModes();
     private final LinkCore link;
+    private final Haptics haptics;
 
     OpenDexModule(ReactApplicationContext context) {
         super(context);
         link = LinkCore.get(context);
+        haptics = new Haptics(context);
     }
 
     @Override
@@ -75,7 +80,8 @@ final class OpenDexModule extends NativeOpenDexSpec implements LifecycleEventLis
                     .put("xdpi", PadInput.dpi(metrics.xdpi, metrics.densityDpi))
                     .put("ydpi", PadInput.dpi(metrics.ydpi, metrics.densityDpi)))
                 .put("app", new JSONObject()
-                    .put("version", link.version()).put("sdk", Build.VERSION.SDK_INT).put("brand", Build.BRAND))
+                    .put("version", link.version()).put("sdk", Build.VERSION.SDK_INT).put("brand", Build.BRAND)
+                    .put("model", Build.MODEL))
                 .toString();
         } catch (JSONException impossible) {   // constant names, finite numbers
             throw new IllegalStateException(impossible);
@@ -178,6 +184,17 @@ final class OpenDexModule extends NativeOpenDexSpec implements LifecycleEventLis
                 Log.w(TAG, "a screen asked for a mode that is no JSON");
             }
         });
+    }
+
+    @Override
+    public void haptic(String kind) {
+        haptics.play(kind);
+    }
+
+    @Override
+    public void copy(String text) {
+        ClipboardManager clipboard = getReactApplicationContext().getSystemService(ClipboardManager.class);
+        clipboard.setPrimaryClip(ClipData.newPlainText("OpenDeX", text));
     }
 
     // --- from the connection, on its thread ---

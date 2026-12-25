@@ -2,23 +2,57 @@ import Storage from 'expo-sqlite/kv-store';
 import { create } from 'zustand';
 import { useLink } from './link';
 
-/** What the user chose; the only place that knows the limits and the beginning. */
+/** What the user chose; the only place that knows the limits and the beginning. Twelve in all, and no more. */
 export type Settings = {
   pointerSpeed: number;
   scrollSpeed: number;
   /** null until the user chooses: then the pad scrolls the way the PC's own touchpad does. */
   scrollNatural: boolean | null;
+  haptics: boolean;
+  /** Where a single thumb scrolls. `left` also brings the buttons to that side. */
+  sideStrip: 'off' | 'right' | 'left';
+  linear: boolean;
+  tapDrag: boolean;
+  threeTap: 'middle' | 'none' | 'search';
+  dragLock: boolean;
+  gameMode: boolean;
 };
 
 export const RANGE = { pointerSpeed: [0.4, 2.5], scrollSpeed: [0.3, 3] } as const;
+export const CHOICES = {
+  sideStrip: ['off', 'right', 'left'],
+  threeTap: ['middle', 'none', 'search'],
+} as const;
 
-const START: Settings = { pointerSpeed: 1, scrollSpeed: 1, scrollNatural: null };
+export const START: Settings = {
+  pointerSpeed: 1,
+  scrollSpeed: 1,
+  scrollNatural: null,
+  haptics: true,
+  sideStrip: 'off',
+  linear: false,
+  tapDrag: true,
+  threeTap: 'middle',
+  dragLock: false,
+  gameMode: false,
+};
 const KEY = 'settings.v1';
 
 export const useSettings = create<Settings>(() => START);
 
-const within = (value: unknown, [low, high]: readonly [number, number], start: number) =>
-  typeof value === 'number' && Number.isFinite(value) ? Math.min(high, Math.max(low, value)) : start;
+/** The stored value where it still makes sense, else the beginning. */
+function clean(name: keyof Settings, value: unknown): Settings[keyof Settings] {
+  const start = START[name];
+  if (name in RANGE) {
+    const [low, high] = RANGE[name as keyof typeof RANGE];
+    return typeof value === 'number' && Number.isFinite(value) ? Math.min(high, Math.max(low, value)) : start;
+  }
+  if (name in CHOICES) {
+    const choices: readonly unknown[] = CHOICES[name as keyof typeof CHOICES];
+    return choices.includes(value) ? (value as Settings[keyof Settings]) : start;
+  }
+  return typeof value === 'boolean' ? value : start;
+}
 
 /** Before the first frame, so that no screen shows a setting that then changes. A broken record is no record. */
 export function hydrateSettings(): void {
@@ -28,11 +62,8 @@ export function hydrateSettings(): void {
   } catch {
     // Cut short by a battery that ran out: the settings begin anew.
   }
-  useSettings.setState({
-    pointerSpeed: within(stored.pointerSpeed, RANGE.pointerSpeed, START.pointerSpeed),
-    scrollSpeed: within(stored.scrollSpeed, RANGE.scrollSpeed, START.scrollSpeed),
-    scrollNatural: typeof stored.scrollNatural === 'boolean' ? stored.scrollNatural : START.scrollNatural,
-  });
+  const names = Object.keys(START) as (keyof Settings)[];
+  useSettings.setState(Object.fromEntries(names.map((name) => [name, clean(name, stored[name])])));
 }
 
 export function setSetting<K extends keyof Settings>(name: K, value: Settings[K]): void {
@@ -42,7 +73,7 @@ export function setSetting<K extends keyof Settings>(name: K, value: Settings[K]
 
 /** The settings as the native pad takes them. */
 export function usePadProps() {
-  const { scrollNatural, ...speeds } = useSettings();
+  const { scrollNatural, ...rest } = useSettings();
   const pcs = useLink((link) => link.state?.scroll_natural);
-  return { ...speeds, scrollNatural: scrollNatural ?? pcs ?? true };
+  return { ...rest, scrollNatural: scrollNatural ?? pcs ?? true };
 }

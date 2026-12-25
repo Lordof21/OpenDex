@@ -2,13 +2,15 @@ import NativeOpenDex from './native/NativeOpenDex';
 import { parseLink, parseMessage, type LinkInfo, type Outgoing, type Request } from './protocol';
 import { applyCaret, applyLink, applyState } from './state/link';
 import { applyDigits } from './state/pairing';
+import { useSettings } from './state/settings';
+import { count } from './state/tips';
 
 /** The only TypeScript file that touches the native module. Nothing here writes a message into a log. */
 
 export type Snapshot = {
   /** The panel's real pixels per inch, for lengths in millimetres. */
   screen: { xdpi: number; ydpi: number };
-  app: { version: number; sdk: number; brand: string };
+  app: { version: number; sdk: number; brand: string; model: string };
   /** Packets of motion since the app started, and how many microseconds the last ones waited. */
   motion: { count: number; p50: number; p95: number };
 };
@@ -66,7 +68,10 @@ export async function request({ t, ...fields }: Request): Promise<void> {
 }
 
 /** Connects with a stored PC, also with the one that just did not answer. */
-export const usePc = (id: string): void => NativeOpenDex.usePc(id);
+export function usePc(id: string): void {
+  count('connect_by_hand');
+  NativeOpenDex.usePc(id);
+}
 /** Resolves when the packets are out; whether the PC wakes up shows by itself. */
 export const wake = (): Promise<void> => NativeOpenDex.wake();
 export const forgetPc = (id: string): Promise<void> => NativeOpenDex.forgetPc(id);
@@ -74,6 +79,13 @@ export const pairFromLink = (url: string): Promise<void> => NativeOpenDex.pairFr
 export const leavePairing = (): void => NativeOpenDex.leavePairing();
 /** A page of Android's own settings. */
 export const openSettings = (page: 'network' | 'general'): void => NativeOpenDex.openSettings(page);
+
+/** Something that a finger can feel: `tick` is soft, `start` is clear. Silent when the user has switched it off. */
+export function haptic(kind: 'tick' | 'start'): void {
+  if (useSettings.getState().haptics) NativeOpenDex.haptic(kind);
+}
+
+export const copy = (text: string): void => NativeOpenDex.copy(text);
 
 /** How the window behaves: without the system's bars, and with a screen that stays on. */
 export function setMode(mode: { immersive: boolean; awake: boolean }): void {

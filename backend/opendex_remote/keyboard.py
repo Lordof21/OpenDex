@@ -36,6 +36,7 @@ class Keyboard:
         self._sleep = sleep
         self._typing = ThreadPoolExecutor(1, "typing")
         self._round = 0                        # what was left behind in an older one is not typed
+        self._switches = False                 # Alt is down, and Windows shows its windows
 
     def text(self, delete: int, insert: str) -> None:
         chars = "\b" * delete + insert.replace("\r\n", "\n")
@@ -53,7 +54,7 @@ class Keyboard:
         ])
 
     def drop(self) -> None:
-        """What has not been typed yet stays untyped. Nothing is held: each key goes down and up in
+        """What has not been typed yet stays untyped. No key of it is held: each goes down and up in
         one call."""
         self._round += 1
 
@@ -86,6 +87,23 @@ class Keyboard:
             self._sleep(LOOK_S)
 
     # --- the input thread ---
+
+    def switcher(self, phase: str, step: int) -> None:
+        """Windows' own switch between windows: open as long as Alt is held, chosen when it goes."""
+        if phase in ("start", "step"):
+            tab = _stroke(KEYS["tab"], (SHIFT,) if step < 0 else ())
+            self._win.keys(tab if self._switches else [(ALT, True), *tab])
+            self._switches = True
+        elif self._switches and phase == "cancel":
+            self._win.keys(_stroke(KEYS["escape"], ()))
+            self.release()
+        else:
+            self.release()
+
+    def release(self) -> None:
+        if self._switches:
+            self._switches = False
+            self._win.keys(((ALT, False),))
 
     def _letter(self, char: str, composes: bool) -> None:
         if char in _AS_KEYS:

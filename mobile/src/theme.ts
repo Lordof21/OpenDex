@@ -53,17 +53,22 @@ export function useTheme(onPad = false): Palette {
 
 export const size = { row: 48, card: 16, inner: 12, space: [4, 8, 12, 16, 24] } as const;
 
+/** Part of the app itself (app.config.ts), so the first frame has them. */
+const words = 'Manrope';
+
 export const font = {
-  title: { fontSize: 20, lineHeight: 28, fontWeight: '600' },
-  body: { fontSize: 16, lineHeight: 24 },
-  second: { fontSize: 14, lineHeight: 20 },
-  small: { fontSize: 12, lineHeight: 16 },
-  mono: { fontSize: 14, lineHeight: 20, fontFamily: 'monospace' },
+  title: { fontSize: 20, lineHeight: 28, fontWeight: '600', fontFamily: words },
+  body: { fontSize: 16, lineHeight: 24, fontFamily: words },
+  second: { fontSize: 14, lineHeight: 20, fontFamily: words },
+  small: { fontSize: 12, lineHeight: 16, fontFamily: words },
+  mono: { fontSize: 14, lineHeight: 20, fontWeight: '500', fontFamily: 'IBM Plex Mono' },
 } as const;
 
 /** C71: the desktop's spring, and the seconds in which the front and back edge of a sliding pill settle. */
 export const spring = { stiffness: 420, damping: 32, mass: 0.9 } as const;
 export const pill = { front: 0.24, back: 0.38 } as const;
+/** For `withSpring`: at rest after this long, without going past the end. */
+export const settle = (seconds: number) => ({ duration: seconds * 1_000, dampingRatio: 1 });
 
 const MM_PER_INCH = 25.4;
 

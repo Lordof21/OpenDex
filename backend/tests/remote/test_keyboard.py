@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 from remote_fakes import LATIN, FakeWin, Pc, PhoneEnd
 
-from opendex_remote import protocol
+from opendex_remote import app, protocol
 from opendex_remote.desk import Caret
 from opendex_remote.keyboard import KEYS, LOOK_S, PATIENCE_S, Keyboard
 from opendex_remote.pointer import InputThread
@@ -140,6 +140,27 @@ def test_the_same_keys_without_the_other_half_are_allowed(hands: Hands) -> None:
     assert down == [CTRL, KEYS["delete"], CTRL, ALT, ord("L"), WINDOWS]
 
 
+def test_the_switch_between_windows_holds_alt_until_the_end(hands: Hands) -> None:
+    for phase, step in (("start", 1), ("step", 1), ("step", -1), ("end", 1), ("end", 1)):
+        hands.keyboard.switcher(phase, step)
+    tab = [("key", TAB, True), ("key", TAB, False)]
+    assert hands.types() == [
+        ("key", ALT, True), *tab, *tab, ("key", SHIFT, True), *tab, ("key", SHIFT, False),
+        ("key", ALT, False),
+    ]
+
+
+@pytest.mark.parametrize("ending", ["cancel", "release"])
+def test_a_switch_that_is_called_off_leaves_no_alt(hands: Hands, ending: str) -> None:
+    hands.keyboard.switcher("start", 1)
+    if ending == "cancel":
+        hands.keyboard.switcher("cancel", 1)
+    hands.keyboard.release()
+    events = hands.types()
+    assert events.count(("key", ALT, False)) == 1 and events[-1] == ("key", ALT, False)
+    assert (("key", KEYS["escape"], True) in events) == (ending == "cancel")
+
+
 # --- waiting and giving up ---
 
 def test_a_modifier_held_at_the_pc_is_waited_for(hands: Hands) -> None:
@@ -205,11 +226,43 @@ async def test_five_hundred_letters_arrive_as_they_were_written(pc: Pc, phone: P
     assert written(pc.win.events, pc.win.strokes) == line
 
 
+@pytest.mark.parametrize(("fingers", "way", "keys"), [
+    (3, "up", [WINDOWS, TAB]), (3, "down", [WINDOWS, ord("D")]),
+    (4, "left", [CTRL, WINDOWS, KEYS["right"]]), (4, "right", [CTRL, WINDOWS, KEYS["left"]]),
+])
+async def test_a_swipe_is_a_shortcut_of_windows(
+    pc: Pc, phone: PhoneEnd, fingers: int, way: str, keys: list[int],
+) -> None:
+    phone.tell("swipe", fingers=fingers, dir=way)
+    await pc.until(lambda: len(pc.win.events) == 2 * len(keys))
+    assert [vk for _, vk, down in pc.win.events if down] == keys
+
+
+async def test_a_switch_ends_when_the_phone_falls_silent(pc: Pc, phone: PhoneEnd) -> None:
+    phone.tell("switcher", phase="start")
+    await pc.until(lambda: ("key", ALT, True) in pc.win.events)
+    await pc.until(lambda: ("key", ALT, False) in pc.win.events)
+    assert protocol.BEAT_LOST_MS < 1_000
+
+
+async def test_four_fingers_open_the_launcher(
+    pc: Pc, phone: PhoneEnd, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    started: list[tuple[str, ...]] = []
+    monkeypatch.setattr(app, "start_opendex", lambda *arguments: started.append(arguments))
+    phone.tell("launcher")
+    await pc.until(lambda: bool(started))
+    assert started == [("--launcher",)]
+    await pc.until(lambda: pc.win.events == [("lend",)])
+
+
 async def test_nothing_is_typed_behind_the_lock(pc: Pc, phone: PhoneEnd) -> None:
     pc.win.is_open = False
     await phone.hears("state")
     phone.tell("text", n=1, **{"del": 0}, ins="secret")
     phone.tell("key", key="enter", mods=[])
+    phone.tell("swipe", fingers=3, dir="up")
+    phone.tell("switcher", phase="start")
     phone.tell("ping", n=1)
     await phone.hears("pong")
     assert pc.win.events == []

@@ -36,7 +36,11 @@ jest.mock('../src/native/NativeOpenDex', () => {
 
 import { send, snapshot, startBridge } from '../src/bridge';
 import { applyLink, canControl, useLink } from '../src/state/link';
-import { hydrateSettings, setSetting, useSettings } from '../src/state/settings';
+import { hydrateSettings, setSetting, START, useSettings } from '../src/state/settings';
+import { hydrateTab, setTab, useTab } from '../src/state/tab';
+import {
+  currentTip, hydrateTips, noteGesture, saveCounts, skipTips, summaryText, timesOf, useTips,
+} from '../src/state/tips';
 
 const STATE: PcState = {
   lock: 'open', front: 'normal', control: 'on', opendex: 'running', own_window: false,
@@ -48,7 +52,7 @@ const LINK: LinkInfo = {
   pcs: [{ id: '0123456789abcdef', name: 'Desk', wired: true, valid: true }],
 };
 const SCREEN = {
-  screen: { xdpi: 400, ydpi: 402 }, app: { version: 1, sdk: 36, brand: 'x' }, motion: { count: 0, p50: 0, p95: 0 },
+  screen: { xdpi: 400, ydpi: 402 }, app: { version: 1, sdk: 36, brand: 'x', model: 'y' }, motion: { count: 0, p50: 0, p95: 0 },
 };
 
 const start = (link: LinkInfo | null, state: PcState | null) => {
@@ -128,12 +132,12 @@ describe('settings', () => {
   };
 
   test.each([undefined, '', '{', 'null', '[]', '7'])('begin anew without a usable record: %p', (stored) => {
-    expect(hydrated(stored)).toEqual({ pointerSpeed: 1, scrollSpeed: 1, scrollNatural: null });
+    expect(hydrated(stored)).toEqual(START);
   });
 
   test('a value outside its limits is brought back, one of another type is dropped', () => {
-    expect(hydrated('{"pointerSpeed":99,"scrollSpeed":"fast","scrollNatural":1,"color":"red"}'))
-      .toEqual({ pointerSpeed: 2.5, scrollSpeed: 1, scrollNatural: null });
+    expect(hydrated('{"pointerSpeed":99,"scrollSpeed":"fast","scrollNatural":1,"sideStrip":"top","color":"red"}'))
+      .toEqual({ ...START, pointerSpeed: 2.5 });
   });
 
   test('what is set is there after a restart', () => {
@@ -141,7 +145,11 @@ describe('settings', () => {
     setSetting('scrollNatural', false);
     setSetting('scrollSpeed', 0.5);
     const restarted = hydrated(mockStored.get('settings.v1'));
-    expect(restarted).toEqual({ pointerSpeed: 1, scrollSpeed: 0.5, scrollNatural: false });
+    expect(restarted).toEqual({ ...START, scrollSpeed: 0.5, scrollNatural: false });
+  });
+
+  test('there are twelve at most', () => {
+    expect(Object.keys(START).length).toBeLessThanOrEqual(12);
   });
 });
 
@@ -152,4 +160,56 @@ test('what a click went into is forgotten with the line', () => {
   applyLink({ ...LINK, link: 'GRACE' });
   expect(useLink.getState()).toMatchObject({ caret: null, state: STATE });
   stop();
+});
+
+describe('tips and counts', () => {
+  beforeEach(() => {
+    mockStored.clear();
+    hydrateTips();
+  });
+
+  test('come one at a time, and one that is done out of turn does not come', () => {
+    const now = () => currentTip(useTips.getState());
+    expect(now()).toBe('move');
+    noteGesture('scroll');
+    expect(now()).toBe('move');
+    noteGesture('move');
+    expect(now()).toBe('keyboard');
+    hydrateTips();
+    expect(now()).toBe('keyboard');
+    skipTips();
+    expect(now()).toBeNull();
+  });
+
+  test('what was counted is there after a restart, and a gesture alone writes nothing', () => {
+    skipTips();
+    const before = new Map(mockStored);
+    noteGesture('tap');
+    noteGesture('tap');
+    expect(mockStored).toEqual(before);
+    saveCounts();
+    hydrateTips();
+    expect(timesOf('tap')).toBe(2);
+  });
+
+  test('a broken record of counts is dropped entry by entry', () => {
+    mockStored.set('counts.v1', '{"tap":"many","scroll":3}');
+    hydrateTips();
+    expect([timesOf('tap'), timesOf('scroll')]).toEqual([0, 3]);
+  });
+
+  test('the summary holds numbers and no names', () => {
+    useLink.setState({ ...LINK, pc: { ...LINK.pc!, name: 'Desk of Ada' } });
+    noteGesture('tap');
+    expect(summaryText({ version: '1.0.0', model: 'POCO X7', sdk: 36 }))
+      .toBe('OpenDeX 1.0.0\nPOCO X7, Android API 36\ntap: 1');
+  });
+});
+
+test('the last screen comes back, unless it is gone', () => {
+  setTab('devret');
+  hydrateTab(['pad', 'pc', 'devret']);
+  expect(useTab.getState().tab).toBe('devret');
+  hydrateTab(['pad', 'pc']);
+  expect(useTab.getState().tab).toBe('pad');
 });

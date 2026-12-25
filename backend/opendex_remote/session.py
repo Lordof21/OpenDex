@@ -8,7 +8,6 @@ from collections.abc import Awaitable, Callable, Coroutine
 from typing import TYPE_CHECKING, Any
 
 from . import protocol
-from .backend_client import start_opendex
 from .keyboard import Keyboard
 from .pointer import ZOOM, Pointer
 from .protocol import Beat, Motion, Problem
@@ -21,14 +20,20 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 LOOK_S = 0.1                                   # between two looks at the gates and the clocks
-ZOOMING = "zoom"                               # stands beside the buttons that are held
+ZOOMING, SWITCHING = "zoom", "switcher"        # stand beside the buttons that are held
 SETTLE_S = 0.12                                # a click opens a page or moves the text cursor
 MOST_MESSAGES, MOST_REQUESTS = 1_000, 200      # in one second
 
 # They act on the PC, so they pass both gates: the phone's permission and an open lock.
-GATED = frozenset(("press", "end", "key", "text"))
+GATED = frozenset(("press", "end", "swipe", "switcher", "launcher", "key", "text"))
 # These start something that does no harm behind a lock.
 FORBIDDEN = GATED | {"opendex.start", "update.ask"}
+
+# What Windows' own touchpads do. The desktops move with the fingers, so the next one is on the right.
+SWIPES = {
+    (3, "up"): ("tab", ("win",)), (3, "down"): ("d", ("win",)),
+    (4, "left"): ("right", ("ctrl", "win")), (4, "right"): ("left", ("ctrl", "win")),
+}
 
 Work = Callable[[dict[str, Any]], Awaitable[dict[str, Any] | None]]
 
@@ -53,7 +58,7 @@ class Session:
         self.has_moved = False                 # whether a finger has moved the pointer yet
         self._remote = remote
         self._channel = channel
-        self._pointer = Pointer(remote.win, remote.input, remote.desk.looks_around)
+        self._pointer = Pointer(remote.win, remote.input, remote.desk.looks_around, remote.tray.halo)
         self._keyboard = Keyboard(remote.win, remote.input)
         self._state = self._collect()
         self._clock = asyncio.get_running_loop().time
@@ -67,6 +72,9 @@ class Session:
             "ping": self._on_ping,
             "press": self._on_press,
             "end": self._on_end,
+            "swipe": self._on_swipe,
+            "switcher": self._on_switcher,
+            "launcher": self._on_launcher,
             "key": self._on_key,
             "text": self._on_text,
         }
@@ -213,6 +221,24 @@ class Session:
         place = (message["g"], message["s"], message["x"], message["y"])
         self._remote.input.post(self._pointer.end, message["mode"], *place)
 
+    def _on_swipe(self, message: dict[str, Any]) -> None:
+        shortcut = SWIPES.get((message["fingers"], message["dir"]))
+        if shortcut is not None:
+            self._keyboard.key(*shortcut)
+
+    def _on_switcher(self, message: dict[str, Any]) -> None:
+        self._beaten = self._heard
+        phase = message["phase"]
+        is_open = phase in ("start", "step")
+        (self._holding.add if is_open else self._holding.discard)(SWITCHING)
+        self._remote.input.post(self._keyboard.switcher, phase, message.get("n", 1))
+
+    def _on_launcher(self, _message: dict[str, Any]) -> None:
+        try:
+            self._remote.open_opendex("--launcher")
+        except Problem as problem:   # nobody waits for an answer
+            log.info("no launcher: %s", problem.code)
+
     def _on_key(self, message: dict[str, Any]) -> None:
         self._keyboard.key(message["key"], message["mods"])
 
@@ -220,7 +246,7 @@ class Session:
         self._keyboard.text(message["del"], message["ins"])
 
     async def _start_opendex(self, _message: dict[str, Any]) -> None:
-        start_opendex()
+        self._remote.open_opendex()
 
     async def _ask_update(self, _message: dict[str, Any]) -> None:
         await self._remote.backend.ask_update(self.phone.id)
@@ -269,3 +295,4 @@ class Session:
     def _let_go(self) -> None:
         self._holding.clear()
         self._remote.input.post(self._pointer.release_all)
+        self._remote.input.post(self._keyboard.release)

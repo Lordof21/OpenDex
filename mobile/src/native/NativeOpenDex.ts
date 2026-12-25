@@ -20,6 +20,9 @@ export interface Spec extends TurboModule {
   /** `network` or `general`: a page of Android's own settings. */
   openSettings(page: string): void;
   setMode(json: string): void;
+  /** `tick` or `start`. */
+  haptic(kind: string): void;
+  copy(text: string): void;
 
   readonly onLink: CodegenTypes.EventEmitter<string>;
   readonly onMessage: CodegenTypes.EventEmitter<string>;
