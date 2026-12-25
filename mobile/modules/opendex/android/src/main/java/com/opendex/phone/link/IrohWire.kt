@@ -191,7 +191,9 @@ class IrohWire private constructor(private val endpoint: Endpoint) {
 
         @Synchronized
         private fun install(app: Context) {
-            if (!installed) IrohAndroid.installAndroidContext(app)
+            if (installed) return
+            IrohAndroid.installAndroidContext(app)
+            IrohThreads.stayAttached()
             installed = true
         }
 
