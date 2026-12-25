@@ -63,15 +63,18 @@ export const replyDrafts = (set, get) => {
       set(({ drafts: { [id]: _gone, ...drafts } }) => ({ drafts }));
     },
 
-    /** Sends `message`, or what is written on the card. Resolves to the state it ended in; null when there was nothing to send. */
-    async sendReply(id, message = get().drafts[id]?.text) {
+    /**
+     * Sends `message`, or what is written on the card. `seen`: the notification as it was when the user wrote, when that was
+     * elsewhere (a Windows notification). Resolves to the state it ended in; null when there was nothing to send.
+     */
+    async sendReply(id, message = get().drafts[id]?.text, seen = null) {
       const text = (message ?? '').trim();
       const before = get().drafts[id];
-      const item = get().notifications.find((n) => n.id === id);
       if (!text || before?.state === 'SENDING') return null;
-      const conversation = before?.conversation ?? item?.conversation ?? '';
+      const pkg = seen?.package ?? before?.pkg;
+      const conversation = seen?.conversation ?? before?.conversation ?? '';
       stay(id);
-      change(id, { pkg: before?.pkg ?? item?.package, conversation, text, state: 'SENDING', code: null, problem: null });
+      change(id, { pkg, conversation, text, state: 'SENDING', code: null, problem: null });
       let news;
       try {
         // The number belongs to this one attempt. The same request sent twice by the network layer is one message on the phone.

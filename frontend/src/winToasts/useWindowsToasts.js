@@ -4,13 +4,16 @@ import { api } from '../lib/api.js';
 import { inTauri } from '../lib/isTauri.js';
 import { openExternal } from '../lib/openExternal.js';
 import { logger } from '../lib/logger.js';
-import { listenShell } from '../lib/tauriShell.js';
+import { invokeShell, listenShell } from '../lib/tauriShell.js';
 import { subscribeToBackendEvents } from '../events/eventStream.js';
+import { replyGate } from '../devices/companionModel.js';
+import { useCompanionStore } from '../devices/companionStore.js';
 import { resolveAppDisplayName } from '../desktop/appRegistry.js';
 import { openFromNotification } from '../flyout/desktopHost.js';
 import { ensureIcon } from '../links/appLinks.js';
 import { PRESENCE_EVENT } from '../presence/away.js';
 import { setExternalAnnouncer, useNotificationStore } from '../state/notificationStore.js';
+import { isOwnEcho } from '../state/replyDrafts.js';
 import { useWindowStore } from '../window/windowStore.js';
 import { t } from '../i18n/index.js';
 import { createToastController } from './toastController.js';
@@ -28,6 +31,15 @@ function windowsShowing(pkg) {
   return ['main', ...own];
 }
 
+/** An answer written on Windows. One that did not go out, or may not have, comes back to the user: OpenDeX in front, the text on its card. */
+async function reply(item, text) {
+  const { sendReply, showReply } = useNotificationStore.getState();
+  if (!['FAILED', 'UNKNOWN'].includes(await sendReply(item.id, text, item))) return;
+  showReply(item);
+  await invokeShell('show_desktop');
+  await invokeShell('bring_to_front', { label: 'main' });
+}
+
 /** Exported for the wiring tests: the controller with its real dependencies. */
 export function controllerFor(hideContent) {
   return createToastController({
@@ -37,6 +49,7 @@ export function controllerFor(hideContent) {
     context: (item) => ({
       appName: resolveAppDisplayName(item.package, item.app_name),
       hideContent: hideContent.current || useNotificationStore.getState().privacyMode,
+      canReply: replyGate(useCompanionStore.getState().status) === 'ok',
       soundEnabled: useNotificationStore.getState().soundEnabled,
       quietIfFocused: windowsShowing(item.package),
     }),
@@ -56,6 +69,8 @@ export function controllerFor(hideContent) {
     },
     dismissOnPhone: (id) => useNotificationStore.getState().removeNotification(id),
     press: (id, actionId) => useNotificationStore.getState().invokeAction(id, actionId).catch(() => {}),
+    reply,
+    isOwnEcho: (item) => isOwnEcho(useNotificationStore.getState().drafts[item.id], item),
     answerCall: (id, action) => api.post('/api/notifications/call', { id, action }),
     callFailed: (item) => {
       invoke('win_toast_show', {

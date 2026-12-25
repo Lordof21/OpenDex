@@ -6,14 +6,14 @@ import { t } from '../i18n/index.js';
 
 /** A second message this soon after one that rang replaces it without ringing again. */
 export const SOUND_GAP_MS = 2500;
-/** Buttons under an ordinary notification, the copy button included. */
+/** Buttons under an ordinary notification, the copy button and the one that sends an answer included. */
 const MAX_BUTTONS = 3;
 
 export const ringingKind = (item) => (item.kind === 'call' || item.kind === 'alarm' ? item.kind : null);
 
 /** What is visible of the notification: the same signature twice is the same card. */
 export const signatureOf = (item) =>
-  JSON.stringify([item.title, item.text, item.kind || 'normal', item.progress?.value ?? null, item.progress?.max ?? null, item.web_url || null]);
+  JSON.stringify([item.title, item.text, item.kind || 'normal', item.progress?.value ?? null, item.progress?.max ?? null, item.web_url || null, Boolean(item.can_reply)]);
 
 /** Is this a notification that belongs on Windows at all (whether or not it is new)? */
 function belongs(item) {
@@ -22,7 +22,7 @@ function belongs(item) {
   return !item.is_ongoing || Boolean(item.progress); // running services stay out, a download is one card
 }
 
-function buttonsFor(item, kind, hide) {
+function buttonsFor(item, kind, hide, most) {
   if (kind === 'call') {
     return [
       { id: 'answer', label: t('wintoast.answer') },
@@ -33,10 +33,16 @@ function buttonsFor(item, kind, hide) {
   const buttons = [];
   if (item.otp) buttons.push({ id: 'copy', label: hide ? t('wintoast.copy_code') : t('wintoast.copy', { code: item.otp }) });
   for (const action of item.actions || []) {
-    if (buttons.length >= MAX_BUTTONS) break;
+    if (buttons.length >= most) break;
     buttons.push({ id: `a-${action.action_id}`, label: action.title });
   }
   return buttons;
+}
+
+/** The text field of a message, where the phone can send an answer right now. What is hidden cannot be answered: one would not see whom. */
+function replyFor(item, kind, ctx) {
+  if (kind !== 'normal' || !item.can_reply || !ctx.canReply || ctx.hideContent) return null;
+  return { id: 'reply', placeholder: item.reply_hint || t('reply.write'), label: t('reply.send') };
 }
 
 /**
@@ -59,7 +65,7 @@ function wordsFor(item, kind, hide, appName) {
 
 /**
  * `shown`: the record of this notification's Windows card, if one is up ({ kind, sig, soundAt }).
- * `ctx`: { appName, hideContent, soundEnabled, now, quietIfFocused, backfill } — backfill: the notification is already on the
+ * `ctx`: { appName, hideContent, canReply, soundEnabled, now, quietIfFocused, backfill } — backfill: the notification is already on the
  * phone and only joins Windows' notification center (no banner, no sound).
  * Returns null (do nothing), { op: 'remove' } or { op: 'show', spec, record }.
  */
@@ -84,6 +90,7 @@ export function planFor(item, shown, ctx) {
   );
   const popup = !ctx.backfill && !item.dnd && !progress && !again;
   const hide = Boolean(ctx.hideContent);
+  const reply = replyFor(item, kind, ctx);
   return {
     op: 'show',
     record: { kind, sig, soundAt: silent || !popup ? shown?.soundAt : ctx.now },
@@ -98,7 +105,8 @@ export function planFor(item, shown, ctx) {
       // When it reached the phone: what Windows prints on a card that is put up later.
       displayTimestamp: ctx.backfill && item.timestamp > 0 ? new Date(item.timestamp * 1000).toISOString() : null,
       dismissible: kind === 'normal' && !item.is_ongoing,
-      buttons: buttonsFor(item, kind, hide),
+      buttons: buttonsFor(item, kind, hide, reply ? MAX_BUTTONS - 1 : MAX_BUTTONS),
+      reply,
       contextActions: menuFor(item, kind, hide),
       copy: kind === 'normal' && item.otp ? item.otp : null,
       progress: progress

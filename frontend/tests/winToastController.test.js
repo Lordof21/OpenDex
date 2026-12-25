@@ -36,6 +36,8 @@ beforeEach(() => {
     openOnPc: vi.fn(),
     dismissOnPhone: vi.fn(),
     press: vi.fn(),
+    reply: vi.fn(),
+    isOwnEcho: () => false,
     answerCall: vi.fn(async () => ({})),
     callFailed: vi.fn(),
     onError: vi.fn(),

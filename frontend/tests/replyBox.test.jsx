@@ -221,8 +221,7 @@ describe('the chat', () => {
     await act(async () => { vi.advanceTimersByTime(60_000); });
     expect(store().drafts).toEqual({});
 
-    act(() => { store().openReply(CAN); });
-    await act(async () => { await store().sendReply('n2', 'Tamam'); });
+    await act(async () => { await store().sendReply('n2', 'Tamam', CAN); });
     await event('notification_cleared', { id: 'n2' });
     expect(store().drafts).toEqual({});
   });

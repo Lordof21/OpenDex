@@ -25,7 +25,8 @@ use mac as system;
 #[cfg(windows)]
 use win as system;
 
-/// Told to the main window: `{ id, action }`, action = "open" | "dismissed" | a button's id.
+/// Told to the main window: `{ id, action, text? }`, action = "open" | "dismissed" | a button's id. `text`: what the user wrote,
+/// only with the button of the text field.
 const EVENT: &str = "opendex://toast";
 #[cfg(windows)]
 const GROUP: &str = "opendex";
@@ -44,6 +45,14 @@ pub enum Kind {
 #[derive(Deserialize, Clone, Debug)]
 pub struct Button {
     id: String,
+    label: String,
+}
+
+/// A text field with the button that sends it; Windows only.
+#[derive(Deserialize, Clone, Debug)]
+pub struct Reply {
+    id: String,
+    placeholder: String,
     label: String,
 }
 
@@ -74,6 +83,8 @@ pub struct Spec {
     dismissible: bool,
     #[serde(default)]
     buttons: Vec<Button>,
+    #[serde(default)]
+    reply: Option<Reply>,
     /// Extra choices in the notification's own "..." menu (and its right-click menu), not under the text: "open the page on this PC".
     /// Windows adds them to its two fixed entries; they never take a button's place.
     #[serde(default)]
@@ -163,12 +174,24 @@ pub fn xml_for(spec: &Spec) -> String {
     } else if spec.kind == Kind::Call {
         out.push_str(r#"<audio src="ms-winsoundevent:Notification.Looping.Call" loop="true"/>"#);
     }
-    let buttons: Vec<&Button> = spec.buttons.iter().filter(|b| valid_id(&b.id)).take(5).collect();
-    let menu: Vec<&Button> = spec.context_actions.iter().filter(|b| valid_id(&b.id)).take(3).collect();
+    // Windows takes five of them, the one that sends the text included, and drops the whole document over a sixth.
+    let reply = spec.reply.as_ref().filter(|r| spec.kind == Kind::Normal && valid_id(&r.id));
+    let most = if reply.is_some() { 4 } else { 5 };
+    let buttons: Vec<&Button> = spec.buttons.iter().filter(|b| valid_id(&b.id)).take(most).collect();
+    let menu: Vec<&Button> = spec.context_actions.iter().filter(|b| valid_id(&b.id)).take(3.min(most - buttons.len())).collect();
     // Windows shows a reminder as an ordinary banner unless it has a button.
     let alarm_needs_one = spec.kind == Kind::Alarm && buttons.is_empty();
-    if !buttons.is_empty() || !menu.is_empty() || alarm_needs_one {
+    if reply.is_some() || !buttons.is_empty() || !menu.is_empty() || alarm_needs_one {
         out.push_str("<actions>");
+        if let Some(reply) = reply {
+            // Fields stand before all buttons, or Windows shows none of them.
+            out.push_str(&format!(
+                r#"<input id="{0}" type="text" placeHolderContent="{1}"/><action content="{2}" arguments="{0}" activationType="foreground" hint-inputId="{0}"/>"#,
+                reply.id,
+                xml_text(&reply.placeholder, 60),
+                xml_text(&reply.label, 60)
+            ));
+        }
         for button in buttons {
             out.push_str(&format!(
                 r#"<action content="{}" arguments="{}" activationType="foreground"/>"#,
@@ -292,7 +315,13 @@ enum Msg {
     /// Locked, asleep or panic (true) / back (false).
     Hush(bool),
     #[cfg(not(target_os = "linux"))]
-    Activated { id: String, generation: u64, argument: String },
+    Activated {
+        id: String,
+        generation: u64,
+        argument: String,
+        #[cfg(windows)]
+        text: Option<String>,
+    },
     /// The Linux server's answers name its own number for the card.
     #[cfg(target_os = "linux")]
     Pressed { server_id: u32, key: String },
@@ -388,7 +417,7 @@ mod win {
     use tauri::{AppHandle, Emitter, Manager};
     use windows::core::{w, IInspectable, Interface, Result as WinResult, HSTRING, PCWSTR};
     use windows::Data::Xml::Dom::XmlDocument;
-    use windows::Foundation::TypedEventHandler;
+    use windows::Foundation::{IPropertyValue, TypedEventHandler};
     use windows::UI::Notifications::{ToastActivatedEventArgs, ToastNotification, ToastNotificationManager, ToastNotifier};
     use windows::Win32::Foundation::{HANDLE, HWND};
     use windows::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData};
@@ -404,6 +433,8 @@ mod win {
     const POLL: Duration = Duration::from_millis(700);
     /// The identities we have used, kept on disk: a run that was killed leaves its notifications behind and the next one clears them.
     const USED_FILE: &str = "toast-apps.json";
+    /// As much as the phone app takes.
+    const LONGEST_REPLY: usize = 4000;
 
     struct Worker {
         app: AppHandle,
@@ -474,7 +505,7 @@ mod win {
                         self.clear();
                     }
                 }
-                Msg::Activated { id, generation, argument } => self.activated(id, generation, argument),
+                Msg::Activated { id, generation, argument, text } => self.activated(id, generation, argument, text),
             }
         }
 
@@ -493,14 +524,13 @@ mod win {
 
             let generation = self.tracker.put(&spec.id, aumid.clone(), spec.dismissible, spec.copy.clone(), self.now());
             let (tx, id) = (self.tx.clone(), spec.id.clone());
+            let field = spec.reply.as_ref().map(|r| r.id.clone());
             toast.Activated(&TypedEventHandler::<ToastNotification, IInspectable>::new(move |_, args| {
-                let argument = args
-                    .as_ref()
-                    .and_then(|a| a.cast::<ToastActivatedEventArgs>().ok())
-                    .and_then(|a| a.Arguments().ok())
-                    .map(|s| s.to_string())
-                    .unwrap_or_default();
-                let _ = tx.send(Msg::Activated { id: id.clone(), generation, argument });
+                let args = args.as_ref().and_then(|a| a.cast::<ToastActivatedEventArgs>().ok());
+                let argument = args.as_ref().and_then(|a| a.Arguments().ok()).map(|s| s.to_string()).unwrap_or_default();
+                // Windows hands over what is in the field with every button. Only the one that sends it may.
+                let text = args.filter(|_| field.as_ref() == Some(&argument)).and_then(|a| written(&a, &argument).ok());
+                let _ = tx.send(Msg::Activated { id: id.clone(), generation, argument, text });
                 Ok(())
             }))?;
             let notifier: ToastNotifier = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(aumid.as_str()))?;
@@ -541,7 +571,7 @@ mod win {
             }
         }
 
-        fn activated(&mut self, id: String, generation: u64, argument: String) {
+        fn activated(&mut self, id: String, generation: u64, argument: String, text: Option<String>) {
             let Some(tracked) = self.tracker.take_current(&id, generation) else {
                 return;
             };
@@ -555,7 +585,7 @@ mod win {
                 return;
             }
             let action = if argument.is_empty() { OPEN.to_string() } else { argument };
-            let _ = self.app.emit_to("main", EVENT, serde_json::json!({ "id": id, "action": action }));
+            let _ = self.app.emit_to("main", EVENT, serde_json::json!({ "id": id, "action": action, "text": text }));
         }
 
         fn poll(&mut self) {
@@ -623,6 +653,11 @@ mod win {
                 let _ = std::fs::write(dir.join(USED_FILE), bytes);
             }
         }
+    }
+
+    fn written(args: &ToastActivatedEventArgs, field: &str) -> WinResult<String> {
+        let value: IPropertyValue = args.UserInput()?.Lookup(&HSTRING::from(field))?.cast()?;
+        Ok(value.GetString()?.to_string_lossy().chars().take(LONGEST_REPLY).collect())
     }
 
     fn tags_of(history: &windows::UI::Notifications::ToastNotificationHistory, aumid: &str) -> WinResult<HashSet<String>> {
@@ -724,6 +759,7 @@ mod tests {
             popup: true,
             dismissible: true,
             buttons: vec![],
+            reply: None,
             context_actions: vec![],
             copy: None,
             progress: None,
@@ -824,6 +860,35 @@ mod tests {
             assert_eq!(xml_for(&Spec { buttons: many, ..spec() }).matches("<action content").count(), 5);
         }
 
+        fn answer(placeholder: &str) -> Option<Reply> {
+            Some(Reply { id: "reply".into(), placeholder: placeholder.into(), label: "Gönder".into() })
+        }
+
+        #[test]
+        fn a_text_field_stands_before_every_button_and_has_its_own() {
+            let xml = xml_for(&Spec { reply: answer("Yanıt yaz"), buttons: vec![button("a-0", "Okundu say")], ..spec() });
+            assert!(xml.contains(concat!(
+                r#"<actions><input id="reply" type="text" placeHolderContent="Yanıt yaz"/>"#,
+                r#"<action content="Gönder" arguments="reply" activationType="foreground" hint-inputId="reply"/>"#,
+                r#"<action content="Okundu say""#
+            )));
+        }
+
+        #[test]
+        fn a_text_field_counts_as_one_of_the_five() {
+            let many: Vec<Button> = (0..9).map(|i| button(&format!("a-{i}"), "b")).collect();
+            let xml = xml_for(&Spec { reply: answer(""), buttons: many, context_actions: vec![button("open_pc", "PC")], ..spec() });
+            assert_eq!(xml.matches("<action content").count(), 5);
+        }
+
+        #[test]
+        fn a_placeholder_is_cut_and_cannot_write_markup_and_a_call_has_no_field() {
+            let xml = xml_for(&Spec { reply: answer(&format!("\"/><input id=\"x{}", "ş".repeat(100))), ..spec() });
+            assert_eq!(xml.matches("<input").count(), 1);
+            assert_eq!(xml.matches('ş').count(), 60 - 15);
+            assert!(!xml_for(&Spec { kind: Kind::Call, reply: answer(""), ..spec() }).contains("<input"));
+        }
+
         #[test]
         fn a_menu_entry_goes_in_the_context_menu_and_leaves_the_buttons_alone() {
             let xml = xml_for(&Spec {
@@ -903,6 +968,7 @@ mod tests {
                 Spec { title: hostile.clone(), body: hostile.clone(), buttons: vec![button("a-0", &hostile)], ..spec() },
                 Spec { buttons: vec![button("a-0", "Go to Community")], context_actions: vec![button("open_pc", "PC'de aç (reddit.com)")], ..spec() },
                 Spec { context_actions: vec![button("open_pc", &hostile)], ..spec() },
+                Spec { reply: answer(&hostile), buttons: vec![button("a-0", "b")], ..spec() },
                 Spec { kind: Kind::Alarm, context_actions: vec![button("open_pc", "PC'de aç")], ..spec() },
             ] {
                 let document = XmlDocument::new().unwrap();

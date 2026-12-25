@@ -264,6 +264,12 @@ export const useNotificationStore = create((set, get) => ({
     });
   },
 
+  /** Puts a notification's card back on the screen with its answer open: it did not go out, or may not have. */
+  showReply: (item) => set((state) => ({
+    drafts: { ...state.drafts, [item.id]: { ...state.drafts[item.id], open: true } },
+    activeToasts: withToast(state.activeToasts, state.notifications.find((n) => n.id === item.id) ?? item, state.drafts),
+  })),
+
   // 2. Dismiss toast from screen (vaporize)
   dismissToast: (id) => {
     set((state) => ({

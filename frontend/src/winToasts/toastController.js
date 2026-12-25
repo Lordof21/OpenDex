@@ -25,6 +25,7 @@ const SESSION_ENDED = new Set(['user_disconnect', 'switch_failed', 'device_switc
  * deps: invoke(command, args) → Promise (rejects on failure), context(item) → the ctx of planFor without `now`,
  *       prepare(package) → Promise (the app's icon file), listNotifications() → Promise<items>,
  *       open(item), openOnPc(item), dismissOnPhone(id), press(id, actionId), answerCall(id, action) → Promise, callFailed(item),
+ *       reply(item, text), isOwnEcho(item) → whether it only shows the user's own answer,
  *       onError(what, err), now() → ms
  */
 export function createToastController(deps) {
@@ -85,7 +86,7 @@ export function createToastController(deps) {
   }
 
   function arrived(item) {
-    if (!item?.id) return;
+    if (!item?.id || deps.isOwnEcho(item)) return;
     if (item.fresh === false) return syncSoon(); // the phone's list as it was at connect
     const queued = waiting.get(item.id);
     if (queued) {
@@ -233,8 +234,8 @@ export function createToastController(deps) {
       }
     },
 
-    /** `{ id, action }` from the shell: a click, a button, or the user removed the card. */
-    async onShellEvent({ id, action } = {}) {
+    /** `{ id, action, text }` from the shell: a click, a button, or the user removed the card. `text` counts with its own button only. */
+    async onShellEvent({ id, action, text } = {}) {
       const record = shown.get(id);
       if (!record) return;
       shown.delete(id);
@@ -246,6 +247,8 @@ export function createToastController(deps) {
         deps.open(item);
       } else if (action === 'open_pc') {
         deps.openOnPc(item); // the page, in this computer's browser: no DeX window
+      } else if (action === 'reply') {
+        if (text?.trim()) deps.reply(item, text);
       } else if (action === 'answer' || action === 'decline') {
         if (record.kind !== 'call') return;
         try {
