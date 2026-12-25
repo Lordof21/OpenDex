@@ -192,6 +192,7 @@ class CloseMixin:
 
     async def close_all(self) -> None:
         await self._presence.shutdown()
+        await self._linked_apps.shutdown()
         async with self._lock:
             for window_id in list(self._sessions):
                 await self._close_window_locked(window_id)

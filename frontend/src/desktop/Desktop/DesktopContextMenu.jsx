@@ -26,6 +26,7 @@ import { MenuItem, MenuLabel, MenuSeparator, MenuSurface } from '../../ui/Menu.j
 import { openOpenDexSettings } from '../../settings/SettingsPanel.jsx';
 import { cn } from '../../lib/utils.js';
 import { t } from '../../i18n/index.js';
+import { isOwnTool } from '../../window/mirrorPackage.js';
 import { SCALE_LABEL } from './layout.js';
 
 /** The desktop's right-click menu (on an icon or on empty space) and its "view mode" flyout. */
@@ -70,7 +71,7 @@ export default function DesktopContextMenu({
               {menuItem.kind === 'app' && (
                 <>
                   {/* A phone app's icon comes from the phone (only while it is connected); OpenDeX's own tools have no package to show. */}
-                  {phoneConnected && !menuItem.app.isBuiltin && !menuItem.app.package?.startsWith('com.opendex.') && (
+                  {phoneConnected && !menuItem.app.isBuiltin && !isOwnTool(menuItem.app.package) && (
                     <MenuItem
                       icon={<RefreshCw className="size-3.5 text-muted-foreground" />}
                       label={t('desktop.ikonu_yeniden_cek_debug')}
@@ -80,7 +81,7 @@ export default function DesktopContextMenu({
                       }}
                     />
                   )}
-                  {!menuItem.app.isBuiltin && !menuItem.app.package?.startsWith('com.opendex.') && (
+                  {!menuItem.app.isBuiltin && !isOwnTool(menuItem.app.package) && (
                     <MenuItem
                       icon={<AppWindow className="size-3.5 text-muted-foreground" />}
                       label={t('desktop.paket_bilgisi')}

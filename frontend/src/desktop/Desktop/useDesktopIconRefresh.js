@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 
 import { api } from '../../lib/api.js';
 import { t } from '../../i18n/index.js';
+import { isOwnTool } from '../../window/mirrorPackage.js';
 
 /** Re-fetching app icons from the phone: one app, or all of them three at a time. */
 export function useDesktopIconRefresh(appsRef, pushToast) {
@@ -30,7 +31,7 @@ export function useDesktopIconRefresh(appsRef, pushToast) {
   const ICON_SWEEP_PARALLEL = 3;
   const handleRefreshAllIcons = async () => {
     if (iconSweep) return;
-    const list = appsRef.current.filter((app) => app?.package && !app.isBuiltin && !app.package.startsWith('com.opendex.'));
+    const list = appsRef.current.filter((app) => app?.package && !app.isBuiltin && !isOwnTool(app.package));
     if (!list.length) return;
     let done = 0;
     let failed = 0;

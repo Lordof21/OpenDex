@@ -508,6 +508,8 @@ class SessionReconfigurer:
         if is_mirror_package(package):
             return
         if is_virtual_display_id(display):
+            # The setting died with the old display. Before the app comes: one that was held upright on the phone would turn this one.
+            await android_shell.ignore_orientation_requests(self._adb, serial, display)
             from ..device.deep_navigator import find_task_id_for_package
 
             daemon = self._daemon_client_getter()

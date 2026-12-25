@@ -126,6 +126,7 @@ class TaskTeleporter:
             video_codec=codec,
         ))
         new_disp_id = str(server.display_id or "")
+        await android_shell.ignore_orientation_requests(self._adb, serial, new_disp_id)
         if density_before is not None and not pinned_dpi:
             changed_at = await self._density.mark()  # no override: the MOVE is what changes the density
         try:

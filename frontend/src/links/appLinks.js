@@ -4,14 +4,14 @@ import { authedUrl } from '../lib/apiToken.js';
 import { inTauri } from '../lib/isTauri.js';
 import { logger } from '../lib/logger.js';
 import { useSystemStore } from '../state/systemStore.js';
-import { isMirrorPackage } from '../window/mirrorPackage.js';
+import { isMirrorPackage, isOwnTool } from '../window/mirrorPackage.js';
 import { t } from '../i18n/index.js';
 
 export const ICON_SIZES = [16, 20, 24, 32, 40, 48, 64, 256];
 
 /** A real app on the phone: not one of OpenDeX's own windows, a mirror or a crop of a window. */
 export const isPhoneApp = (pkg) =>
-  typeof pkg === 'string' && /^[A-Za-z]\w*(\.\w+)+$/.test(pkg) && !pkg.startsWith('com.opendex.') && !isMirrorPackage(pkg);
+  typeof pkg === 'string' && /^[A-Za-z]\w*(\.\w+)+$/.test(pkg) && !isOwnTool(pkg) && !isMirrorPackage(pkg);
 
 /** Can this page offer Windows shortcuts for an app? */
 export const canLink = (pkg) => inTauri() && isPhoneApp(pkg);

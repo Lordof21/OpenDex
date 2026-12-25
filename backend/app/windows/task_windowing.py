@@ -337,7 +337,8 @@ async def land_opened(daemon: Any, task_id: str | int, display_id: str | int, bo
         return False
 
 
-async def _reopen(daemon: Any, task_id: str | int, sleep: Callable[[float], Awaitable[Any]]) -> bool:
+async def reopen_fullscreen(daemon: Any, task_id: str | int, sleep: Callable[[float], Awaitable[Any]]) -> bool:
+    """Puts a task behind the one below it and opens it again fullscreen: the only way that also drops HyperOS' 70 % drawing."""
     with contextlib.suppress(Exception):
         if await daemon.reorder_task(task_id, front=False):
             await sleep(_ASIDE_S)
@@ -372,7 +373,7 @@ async def repair_stale_render_transform(
         state, transform = await _render_transform_state(adb, serial, package, sleep)
         if state != "stale":
             return state
-        if task_id is not None and can_open_task(daemon) and await _reopen(daemon, task_id, sleep):
+        if task_id is not None and can_open_task(daemon) and await reopen_fullscreen(daemon, task_id, sleep):
             state, _ = await _render_transform_state(adb, serial, package, sleep)
             wlog.info("🩹 [TRANSFER] %s eski serbest pencere ölçeğiyle çiziliyordu (%.2f) → yeniden açıldı: %s", package, transform[0], state)
             if state != "stale":

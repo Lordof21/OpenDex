@@ -17,6 +17,7 @@ vi.mock('@tauri-apps/api/core', () => ({ invoke: (...args) => invoke(...args) })
 import { createShortcut, identifyAppWindow, isPhoneApp } from '../src/links/appLinks.js';
 import { connectLaunches, dropWaiting, useLaunchStore, WAITING_MAX, WAITING_MS } from '../src/links/launches.js';
 import { useSystemStore } from '../src/state/systemStore.js';
+import { isMirrorPackage } from '../src/window/mirrorPackage.js';
 
 const app = (n) => ({ kind: 'open-app', package: `com.example.app${n}`, name: `App ${n}` });
 const flush = () => vi.advanceTimersByTimeAsync(0);
@@ -116,6 +117,11 @@ describe('four fingers on the phone app', () => {
 describe('Windows shortcuts', () => {
   it('are for real phone apps only', () => {
     expect(isPhoneApp('com.whatsapp')).toBe(true);
+    // OpenDeX's own app on the phone is an app, not the mirror whose old name it carries.
+    for (const pkg of ['com.opendex.phone', 'com.opendex.phone.dev']) {
+      expect(isPhoneApp(pkg), pkg).toBe(true);
+      expect(isMirrorPackage(pkg), pkg).toBe(false);
+    }
     for (const pkg of ['com.opendex.files', 'com.opendex.crop:com.whatsapp', 'com.android.internal.mirror', 'settings', null]) {
       expect(isPhoneApp(pkg), String(pkg)).toBe(false);
     }

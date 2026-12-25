@@ -53,7 +53,7 @@ async def test_mirror_captures_display_zero_with_the_bitrate_floor():
 
 
 async def test_mirror_keeps_a_higher_negotiated_bitrate():
-    kw = await _spawn("com.opendex.phone", _project(), video_bit_rate=40_000_000)
+    kw = await _spawn("com.opendex.screen_mirror", _project(), video_bit_rate=40_000_000)
     assert kw["video_bit_rate"] == 40_000_000
 
 
@@ -69,6 +69,8 @@ async def test_missing_project_falls_back_to_auto_codec():
         ("com.opendex.screen_mirror", True),
         ("phone_screen", True),
         ("com.android.internal.mirror", True),
+        ("com.opendex.phone", False),
+        ("com.opendex.phone.dev", False),
         ("com.whatsapp", False),
         ("com.miui.home", False),
     ],

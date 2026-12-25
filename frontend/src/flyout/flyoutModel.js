@@ -2,6 +2,7 @@
 import { t } from '../i18n/index.js';
 import { deviceNameAndLink } from '../wireless/connectionStatus.js';
 import { appId, decayedScore } from '../taskbar/launcher/launcherModel.js';
+import { isOwnTool } from '../window/mirrorPackage.js';
 
 /** The header's two lines and its status dot. */
 export function headerLine({ connectionState, device, battery, linkWeak }) {
@@ -43,7 +44,7 @@ export function continueItems({ windows, apps, usage = {}, favorites = [], hidde
   const score = (app) => (usage[appId(app)] ? decayedScore(usage[appId(app)], now) : 0);
   const rest = apps
     // OpenDeX's own tools are not "where you were" (Files and the mirror have their own buttons) unless really used.
-    .filter((app) => !taken.has(appId(app)) && !hidden.includes(appId(app)) && (usage[appId(app)] || !appId(app).startsWith('com.opendex.')))
+    .filter((app) => !taken.has(appId(app)) && !hidden.includes(appId(app)) && (usage[appId(app)] || !isOwnTool(appId(app))))
     .sort((a, b) => score(b) - score(a) || Number(favorites.includes(appId(b))) - Number(favorites.includes(appId(a))))
     .map((app) => ({ key: appId(app), window: null, app }));
   return [...open, ...rest].slice(0, limit);

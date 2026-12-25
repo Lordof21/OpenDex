@@ -24,12 +24,16 @@ from ..config import Settings
 from ..device.adb import Adb
 from ..schemas import AppInfo, AppLayoutEntry, RegistryDiff
 from ..storage import settings_db
+from ..windows.mirror_packages import PHONE_APP_PACKAGES
 
 log = logging.getLogger(__name__)
 
 
 def is_desktop_only_item(package: str) -> bool:
-    """A desktop icon that is not a package on the phone: OpenDeX's built-in apps (``com.opendex.*``) and the user's folders (``custom-*``)."""
+    """A desktop icon that is not a package on the phone: OpenDeX's built-in apps (``com.opendex.*``) and the user's folders (``custom-*``).
+    OpenDeX's app on the phone is a package like any other."""
+    if package in PHONE_APP_PACKAGES:
+        return False
     return package.startswith(("com.opendex.", "custom-")) or package == "com.android.internal.mirror"
 
 # A scrcpy --list-apps row. Two formats seen in the wild:

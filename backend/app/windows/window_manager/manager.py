@@ -29,6 +29,7 @@ from ..transition_gate import TransitionGate
 from ..app_presence import AppPresenceMonitor
 from ..handoff_manager import HandoffManager
 from ..parked_apps import ParkedAppRefresher
+from ..linked_app import LinkedAppFill
 from ..mirror_packages import is_internal_package
 from ..resize_gate import ResizeGate
 from ..session_table import SessionTable
@@ -196,6 +197,8 @@ class WindowManager(
             link_dropped=lambda: self._link_dropped(),
             server_alive=self._display_server_alive,
         )
+        # A link tapped inside a window opens another app on its display: it fills the window instead of floating over it.
+        self._linked_apps = LinkedAppFill(events, self._sessions, lambda: self._daemon_client)
 
     async def _resize_display_for_handoff(
         self, window_id: str, width: int, height: int, dpi: int, *, in_place_only: bool,

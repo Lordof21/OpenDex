@@ -135,6 +135,16 @@ async def test_the_living_task_is_moved_and_nothing_is_started(monkeypatch):
     assert control.sent == [] and session.state.display_id == "9"
 
 
+async def test_the_new_display_ignores_the_direction_before_the_app_comes(monkeypatch):
+    """YouTube, held upright on the phone, turned the new display inside a wide window: the setting had gone with the old one."""
+    me, session, sockets, _, calls = _reconfigurer(monkeypatch, ["41", "41"])
+    order = []
+    me._adb.shell = AsyncMock(side_effect=lambda command, **_: order.append(command))
+    calls.move.side_effect = lambda *_, **__: order.append("move")
+    await SessionReconfigurer._put_app_back(me, session, sockets, "S")
+    assert order == ["wm set-ignore-orientation-request -d 9 true", "move"]
+
+
 @pytest.mark.parametrize("tasks", [[None], ["41", None]], ids=["no-task", "move-did-not-land"])
 async def test_the_app_is_started_only_when_no_task_can_be_brought_back(monkeypatch, tasks):
     me, session, sockets, control, _ = _reconfigurer(monkeypatch, tasks)
