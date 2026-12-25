@@ -99,6 +99,33 @@ grammar when it enters the API (`schemas/identifiers.py`, and the same patterns 
   its SITE (`GET /api/clipboard` → `last.package`, `last.host`) — never the address or any other content.
 * Logs name the site (`privacy.host_only`), never the page.
 
+### 8. The phone app and the remote control process (`opendex_remote/`, `mobile/`) — optional
+
+Nothing in this section exists before the user installs the phone app and pairs it. A paired phone moves the pointer and types on **this computer**, so it gets a
+process, a key and a permission of its own, apart from the backend and its token. The message format is in [PHONE_APP_PROTOCOL.md](PHONE_APP_PROTOCOL.md).
+
+| Door | Who can reach it | How a caller is known | Limits |
+|---|---|---|---|
+| Remote control process, TCP `127.0.0.1:28120-28122` | every program here; on the phone, through `adb reverse`, every app | mutual HMAC-SHA256 with the pairing's 256-bit key, over fresh nonces, **the port** and the channel | 8 unproven connections, 2 KB each, 3 s; a wrong proof is answered by silence after 500 ms |
+| The same, UDP `28120` on the local network | everybody in that network | the iroh endpoint identity (Ed25519 over TLS 1.3); an unknown one is closed before any message | open only while a phone is paired; the installer's firewall rule: local subnet, private and domain networks |
+| Channel `host` of the TCP door | the backend | the same HMAC with the API token as the key | pairing, permission, status; no input |
+| `content://com.opendex.phone.door` in the app | adb's `shell` user | Android's `DUMP` permission **and** the caller's uid | 64 KB a call |
+| `opendex://pair` in the app | every app and web page on the phone | a code from the screen of the PC: single use, 120 s; both screens show the same four digits and **the person at the PC agrees** | one code at a time |
+
+* **An app on the phone that takes the port first** and passes every byte on to the PC fails: `adb reverse` then lands on the next port, and the port is part of the proof.
+* **A browser page** that posts to the TCP door is hung up on at its first byte: no HTTP is spoken there.
+* **Two gates stand before every input**: the phone's own permission (switched off in Settings or at the icon beside the clock, it counts at once and lets go of a button
+  that is held) and the desktop's state. While the lock screen or a User Account Control question has the desktop, nothing is sent to Windows. The process never runs with
+  administrator rights, so an administrator's window cannot be controlled from the phone, and the phone says so.
+* **Whoever sits at the PC sees it.** While a phone is connected an icon stands beside the clock, also when OpenDeX is closed, and ends the connection with one click.
+* **The app OpenDeX installs** has to match a checksum and the signing certificate written in the source (`app/companion_key.py`). An app of the same name with another
+  signature is reported as foreign and gets no key. Nothing is installed without a press.
+* **The keys.** On the PC `~/.opendex/remote/pairs.json`, readable by the user; on the phone encrypted by the Android Keystore and left out of backups. Unpairing removes
+  both and cuts the connection. The key travels once, over adb; with a QR code none travels at all.
+* **What is protected on the way.** The wireless line between the app and the PC is encrypted end to end. Pictures of the phone's windows still come over adb: with
+  plain `adb tcpip` (port 5555) those are **not** encrypted, app or no app. The app's own TCP line is never laid over a wireless adb connection.
+* The process's log (`~/.opendex/logs/remote.log`) holds error names, counters, versions and the phone's model. No key, address, file name, window title or typed text.
+
 ## What OpenDeX changes on the phone
 
 Honesty matters more than reassurance here. While it runs, OpenDeX does the following to the phone:
@@ -126,7 +153,8 @@ adb shell settings delete global force_desktop_mode_on_external_displays
 ```
 
 Restoring them automatically (or offering a "reset phone settings" action) is on the [roadmap](ROADMAP.md).
-OpenDeX does **not** touch the phone's gesture/navigation settings and does not install an app, an accessibility service or an input method.
+OpenDeX does **not** touch the phone's gesture/navigation settings and installs nothing by itself. Its own app is optional: it comes after a press, and "Remove" in
+Settings › Phone uninstalls it.
 
 ## What OpenDeX stores on the computer
 
@@ -134,6 +162,7 @@ OpenDeX does **not** touch the phone's gesture/navigation settings and does not 
 |---|---|
 | `~/.opendex/api-token`, `daemon-token`, `shell-token` | secrets, mode `0600` from the first byte (POSIX); on Windows modes mean little and the per-user profile directory is the protection |
 | `~/.opendex/settings.db` | settings, window layouts, remembered devices (model, last IP:port), file-manager favourites and transfer history |
+| `~/.opendex/remote/pairs.json` | the paired phones: name, model, their key, this PC's identity on the wireless line. Mode as above; not part of a diagnostic report |
 | `logs/` | rotating logs (10 MB × 5; files older than 7 days are deleted at start, the folder is kept under 150 MB): package names, window ids, adb command *categories*, errors. Notification **text is not logged** (only its length). Review before sharing a log publicly. |
 | memory only | notification contents, previewed file bytes, thumbnails |
 
@@ -154,5 +183,5 @@ No account, no cloud, no analytics, no crash reporter. The one thing OpenDeX ask
 ## Reviewing the code
 
 Start here: `api/auth.py`, `api/origin_guard.py`, `api/hardening.py`, `device/daemon_auth.py`, `java/…/DaemonAuth.java`, `java/…/ShellWire.java`, `fs/roots.py`,
-`fs/providers/phone.py`, `java/…/FsPolicy.java`, `schemas/identifiers.py`. Their tests: `test_api_auth.py`, `test_origin_guard.py`, `test_daemon_auth.py`,
-`test_java_pure_classes.py`, `test_fs_*.py`.
+`fs/providers/phone.py`, `java/…/FsPolicy.java`, `schemas/identifiers.py`; for the phone app `opendex_remote/line_tcp.py`, `qr.py`, `session.py` and `mobile/…/door/ShellDoor.java`. Their tests: `test_api_auth.py`, `test_origin_guard.py`, `test_daemon_auth.py`,
+`test_java_pure_classes.py`, `test_fs_*.py`, `tests/remote/`.
