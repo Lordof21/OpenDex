@@ -172,7 +172,8 @@ public class WireTest {
             .put("ping_ms", Wire.PING_MS).put("silence_ms", Wire.SILENCE_MS)
             .put("beat_ms", Wire.BEAT_MS).put("beat_lost_ms", Wire.BEAT_LOST_MS).put("volume_per_s", Wire.VOLUME_PER_S);
         JSONArray ports = wanted.getJSONArray("tcp_ports");
-        assertEquals(wanted.length(), ours.length() + 1);
+        assertEquals(wanted.length(), ours.length() + 2);
+        assertEquals(wanted.getJSONArray("phone_udp_ports").toString(), new JSONArray(Wire.PHONE_UDP_PORTS).toString());
         for (String name : names(ours)) assertEquals(name, wanted.get(name), ours.get(name));
         assertEquals(ports.length(), Wire.TCP_PORTS.length);
         for (int i = 0; i < ports.length(); i++) assertEquals(ports.getInt(i), Wire.TCP_PORTS[i]);

@@ -9,7 +9,12 @@
     <!-- A file that is on its way while the app is not in front, and the notice about it. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- The phone's windows on the PC, through this app: TunnelService. The second one is what Android asks for beside it. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- The notice about a running session, beside the clock (Android 16 and later). -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
 
     <application>
         <!-- Must match PROTOCOL in docs/PHONE_APP_PROTOCOL.md. The PC reads it without starting the app. -->
@@ -98,6 +103,18 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+
+        <!-- "Disconnect" in the notice about a running session, and that notice swiped away. -->
+        <receiver
+            android:name="com.opendex.phone.system.LiveNotice"
+            android:exported="false" />
+
+        <!-- DUMP: the PC's adb shell may start it, other apps may not. -->
+        <service
+            android:name="com.opendex.phone.link.TunnelService"
+            android:exported="true"
+            android:foregroundServiceType="connectedDevice"
+            android:permission="android.permission.DUMP" />
 
         <service
             android:name="com.opendex.phone.files.TransferService"

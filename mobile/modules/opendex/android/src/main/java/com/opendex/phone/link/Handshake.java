@@ -13,6 +13,7 @@ import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.json.JSONException;
@@ -39,6 +40,13 @@ final class Handshake {
     static JSONObject run(
             InputStream in, OutputStream out, Caller caller, int port, String channel, @Nullable JSONObject more)
             throws IOException {
+        return run(in, out, caller, port, channel, more, () -> true);
+    }
+
+    /** {@code may} is asked before the last step, after which the PC counts this connection as the phone's; false ends it. */
+    static JSONObject run(
+            InputStream in, OutputStream out, Caller caller, int port, String channel, @Nullable JSONObject more,
+            BooleanSupplier may) throws IOException {
         try {
             String ours = nonce();
             JSONObject hello = (more == null ? new JSONObject() : more)
@@ -51,6 +59,7 @@ final class Handshake {
             String pcs = caller.key() == null ? "" : proof("pc", caller.key(), ours, theirs, port, channel);
             if (!equal(pcs, challenge.getString("proof"))) throw new Problem("bad_proof");   // and nothing more is sent
 
+            if (!may.getAsBoolean()) throw new Problem("lost");
             String own = caller.key() == null ? "" : proof("phone", caller.key(), theirs, ours, port, channel);
             Wire.writeJson(out, new JSONObject().put("t", "auth").put("proof", own));
             return expect(in, channel.equals("pair") ? "result" : "ready");

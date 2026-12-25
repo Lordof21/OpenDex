@@ -40,9 +40,10 @@ class IrohWire private constructor(private val endpoint: Endpoint) {
 
     /** Waits at most [ms]. [id] is the PC's 32 bytes; an address is `ip:port`. */
     @Throws(Wire.Problem::class)
-    fun connect(id: ByteArray, addresses: List<String>, ms: Int): Peer = waiting(ms) {
+    @JvmOverloads
+    fun connect(id: ByteArray, addresses: List<String>, ms: Int, patient: Boolean = false): Peer = waiting(ms) {
         EndpointId.fromBytes(id).use { pc ->
-            EndpointAddr(pc, null, addresses).use { Peer(endpoint.connect(it, Wire.ALPN.toByteArray()), peers) }
+            EndpointAddr(pc, null, addresses).use { Peer(endpoint.connect(it, Wire.ALPN.toByteArray()), peers, patient) }
         }
     }
 
@@ -61,20 +62,23 @@ class IrohWire private constructor(private val endpoint: Endpoint) {
         }
     }
 
-    /** A connection whose PC iroh has proven to be the one that was asked for. */
-    class Peer internal constructor(private val connection: Connection, wire: Job) {
+    /**
+     * A connection whose PC iroh has proven to be the one that was asked for. A [patient] one carries adb: there late is
+     * better than lost, and files want more on their way than pictures do.
+     */
+    class Peer internal constructor(private val connection: Connection, wire: Job, private val patient: Boolean) {
         private val life = SupervisorJob()
         private val goodbye = Job(wire)
         private val closed = AtomicBoolean()
         private val streams = CopyOnWriteArrayList<Bi>()
 
         init {
-            connection.setReceiveWindow(WINDOW)
+            connection.setReceiveWindow(if (patient) WIDE_WINDOW else WINDOW)
         }
 
         /** The PC notices the stream only with the first bytes that are written to it. */
         @Throws(Wire.Problem::class)
-        fun open(): Bi = waiting(OPEN_MS, life) { Bi(connection.openBi(), life) }.also(streams::add)
+        fun open(): Bi = waiting(OPEN_MS, life) { Bi(connection.openBi(), life, if (patient) PATIENT_WRITE_MS else WRITE_MS) }.also(streams::add)
 
         /** Never waits. A packet that does not fit now is dropped: the next one says it all again. */
         fun send(packet: ByteArray, length: Int) {
@@ -107,7 +111,7 @@ class IrohWire private constructor(private val endpoint: Endpoint) {
     }
 
     /** One stream in both directions. Reading and writing may happen on two threads. */
-    class Bi internal constructor(stream: computer.iroh.BiStream, peer: Job) {
+    class Bi internal constructor(stream: computer.iroh.BiStream, peer: Job, private val writeMs: Int) {
         private val life = Job(peer)
         private val recv = stream.recv()
         private val send = stream.send().also { stream.destroy() }
@@ -117,7 +121,7 @@ class IrohWire private constructor(private val endpoint: Endpoint) {
         fun read(most: Int, ms: Int): ByteArray = waiting(ms, life) { recv.read(most.toUInt()) }
 
         @Throws(Wire.Problem::class)
-        fun write(bytes: ByteArray) = waiting(WRITE_MS, life) { send.writeAll(bytes) }
+        fun write(bytes: ByteArray) = waiting(writeMs, life) { send.writeAll(bytes) }
 
         /** Returns at once, and whoever still reads gets a [Wire.Problem]. */
         fun close() {
@@ -142,8 +146,10 @@ class IrohWire private constructor(private val endpoint: Endpoint) {
         private const val TAG = "OpenDeXIroh"
         private const val OPEN_MS = 1_000
         private const val WRITE_MS = 1_000
+        private const val PATIENT_WRITE_MS = 15_000
         /** Bytes that may be on their way to the phone: some frames. With more, a slow network would show the past. */
         private const val WINDOW = 196_608UL
+        private const val WIDE_WINDOW = 2_097_152UL
         private val FAREWELL = 500.milliseconds
         private val aside = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         private var installed = false
@@ -153,15 +159,27 @@ class IrohWire private constructor(private val endpoint: Endpoint) {
         @Throws(Wire.Problem::class)
         fun bind(app: Context, secret: ByteArray): IrohWire = waiting(0) {
             install(app)
+            // One that the PC knows: it knocks there first, because its firewall lets only answers in.
+            for (port in Wire.PHONE_UDP_PORTS) {
+                try {
+                    return@waiting bindTo("0.0.0.0:$port", secret)
+                } catch (taken: IrohException) {   // by this app's last line, or by its other edition
+                    taken.destroy()
+                }
+            }
+            bindTo(null, secret)
+        }
+
+        private suspend fun bindTo(address: String?, secret: ByteArray): IrohWire =
             EndpointBuilder().use { builder ->
                 builder.applyMinimal()
                 RelayMode.disabled().use(builder::relayMode)
                 // iroh would otherwise be content with a key exchange that a quantum computer breaks later.
                 builder.keyExchange(KeyExchange.REQUIRE_POST_QUANTUM)
                 builder.secretKey(secret)
+                if (address != null) builder.bindAddr(address)
                 IrohWire(builder.bind())
             }
-        }
 
         /** The 32 bytes by which the PC knows whoever holds [secret]. */
         @JvmStatic

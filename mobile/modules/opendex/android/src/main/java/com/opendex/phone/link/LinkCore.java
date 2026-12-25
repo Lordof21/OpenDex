@@ -32,6 +32,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -129,6 +130,10 @@ public final class LinkCore implements PadInput.Out {
     private volatile boolean busy;
     private volatile String linkJson = "";
     private volatile String stateJson = "null";
+    /** What can be adjusted, and when the PC said so: it says it again only when it changes. */
+    private volatile Said sources = new Said("null", 0);
+
+    private record Said(String json, long at) {}
     @Nullable private volatile Consumer<Wire.Cursor> pointer;
 
     /** Any component of the process may be the first to ask: the app, the door, a tile. */
@@ -409,6 +414,19 @@ public final class LinkCore implements PadInput.Out {
         return Handshake.hex(IrohWire.idOf(app, call(() -> store.secret())));
     }
 
+    /** All that a connection beside this one needs. */
+    record Way(IrohWire wire, String endpoint, List<String> addrs, Handshake.Caller caller) {}
+
+    /** The wire is the caller's to close. Null when no PC is paired, or the paired one has no wireless line. */
+    @Nullable
+    Way ownWay() throws IOException {
+        record Known(Pair pair, byte[] secret, String phone) {}
+        Known known = call(() -> new Known(store.current(), store.secret(), store.phoneId()));
+        if (known.pair() == null || known.pair().endpoint().isEmpty()) return null;
+        return new Way(IrohWire.bind(app, known.secret()), known.pair().endpoint(), finder.addressesOf(known.pair()),
+            new Handshake.Caller(known.phone(), version, null));
+    }
+
     /** This phone's number. Waits for the link thread. */
     public String phoneId() throws IOException {
         return call(() -> store.phoneId());
@@ -425,9 +443,12 @@ public final class LinkCore implements PadInput.Out {
         return call(() -> store.list());
     }
 
-    /** {@code {link, state, motion, pictures}}: what a screen needs before the first event. Waits for nothing. */
+    /** {@code {link, state, sources, sources_age, motion, pictures}}: what a screen needs before the first event. Waits for nothing. */
     public JSONObject snapshot() throws JSONException {
+        Said heard = sources;
         return new JSONObject()
+            .put("sources", heard.json().equals("null") ? JSONObject.NULL : new JSONObject(heard.json()))
+            .put("sources_age", SystemClock.uptimeMillis() - heard.at())
             .put("link", linkJson.isEmpty() ? JSONObject.NULL : new JSONObject(linkJson))
             .put("state", stateJson.equals("null") ? JSONObject.NULL : new JSONObject(stateJson))
             .put("motion", motions.times())
@@ -611,6 +632,7 @@ public final class LinkCore implements PadInput.Out {
         line = null;
         rtt = -1;
         stateJson = "null";
+        sources = new Said("null", 0);
     }
 
     // --- finding the PC ---
@@ -643,10 +665,19 @@ public final class LinkCore implements PadInput.Out {
         byte[] secret = store.secret();
         // Asking the network costs battery, so while the user reads why there is no PC only the cable is asked.
         boolean wide = !quiet || machine.state() != State.WAITING;
-        CompletableFuture<Found> cable = CompletableFuture.supplyAsync(
-            () -> overUsb(new Handshake.Caller(phone, version, pair.key())), lines);
+        Race race = new Race(CABLE_FIRST_MS);
+        CompletableFuture<Found> cable = CompletableFuture.supplyAsync(() -> {
+            boolean won = false;
+            try {
+                Found found = overUsb(new Handshake.Caller(phone, version, pair.key()), race::cableMay);
+                won = found.reached();
+                return found;
+            } finally {
+                race.cableEnded(won);
+            }
+        }, lines);
         CompletableFuture<Found> network = !wide ? CompletableFuture.completedFuture(Found.NOBODY)
-            : CompletableFuture.supplyAsync(() -> overAir(pair, secret, phone), air).exceptionally(broken -> {
+            : CompletableFuture.supplyAsync(() -> overAir(pair, secret, phone, race::airMay), air).exceptionally(broken -> {
                 Log.e(TAG, "no wireless line", broken);   // the cable still works
                 return Found.NOBODY;
             });
@@ -678,14 +709,14 @@ public final class LinkCore implements PadInput.Out {
         return best;
     }
 
-    private Found overAir(Pair pair, byte[] secret, String phone) {
+    private Found overAir(Pair pair, byte[] secret, String phone, BooleanSupplier may) {
         List<String> addrs = finder.addressesOf(pair);
         if (pair.endpoint().isEmpty() || addrs.isEmpty()) return Found.NOBODY;
         Line line = null;
         try {
             if (wire == null) wire = IrohWire.bind(app, secret);
             line = IrohLine.connect(wire, pair.endpoint(), addrs, AIR_MS);
-            return greet(line, new Handshake.Caller(phone, version, null));
+            return greet(line, new Handshake.Caller(phone, version, null), may);
         } catch (IOException problem) {
             if (line != null) line.close();
             return problem instanceof Problem said && !UNSAID.contains(said.code)
@@ -694,11 +725,11 @@ public final class LinkCore implements PadInput.Out {
     }
 
     /** The first port whose listener proves to hold the key. A refusal counts only when no port does. */
-    private static Found overUsb(Handshake.Caller caller) {
+    private static Found overUsb(Handshake.Caller caller, BooleanSupplier may) {
         String code = "no_answer";
         for (int port : Wire.TCP_PORTS) {
             try {
-                return greet(new UsbLine(port), caller);
+                return greet(new UsbLine(port), caller, may);
             } catch (Problem problem) {
                 if (problem.code.equals("bad_proof")) code = "unknown_phone";   // someone who has no key of ours
                 else if (!UNSAID.contains(problem.code)) code = problem.code;   // or something that is no OpenDeX
@@ -709,11 +740,11 @@ public final class LinkCore implements PadInput.Out {
         return code.equals("no_answer") ? Found.NOBODY : new Found(null, null, null, code);
     }
 
-    private static Found greet(Line line, Handshake.Caller caller) throws IOException {
+    private static Found greet(Line line, Handshake.Caller caller, BooleanSupplier may) throws IOException {
         Line.Streams streams = line.open();
         try {
             streams.readTimeout(Wire.GREETING_MS);
-            JSONObject ready = Handshake.run(streams.in(), streams.out(), caller, line.port(), "control", null);
+            JSONObject ready = Handshake.run(streams.in(), streams.out(), caller, line.port(), "control", null, may);
             streams.readTimeout(Wire.SILENCE_MS);
             return new Found(line, streams, ready, "");
         } catch (IOException problem) {
@@ -736,7 +767,7 @@ public final class LinkCore implements PadInput.Out {
         Line.Streams before = control;
         Handshake.Caller caller = new Handshake.Caller(store.phoneId(), version, pair.key());
         lines.execute(() -> {
-            Found found = overUsb(caller);
+            Found found = overUsb(caller, () -> true);
             link.post(() -> {
                 switching = false;
                 if (control != before) {
@@ -889,6 +920,11 @@ public final class LinkCore implements PadInput.Out {
                 stateJson = text;
                 tellMessage(text);
             }
+            case "sources" -> {
+                sources = new Said(text, SystemClock.uptimeMillis());
+                tellMessage(text);
+            }
+            case "tunnel" -> TunnelService.start(app, message);
             case "feel" -> {
                 for (Listener listener : listeners) listener.onFeel(message.optString("kind"));
             }

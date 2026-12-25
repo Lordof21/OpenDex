@@ -17,6 +17,11 @@ final class IrohLine implements Line {
         return new IrohLine(wire.connect(Handshake.bytes(endpoint), addrs, ms));
     }
 
+    /** For adb, which does not survive a write that gave up after a second. */
+    static IrohLine connectPatiently(IrohWire wire, String endpoint, List<String> addrs, int ms) throws IOException {
+        return new IrohLine(wire.connect(Handshake.bytes(endpoint), addrs, ms, true));
+    }
+
     private IrohLine(IrohWire.Peer peer) {
         this.peer = peer;
     }

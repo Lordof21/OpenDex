@@ -26,6 +26,7 @@ public final class Wire {
     public static final int PROTO_MIN = 1;
     static final int[] TCP_PORTS = {28120, 28121, 28122};
     static final int UDP_PORT = 28120;
+    public static final int[] PHONE_UDP_PORTS = {28120, 28121, 28122};
     static final String ALPN = "opendex-phone";
     static final String SERVICE = "_opendex-phone._udp";
 
@@ -34,6 +35,7 @@ public final class Wire {
     static final int VIDEO_LIMIT = 4 * 1024 * 1024;
     static final int IMAGE_LIMIT = 256 * 1024;
     public static final int FILE_LIMIT = 128 * 1024;
+    static final int TUNNEL_LIMIT = 64 * 1024;
 
     static final int GREETING_MS = 3_000;
     static final int REPLY_MS = 5_000;
@@ -42,6 +44,7 @@ public final class Wire {
     static final int SILENCE_MS = 3_000;
     static final int BEAT_MS = 100;
     static final int BEAT_LOST_MS = 300;
+    static final int TUNNEL_BEAT_MS = 2_000;
     public static final int VOLUME_PER_S = 20;
 
     public static final int JSON = 0x01;
@@ -54,6 +57,7 @@ public final class Wire {
     public static final int IMAGE = 0x12;
     public static final int FILE_CHUNK = 0x20;
     public static final int FILE_END = 0x21;
+    static final int TUNNEL = 0x30;
 
     static final int HEAD = 5;
     /** Large enough for every packet that {@link #motion}, {@link #touch} and {@link #beat} build. */
@@ -167,6 +171,7 @@ public final class Wire {
             case "control" -> kind == JSON || kind == CURSOR || kind == IMAGE;
             case "video" -> kind == VIDEO_CONFIG || kind == VIDEO_FRAME;
             case "pair" -> kind == JSON;
+            case "adb" -> kind == TUNNEL;
             default -> false;
         };
     }
@@ -183,6 +188,7 @@ public final class Wire {
             case IMAGE -> size >= 4 && size <= IMAGE_LIMIT;
             case FILE_CHUNK -> size >= 1 && size <= FILE_LIMIT;
             case FILE_END -> size == 32;
+            case TUNNEL -> size >= 1 && size <= TUNNEL_LIMIT;
             default -> false;
         };
     }
