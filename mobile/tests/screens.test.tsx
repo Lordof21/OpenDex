@@ -104,6 +104,11 @@ jest.mock('../src/native/KeyInputNativeComponent', () => {
   const KeyInput = (props: object) => <View testID="keys" {...props} />;
   return { __esModule: true, default: KeyInput };
 });
+jest.mock('../src/native/ScreenViewNativeComponent', () => {
+  const { View } = jest.requireActual('react-native');
+  const ScreenView = (props: object) => <View testID="live" {...props} />;
+  return { __esModule: true, default: ScreenView };
+});
 
 import App from '../src/App';
 import { TabBar } from '../src/components/TabBar';
@@ -115,6 +120,7 @@ import { usePcStore } from '../src/state/pc';
 import { setSetting, START, useSettings } from '../src/state/settings';
 import { setTab } from '../src/state/tab';
 import { timesOf, useTips } from '../src/state/tips';
+import { applyViewClosed, applyViewOpened, closeView } from '../src/state/view';
 import { colors } from '../src/theme';
 
 const PC = { id: '0123456789abcdef', name: 'Desk', version: '0.9.5', endpoint: '' };
@@ -137,6 +143,7 @@ beforeEach(async () => {
   usePcStore.setState({ windows: null, picked: null, devret: null, pictures: {} });
   useFiles.setState({ items: [], seen: 0 });
   setTab('pad');
+  closeView();
   await render(<App />);
 });
 afterEach(() => jest.useRealTimers());
@@ -762,6 +769,69 @@ test('an app of the phone goes there from its window', async () => {
   await press('Telefona al');
   expect(mockNative.request).toHaveBeenLastCalledWith('devret.move', '{"id":"w1a","to":"phone"}');
   expect(usePcStore.getState().picked).toBeNull();
+});
+
+/** A touch on the card, the layout of the glass, and the PC's answer. */
+const openNotes = async (view: number) => {
+  mockNative.request.mockImplementationOnce(async () => {
+    applyViewOpened({ view, w: 1080, h: 2400, context: 'other', input: 'touch', resizable: true, secure: false });
+    return JSON.stringify({ ok: true, data: { view } });
+  });
+  await press('Notes, Notepad');
+  await fireEvent(screen.getByTestId('live'), 'layout', { nativeEvent: { layout: { width: 400, height: 800 } } });
+  await act(() => jest.advanceTimersByTimeAsync(100));
+};
+
+test('a touch on a window opens it, and back closes it', async () => {
+  await showWindows([WHOLE, NOTES]);
+  await openNotes(7);
+  expect(mockNative.request).toHaveBeenLastCalledWith('view.open', expect.stringContaining('"id":"w1a"'));
+  expect(mockNative.setMode).toHaveBeenLastCalledWith({ immersive: true, awake: true });
+  expect(mockNative.send).toHaveBeenCalledWith('surface', { name: 'view' });
+  expect(screen.getByTestId('live').props).toMatchObject({ view: 7, input: 'touch', enabled: true });
+  expect(screen.queryByText('Desk')).toBeNull();          // all is well, so the pill leaves the picture alone
+
+  mockNative.send.mockClear();
+  await back();
+  expect(screen.queryByTestId('live')).toBeNull();
+  expect(mockNative.send).toHaveBeenCalledWith('view.close', { view: 7 });
+  expect(mockNative.send).toHaveBeenCalledWith('win.list', expect.anything());
+  expect(mockNative.setMode).toHaveBeenLastCalledWith({ immersive: false, awake: false });
+});
+
+test('a picture ends when the user goes to another screen, and when its window is closed on the PC', async () => {
+  await showWindows([WHOLE, NOTES]);
+  await openNotes(7);
+  await act(() => setTab('pad'));
+  expect(mockNative.send).toHaveBeenCalledWith('view.close', { view: 7 });
+
+  await act(() => setTab('pc'));
+  await openNotes(8);
+  await act(() => applyViewClosed(8, 'window_gone'));
+  expect(screen.queryByTestId('live')).toBeNull();
+  expect(screen.getByText('Pencere kapandı')).toBeTruthy();
+});
+
+test('while the PC asks its own user something the picture is dark and says why', async () => {
+  await showWindows([WHOLE, NOTES]);
+  await openNotes(7);
+  await fireEvent(screen.getByTestId('live'), 'firstFrame', { nativeEvent: null });
+  expect(screen.queryByTestId('old')).toBeNull();
+  await connect({}, { ...ON, lock: 'secure' });
+  expect(screen.getByTestId('old')).toBeTruthy();
+  expect(screen.getByText("PC'de onay bekliyor")).toBeTruthy();
+  expect(screen.getByTestId('live').props).toMatchObject({ view: 7, enabled: false });
+});
+
+test('a line that broke leaves the last picture, and the next one is asked for by itself', async () => {
+  await showWindows([WHOLE, NOTES]);
+  await openNotes(7);
+  await connect({ link: 'GRACE' }, ON);
+  expect(screen.getByTestId('live').props).toMatchObject({ view: 0, enabled: false });
+  mockNative.request.mockClear();
+  await connect({}, ON);
+  await act(() => jest.advanceTimersByTimeAsync(1_100));
+  expect(mockNative.request).toHaveBeenCalledWith('view.open', expect.stringContaining('"id":"w1a"'));
 });
 
 test('behind the lock of the PC the list stays, and nothing in it can be touched', async () => {

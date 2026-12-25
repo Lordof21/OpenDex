@@ -232,7 +232,7 @@ export type Request =
   | { t: 'win.close'; id: string }
   | {
       t: 'view.open'; kind: 'window' | 'screen' | 'lens'; id?: string;
-      w: number; h: number; density: number; mobile: boolean; codecs: string[];
+      w: number; h: number; density: number; mobile: boolean;
     }
   | { t: 'devret.move'; id: string; to: 'phone' | 'pc' }
   | { t: 'go' }

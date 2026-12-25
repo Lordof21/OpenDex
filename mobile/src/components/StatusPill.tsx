@@ -12,18 +12,25 @@ import { useAction } from './actions';
 /** What it takes at the top of a screen, in dp. */
 export const PILL = 64;
 
-type Props = { onOpen: () => void; onPair: () => void; onPad?: boolean };
+type Props = {
+  onOpen: () => void;
+  onPair: () => void;
+  onPad?: boolean;
+  /** Something else needs the place: it only shows when there is something to say. */
+  quiet?: boolean;
+};
 
 /**
  * Which PC and whether it is there, or the one thing that is in the way and the button for it. A full dot or a hollow
  * one, so that the colour does not say it alone. A touch opens the status sheet.
  */
-export function StatusPill({ onOpen, onPair, onPad }: Props) {
+export function StatusPill({ onOpen, onPair, onPad, quiet }: Props) {
   const theme = useTheme(onPad);
   const { top } = useSafeAreaInsets();
   const { status, line } = useStatus();
   const { run, busy, said } = useAction({ onExplain: onOpen, onPair });
   const { text, tone, action, hasUpdate } = status;
+  if (quiet && tone === 'ok' && !said) return null;
   const colour = { ok: theme.connected, busy: theme.muted, warn: theme.warning, error: theme.error, off: theme.muted }[tone];
   return (
     <View pointerEvents="box-none" style={[styles.place, { top: top + size.space[1] }]}>

@@ -1,21 +1,26 @@
 import More from 'lucide-react-native/icons/ellipsis-vertical';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Image, PixelRatio, Pressable, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View,
   type ViewInstance,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { send } from '../bridge';
+import { useWork } from '../components/actions';
 import { AppIcon } from '../components/AppIcon';
+import { Poster } from '../components/Poster';
 import { PILL } from '../components/StatusPill';
 import { CORNER } from '../components/TabBar';
 import { t } from '../i18n';
+import { inside } from '../lib/fit';
 import type { PcWindow } from '../protocol';
 import { canControl, useLink } from '../state/link';
 import { pickWindow, usePcStore } from '../state/pc';
+import { isLooking, showView, useView } from '../state/view';
 import { size, useTheme } from '../theme';
 import { Button } from '../ui/Button';
 import { Txt } from '../ui/Txt';
+import { LiveScreen } from './LiveScreen';
 import type { ScreenProps } from './PadScreen';
 
 const LEAST = 156;                 // dp of a card: two of them on every phone that stands
@@ -24,11 +29,30 @@ const SIDE = size.space[3];
 const SHAPE = 16 / 10;
 const MOST_PIXELS = 480;           // what the PC agrees to
 
-/** What is open on the PC, as pictures that stand still. Nothing is captured or encoded for it. */
-export function PcScreen({ isActive }: ScreenProps) {
+/** The windows of the PC, and over them the one that the user has opened. */
+export function PcScreen({ isActive, reserved }: ScreenProps) {
+  const isLive = useView(isLooking);
+  const { top, bottom, left, right } = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
+  const area = { x: left, y: top, width: width - left - right, height: height - top - bottom };
+  return (
+    <View style={styles.screen}>
+      <View importantForAccessibility={isLive ? 'no-hide-descendants' : 'auto'} style={styles.screen}>
+        <WindowList isActive={isActive && !isLive} />
+      </View>
+      {isLive && <LiveScreen isActive={isActive} reserved={reserved} area={area} />}
+      <Poster area={area} />
+    </View>
+  );
+}
+
+/** Pictures that stand still. Nothing is captured or encoded for them. */
+function WindowList({ isActive }: { isActive: boolean }) {
   const theme = useTheme();
   const { top, bottom } = useSafeAreaInsets();
   const { width } = useWindowDimensions();
+  const refused = useView((view) => view.refused);
+  const { said, fail } = useWork();
   const windows = usePcStore((pc) => pc.windows);
   const isThere = useLink(canControl);
   const [isAsking, setAsking] = useState(false);
@@ -43,6 +67,9 @@ export function PcScreen({ isActive }: ScreenProps) {
     if (mayAsk) refresh();
   }, [mayAsk, refresh]);
   useEffect(() => setAsking(false), [windows, isThere]);
+  useEffect(() => {
+    if (refused !== null) fail(refused);
+  }, [refused]);
 
   const pull = () => {
     setAsking(true);
@@ -57,6 +84,7 @@ export function PcScreen({ isActive }: ScreenProps) {
       accessibilityActions={isThere ? [{ name: 'refresh', label: t('pc.refresh') }] : undefined}
       onAccessibilityAction={refresh}
     >
+      {said && <Txt role="second" tone="muted" accessibilityLiveRegion="polite" style={styles.said}>{said}</Txt>}
       <View pointerEvents={isThere ? 'auto' : 'none'} style={[styles.grid, !isThere && styles.old]}>
         {windows?.map((window) => <WindowCard key={window.id} window={window} width={card} />)}
       </View>
@@ -71,14 +99,24 @@ function WindowCard({ window, width }: { window: PcWindow; width: number }) {
   const isScreen = window.id === 'screen';
   const name = isScreen ? t('pc.screen') : window.app;
   const menu = isScreen ? undefined : () => pickWindow(window.id);
+  const box = useRef<ViewInstance>(null);
+  const [ratio, setRatio] = useState<number | null>(null);
+
+  const open = () => {
+    if (!picture || !ratio || !box.current) return showView(window, null);
+    box.current.measureInWindow((x, y, wide, high) => {
+      showView(window, { path: picture, from: inside(ratio, { x, y, width: wide, height: high }) });
+    });
+  };
   return (
     <View style={[styles.card, { width, backgroundColor: theme.card }]}>
       <Pressable accessibilityRole="button" accessibilityLabel={isScreen ? name : `${window.title}, ${name}`}
-        onPress={menu} onLongPress={menu} disabled={!menu}
+        onPress={open} onLongPress={menu}
         style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}>
-        <View style={[styles.picture, { backgroundColor: theme.secondary }]}>
+        <View ref={box} style={[styles.picture, { backgroundColor: theme.secondary }]}>
           {picture
-            ? <Image source={{ uri: `file://${picture}` }} resizeMode="contain" style={styles.whole} />
+            ? <Image source={{ uri: `file://${picture}` }} resizeMode="contain" style={styles.whole}
+                onLoad={({ nativeEvent: { source } }) => setRatio(source.width / source.height)} />
             : !isScreen && <AppIcon slot={`icon:${window.id}`} name={name} />}
         </View>
       </Pressable>
@@ -95,6 +133,8 @@ function WindowCard({ window, width }: { window: PcWindow; width: number }) {
 }
 
 const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  said: { marginBottom: size.space[2], textAlign: 'center' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP },
   old: { opacity: 0.45 },
   card: { borderRadius: size.card, overflow: 'hidden' },

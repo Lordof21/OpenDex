@@ -57,7 +57,7 @@ public final class Wire {
 
     static final int HEAD = 5;
     /** Large enough for every packet that {@link #motion}, {@link #touch} and {@link #beat} build. */
-    static final int PACKET = HEAD + 80;
+    public static final int PACKET = HEAD + 80;
     /** Where the picture starts in the body of a video frame. */
     public static final int VIDEO_HEADER = 33;
 
@@ -75,7 +75,12 @@ public final class Wire {
 
     public record Frame(int kind, byte[] body) {}
 
-    public record Cursor(long seq, int x, int y, int shape, boolean visible) {}
+    public record Cursor(long seq, int x, int y, int shape, boolean visible) {
+        /** Packets may overtake each other. Its number starts over after 2^32. */
+        public boolean isAfter(@Nullable Cursor other) {
+            return other == null || (int) (seq - other.seq) > 0;
+        }
+    }
 
     /** The decoder header starts at {@link #VIDEO_CONFIG_HEADER}. */
     public record VideoConfig(long view, boolean hevc, int width, int height) {}
@@ -204,8 +209,8 @@ public final class Wire {
         return at + 4;
     }
 
-    /** The first {@code count} entries of the four arrays are the fingers. */
-    static int touch(byte[] out, long view, long frame, int count, int[] ids, int[] phases, int[] xs, int[] ys) {
+    /** The first {@code count} entries of the four arrays are the fingers. Returns the length, header included. */
+    public static int touch(byte[] out, long view, long frame, int count, int[] ids, int[] phases, int[] xs, int[] ys) {
         int at = start(out, false, TOUCH, 10 + 6 * count);
         u32(out, at, view);
         u32(out, at + 4, frame);
@@ -250,6 +255,13 @@ public final class Wire {
     static Cursor cursor(byte[] body) {
         ByteBuffer in = ByteBuffer.wrap(body);
         return new Cursor(u32(in), u16(in), u16(in), u8(in), in.get() != 0);
+    }
+
+    /** As a packet without a length field; null when it is something else. */
+    @Nullable
+    static Cursor cursorPacket(byte[] packet) {
+        if (packet.length != 11 || packet[0] != CURSOR) return null;
+        return cursor(Arrays.copyOfRange(packet, 1, packet.length));
     }
 
     public static VideoConfig videoConfig(byte[] body) throws Problem {

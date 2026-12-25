@@ -1,5 +1,6 @@
 package com.opendex.phone.link;
 
+import androidx.annotation.Nullable;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -37,6 +38,12 @@ final class UsbLine implements Line {
     @Override
     public boolean datagram(byte[] packet, int length) {
         return false;
+    }
+
+    @Nullable
+    @Override
+    public byte[] receive() {
+        return null;
     }
 
     @Override

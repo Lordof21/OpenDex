@@ -102,6 +102,30 @@ public class WireTest {
     }
 
     @Test
+    public void thePointerAlsoComesWithoutALengthField() throws Exception {
+        byte[] whole = HexFormat.of().parseHex(named("cursor").getString("hex"));
+        byte[] body = Arrays.copyOfRange(whole, 5, whole.length);
+        byte[] packet = new byte[1 + body.length];
+        packet[0] = Wire.CURSOR;
+        System.arraycopy(body, 0, packet, 1, body.length);
+        assertEquals(Wire.cursor(body), Wire.cursorPacket(packet));
+        assertNull("cut", Wire.cursorPacket(Arrays.copyOf(packet, packet.length - 1)));
+        packet[0] = Wire.BEAT;
+        assertNull("something else", Wire.cursorPacket(packet));
+        assertNull(Wire.cursorPacket(new byte[0]));
+    }
+
+    @Test
+    public void anOlderPlaceOfThePointerIsKnownByItsNumber() {
+        Wire.Cursor first = new Wire.Cursor(0xFFFFFFFFL, 0, 0, 0, true);
+        Wire.Cursor second = new Wire.Cursor(0, 0, 0, 0, true);
+        assertTrue(first.isAfter(null));
+        assertTrue("the number has started over", second.isAfter(first));
+        assertFalse(first.isAfter(second));
+        assertFalse(first.isAfter(first));
+    }
+
+    @Test
     public void aLengthIsRefusedBeforeItsBodyIsAwaited() throws Exception {
         String[][] headers = {
             {"control", "0100010001"}, {"control", "01ffffffff"}, {"control", "7f00000001"},

@@ -19,6 +19,7 @@ import com.opendex.phone.link.Wire.Frame;
 import com.opendex.phone.link.Wire.Problem;
 import com.opendex.phone.pad.PadInput;
 import java.io.IOException;
+import java.util.ArrayDeque;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -107,6 +108,7 @@ public final class LinkCore implements PadInput.Out {
     @Nullable private IrohWire wire;           // only on the thread `air`
     @Nullable private Thread pairing;          // the one that a QR code started
     private final byte[] packet = new byte[Wire.PACKET];
+    private final ArrayDeque<Touch> touches = new ArrayDeque<>();   // guarded by itself
 
     private final Runnable leave = () -> hangUp("background");
     private final Runnable graceOver = () -> on(Event.GRACE_OVER, null);
@@ -116,6 +118,7 @@ public final class LinkCore implements PadInput.Out {
     private final Runnable ping = this::ping;
     private final Runnable beat = this::beat;
     private final Runnable motion = this::writeMotion;
+    private final Runnable touch = this::writeTouch;
 
     // Read by any thread
     private volatile boolean connected;
@@ -123,6 +126,7 @@ public final class LinkCore implements PadInput.Out {
     private volatile boolean busy;
     private volatile String linkJson = "";
     private volatile String stateJson = "null";
+    @Nullable private volatile Consumer<Wire.Cursor> pointer;
 
     /** Any component of the process may be the first to ask: the app, the door, a tile. */
     public static synchronized LinkCore get(Context context) {
@@ -223,10 +227,11 @@ public final class LinkCore implements PadInput.Out {
             return new Way(line, new Handshake.Caller(store.phoneId(), version, overAir() ? null : pair.key()));
         });
         Line.Streams streams = way.line().open();
-        Channel channel = new Channel(streams);
+        Channel channel = new Channel(streams, name);
         try {
             streams.readTimeout(Wire.GREETING_MS);
             Handshake.run(streams.in(), streams.out(), way.caller(), way.line().port(), name, more);
+            streams.readTimeout(0);              // a picture in which nothing moves is silent
         } catch (IOException problem) {
             channel.close();
             throw problem;
@@ -468,6 +473,28 @@ public final class LinkCore implements PadInput.Out {
         if (connected && motions.put(mode, gesture, seq, time, x, y)) link.post(motion);
     }
 
+    private record Touch(byte[] frame, int length, boolean isMove) {}
+
+    /**
+     * All fingers on a live picture, as {@link Wire#touch} has written them. {@code isMove}: none of them has landed or
+     * lifted, so the next one may take its place while it waits. The array belongs to the link from now on.
+     */
+    public void sendTouch(byte[] frame, int length, boolean isMove) {
+        if (!connected) return;
+        motions.seal();
+        synchronized (touches) {
+            Touch before = touches.peekLast();
+            if (isMove && before != null && before.isMove()) touches.removeLast();
+            touches.add(new Touch(frame, length, isMove));
+        }
+        link.post(touch);
+    }
+
+    /** Where the PC's pointer is on the live picture. Called on a thread of the line; null ends it. */
+    public void followPointer(@Nullable Consumer<Wire.Cursor> follower) {
+        pointer = follower;
+    }
+
     @Override
     public void holdBeat(boolean on) {
         link.post(() -> {
@@ -570,6 +597,9 @@ public final class LinkCore implements PadInput.Out {
         link.removeCallbacks(ping);
         link.removeCallbacks(considerCable);
         motions.clear();
+        synchronized (touches) {
+            touches.clear();
+        }
         requests.lost();
         for (Channel channel : channels) close(channel);
         if (control != null) quietly(control);
@@ -775,9 +805,12 @@ public final class LinkCore implements PadInput.Out {
         if (state != null) stateJson = state.toString();
         on(Event.READY, null);
         tellMessage(ready.toString());
-        if (overAir()) link.postDelayed(considerCable, CABLE_CHECK_MS);
-        Thread reader = new Thread(() -> read(streams), "opendex-control");
-        reader.start();
+        if (overAir()) {
+            link.postDelayed(considerCable, CABLE_CHECK_MS);
+            Line now = line;
+            new Thread(() -> readPackets(now), "opendex-packets").start();
+        }
+        new Thread(() -> read(streams), "opendex-control").start();
         ping();
     }
 
@@ -789,6 +822,7 @@ public final class LinkCore implements PadInput.Out {
             for (Frame frame = Wire.readFrame(streams.in(), "control"); frame != null;
                     frame = Wire.readFrame(streams.in(), "control")) {
                 if (frame.kind() == Wire.IMAGE) onPicture(streams, frame.body());
+                if (frame.kind() == Wire.CURSOR) onPointer(Wire.cursor(frame.body()));
                 if (frame.kind() != Wire.JSON) continue;
                 JSONObject message = Wire.readJson(frame.body());
                 String text = new String(frame.body(), UTF_8);
@@ -804,6 +838,23 @@ public final class LinkCore implements PadInput.Out {
             if (switching) lostMeanwhile = true;
             else on(Event.LOST, null);
         });
+    }
+
+    /** A thread of its own. Only the pointer's place comes this way: it is told again before anybody misses it. */
+    private void readPackets(Line line) {
+        try {
+            for (byte[] packet = line.receive(); packet != null; packet = line.receive()) {
+                Wire.Cursor cursor = Wire.cursorPacket(packet);
+                if (cursor != null) onPointer(cursor);
+            }
+        } catch (IOException ended) {
+            // the reader of `control` notices it too, and says so
+        }
+    }
+
+    private void onPointer(Wire.Cursor cursor) {
+        Consumer<Wire.Cursor> follower = pointer;
+        if (follower != null) follower.accept(cursor);
     }
 
     private void onPicture(Line.Streams streams, byte[] body) throws Problem {
@@ -864,7 +915,17 @@ public final class LinkCore implements PadInput.Out {
     private void writeMotion() {
         if (!motions.take() || line == null) return;
         lastPacket = SystemClock.uptimeMillis();
-        if (!line.datagram(packet, motions.packet(packet, true))) writePacket(motions.packet(packet, false));
+        if (!line.datagram(packet, motions.packet(packet, true))) writePacket(packet, motions.packet(packet, false));
+    }
+
+    private void writeTouch() {
+        Touch next;
+        synchronized (touches) {
+            next = touches.poll();
+        }
+        if (next == null) return;   // a newer one has taken its place and is out already
+        lastPacket = SystemClock.uptimeMillis();
+        writePacket(next.frame(), next.length());
     }
 
     private void beat() {
@@ -874,12 +935,12 @@ public final class LinkCore implements PadInput.Out {
             quiet = 0;
             lastPacket = SystemClock.uptimeMillis();
             beats++;
-            if (!line.datagram(packet, Wire.beat(packet, true, beats))) writePacket(Wire.beat(packet, false, beats));
+            if (!line.datagram(packet, Wire.beat(packet, true, beats))) writePacket(packet, Wire.beat(packet, false, beats));
         }
         if (held) link.postDelayed(beat, Math.max(1, Wire.BEAT_MS - quiet));
     }
 
-    private void writePacket(int length) {
+    private void writePacket(byte[] packet, int length) {
         if (control == null) return;
         try {
             control.out().write(packet, 0, length);

@@ -99,7 +99,8 @@ export function PadChrome({ areas, isSpoken, isAdjusting, onButton }: Props) {
 
 type RoundProps = { name: Key; icon: Icon; x?: number; y?: number; onPress: (() => void) | undefined };
 
-function Round({ name, icon: Sign, x, y, onPress }: RoundProps) {
+/** A button as the pad's own, or without `onPress` only its picture. */
+export function Round({ name, icon: Sign, x, y, onPress }: RoundProps) {
   const place = x === undefined || y === undefined ? null : ({ position: 'absolute', left: x, top: y } as const);
   const sign = <Sign size={22} color={colors.pad.muted} />;
   if (!onPress) return <View pointerEvents="none" testID={`draws.${name}`} style={[styles.round, place]}>{sign}</View>;

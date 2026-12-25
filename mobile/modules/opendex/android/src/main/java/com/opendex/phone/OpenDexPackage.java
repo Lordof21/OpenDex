@@ -11,6 +11,7 @@ import com.facebook.react.uimanager.ViewManager;
 import com.opendex.phone.keys.KeyInputViewManager;
 import com.opendex.phone.link.LinkCore;
 import com.opendex.phone.pad.PadViewManager;
+import com.opendex.phone.screen.ScreenViewManager;
 import java.util.List;
 import java.util.Map;
 
@@ -34,6 +35,6 @@ public final class OpenDexPackage extends BaseReactPackage {
     @Override
     public List<ViewManager> createViewManagers(@NonNull ReactApplicationContext context) {
         LinkCore link = LinkCore.get(context);
-        return List.of(new PadViewManager(link), new KeyInputViewManager(link));
+        return List.of(new PadViewManager(link), new KeyInputViewManager(link), new ScreenViewManager(link));
     }
 }

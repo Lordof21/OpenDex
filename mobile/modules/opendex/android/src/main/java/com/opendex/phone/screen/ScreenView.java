@@ -1,0 +1,289 @@
+package com.opendex.phone.screen;
+
+import android.annotation.SuppressLint;
+import android.content.Context;
+import android.view.MotionEvent;
+import android.view.Surface;
+import android.view.SurfaceHolder;
+import android.view.SurfaceView;
+import android.view.ViewGroup;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import com.opendex.phone.link.LinkCore;
+import com.opendex.phone.link.Wire;
+import com.opendex.phone.link.Wire.Cursor;
+import com.opendex.phone.pad.Haptics;
+import com.opendex.phone.pad.PadEvents;
+import com.opendex.phone.pad.PadInput;
+import com.opendex.phone.system.Fingers;
+import com.opendex.phone.system.ViewEvents;
+import java.util.concurrent.atomic.AtomicReference;
+
+/**
+ * The PC's live picture and the fingers on it. As a mouse all of the view is a pad, also where the picture does not
+ * reach; as a touch screen only the picture is, and each finger lands where it is seen to land.
+ */
+public final class ScreenView extends ViewGroup implements SurfaceHolder.Callback, VideoPlayer.Listener {
+    private static final double WHOLE = 65_535;
+
+    final PadInput input;
+
+    private final LinkCore link;
+    private final SurfaceView picture;
+    private final PointerView pointer;
+    private final PicturePlace place = new PicturePlace();
+    private final TouchMapper fingers = new TouchMapper(place);
+    private final AtomicReference<Cursor> arrived = new AtomicReference<>();
+    private final Runnable pointerMoved = this::pointerMoved;
+
+    private int view;
+    @Nullable private VideoPlayer player;
+    @Nullable private Surface surface;
+    private int pictureWidth;
+    private int pictureHeight;
+    @Nullable private Cursor cursor;
+    private boolean isTouch;
+    private boolean isUsable;
+    private boolean isChanging;                // what the finger would touch is about to be somewhere else
+    private boolean isHeld;
+
+    ScreenView(Context context, LinkCore link) {
+        super(context);
+        this.link = link;
+        input = new PadInput(getResources().getDisplayMetrics(), new Haptics(context), link, new PadEvents(this) {
+            @Override
+            public boolean padPinch(double ratio) {
+                zoom(ratio);
+                return true;
+            }
+        });
+        picture = new SurfaceView(context);
+        picture.setPivotX(0);
+        picture.setPivotY(0);
+        picture.getHolder().addCallback(this);
+        pointer = new PointerView(context);
+        addView(picture);
+        addView(pointer);
+    }
+
+    // --- properties ---
+
+    /** The number that the PC has given its picture; 0 ends it and leaves the last frame. */
+    void setView(int next) {
+        if (next == view) return;
+        stop();
+        view = next;
+        if (next == 0) return;
+        player = new VideoPlayer(link, next, this);
+        player.setSurface(surface);
+        link.followPointer(this::onPointer);
+    }
+
+    void setTouch(boolean on) {
+        if (on == isTouch) return;
+        input.cancel();
+        cancelFingers();
+        isTouch = on;
+        drawPointer();
+    }
+
+    void setUsable(boolean on) {
+        isUsable = on;
+        if (!on) cancelFingers();
+    }
+
+    private void stop() {
+        link.followPointer(null);
+        cancelFingers();
+        if (player != null) player.close();
+        player = null;
+        cursor = null;
+        drawPointer();
+    }
+
+    // --- the picture ---
+
+    @Override
+    public void surfaceCreated(@NonNull SurfaceHolder holder) {
+        surface = holder.getSurface();
+        if (player != null) player.setSurface(surface);
+    }
+
+    @Override
+    public void surfaceChanged(@NonNull SurfaceHolder holder, int format, int width, int height) {}
+
+    @Override
+    public void surfaceDestroyed(@NonNull SurfaceHolder holder) {
+        surface = null;
+        if (player != null) player.setSurface(null);
+    }
+
+    @Override
+    public void changing() {
+        cancelFingers();
+        isChanging = true;
+    }
+
+    @Override
+    public void changed(int width, int height) {
+        isChanging = false;
+        pictureWidth = width;
+        pictureHeight = height;
+        arrange();
+        ViewEvents.emit(this, "topFirstFrame");
+    }
+
+    @Override
+    public void failed(String code) {
+        stop();
+        ViewEvents.emit(this, "topViewError", "code", code);
+    }
+
+    /** The children's places are only this class's business, and React Native asks nobody for a layout anew. */
+    @Override
+    protected void onLayout(boolean changed, int left, int top, int right, int bottom) {}
+
+    @Override
+    protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
+        super.onSizeChanged(width, height, oldWidth, oldHeight);
+        input.resized(width, height);
+        cancelFingers();
+        Fingers.claimBorders(this, width, height);
+        arrange();
+    }
+
+    private void arrange() {
+        if (getWidth() == 0 || getHeight() == 0) return;
+        if (pictureWidth == 0) {               // no surface comes to be without a size
+            picture.layout(0, 0, getWidth(), getHeight());
+            return;
+        }
+        place.fit(getWidth(), getHeight(), pictureWidth, pictureHeight);
+        if (cursor != null && cursor.visible()) place.follow(cursor.x() / WHOLE, cursor.y() / WHOLE);
+        picture.layout(0, 0, (int) Math.round(place.wholeWidth()), (int) Math.round(place.wholeHeight()));
+        move();
+    }
+
+    /** By a transformation, which follows the frame that the rest of the screen is drawn in; the surface stays. */
+    private void move() {
+        picture.setScaleX((float) place.scale());
+        picture.setScaleY((float) place.scale());
+        picture.setTranslationX((float) place.left());
+        picture.setTranslationY((float) place.top());
+        drawPointer();
+    }
+
+    private void zoom(double ratio) {
+        if (!place.isKnown()) return;
+        boolean isSeen = cursor != null && cursor.visible();
+        double x = isSeen ? cursor.x() / WHOLE : (getWidth() / 2.0 - place.left()) / place.width();
+        double y = isSeen ? cursor.y() / WHOLE : (getHeight() / 2.0 - place.top()) / place.height();
+        place.zoomBy(ratio, x, y);
+        move();
+    }
+
+    // --- the pointer ---
+
+    /** On a thread of the line, up to sixty times a second. Only the newest place counts. */
+    private void onPointer(Cursor next) {
+        if (arrived.getAndSet(next) == null) post(pointerMoved);
+    }
+
+    private void pointerMoved() {
+        Cursor next = arrived.getAndSet(null);
+        if (next == null || player == null || !next.isAfter(cursor)) return;
+        cursor = next;
+        if (place.scale() > 1 && next.visible()) {
+            place.follow(next.x() / WHOLE, next.y() / WHOLE);
+            move();
+        } else {
+            drawPointer();
+        }
+    }
+
+    private void drawPointer() {
+        if (isTouch || cursor == null || !cursor.visible() || !place.isKnown()) {
+            pointer.setVisibility(INVISIBLE);
+            return;
+        }
+        pointer.show(cursor, place.left() + cursor.x() / WHOLE * place.width(),
+            place.top() + cursor.y() / WHOLE * place.height());
+    }
+
+    // --- fingers ---
+
+    @Override
+    public boolean onInterceptTouchEvent(MotionEvent event) {
+        return true;
+    }
+
+    @SuppressLint("ClickableViewAccessibility")   // a screen reader has the list of windows, and the pad's own actions
+    @Override
+    public boolean onTouchEvent(MotionEvent event) {
+        Fingers.claim(this, event);
+        if (isTouch) onFingers(event);
+        else input.onMotion(event);
+        return true;
+    }
+
+    private void onFingers(MotionEvent event) {
+        int action = event.getActionMasked();
+        int index = event.getActionIndex();
+        boolean isPalm = (event.getFlags() & MotionEvent.FLAG_CANCELED) != 0;
+        if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_DOWN || isPalm) cancelFingers();
+        switch (action) {
+            case MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                if (!isUsable || isChanging) return;
+                if (!fingers.down(event.getPointerId(index), event.getX(index), event.getY(index))) return;
+            }
+            case MotionEvent.ACTION_MOVE -> {
+                if (!fingers.isTouched()) return;
+                for (int i = 0; i < event.getPointerCount(); i++) {
+                    fingers.move(event.getPointerId(i), event.getX(i), event.getY(i));
+                }
+            }
+            case MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_UP -> {
+                if (!fingers.up(event.getPointerId(index))) return;
+            }
+            default -> {
+                return;
+            }
+        }
+        sendFingers();
+    }
+
+    private void cancelFingers() {
+        if (fingers.cancel()) sendFingers();
+    }
+
+    private void sendFingers() {
+        fingers.next();
+        if (player != null) {
+            byte[] frame = new byte[Wire.PACKET];
+            int length = Wire.touch(
+                frame, view, player.shown(), fingers.count, fingers.ids, fingers.phases, fingers.xs, fingers.ys);
+            link.sendTouch(frame, length, fingers.isMove());
+        }
+        if (fingers.isTouched() == isHeld) return;
+        isHeld = !isHeld;
+        link.holdBeat(isHeld);
+    }
+
+    // --- the view's life ---
+
+    @Override
+    protected void onDetachedFromWindow() {
+        input.cancel();
+        stop();
+        view = 0;
+        super.onDetachedFromWindow();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused) return;
+        input.cancel();
+        cancelFingers();
+    }
+}

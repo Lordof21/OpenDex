@@ -1,0 +1,134 @@
+import Keyboard from 'lucide-react-native/icons/keyboard';
+import { useEffect, useState } from 'react';
+import {
+  ActivityIndicator, AppState, BackHandler, PixelRatio, StyleSheet, View, type LayoutChangeEvent,
+} from 'react-native';
+import Animated, { FadeIn } from 'react-native-reanimated';
+import { KeyboardPanel, useKeyboard } from '../components/KeyboardPanel';
+import { Round, useButtonAreas } from '../components/PadChrome';
+import type { Place } from '../lib/fit';
+import ScreenView from '../native/ScreenViewNativeComponent';
+import { reasonOf } from '../protocol';
+import { canControl, useLink } from '../state/link';
+import { usePadProps } from '../state/settings';
+import { noteShortcut } from '../state/tips';
+import { closeView, loseView, noteFrame, openView, resizeView, useView } from '../state/view';
+import { colors } from '../theme';
+import type { ScreenProps } from './PadScreen';
+
+/** The bars are on their way out while the PC is about to be asked; a phone that is being turned takes longer. */
+const OPEN_MS = 60;
+const TURN_MS = 150;
+/** After a line that broke the PC needs a moment to let go of the last picture. */
+const AGAIN_MS = 1_000;
+/** Most pictures are there before anybody asks what is taking so long. */
+const SLOW_MS = 700;
+
+type Props = Pick<ScreenProps, 'isActive' | 'reserved'> & {
+  /** What the picture may use of the screen. */
+  area: Place;
+};
+
+/** A window of the PC, or its whole screen, as it is now, and the fingers on it. */
+export function LiveScreen({ isActive, reserved, area: { x: left, y: top, width, height } }: Props) {
+  const window = useView((view) => view.window);
+  const step = useView((view) => view.step);
+  const opened = useView((view) => view.opened);
+  const hasFrame = useView((view) => view.hasFrame);
+  const isThere = useLink(canControl);
+  const pad = usePadProps();
+  const isUsable = isThere && step === 'live';
+  const keyboard = useKeyboard(isActive && step === 'live');
+  const { areas: [corner] } = useButtonAreas({ mirrored: pad.sideStrip === 'left', reserved });
+  const onLayout = useViewSize();
+  useLeave(isActive);
+
+  const onError = (code: string) => {
+    if (code === 'lost') loseView();
+    else closeView(reasonOf({ code }));
+  };
+  return (
+    <View style={StyleSheet.absoluteFill}>
+      <ScreenView
+        {...pad}
+        enabled={isUsable}
+        view={step === 'live' ? opened?.view ?? 0 : 0}
+        input={opened?.input ?? 'mouse'}
+        onLayout={onLayout}
+        onFirstFrame={noteFrame}
+        onViewError={(event) => onError(event.nativeEvent.code)}
+        onPadGesture={(event) => keyboard.noteGesture(event.nativeEvent.name)}
+        onPadNotice={(event) => {
+          if (event.nativeEvent.code === 'gesture_taken') noteShortcut();
+        }}
+        accessibilityLabel={window?.title}
+        style={{ position: 'absolute', left, top, width, height }}
+      />
+      {/* The last frame is old, or nothing that is done to it would count. The pill says why. */}
+      {hasFrame && !isUsable && <View testID="old" pointerEvents="none" style={[StyleSheet.absoluteFill, styles.old]} />}
+      {(!hasFrame || isThere && step !== 'live') && (
+        <Animated.View entering={FadeIn.delay(SLOW_MS)} pointerEvents="none" style={StyleSheet.absoluteFill}>
+          <ActivityIndicator color={colors.pad.text} style={styles.whole} />
+        </Animated.View>
+      )}
+      {isUsable && !keyboard.panel.open && corner && (
+        <Round name="pad.keyboard" icon={Keyboard} x={corner.x} y={corner.y} onPress={keyboard.show} />
+      )}
+      <KeyboardPanel {...keyboard.panel} />
+    </View>
+  );
+}
+
+/**
+ * Asks for the picture in the size of its place, once that has settled, and again after the phone was turned or the
+ * line was lost. Returns the listener that learns the size.
+ */
+function useViewSize() {
+  const step = useView((view) => view.step);
+  const isThere = useLink(canControl);
+  const isConnected = useLink(({ link }) => link === 'CONNECTED');
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+
+  useEffect(() => {
+    if (!isConnected) loseView();
+  }, [isConnected]);
+  useEffect(() => {
+    if (!size || !isThere || step === 'opening') return undefined;
+    const { w, h } = size;
+    const [pause, work] = step === 'live' ? [TURN_MS, () => resizeView(w, h)]
+      : [step === 'waiting' ? OPEN_MS : AGAIN_MS, () => void openView(w, h)];
+    const timer = setTimeout(work, pause);
+    return () => clearTimeout(timer);
+  }, [size, step, isThere]);
+
+  return ({ nativeEvent: { layout } }: LayoutChangeEvent) => {
+    const [w, h] = [layout.width, layout.height].map((length) => PixelRatio.getPixelSizeForLayoutSize(length));
+    setSize({ w: w!, h: h! });
+  };
+}
+
+/** Nothing is captured for a picture that nobody looks at. */
+function useLeave(isActive: boolean) {
+  useEffect(() => {
+    if (!isActive) closeView();
+  }, [isActive]);
+  useEffect(() => {
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      closeView();
+      return true;
+    });
+    const states = AppState.addEventListener('change', (state) => {
+      if (state === 'background') closeView();
+    });
+    return () => {
+      back.remove();
+      states.remove();
+      closeView();
+    };
+  }, []);
+}
+
+const styles = StyleSheet.create({
+  old: { backgroundColor: colors.pad.background, opacity: 0.6 },
+  whole: { flex: 1 },
+});

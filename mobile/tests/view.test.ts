@@ -1,0 +1,168 @@
+import type { LinkInfo, PcWindow } from '../src/protocol';
+
+type Listener = (json: string) => void;
+type Answer = { resolve: (json: string) => void; reject: (error: Error) => void };
+
+const mockNative = { sent: [] as unknown[], asked: [] as unknown[], answers: [] as Answer[], hear: (_json: string) => {} };
+
+jest.mock('expo-sqlite/kv-store', () => ({ __esModule: true, default: { getItemSync: () => null, setItemSync: jest.fn() } }));
+jest.mock('../src/native/NativeOpenDex', () => ({
+  __esModule: true,
+  default: {
+    snapshot: () => JSON.stringify({ link: null, state: null, pictures: {}, locked: false }),
+    send: (type: string, json: string) => mockNative.sent.push([type, JSON.parse(json)]),
+    request: (type: string, json: string) => new Promise((resolve, reject) => {
+      mockNative.asked.push([type, JSON.parse(json)]);
+      mockNative.answers.push({ resolve, reject });
+    }),
+    onLink: () => ({ remove: jest.fn() }),
+    onMessage: (listener: Listener) => {
+      mockNative.hear = listener;
+      return { remove: jest.fn() };
+    },
+    onVolume: () => ({ remove: jest.fn() }),
+    onFiles: () => ({ remove: jest.fn() }),
+    outbox: jest.fn(),
+  },
+}));
+
+import { startBridge } from '../src/bridge';
+import { inside, onGlass } from '../src/lib/fit';
+import { useLink } from '../src/state/link';
+import { closeView, loseView, openView, resizeView, showView, useView } from '../src/state/view';
+
+const NOTES: PcWindow = {
+  id: 'w1a', title: 'Notes', app: 'Notepad', min: false, protected: false, resizable: true, context: 'other',
+};
+const POSTER = { path: '/p.jpg', from: { x: 0, y: 0, width: 160, height: 100 } };
+const now = () => useView.getState();
+const opened = (view: number) => mockNative.hear(JSON.stringify({
+  t: 'view.opened', view, w: 1080, h: 2400, context: 'other', input: 'touch', resizable: true, secure: false }));
+const closed = (view: number, code: string) => mockNative.hear(JSON.stringify({ t: 'view.closed', view, code }));
+
+/** As the PC does it: the word first, then the number as the answer to the question. */
+const answer = async (view: number) => {
+  opened(view);
+  mockNative.answers.shift()!.resolve(JSON.stringify({ ok: true, data: { view } }));
+  await Promise.resolve().then(() => undefined).then(() => undefined);
+};
+const refuse = async (code: string) => {
+  mockNative.answers.shift()!.reject(Object.assign(new Error('no'), { code }));
+  await Promise.resolve().then(() => undefined).then(() => undefined);
+};
+const look = async (view: number) => {
+  showView(NOTES, POSTER);
+  void openView(1080, 2400);
+  await answer(view);
+};
+
+let stop: () => void;
+beforeEach(() => {
+  mockNative.sent = [];
+  mockNative.asked = [];
+  mockNative.answers = [];
+  stop = startBridge();
+  useLink.setState({ link: 'CONNECTED' } as LinkInfo);
+});
+afterEach(() => {
+  closeView();
+  stop();
+});
+
+test('a picture is asked for in the size of the glass and lives once the PC has answered', async () => {
+  await look(7);
+  expect(mockNative.asked).toEqual([['view.open', {
+    kind: 'window', id: 'w1a', w: 1080, h: 2400, density: expect.any(Number), mobile: true }]]);
+  expect(now()).toMatchObject({ step: 'live', opened: { view: 7, input: 'touch' }, hasFrame: false });
+});
+
+test('the whole screen keeps its own shape', () => {
+  showView({ ...NOTES, id: 'screen', resizable: false }, null);
+  void openView(1080, 2400);
+  expect(mockNative.asked[0]).toEqual(['view.open', expect.objectContaining({ kind: 'screen', mobile: false })]);
+  expect(mockNative.asked[0]).not.toEqual(['view.open', expect.objectContaining({ id: expect.anything() })]);
+});
+
+test('a second touch changes nothing, neither on the card nor while the PC is being asked', async () => {
+  showView(NOTES, null);
+  showView({ ...NOTES, id: 'w2b' }, null);
+  expect(now().window?.id).toBe('w1a');
+  void openView(1080, 2400);
+  void openView(1080, 2400);
+  expect(mockNative.asked).toHaveLength(1);
+});
+
+test('who leaves before the PC is ready does not leave the picture running', async () => {
+  showView(NOTES, null);
+  void openView(1080, 2400);
+  closeView();
+  expect(mockNative.sent).toEqual([]);       // the phone does not know the number yet
+  await answer(7);
+  expect(mockNative.sent).toEqual([['view.close', { view: 7 }]]);
+  expect(now().window).toBeNull();
+});
+
+test('leaving tells the PC once, and what it says afterwards is about nothing', async () => {
+  await look(7);
+  closeView();
+  closeView();
+  expect(mockNative.sent).toEqual([['view.close', { view: 7 }]]);
+  closed(7, 'window_gone');
+  expect(now()).toMatchObject({ window: null, refused: null });
+});
+
+test('a turn of the phone is told once, and only when the size is another one', async () => {
+  await look(7);
+  resizeView(1080, 2400);
+  resizeView(2400, 1080);
+  resizeView(2400, 1080);
+  expect(mockNative.sent).toEqual([['view.resize', { view: 7, w: 2400, h: 1080 }]]);
+  expect(now().poster).toBeNull();
+});
+
+test('a window that is gone leads back to the list and says so', async () => {
+  await look(7);
+  closed(6, 'window_minimized');
+  expect(now().step).toBe('live');
+  closed(7, 'window_gone');
+  expect(now()).toMatchObject({ window: null, refused: 'window_gone' });
+  showView(NOTES, null);
+  expect(now().refused).toBeNull();
+});
+
+test('a no of the PC leads back to the list, a line that broke does not', async () => {
+  showView(NOTES, null);
+  void openView(1080, 2400);
+  await refuse('no_encoder');
+  expect(now()).toMatchObject({ window: null, refused: 'no_encoder' });
+
+  showView(NOTES, null);
+  void openView(1080, 2400);
+  useLink.setState({ link: 'GRACE' });
+  await refuse('timeout');
+  expect(now()).toMatchObject({ window: NOTES, step: 'lost', refused: null });
+});
+
+test('after the line broke the picture is asked for again and gets another number', async () => {
+  await look(7);
+  loseView();
+  expect(now()).toMatchObject({ window: NOTES, step: 'lost' });
+  void openView(1080, 2400);
+  await answer(8);
+  expect(now()).toMatchObject({ step: 'live', opened: { view: 8 } });
+  closed(7, 'view_replaced');
+  expect(now().step).toBe('live');
+});
+
+test('a picture whose channel the PC gave up is asked for again', async () => {
+  await look(7);
+  closed(7, 'lost');
+  expect(now()).toMatchObject({ window: NOTES, step: 'lost' });
+});
+
+test('all of a picture is shown, at the top of a phone that stands', () => {
+  expect(inside(2, { x: 10, y: 0, width: 160, height: 100 })).toEqual({ x: 10, y: 10, width: 160, height: 80 });
+  expect(inside(0.5, { x: 10, y: 0, width: 160, height: 100 })).toEqual({ x: 65, y: 0, width: 50, height: 100 });
+  expect(onGlass(2, { x: 0, y: 30, width: 400, height: 800 })).toEqual({ x: 0, y: 30, width: 400, height: 200 });
+  expect(onGlass(2, { x: 0, y: 0, width: 800, height: 600 })).toEqual({ x: 0, y: 100, width: 800, height: 400 });
+});

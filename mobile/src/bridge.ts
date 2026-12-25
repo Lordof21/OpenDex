@@ -9,6 +9,7 @@ import { applyDevret, applyPictures, applyWindows, forgetWindows } from './state
 import { useSettings } from './state/settings';
 import { applyLock } from './state/tab';
 import { count } from './state/tips';
+import { applyViewClosed, applyViewOpened, closeView } from './state/view';
 
 /** The only TypeScript file that touches the native module. Nothing here writes a message into a log. */
 
@@ -46,7 +47,10 @@ export function startBridge(): () => void {
 function onLink(json: string): void {
   const info: LinkInfo | null = parseLink(json);
   if (!info) return;
-  if (info.pc?.id !== useLink.getState().pc?.id) forgetWindows();
+  if (info.pc?.id !== useLink.getState().pc?.id) {
+    forgetWindows();
+    closeView();
+  }
   applyLink(info);
 }
 
@@ -71,6 +75,14 @@ function onMessage(json: string): void {
       break;
     case 'devret':
       applyDevret({ phone: message.phone, items: message.items });
+      break;
+    case 'view.opened': {
+      const { t: _, ...opened } = message;
+      applyViewOpened(opened);
+      break;
+    }
+    case 'view.closed':
+      applyViewClosed(message.view, message.code);
       break;
     case 'image':
       applyPictures({ [message.slot]: message.path });
@@ -108,6 +120,12 @@ export function send({ t, ...fields }: Outgoing): void {
 /** Resolves when the PC has done it. Every promise here rejects with a `code`; protocol.ts `reasonOf` reads it. */
 export async function request({ t, ...fields }: Request): Promise<void> {
   await NativeOpenDex.request(t, JSON.stringify(fields));
+}
+
+/** Asks for a live picture and resolves with its number. The native side adds what the phone can decode. */
+export async function openPicture({ t, ...fields }: Extract<Request, { t: 'view.open' }>): Promise<number> {
+  const result = JSON.parse(await NativeOpenDex.request(t, JSON.stringify(fields))) as { data: { view: number } };
+  return result.data.view;
 }
 
 /** Connects with a stored PC, also with the one that just did not answer. */

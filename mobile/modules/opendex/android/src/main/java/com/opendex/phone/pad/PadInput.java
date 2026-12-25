@@ -42,6 +42,9 @@ public final class PadInput implements GestureMachine.Sink, QuickAdjust.Out {
 
         void padNotice(String code);
 
+        /** Two fingers spread by this much. True when the screen enlarges itself, and the PC is not to hear of it. */
+        boolean padPinch(double ratio);
+
         /** Quick adjust, see {@link QuickAdjust.Out#told}. The numbers are only right during the call. */
         void padAdjust(String phase, QuickAdjustMath now);
     }
@@ -313,6 +316,7 @@ public final class PadInput implements GestureMachine.Sink, QuickAdjust.Out {
 
     @Override
     public void pinch(double ratio) {
+        if (screen.padPinch(ratio)) return;
         need(ZOOM);
         totalX += Math.log(ratio) * 1_000_000;
         moved = true;

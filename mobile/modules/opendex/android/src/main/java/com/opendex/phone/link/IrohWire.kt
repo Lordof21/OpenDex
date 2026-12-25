@@ -68,6 +68,10 @@ class IrohWire private constructor(private val endpoint: Endpoint) {
         private val closed = AtomicBoolean()
         private val streams = CopyOnWriteArrayList<Bi>()
 
+        init {
+            connection.setReceiveWindow(WINDOW)
+        }
+
         /** The PC notices the stream only with the first bytes that are written to it. */
         @Throws(Wire.Problem::class)
         fun open(): Bi = waiting(OPEN_MS, life) { Bi(connection.openBi(), life) }.also(streams::add)
@@ -83,6 +87,10 @@ class IrohWire private constructor(private val endpoint: Endpoint) {
                 Log.i(TAG, "a packet after the end")
             }
         }
+
+        /** The next packet that the PC has sent on the chance that it arrives. */
+        @Throws(Wire.Problem::class)
+        fun receive(): ByteArray = waiting(0, life) { connection.readDatagram() }
 
         /** Returns at once. What has been written still arrives, or half a second passes. */
         fun close() {
@@ -134,6 +142,8 @@ class IrohWire private constructor(private val endpoint: Endpoint) {
         private const val TAG = "OpenDeXIroh"
         private const val OPEN_MS = 1_000
         private const val WRITE_MS = 1_000
+        /** Bytes that may be on their way to the phone: some frames. With more, a slow network would show the past. */
+        private const val WINDOW = 196_608UL
         private val FAREWELL = 500.milliseconds
         private val aside = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         private var installed = false

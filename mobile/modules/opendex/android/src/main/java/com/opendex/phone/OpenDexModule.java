@@ -25,6 +25,7 @@ import com.opendex.phone.link.Requests;
 import com.opendex.phone.link.Wire;
 import com.opendex.phone.pad.Haptics;
 import com.opendex.phone.pad.PadInput;
+import com.opendex.phone.screen.VideoDecoder;
 import com.opendex.phone.spec.NativeOpenDexSpec;
 import com.opendex.phone.system.PadTileService;
 import com.opendex.phone.system.WindowModes;
@@ -32,6 +33,7 @@ import com.opendex.phone.system.WindowTap;
 import java.io.IOException;
 import java.util.List;
 import java.util.Set;
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -141,6 +143,7 @@ final class OpenDexModule extends NativeOpenDexSpec implements LifecycleEventLis
         };
         try {
             JSONObject message = new JSONObject(json).put("t", type);
+            if (type.equals("view.open")) message.put("codecs", new JSONArray(VideoDecoder.codecs()));
             if (type.equals("update.ask")) link.askUpdate(answer);
             else link.request(message, answer);
         } catch (JSONException broken) {

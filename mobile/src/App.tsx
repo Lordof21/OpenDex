@@ -29,6 +29,7 @@ import { usePcStore } from './state/pc';
 import { hydrateSettings, useSettings } from './state/settings';
 import { hydrateTab, onPadUrl, setTab, shownTab, useBack, useTab, type Tab } from './state/tab';
 import { askTileOnce, hydrateTips, noteOpened, saveCounts } from './state/tips';
+import { isLooking, useView } from './state/view';
 
 initI18n();
 hydrateSettings();
@@ -96,9 +97,11 @@ function Shell() {
   const isReady = useLink(canControl);
   const isWelcome = hasNoPc || isPairing || isAdding;
   const isOnPad = tab === 'pad' && !isWelcome;
+  const isLive = useView(isLooking);
+  const isWhole = isOnPad || isLive;
 
-  useSurface(isWelcome ? 'none' : tab);
-  useEffect(() => setMode({ immersive: isOnPad, awake: isOnPad }), [isOnPad]);
+  useSurface(isWelcome ? 'none' : isLive ? 'view' : tab);
+  useEffect(() => setMode({ immersive: isWhole, awake: isWhole }), [isWhole]);
   // The digits have been accepted, or the user has gone back: either way the way to the pad is free again.
   useEffect(() => {
     if (isPairing) setAdding(false);
@@ -122,10 +125,12 @@ function Shell() {
     <>
       <VolumeTarget />
       <View importantForAccessibility={isCovered ? 'no-hide-descendants' : 'auto'} style={styles.whole}>
-        <Screens tab={tab} isCovered={isCovered} />
+        <Screens tab={tab} isCovered={isCovered} isLive={isLive} />
         <VolumeNote />
         {/* Its place is the readout's on a phone that lies on its side, and that closes when the line is lost. */}
-        {!isAdjusting && <StatusPill onPad={tab === 'pad'} onOpen={() => openSheet('status')} onPair={add} />}
+        {!isAdjusting && (
+          <StatusPill onPad={isWhole} quiet={isLive} onOpen={() => openSheet('status')} onPair={add} />
+        )}
       </View>
       <StatusSheet open={sheet === 'status'} onClose={closeSheet} onPair={add} onOpen={openSheet} />
       <SettingsSheet open={sheet === 'settings'} onClose={closeSheet} />
@@ -137,7 +142,7 @@ function Shell() {
 }
 
 /** The PC knows which screen is in front, also when it has just come back. */
-function useSurface(name: Tab | 'none') {
+function useSurface(name: Tab | 'view' | 'none') {
   const isThere = useLink((link) => link.link === 'CONNECTED');
   useEffect(() => {
     if (isThere) send({ t: 'surface', name });
@@ -145,8 +150,9 @@ function useSurface(name: Tab | 'none') {
 }
 
 /** All of them stay in memory side by side, and one is in front. */
-function Screens({ tab, isCovered }: { tab: Tab; isCovered: boolean }) {
+function Screens({ tab, isCovered, isLive }: { tab: Tab; isCovered: boolean; isLive: boolean }) {
   useBack();
+  const isWhole = tab === 'pad' || isLive;
   const slide = useSharedValue(0);
   const mirrored = useSettings((settings) => settings.sideStrip === 'left');
   const active = SCREENS.findIndex((screen) => screen.tab === tab);
@@ -156,11 +162,11 @@ function Screens({ tab, isCovered }: { tab: Tab; isCovered: boolean }) {
     <View style={styles.stage}>
       {SCREENS.map(({ tab: name, Screen }, index) => (
         <Side key={name} away={index - active} slide={slide}>
-          <Screen isActive={index === active} isCovered={isCovered} reserved={hasBar && name === 'pad' ? CORNER : 0} />
+          <Screen isActive={index === active} isCovered={isCovered} reserved={hasBar && name !== 'devret' ? CORNER : 0} />
         </Side>
       ))}
       {hasBar && (
-        <TabBar tabs={SCREENS} tab={tab} compact={tab === 'pad'} mirrored={mirrored} dot={isNew ? 'devret' : null}
+        <TabBar tabs={SCREENS} tab={tab} compact={isWhole} mirrored={mirrored} dot={isNew ? 'devret' : null}
           onChange={setTab} slide={slide} />
       )}
     </View>

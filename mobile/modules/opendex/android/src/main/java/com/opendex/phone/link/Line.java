@@ -1,5 +1,6 @@
 package com.opendex.phone.link;
 
+import androidx.annotation.Nullable;
 import java.io.Closeable;
 import java.io.IOException;
 import java.io.InputStream;
@@ -22,6 +23,10 @@ interface Line {
 
     /** Sends a packet that may get lost, or answers false when this line has only reliable channels. */
     boolean datagram(byte[] packet, int length);
+
+    /** Waits for the next packet of that kind from the PC. Null at once when this line has only reliable channels. */
+    @Nullable
+    byte[] receive() throws IOException;
 
     /** The PC's port, which goes into the proof. */
     int port();

@@ -2,14 +2,13 @@ package com.opendex.phone.pad;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import com.facebook.react.uimanager.SimpleViewManager;
 import com.facebook.react.uimanager.ThemedReactContext;
 import com.facebook.react.uimanager.ViewManagerDelegate;
 import com.facebook.react.viewmanagers.OpenDexPadManagerDelegate;
 import com.facebook.react.viewmanagers.OpenDexPadManagerInterface;
 
 /** Properties and events of src/native/PadViewNativeComponent.ts. */
-public final class PadViewManager extends SimpleViewManager<PadView> implements OpenDexPadManagerInterface<PadView> {
+public final class PadViewManager extends PadManager<PadView> implements OpenDexPadManagerInterface<PadView> {
     private final ViewManagerDelegate<PadView> delegate = new OpenDexPadManagerDelegate<>(this);
     private final PadInput.Out out;
 
@@ -34,75 +33,13 @@ public final class PadViewManager extends SimpleViewManager<PadView> implements 
         return new PadView(context, out);
     }
 
-    /** Called once after a batch of properties. */
     @Override
-    protected void onAfterUpdateTransaction(@NonNull PadView view) {
-        super.onAfterUpdateTransaction(view);
-        view.input.settingsChanged();
-    }
-
-    @Override
-    public void setEnabled(PadView view, boolean value) {
-        view.input.settings.enabled = value;
-    }
-
-    @Override
-    public void setPointerSpeed(PadView view, float value) {
-        view.input.settings.pointerSpeed = value;
-    }
-
-    @Override
-    public void setScrollSpeed(PadView view, float value) {
-        view.input.settings.scrollSpeed = value;
-    }
-
-    @Override
-    public void setScrollNatural(PadView view, boolean value) {
-        view.input.settings.scrollNatural = value;
-    }
-
-    @Override
-    public void setHaptics(PadView view, boolean value) {
-        view.input.settings.haptics = value;
-    }
-
-    @Override
-    public void setLinear(PadView view, boolean value) {
-        view.input.settings.linear = value;
-    }
-
-    @Override
-    public void setTapDrag(PadView view, boolean value) {
-        view.input.settings.tapDrag = value;
-    }
-
-    @Override
-    public void setDragLock(PadView view, boolean value) {
-        view.input.settings.dragLock = value;
-    }
-
-    @Override
-    public void setGameMode(PadView view, boolean value) {
-        view.input.settings.gameMode = value;
-    }
-
-    @Override
-    public void setSideStrip(PadView view, @Nullable String value) {
-        view.input.settings.sideStrip = value == null ? "off" : value;
-    }
-
-    @Override
-    public void setThreeTap(PadView view, @Nullable String value) {
-        view.input.settings.threeTap = value == null ? "middle" : value;
+    protected PadInput input(PadView view) {
+        return view.input;
     }
 
     @Override
     public void setButtons(PadView view, @Nullable String value) {
         view.input.settings.buttons = value == null ? "" : value;
-    }
-
-    @Override
-    public void setAdjust(PadView view, @Nullable String value) {
-        view.input.settings.adjust = value == null ? "" : value;
     }
 }

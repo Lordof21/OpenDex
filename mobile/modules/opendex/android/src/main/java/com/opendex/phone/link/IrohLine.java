@@ -35,6 +35,11 @@ final class IrohLine implements Line {
     }
 
     @Override
+    public byte[] receive() throws IOException {
+        return peer.receive();
+    }
+
+    @Override
     public int port() {
         return 0;
     }
