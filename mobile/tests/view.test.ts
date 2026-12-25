@@ -5,7 +5,14 @@ type Answer = { resolve: (json: string) => void; reject: (error: Error) => void 
 
 const mockNative = { sent: [] as unknown[], asked: [] as unknown[], answers: [] as Answer[], hear: (_json: string) => {} };
 
-jest.mock('expo-sqlite/kv-store', () => ({ __esModule: true, default: { getItemSync: () => null, setItemSync: jest.fn() } }));
+const mockStored = new Map<string, string>();
+jest.mock('expo-sqlite/kv-store', () => ({
+  __esModule: true,
+  default: {
+    getItemSync: (key: string) => mockStored.get(key) ?? null,
+    setItemSync: (key: string, value: string) => mockStored.set(key, value),
+  },
+}));
 jest.mock('../src/native/NativeOpenDex', () => ({
   __esModule: true,
   default: {
@@ -29,7 +36,9 @@ jest.mock('../src/native/NativeOpenDex', () => ({
 import { startBridge } from '../src/bridge';
 import { inside, onGlass } from '../src/lib/fit';
 import { useLink } from '../src/state/link';
-import { closeView, loseView, openView, resizeView, showView, useView } from '../src/state/view';
+import {
+  closeView, hydrateViews, loseView, openView, resizeView, setViewMode, showView, useView,
+} from '../src/state/view';
 
 const NOTES: PcWindow = {
   id: 'w1a', title: 'Notes', app: 'Notepad', min: false, protected: false, resizable: true, context: 'other',
@@ -61,6 +70,8 @@ beforeEach(() => {
   mockNative.sent = [];
   mockNative.asked = [];
   mockNative.answers = [];
+  mockStored.clear();
+  hydrateViews();
   stop = startBridge();
   useLink.setState({ link: 'CONNECTED' } as LinkInfo);
 });
@@ -158,6 +169,59 @@ test('a picture whose channel the PC gave up is asked for again', async () => {
   await look(7);
   closed(7, 'lost');
   expect(now()).toMatchObject({ window: NOTES, step: 'lost' });
+});
+
+const FILM: PcWindow = { ...NOTES, id: 'w2b', app: 'Player', resizable: false };
+const looked = (window: PcWindow) => {
+  showView(window, null);
+  const { mode } = now();
+  closeView();
+  return mode;
+};
+
+test('in the shape of the phone a finger is a finger, anywhere else a mouse', () => {
+  expect(looked(NOTES)).toEqual({ mobile: true, input: 'touch' });
+  expect(looked(FILM)).toEqual({ mobile: false, input: 'mouse' });
+});
+
+test('what was chosen for a program counts the next time, also after a new start', async () => {
+  await look(7);
+  setViewMode({ mobile: false });
+  expect(now().mode).toEqual({ mobile: false, input: 'mouse' });
+  expect(mockNative.sent).toEqual([['view.set', { view: 7, mobile: false, input: 'mouse' }]]);
+  setViewMode({ input: 'touch' });
+  setViewMode({ mobile: true });
+  setViewMode({ mobile: false });
+  closeView();
+  expect(looked(NOTES)).toEqual({ mobile: false, input: 'touch' });
+  expect(looked(FILM)).toEqual({ mobile: false, input: 'mouse' });
+  hydrateViews();
+  expect(looked(NOTES)).toEqual({ mobile: false, input: 'touch' });
+  mockStored.set('views.v1', '{"Notep');
+  hydrateViews();
+  expect(looked(NOTES)).toEqual({ mobile: true, input: 'touch' });
+});
+
+test('the PC hears of a choice that is not the usual one, and of one made while it was busy', async () => {
+  showView(NOTES, null);
+  setViewMode({ input: 'mouse' });
+  void openView(1080, 2400);
+  setViewMode({ mobile: false });
+  expect(mockNative.sent).toEqual([]);
+  await answer(7);
+  expect(mockNative.asked[0]).toEqual(['view.open', expect.objectContaining({ mobile: true })]);
+  expect(mockNative.sent).toEqual([['view.set', { view: 7, mobile: false, input: 'mouse' }]]);
+});
+
+test('a hundred programs are remembered, the longest unused goes first', () => {
+  for (let number = 0; number < 101; number++) {
+    showView({ ...NOTES, app: `App ${number}` }, null);
+    setViewMode({ input: 'mouse' });
+    closeView();
+  }
+  expect(looked({ ...NOTES, app: 'App 0' }).input).toBe('touch');
+  expect(looked({ ...NOTES, app: 'App 1' }).input).toBe('mouse');
+  expect(looked({ ...NOTES, app: 'App 100' }).input).toBe('mouse');
 });
 
 test('all of a picture is shown, at the top of a phone that stands', () => {

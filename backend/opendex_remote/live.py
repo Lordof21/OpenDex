@@ -346,6 +346,15 @@ class Live:
         view = self._view
         return view if view and view.phone == phone and view.number == number else None
 
+    async def front(self, phone: str) -> Window | None:
+        """The window that this phone looks at, now in front of all others: a key goes to it."""
+        view = self._view
+        window = view.ask.window if view and view.phone == phone else None
+        if window is not None:
+            await self.input.do(self.win.lend_foreground)
+            await self.mobile.bring(window)
+        return window
+
     async def open(self, phone: str, ask: Ask, control: Channel) -> int:
         """Returns the number of the picture once it is there. The one before it ends first."""
         async with self._changing:

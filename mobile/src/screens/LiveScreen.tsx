@@ -1,19 +1,23 @@
 import Keyboard from 'lucide-react-native/icons/keyboard';
 import { useEffect, useState } from 'react';
 import {
-  ActivityIndicator, AppState, BackHandler, PixelRatio, StyleSheet, View, type LayoutChangeEvent,
+  ActivityIndicator, AppState, BackHandler, PixelRatio, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent,
 } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
+import { setMode } from '../bridge';
+import { ContextStrip } from '../components/ContextStrip';
 import { KeyboardPanel, useKeyboard } from '../components/KeyboardPanel';
 import { Round, useButtonAreas } from '../components/PadChrome';
+import { QuickAdjust, useQuickAdjust } from '../components/QuickAdjust';
+import { CORNER } from '../components/TabBar';
 import type { Place } from '../lib/fit';
 import ScreenView from '../native/ScreenViewNativeComponent';
 import { reasonOf } from '../protocol';
 import { canControl, useLink } from '../state/link';
 import { usePadProps } from '../state/settings';
-import { noteShortcut } from '../state/tips';
+import { noteGesture, noteShortcut } from '../state/tips';
 import { closeView, loseView, noteFrame, openView, resizeView, useView } from '../state/view';
-import { colors } from '../theme';
+import { colors, size } from '../theme';
 import type { ScreenProps } from './PadScreen';
 
 /** The bars are on their way out while the PC is about to be asked; a phone that is being turned takes longer. */
@@ -23,6 +27,8 @@ const TURN_MS = 150;
 const AGAIN_MS = 1_000;
 /** Most pictures are there before anybody asks what is taking so long. */
 const SLOW_MS = 700;
+
+const AnimatedScreen = Animated.createAnimatedComponent(ScreenView);
 
 type Props = Pick<ScreenProps, 'isActive' | 'reserved'> & {
   /** What the picture may use of the screen. */
@@ -34,12 +40,16 @@ export function LiveScreen({ isActive, reserved, area: { x: left, y: top, width,
   const window = useView((view) => view.window);
   const step = useView((view) => view.step);
   const opened = useView((view) => view.opened);
+  const input = useView((view) => view.mode.input);
   const hasFrame = useView((view) => view.hasFrame);
   const isThere = useLink(canControl);
   const pad = usePadProps();
   const isUsable = isThere && step === 'live';
   const keyboard = useKeyboard(isActive && step === 'live');
-  const { areas: [corner] } = useButtonAreas({ mirrored: pad.sideStrip === 'left', reserved });
+  const mirrored = pad.sideStrip === 'left';
+  const { areas: [button], corner } = useButtonAreas({ mirrored, reserved });
+  const quick = useQuickAdjust({ isUsable: isUsable && isActive && !keyboard.panel.open, isSpoken: false });
+  const { height: whole } = useWindowDimensions();
   const onLayout = useViewSize();
   useLeave(isActive);
 
@@ -47,20 +57,30 @@ export function LiveScreen({ isActive, reserved, area: { x: left, y: top, width,
     if (code === 'lost') loseView();
     else closeView(reasonOf({ code }));
   };
+  const onGesture = (name: string) => {
+    if (name === 'pinch') noteGesture('zoom');
+    keyboard.noteGesture(name);
+    quick.noteGesture(name);
+  };
+  const onNotice = (code: string) => {
+    if (code === 'gesture_taken') noteShortcut();
+    else quick.refuse(reasonOf({ code }));
+  };
   return (
     <View style={StyleSheet.absoluteFill}>
-      <ScreenView
+      <AnimatedScreen
         {...pad}
         enabled={isUsable}
         view={step === 'live' ? opened?.view ?? 0 : 0}
-        input={opened?.input ?? 'mouse'}
+        // Two fingers adjust only on a pad.
+        input={quick.kind === null ? input : 'mouse'}
+        adjust={quick.adjust}
+        onAdjust={quick.onAdjust}
         onLayout={onLayout}
         onFirstFrame={noteFrame}
         onViewError={(event) => onError(event.nativeEvent.code)}
-        onPadGesture={(event) => keyboard.noteGesture(event.nativeEvent.name)}
-        onPadNotice={(event) => {
-          if (event.nativeEvent.code === 'gesture_taken') noteShortcut();
-        }}
+        onPadGesture={(event) => onGesture(event.nativeEvent.name)}
+        onPadNotice={(event) => onNotice(event.nativeEvent.code)}
         accessibilityLabel={window?.title}
         style={{ position: 'absolute', left, top, width, height }}
       />
@@ -71,9 +91,16 @@ export function LiveScreen({ isActive, reserved, area: { x: left, y: top, width,
           <ActivityIndicator color={colors.pad.text} style={styles.whole} />
         </Animated.View>
       )}
-      {isUsable && !keyboard.panel.open && corner && (
-        <Round name="pad.keyboard" icon={Keyboard} x={corner.x} y={corner.y} onPress={keyboard.show} />
+      {isUsable && !keyboard.panel.open && button && (
+        <>
+          <Round name="pad.keyboard" icon={Keyboard} x={button.x} y={button.y} onPress={keyboard.show} />
+          {quick.kind === null && (
+            <ContextStrip area={{ x: left, y: top, width, height }} mirrored={mirrored} onAdjust={quick.open}
+              corner={{ width: CORNER + size.space[1], height: top + height - button.y }} />
+          )}
+        </>
       )}
+      <QuickAdjust quick={quick} corner={{ ...corner, bottom: whole - (button?.y ?? 0) + size.space[1] }} mirrored={mirrored} />
       <KeyboardPanel {...keyboard.panel} />
     </View>
   );
@@ -124,6 +151,7 @@ function useLeave(isActive: boolean) {
       back.remove();
       states.remove();
       closeView();
+      setMode({ orientation: 'auto' });        // what the strip has held belongs to the picture
     };
   }, []);
 }

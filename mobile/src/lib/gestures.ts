@@ -49,6 +49,14 @@ export const PAD_GESTURES: readonly Gesture[] = [
   { name: 'gesture.tap4', does: 'gesture.tap4_does', seen: ['tap4'], demo: tap(...FOUR) },
 ];
 
+/** On a live picture, as a mouse. */
+export const VIEW_GESTURES: readonly Gesture[] = [
+  {
+    name: 'gesture.zoom', does: 'gesture.zoom_does', seen: ['zoom'],
+    demo: { fingers: [[[42, 58], [22, 78]], [[58, 42], [78, 22]]] },
+  },
+];
+
 /** While quick adjust is open. */
 export const QUICK_GESTURES: readonly Gesture[] = [
   { name: 'gesture.adjust_volume', does: 'gesture.adjust_volume_does', seen: ['adjust_volume'], demo: slide(0, -24, ...TWO) },

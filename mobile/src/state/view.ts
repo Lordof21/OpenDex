@@ -1,3 +1,4 @@
+import Storage from 'expo-sqlite/kv-store';
 import { PixelRatio } from 'react-native';
 import { create } from 'zustand';
 import { openPicture, send } from '../bridge';
@@ -7,6 +8,14 @@ import { useLink } from './link';
 
 type Opened = Omit<Extract<Message, { t: 'view.opened' }>, 't'>;
 
+/** How a window is looked at. */
+type Mode = {
+  /** In the phone's own shape, which only a window that can be resized takes. */
+  mobile: boolean;
+  /** What a finger is. */
+  input: 'mouse' | 'touch';
+};
+
 /**
  * The one live picture. `waiting`: the screen is not ready to ask; `opening`: the PC has been asked; `lost`: the line
  * broke, the last frame stays, and it is asked again.
@@ -15,6 +24,7 @@ type Live = {
   /** What is looked at; null while the list is in front. */
   window: PcWindow | null;
   step: 'waiting' | 'opening' | 'live' | 'lost';
+  mode: Mode;
   opened: Opened | null;
   /** The picture itself has come, and not only the word that it will. */
   hasFrame: boolean;
@@ -24,8 +34,9 @@ type Live = {
   refused: Reason | null;
 };
 
-export const useView = create<Live>(() => (
-  { window: null, step: 'waiting', opened: null, hasFrame: false, poster: null, refused: null }));
+const NONE = { window: null, step: 'waiting', opened: null, hasFrame: false } as const;
+
+export const useView = create<Live>(() => ({ ...NONE, mode: { mobile: false, input: 'mouse' }, poster: null, refused: null }));
 
 export const isLooking = ({ window }: Live) => window !== null;
 
@@ -39,12 +50,12 @@ let known = { w: 0, h: 0 };
 /** From a card. A second touch while the first one opens is none. */
 export function showView(window: PcWindow, poster: Live['poster']): void {
   if (isLooking(useView.getState())) return;
-  useView.setState({ window, step: 'waiting', opened: null, hasFrame: false, poster, refused: null });
+  useView.setState({ ...NONE, window, mode: modeOf(window), poster, refused: null });
 }
 
 /** `w`, `h`: the glass that the picture may use, in pixels. */
 export async function openView(w: number, h: number): Promise<void> {
-  const { window, step } = useView.getState();
+  const { window, step, mode: { mobile } } = useView.getState();
   if (!window || step === 'opening' || step === 'live') return;
   const mine = ++turn;
   known = { w, h };
@@ -52,10 +63,16 @@ export async function openView(w: number, h: number): Promise<void> {
   try {
     const what = window.id === 'screen' ? { kind: 'screen' as const } : { kind: 'window' as const, id: window.id };
     const view = await openPicture({
-      t: 'view.open', ...what, w, h, density: Math.round(PixelRatio.get() * 160), mobile: window.resizable });
-    if (mine !== turn) send({ t: 'view.close', view });   // the user has left meanwhile
-    else if (offered?.view === view) useView.setState({ step: 'live', opened: offered });
-    else closeView('view_failed');
+      t: 'view.open', ...what, w, h, density: Math.round(PixelRatio.get() * 160), mobile });
+    if (mine !== turn) {
+      send({ t: 'view.close', view });         // the user has left meanwhile
+    } else if (offered?.view === view) {
+      useView.setState({ step: 'live', opened: offered });
+      const { mode } = useView.getState();
+      if (mode.input !== offered.input || mode.mobile !== mobile) tellMode();
+    } else {
+      closeView('view_failed');
+    }
   } catch (error) {
     if (mine !== turn) return;
     if (useLink.getState().link === 'CONNECTED') closeView(reasonOf(error));
@@ -98,5 +115,45 @@ export function closeView(refused: Reason | null = null): void {
   if (!window) return;
   turn++;
   if (step === 'live' && opened) send({ t: 'view.close', view: opened.view });
-  useView.setState({ window: null, step: 'waiting', opened: null, hasFrame: false, refused });
+  useView.setState({ ...NONE, refused });
+}
+
+// --- what the user has chosen, program by program ---
+
+const KEY = 'views.v1';
+const MOST = 100;
+
+/** The program that was chosen for last is at the end. */
+let choices: ReadonlyMap<string, Partial<Mode>> = new Map();
+
+export function hydrateViews(): void {
+  try {
+    choices = new Map(Object.entries(JSON.parse(Storage.getItemSync(KEY) ?? '{}') as Record<string, Partial<Mode>>));
+  } catch {
+    choices = new Map();                       // cut short: the rule below is a good beginning
+  }
+}
+
+/** In the phone's own shape a finger is a finger, and anywhere else a mouse, unless the user wants it otherwise. */
+function modeOf({ app, resizable }: PcWindow): Mode {
+  const chosen = choices.get(app);
+  const mobile = resizable && (chosen?.mobile ?? true);
+  return { mobile, input: chosen?.input ?? (mobile ? 'touch' : 'mouse') };
+}
+
+/** From the strip. Counts for this program from now on. */
+export function setViewMode(change: Partial<Mode>): void {
+  const { window } = useView.getState();
+  if (!window) return;
+  const { app } = window;
+  const others = [...choices].filter(([name]) => name !== app).slice(1 - MOST);
+  choices = new Map([...others, [app, { ...choices.get(app), ...change }]]);
+  Storage.setItemSync(KEY, JSON.stringify(Object.fromEntries(choices)));
+  useView.setState({ mode: modeOf(window) });
+  tellMode();
+}
+
+function tellMode(): void {
+  const { step, opened, mode } = useView.getState();
+  if (step === 'live' && opened) send({ t: 'view.set', view: opened.view, ...mode });
 }

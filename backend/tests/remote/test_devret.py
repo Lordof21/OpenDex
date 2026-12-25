@@ -13,6 +13,7 @@ from remote_fakes import Desktop, Pc, PhoneEnd, use_backend
 
 from opendex_remote import backend_client, devret
 from opendex_remote.backend_client import Backend
+from opendex_remote.windows import Window
 
 ONE, ANDROID = "1" * 16, "a1"
 
@@ -251,6 +252,27 @@ async def test_a_dark_phone_becomes_a_touchpad_again(
     phone.tell("surface", name="pad")
     await pc.until(lambda: opendex.asked != [])
     assert opendex.asked == [("/api/v1/device/display-power", {"on": True})]
+
+
+async def test_androids_own_buttons_reach_the_app_that_is_seen(
+    pc: Pc, phone: PhoneEnd, opendex: Desktop,
+) -> None:
+    chat = Window(0x1A, 1, "Chat", "OpenDeX", "opendex.exe", False, False, True)
+    pc.shell.windows = [chat]
+    pc.places.at = {chat.handle: (0, 0, 800, 600)}
+    phone.tell("win.list", thumbs=False, w=300)
+    listed = await phone.hears("windows")
+    assert listed["items"][1]["context"] == "opendex"
+    phone.tell("view.open", rid=1, kind="window", id=chat.id, w=1080, h=1600, density=400,
+               mobile=False, codecs=["h264"])
+    assert (await phone.hears("result"))["ok"]
+    opendex.asked.clear()
+    for act in ("back", "home", "recents"):
+        phone.tell("strip", act=act)
+    await pc.until(lambda: len(opendex.asked) == 3)
+    assert {body["key"] for _, body in opendex.asked} == {"back", "android_home", "app_switch"}
+    assert ("/api/v1/input/key", {
+        "window_id": "win-1", "kind": "keycode", "key": "back"}) in opendex.asked
 
 
 @pytest.mark.parametrize(("windows", "front"), [

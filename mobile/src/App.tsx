@@ -29,12 +29,13 @@ import { usePcStore } from './state/pc';
 import { hydrateSettings, useSettings } from './state/settings';
 import { hydrateTab, onPadUrl, setTab, shownTab, useBack, useTab, type Tab } from './state/tab';
 import { askTileOnce, hydrateTips, noteOpened, saveCounts } from './state/tips';
-import { isLooking, useView } from './state/view';
+import { hydrateViews, isLooking, useView } from './state/view';
 
 initI18n();
 hydrateSettings();
 hydrateTips();
 hydrateFiles();
+hydrateViews();
 noteOpened();
 
 type Screen = TabItem<Tab> & { Screen: ComponentType<ScreenProps> };

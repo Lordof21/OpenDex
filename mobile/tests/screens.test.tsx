@@ -111,6 +111,7 @@ jest.mock('../src/native/ScreenViewNativeComponent', () => {
 });
 
 import App from '../src/App';
+import { contextButtons } from '../src/components/ContextStrip';
 import { TabBar } from '../src/components/TabBar';
 import { applyCaret, applyPower, useLink } from '../src/state/link';
 import { applyKey, applySources, closeQuick, openQuick, setQuick, useMedia } from '../src/state/media';
@@ -120,7 +121,7 @@ import { usePcStore } from '../src/state/pc';
 import { setSetting, START, useSettings } from '../src/state/settings';
 import { setTab } from '../src/state/tab';
 import { timesOf, useTips } from '../src/state/tips';
-import { applyViewClosed, applyViewOpened, closeView } from '../src/state/view';
+import { applyViewClosed, applyViewOpened, closeView, hydrateViews } from '../src/state/view';
 import { colors } from '../src/theme';
 
 const PC = { id: '0123456789abcdef', name: 'Desk', version: '0.9.5', endpoint: '' };
@@ -144,6 +145,7 @@ beforeEach(async () => {
   useFiles.setState({ items: [], seen: 0 });
   setTab('pad');
   closeView();
+  hydrateViews();
   await render(<App />);
 });
 afterEach(() => jest.useRealTimers());
@@ -772,12 +774,12 @@ test('an app of the phone goes there from its window', async () => {
 });
 
 /** A touch on the card, the layout of the glass, and the PC's answer. */
-const openNotes = async (view: number) => {
+const openNotes = async (view: number, title = 'Notes, Notepad') => {
   mockNative.request.mockImplementationOnce(async () => {
     applyViewOpened({ view, w: 1080, h: 2400, context: 'other', input: 'touch', resizable: true, secure: false });
     return JSON.stringify({ ok: true, data: { view } });
   });
-  await press('Notes, Notepad');
+  await press(title);
   await fireEvent(screen.getByTestId('live'), 'layout', { nativeEvent: { layout: { width: 400, height: 800 } } });
   await act(() => jest.advanceTimersByTimeAsync(100));
 };
@@ -821,6 +823,56 @@ test('while the PC asks its own user something the picture is dark and says why'
   expect(screen.getByTestId('old')).toBeTruthy();
   expect(screen.getByText("PC'de onay bekliyor")).toBeTruthy();
   expect(screen.getByTestId('live').props).toMatchObject({ view: 7, enabled: false });
+});
+
+test('the strip changes how the window is looked at, and what a finger is', async () => {
+  await showWindows([WHOLE, NOTES]);
+  await openNotes(7);
+  mockNative.send.mockClear();
+  await fireEvent.press(screen.getByRole('switch', { name: 'Mobil' }));
+  expect(mockNative.send).toHaveBeenLastCalledWith('view.set', { view: 7, mobile: false, input: 'mouse' });
+  await fireEvent.press(screen.getByRole('switch', { name: 'Parmak dokunma olarak çalışsın' }));
+  expect(mockNative.send).toHaveBeenLastCalledWith('view.set', { view: 7, mobile: false, input: 'touch' });
+  expect(screen.getByTestId('live').props.input).toBe('touch');
+  await press('Çevir');
+  expect(mockNative.setMode).toHaveBeenLastCalledWith({ orientation: 'landscape' });
+  await back();
+  expect(mockNative.setMode).toHaveBeenCalledWith({ orientation: 'auto' });
+});
+
+test('the strip goes after a while and comes back when it is asked for', async () => {
+  await showWindows([WHOLE, NOTES]);
+  await openNotes(7);
+  await act(() => jest.advanceTimersByTimeAsync(8_100));
+  expect(screen.queryByRole('button', { name: 'Çevir' })).toBeNull();
+  await press('Araçlar');
+  await act(() => jest.advanceTimersByTimeAsync(2_900));
+  expect(screen.getByRole('button', { name: 'Çevir' })).toBeTruthy();
+  await act(() => jest.advanceTimersByTimeAsync(200));
+  expect(screen.queryByRole('button', { name: 'Çevir' })).toBeNull();
+});
+
+test('a browser gets buttons for its tabs, and a window without a free shape no switch for it', async () => {
+  await showWindows([WHOLE, { ...NOTES, title: 'News', app: 'Browser', context: 'browser', resizable: false }]);
+  await openNotes(7, 'News, Browser');
+  expect(screen.queryByRole('switch', { name: 'Mobil' })).toBeNull();
+  await press('Yeni sekme');
+  expect(mockNative.send).toHaveBeenLastCalledWith('strip', { act: 'tab_new' });
+  expect(['slides', 'browser', 'opendex', 'other'].map((context) =>
+    contextButtons(context as PcWindow['context']).map(({ act: name }) => name))).toEqual([
+    ['prev', 'next'], ['tab_prev', 'tab_next', 'tab_new', 'tab_close'], ['back', 'home', 'recents'], [],
+  ]);
+});
+
+test('the sound is turned with two fingers also over a picture that takes touches', async () => {
+  await showWindows([WHOLE, NOTES]);
+  await hearLevel(40);
+  await openNotes(7);
+  expect(screen.getByTestId('live').props).toMatchObject({ input: 'touch', adjust: '' });
+  await press('Ses');
+  expect(screen.getByTestId('live').props).toMatchObject({ input: 'mouse', adjust: expect.stringContaining('"volume"') });
+  await press('Bitti');
+  expect(screen.getByTestId('live').props).toMatchObject({ input: 'touch', adjust: '' });
 });
 
 test('a line that broke leaves the last picture, and the next one is asked for by itself', async () => {

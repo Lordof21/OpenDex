@@ -46,7 +46,8 @@ export type Quick = ReturnType<typeof useQuickAdjust>;
  * is what it adjusts (`adjust`, a property of the pad), what comes back for the eye (`readout`), and when it ends.
  */
 export function useQuickAdjust({ isUsable, isSpoken }: Options) {
-  const kind = useMedia(shownKind);
+  // The pad and the live picture both have it, and it is open on the one that can be used.
+  const kind = useMedia((media) => (isUsable ? shownKind(media) : null));
   const isOpen = kind !== null;
   const source = useMedia((media) => (kind === null ? null : chosen(kind)(media)));
   const ids = useMedia(useShallow((media) => (kind === null ? [] : listOf(kind)(media).map(({ id }) => id))));

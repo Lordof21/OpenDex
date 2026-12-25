@@ -35,8 +35,7 @@ MOST_MESSAGES, MOST_REQUESTS = 1_000, 200      # in one second
 # They act on the PC, so they pass both gates: the phone's permission and an open lock.
 GATED = frozenset((
     "press", "end", "swipe", "switcher", "launcher", "key", "text", "arrows", "win.list",
-    "win.close", "view.open",
-    "file.show",
+    "win.close", "view.open", "strip", "file.show",
 ))
 # These start something that does no harm behind a lock.
 FORBIDDEN = GATED | {
@@ -49,6 +48,15 @@ SWIPES = {
     (3, "up"): ("tab", ("win",)), (3, "down"): ("d", ("win",)),
     (4, "left"): ("right", ("ctrl", "win")), (4, "right"): ("left", ("ctrl", "win")),
 }
+
+# The buttons beside a live picture: a key for its window, or one of Android's for an app of the
+# phone.
+STRIP = {
+    "next": ("pagedown", ()), "prev": ("pageup", ()),
+    "tab_next": ("tab", ("ctrl",)), "tab_prev": ("tab", ("ctrl", "shift")),
+    "tab_new": ("t", ("ctrl",)), "tab_close": ("w", ("ctrl",)),
+}
+APP_STRIP = {"back": "back", "home": "android_home", "recents": "app_switch"}
 
 Work = Callable[[dict[str, Any]], Awaitable[dict[str, Any] | None]]
 
@@ -113,6 +121,7 @@ class Session:
             "view.close": lambda message: self._later(
                 remote.live.close(phone.id, message["view"])),
             "view.key": self._on_view_key,
+            "strip": lambda message: self._later(self._on_strip(message["act"])),
             "devret.list": self._on_devret_list,
             "file.offer": lambda message: self._later(self._offered(message)),
             "file.cancel": lambda message: self._later(
@@ -380,6 +389,19 @@ class Session:
         ask = Ask(message["kind"], window, context, (message["w"], message["h"]),
                   message["mobile"], message["codecs"])
         return {"view": await self._remote.live.open(self.phone.id, ask, self._channel)}
+
+    async def _on_strip(self, act: str) -> None:
+        try:
+            window = await self._remote.live.front(self.phone.id)
+            if window is None:
+                return
+            if act in STRIP:
+                self._keyboard.key(*STRIP[act])
+            elif self._windows.context(window) == "opendex":
+                await self._remote.devret.press(
+                    self.phone.android_id, self._windows.app(window.id), APP_STRIP[act])
+        except Problem as problem:             # nobody waits for an answer; the picture shows it
+            log.info("no %s: %s", act, problem.code)
 
     def _on_view_key(self, message: dict[str, Any]) -> None:
         view = self._remote.live.view(self.phone.id, message["view"])

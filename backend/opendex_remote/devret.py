@@ -162,6 +162,12 @@ class Devret:
             raise Problem("no_window")
         await self.move(phone, front["window_id"], "phone")
 
+    async def press(self, phone: str, window: str, key: str) -> None:
+        """A key of Android's own bar, by the backend's name for it."""
+        self._check(phone)
+        await self._backend.change(
+            "/input/key", {"window_id": window, "kind": "keycode", "key": key}, otherwise="timeout")
+
     async def light_up(self, phone: str) -> None:
         """OpenDeX may have switched the phone's screen off; a touchpad needs it. The backend knows
         whether there is anything to do."""

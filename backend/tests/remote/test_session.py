@@ -155,7 +155,7 @@ WITH_PERMISSION = {
 }
 ON_AN_OPEN_PC = {
     "press", "end", "swipe", "switcher", "launcher", "key", "text", "arrows", "win.list",
-    "win.close", "view.open", "file.show",
+    "win.close", "view.open", "file.show", "strip",
 }
 
 

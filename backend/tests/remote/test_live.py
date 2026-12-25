@@ -14,6 +14,7 @@ from opendex_remote import live, protocol
 from opendex_remote.cursor import OTHER, PointerNow, on_picture
 from opendex_remote.live import MOBILE_RATE, USB_RATE, Pace
 from opendex_remote.mobile_view import DOWN
+from opendex_remote.win_input import CTRL, SHIFT
 from opendex_remote.windows import Window
 
 NOTES = Window(0x1A, 1, "Notes", "Notepad", "notepad.exe", False, False, True)
@@ -289,6 +290,37 @@ async def test_the_end_of_the_process_leaves_nothing_behind(pc: Pc, viewer: View
     async with asyncio.timeout(5):
         await pc.remote.stop()
     assert viewer.chains.encoders == 0 and pc.places.at[NOTES.handle] == PLACE
+
+
+# --- the strip beside it -------------------------------------------------------------------------
+
+@pytest.mark.parametrize(("act", "keys"), [
+    ("next", [0x22]), ("prev", [0x21]), ("tab_next", [CTRL, 0x09]),
+    ("tab_prev", [CTRL, SHIFT, 0x09]), ("tab_new", [CTRL, ord("T")]),
+    ("tab_close", [CTRL, ord("W")]),
+])
+async def test_a_button_is_a_key_for_the_window_that_is_seen(
+    pc: Pc, viewer: Viewer, act: str, keys: list[int],
+) -> None:
+    await viewer.open()
+    pc.places.moves.clear()
+    pc.win.events.clear()
+    viewer.phone.tell("strip", act=act)
+    await pc.until(lambda: any(event[0] == "key" for event in pc.win.events))
+    assert ("bring", NOTES.handle) in pc.places.moves and pc.win.events[0] == ("lend",)
+    assert [vk for name, vk, down in pc.win.events[1:] if name == "key" and down] == keys
+
+
+async def test_without_a_window_to_look_at_a_button_does_nothing(pc: Pc, viewer: Viewer) -> None:
+    viewer.phone.tell("strip", act="tab_close")
+    await viewer.open(kind="screen")
+    pc.win.events.clear()
+    viewer.phone.tell("strip", act="tab_close")
+    await viewer.open()                        # a program of the PC knows no "back"
+    viewer.phone.tell("strip", act="back")
+    viewer.phone.tell("ping", n=1)
+    await viewer.phone.hears("pong")
+    assert not any(event[0] == "key" for event in pc.win.events)
 
 
 # --- how much is sent ----------------------------------------------------------------------------
