@@ -237,6 +237,12 @@ export type Request =
   | { t: 'file.show'; file: string }
   | { t: 'update.ask' };
 
+/** Why the native side or the PC said no, from what a promise was rejected with. */
+export function reasonOf(error: unknown): Reason {
+  const code = (error as { code?: unknown } | null)?.code;
+  return REASONS.find((reason) => reason === code) ?? 'timeout';
+}
+
 export type Modifier = 'ctrl' | 'alt' | 'shift' | 'win';
 export type StripAct =
   | 'next' | 'prev' | 'tab_next' | 'tab_prev' | 'tab_new' | 'tab_close' | 'back' | 'home' | 'recents';

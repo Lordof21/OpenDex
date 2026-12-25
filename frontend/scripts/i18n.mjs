@@ -4,17 +4,20 @@
 //   npm run i18n:addkeys -- <sozluk.json>    YENİ anahtarlar: { "grup.anahtar": ["Türkçe", "English"] } → tr'ye Türkçe, diğer dillere İngilizce yer tutucu (çeviri sonra: todo/apply)
 //   npm run i18n:todo                        ÇEVİRİ BEKLEYEN anahtarlar (diller ingilizce yer tutucuda kalmış) → i18n-todo.json
 //   npm run i18n:apply -- <dil> <dosya.json> { anahtar: çeviri } dosyasını o dile işler (yer tutucuları denetler, çevrilmişlere dokunmaz)
+//   Telefon uygulamasının dilleri: aynı komutlar, sonuna --phone (mobile/src/locales)
 //   Akış ve ucuz model (Haiku) komutu: docs/CEVIRI_MEMORY.md
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'locales');
-const { auditLanguage } = await import(pathToFileURL(path.join(dir, '..', 'i18n', 'audit.js')).href);
+const here = path.dirname(fileURLToPath(import.meta.url));
+const phone = process.argv.includes('--phone');
+const dir = path.join(here, ...(phone ? ['..', '..', 'mobile'] : ['..']), 'src', 'locales');
+const { auditLanguage } = await import(pathToFileURL(path.join(here, '..', 'src', 'i18n', 'audit.js')).href);
 const read = (code) => JSON.parse(fs.readFileSync(path.join(dir, `${code}.json`), 'utf8'));
 const codes = () => fs.readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => f.replace(/\.json$/, ''));
 
-const [cmd, code, name, locale] = process.argv.slice(2);
+const [cmd, code, name, locale] = process.argv.slice(2).filter((arg) => arg !== '--phone');
 // Her dilde bilerek aynı kalan metinler (teknik terim): çeviri beklemiyor sayılır.
 const IDENTICAL_OK = new Set(['taskbar.dinamik_fix', 'taskbar.wpa2_3_kurumsal', 'taskbar.wpa2_kisisel', 'taskbar.wpa3_kisisel', 'taskbar.wpa3_kurumsal']);
 const TARGETS = () => codes().filter((c) => c !== 'tr' && c !== 'en');

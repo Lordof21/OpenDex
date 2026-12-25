@@ -1,6 +1,7 @@
 import NativeOpenDex from './native/NativeOpenDex';
-import { parseLink, parseMessage, type LinkInfo, type Outgoing } from './protocol';
+import { parseLink, parseMessage, type LinkInfo, type Outgoing, type Request } from './protocol';
 import { applyLink, applyState } from './state/link';
+import { applyDigits } from './state/pairing';
 
 /** The only TypeScript file that touches the native module. Nothing here writes a message into a log. */
 
@@ -45,6 +46,9 @@ function onMessage(json: string): void {
       applyState(state);
       break;
     }
+    case 'digits':
+      applyDigits(message.code);
+      break;
   }
 }
 
@@ -52,6 +56,21 @@ function onMessage(json: string): void {
 export function send({ t, ...fields }: Outgoing): void {
   NativeOpenDex.send(t, JSON.stringify(fields));
 }
+
+/** Resolves when the PC has done it. Every promise here rejects with a `code`; protocol.ts `reasonOf` reads it. */
+export async function request({ t, ...fields }: Request): Promise<void> {
+  await NativeOpenDex.request(t, JSON.stringify(fields));
+}
+
+/** Connects with a stored PC, also with the one that just did not answer. */
+export const usePc = (id: string): void => NativeOpenDex.usePc(id);
+/** Resolves when the packets are out; whether the PC wakes up shows by itself. */
+export const wake = (): Promise<void> => NativeOpenDex.wake();
+export const forgetPc = (id: string): Promise<void> => NativeOpenDex.forgetPc(id);
+export const pairFromLink = (url: string): Promise<void> => NativeOpenDex.pairFromLink(url);
+export const leavePairing = (): void => NativeOpenDex.leavePairing();
+/** A page of Android's own settings. */
+export const openSettings = (page: 'network' | 'general'): void => NativeOpenDex.openSettings(page);
 
 /** How the window behaves: without the system's bars, and with a screen that stays on. */
 export function setMode(mode: { immersive: boolean; awake: boolean }): void {

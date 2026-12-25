@@ -61,6 +61,8 @@ public final class LinkCore implements PadInput.Out {
     /** The cable is worth this much waiting when the network was faster. */
     private static final long CABLE_FIRST_MS = 100;
     private static final long CABLE_CHECK_MS = 5_000;
+    private static final long WAKING_MS = 60_000;
+    private static final long WAKING_RETRY_MS = 3_000;
     private static final int CONSENT_MS = 125_000;   // the PC gives up after 120 seconds and says so
     /** What a line says when nobody on it is the PC. */
     private static final Set<String> UNSAID = Set.of("lost", "timeout", "no_network", "bad_frame", "bad_proof");
@@ -93,6 +95,7 @@ public final class LinkCore implements PadInput.Out {
     private long beats;
     private boolean held;
     private long lastPacket;
+    private long wakingUntil;                  // a PC needs its time to wake up, so it is asked more often
     private boolean trying;
     private boolean tryAgain;                  // a full search was asked for while a probe was still running
     private boolean switching;                 // from the network to the cable, while the connection goes on
@@ -224,6 +227,7 @@ public final class LinkCore implements PadInput.Out {
                 String result = code;
                 link.post(() -> {
                     done.accept(result);
+                    wakingUntil = SystemClock.uptimeMillis() + WAKING_MS;
                     on(Event.RETRY, null);
                 });
             });
@@ -427,7 +431,8 @@ public final class LinkCore implements PadInput.Out {
                 case TRY_LINES -> tryLines(false);
                 case SCHEDULE_RETRY -> {
                     link.removeCallbacks(retry);
-                    link.postDelayed(retry, machine.retryIn());
+                    boolean waking = SystemClock.uptimeMillis() < wakingUntil;
+                    link.postDelayed(retry, waking ? WAKING_RETRY_MS : machine.retryIn());
                 }
             }
         }

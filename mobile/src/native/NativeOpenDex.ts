@@ -17,6 +17,8 @@ export interface Spec extends TurboModule {
   /** `url`: what the QR code on the PC says. A message `digits` follows, and it resolves once the person there has agreed. */
   pairFromLink(url: string): Promise<void>;
   leavePairing(): void;
+  /** `network` or `general`: a page of Android's own settings. */
+  openSettings(page: string): void;
   setMode(json: string): void;
 
   readonly onLink: CodegenTypes.EventEmitter<string>;

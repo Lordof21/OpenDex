@@ -1,0 +1,47 @@
+import Storage from 'expo-sqlite/kv-store';
+import { create } from 'zustand';
+import { leavePairing, pairFromLink } from '../bridge';
+import { reasonOf, type Reason } from '../protocol';
+
+/** A pairing that a QR code on the PC's screen started. */
+type Pairing =
+  | { step: 'none' }
+  | { step: 'asking'; digits: string | null }
+  | { step: 'failed'; reason: Reason };
+
+const NONE: Pairing = { step: 'none' };
+const KEY = 'pair.last';
+
+export const usePairing = create<{ now: Pairing }>(() => ({ now: NONE }));
+const become = (now: Pairing) => usePairing.setState({ now });
+
+let turn = 0;
+
+/** Android opens the app with such a link, and brings the same one again when the app returns from the list of recent apps. */
+export async function onPairUrl(url: string | null | undefined): Promise<void> {
+  if (!url?.startsWith('opendex://pair')) return;
+  const mark = url.slice(-12);              // enough to know it again, and nothing that could be used
+  if (Storage.getItemSync(KEY) === mark) return;
+  Storage.setItemSync(KEY, mark);
+  const mine = ++turn;
+  become({ step: 'asking', digits: null });
+  const end = (now: Pairing) => {
+    if (mine === turn) become(now);         // otherwise a newer link or the user has ended this one
+  };
+  try {
+    await pairFromLink(url);
+    end(NONE);
+  } catch (error) {
+    end({ step: 'failed', reason: reasonOf(error) });
+  }
+}
+
+export function applyDigits(digits: string): void {
+  if (usePairing.getState().now.step === 'asking') become({ step: 'asking', digits });
+}
+
+export function stopPairing(): void {
+  turn += 1;
+  leavePairing();
+  become(NONE);
+}

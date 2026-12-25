@@ -1,8 +1,11 @@
 package com.opendex.phone;
 
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.Settings;
 import android.util.DisplayMetrics;
 import android.util.Log;
 import androidx.annotation.NonNull;
@@ -153,6 +156,17 @@ final class OpenDexModule extends NativeOpenDexSpec implements LifecycleEventLis
     @Override
     public void leavePairing() {
         link.leavePairing();
+    }
+
+    /** The app itself changes nothing in the phone's settings; it only opens the page where the user can. */
+    @Override
+    public void openSettings(String page) {
+        String action = page.equals("network") ? Settings.ACTION_WIFI_SETTINGS : Settings.ACTION_SETTINGS;
+        try {
+            getReactApplicationContext().startActivity(new Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (ActivityNotFoundException without) {
+            Log.w(TAG, "this phone has no such settings page");
+        }
     }
 
     @Override
