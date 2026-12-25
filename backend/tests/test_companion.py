@@ -116,6 +116,8 @@ class Phone:
         self.there = True
         self.unplug_at = None              # a command, or a share of the copy, at which the cable is pulled
         self.door = {"front": False}
+        self.allows, self.starts = True, 1    # whether adb may give notification access, and at which time that starts the app's part
+        self.given = 0
         self.pair_answer = None
         self.on_open = lambda: None
 
@@ -143,6 +145,11 @@ class Phone:
             if verdict == "Success" and self.copied:
                 self.app = json.loads(self.copied)
             return f"{verdict}\n"
+        elif command.startswith("cmd notification"):
+            on = " allow_listener " in command
+            self.more["reply_access"] = on and self.allows
+            self.given += on
+            self.door["reply_ready"] = self.more["reply_access"] and self.given >= self.starts
         elif command.startswith("am start"):
             self.on_open()
         return ""
@@ -628,3 +635,50 @@ async def test_the_line_is_laid_when_the_phone_is_on_a_cable_and_paired(pc, phon
     phone.current = lambda: [DeviceInfo(serial="192.168.1.5:5555", state=DeviceState.DEVICE, android_id="a1")]
     await pc.companion.on_line("a1")
     assert phone.reversed == [], "never for a wireless serial"
+
+
+# ---------------------------------------------------------------- answering notifications
+
+
+LISTENER = f"{APP}/com.opendex.phone.reply.ReplyListener"
+ITS_PAGE = "am start -a android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"
+
+
+@pytest.fixture
+def quick(monkeypatch):
+    monkeypatch.setattr(module, "LISTENER_TIMEOUT_S", 0.0)
+
+
+async def test_notification_access_is_given_and_taken_back(pc, phone, quick):
+    phone.app = (20, 5, OURS)
+    assert await pc.companion.set_reply_access(True) == "done"
+    assert pc.told[-1]["reply_access"] is True
+    assert await pc.companion.set_reply_access(False) == "done"
+    assert pc.told[-1]["reply_access"] is False
+    assert phone.ran == [f"cmd notification {word}_listener {LISTENER} 2>&1; true" for word in ("allow", "disallow")]
+
+
+async def test_access_that_starts_nothing_is_given_once_more(pc, phone, quick):
+    phone.app, phone.starts = (20, 5, OURS), 2
+    assert await pc.companion.set_reply_access(True) == "done"
+    assert [command.split()[2] for command in phone.ran] == ["allow_listener", "disallow_listener", "allow_listener"]
+
+
+@pytest.mark.parametrize("allows, starts", [(False, 1), (True, 9)])
+async def test_a_phone_that_refuses_shows_its_own_page(pc, phone, quick, allows, starts):
+    phone.app, phone.allows, phone.starts = (20, 5, OURS), allows, starts
+    assert await pc.companion.set_reply_access(True) == "open_on_phone"
+    assert phone.ran[-1] == ITS_PAGE
+
+
+async def test_no_access_without_an_app_or_during_a_job(pc, phone, quick):
+    with pytest.raises(NotNow) as none:
+        await pc.companion.set_reply_access(True)
+    assert none.value.code == "not_installed"
+    phone.app, phone.more["locked"], phone.more["brand"] = (18, 5, OURS), True, "Xiaomi"
+    job = await pc.companion.install("update")
+    await reached(job, "blocked")
+    with pytest.raises(NotNow) as busy:
+        await pc.companion.set_reply_access(True)
+    assert busy.value.code == "not_allowed"
+    await pc.companion.cancel()

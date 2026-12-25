@@ -21,7 +21,7 @@ import time
 from typing import Any, Awaitable, Callable
 
 from ..device.adb import Adb
-from ..events import EventBus, cancel_and_wait, spawn_background
+from ..events import EventBus, cancel_and_wait
 from ..schemas.notifications import NotificationCategory, RichNotificationItem
 from . import notification_invoker
 from .notification_parser import notifications_from_daemon, parse_dumpsys_notifications, post_time_label
@@ -73,6 +73,7 @@ class NotificationSupervisor:
     # How long a daemon that VANISHED is waited for before dumpsys takes over. The phone's adbd restarts on a screen
     # lock / USB cable change and takes the daemon with it; the client has a new one up in ~2 s.
     PUSH_GRACE_S = 20.0
+    ECHO_S = 5.0    # how long a reply waits for the messaging app to show it
 
     def __init__(self, adb: Adb, event_bus: EventBus, poll_interval_s: float = 10.0) -> None:
         self._adb = adb
@@ -91,7 +92,6 @@ class NotificationSupervisor:
         self._activity_task: asyncio.Task[None] | None = None
         self._activity_logcat_proc: asyncio.subprocess.Process | None = None
         self._window_manager = None
-        self._helper_available: bool = False
         self._dismissed_signatures: dict[str, str] = {}  # notification_id -> content_signature hash
         self._initial_sync_done = False  # the first refresh doesn't log every existing notification as "new"
         # The source ("push" / "dumpsys") whose full list has been applied for this phone. What that source reports afterwards
@@ -100,6 +100,7 @@ class NotificationSupervisor:
         # What the loops that idle while the daemon pushes wait on. Replaced by a fresh one at every wake-up so that several
         # waiters all see it. Set when a snapshot arrives, the daemon is lost, or a phone is bound.
         self._mode_wake = asyncio.Event()
+        self._echoes: set[tuple[str, asyncio.Event]] = set()    # (Android key, set at its next post or removal), one per reply on its way
 
         # Debounce control
         self._refresh_task: asyncio.Task[None] | None = None
@@ -172,8 +173,6 @@ class NotificationSupervisor:
             self._poll_task = asyncio.create_task(self._poll_heartbeat_loop())
         if self._activity_task is None or self._activity_task.done():
             self._activity_task = asyncio.create_task(self._activity_logcat_stream_loop())
-        # Check helper companion APK asynchronously
-        spawn_background(self.check_companion_helper())
 
     async def stop(self, clear_cache: bool = True) -> None:
         """Bildirim dinleme süreçlerini durdurur.
@@ -197,18 +196,6 @@ class NotificationSupervisor:
             log.debug("[NotificationService] Bildirim onbellegi temizlendi.")
         else:
             log.info("[NotificationService] Handover: Bildirim onbellegi korundu (Duplicate Toast onlendi).")
-
-    async def check_companion_helper(self) -> bool:
-        """Checks if Engine B companion helper is installed on Android device."""
-        if not self._serial:
-            self._helper_available = False
-            return False
-        try:
-            out = await self._adb.shell("pm path com.opendex.helper", serial=self._serial)
-            self._helper_available = bool(out and "package:" in out)
-        except Exception:
-            self._helper_available = False
-        return self._helper_available
 
     @staticmethod
     def _content_signature(item: RichNotificationItem) -> str:
@@ -300,6 +287,29 @@ class NotificationSupervisor:
             await self._events.emit("notification_cleared", id=notification_id)
             return True
         return False
+
+    async def reply(self, item: RichNotificationItem, text: str, number: str) -> str:
+        """Answers in writing: "sent" once the messaging app has renewed or removed its notification, "handed" when it has the
+        text but showed nothing yet, "unknown" when the result was lost, else why it was not sent.
+
+        Any renewal counts. That it is another message of the same chat cannot be told apart, and does no harm."""
+        echo = item.android_key, asyncio.Event()
+        self._echoes.add(echo)
+        try:
+            problem = await notification_invoker.reply(item.android_key, item.shortcut or "", item.conversation, text, number)
+            if problem is None:
+                with contextlib.suppress(asyncio.TimeoutError):
+                    await asyncio.wait_for(echo[1].wait(), self.ECHO_S)
+            result = problem or ("sent" if echo[1].is_set() else "handed")
+        finally:
+            self._echoes.discard(echo)
+        log.info("💬 [YANIT] [%s] %d karakter: %s", item.app_name, len(text), result)
+        return result
+
+    def _heard(self, android_key: str) -> None:
+        for key, echo in self._echoes:
+            if key == android_key:
+                echo.set()
 
     async def clear_all(self) -> None:
         """Clears all clearable notifications on OpenDeX UI and native Android status bar."""
@@ -465,12 +475,14 @@ class NotificationSupervisor:
         if not self._serial or not isinstance(item, dict) or not item.get("key"):
             return
         self._raw[item["key"]] = item
+        self._heard(item["key"])
         await self._apply(notifications_from_daemon(self._raw.values()), source="push")
 
     async def _on_daemon_removed(self, data: dict[str, Any]) -> None:
         key = data.get("key")
         if not self._serial or not key or self._raw.pop(key, None) is None:
             return
+        self._heard(key)
         await self._apply(notifications_from_daemon(self._raw.values()), source="push")
 
     # ------------------------------------------------------------------ one pipeline for both sources
@@ -503,7 +515,7 @@ class NotificationSupervisor:
     @staticmethod
     def _face(item: RichNotificationItem) -> tuple[Any, ...]:
         """What the page shows of a notification: a change of any of it is an update."""
-        return (item.title, item.text, item.kind, item.progress)
+        return (item.title, item.text, item.kind, item.progress, item.can_reply, item.conversation)
 
     async def _apply_locked(self, parsed: dict[str, RichNotificationItem], fresh: bool) -> None:
         open_windows = self._open_window_ids()

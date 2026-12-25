@@ -168,6 +168,7 @@
   "PUT /api/clipboard/mode",
   "PUT /api/companion/answer",
   "PUT /api/companion/permission",
+  "PUT /api/companion/reply-access",
   "PUT /api/device/footprint/{}",
   "PUT /api/layout",
   "PUT /api/settings",

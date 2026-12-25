@@ -4323,7 +4323,7 @@
           "notifications"
         ],
         "summary": "Reply To Notification",
-        "description": "Direct reply (RemoteInput) is not possible from the shell: a RemoteInput result must be delivered through the\nposting app's own PendingIntent, which no shell-level API exposes. The UI offers a reply box only for items the\nbackend marks `can_reply`; none are today. This route exists so the contract is explicit (501, not a 404).",
+        "description": "Answers a message notification in writing, through OpenDeX's app on the phone. A 409 names why nothing was sent.",
         "operationId": "reply_to_notification_api_v1_notifications_reply_post",
         "requestBody": {
           "content": {
@@ -4336,11 +4336,13 @@
           "required": true
         },
         "responses": {
-          "501": {
+          "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ReplyResult"
+                }
               }
             }
           },
@@ -7901,6 +7903,60 @@
         }
       }
     },
+    "/api/v1/companion/reply-access": {
+      "put": {
+        "tags": [
+          "companion"
+        ],
+        "summary": "Reply Access",
+        "description": "Whether the app may answer notifications. Android calls this notification access, and it covers all of them.",
+        "operationId": "reply_access_api_v1_companion_reply_access_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplyAccessRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplyAccess"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForeignOrigin"
+          },
+          "411": {
+            "$ref": "#/components/responses/LengthRequired"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          }
+        }
+      }
+    },
     "/api/v1/companion/cut": {
       "post": {
         "tags": [
@@ -10822,6 +10878,37 @@
         ],
         "title": "RenameRequest"
       },
+      "ReplyAccess": {
+        "properties": {
+          "result": {
+            "type": "string",
+            "enum": [
+              "done",
+              "open_on_phone"
+            ],
+            "title": "Result",
+            "description": "`open_on_phone`: the phone refused; its own page for this is open there now"
+          }
+        },
+        "type": "object",
+        "required": [
+          "result"
+        ],
+        "title": "ReplyAccess"
+      },
+      "ReplyAccessRequest": {
+        "properties": {
+          "on": {
+            "type": "boolean",
+            "title": "On"
+          }
+        },
+        "type": "object",
+        "required": [
+          "on"
+        ],
+        "title": "ReplyAccessRequest"
+      },
       "ReplyRequest": {
         "properties": {
           "id": {
@@ -10835,14 +10922,47 @@
             "maxLength": 4000,
             "minLength": 1,
             "title": "Message"
+          },
+          "reply_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Reply Id",
+            "description": "A new one for every text: the same one again sends nothing"
+          },
+          "conversation": {
+            "type": "string",
+            "maxLength": 1000,
+            "title": "Conversation",
+            "description": "The notification's `conversation` when the user began to write"
           }
         },
         "type": "object",
         "required": [
           "id",
-          "message"
+          "message",
+          "reply_id",
+          "conversation"
         ],
         "title": "ReplyRequest"
+      },
+      "ReplyResult": {
+        "properties": {
+          "result": {
+            "type": "string",
+            "enum": [
+              "sent",
+              "handed",
+              "unknown"
+            ],
+            "title": "Result",
+            "description": "`sent`: the messaging app showed it. `handed`: it has the text. `unknown`: the result was lost, do not repeat it"
+          }
+        },
+        "type": "object",
+        "required": [
+          "result"
+        ],
+        "title": "ReplyResult"
       },
       "ResizeRequest": {
         "properties": {

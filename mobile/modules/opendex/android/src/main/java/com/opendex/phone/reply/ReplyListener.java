@@ -48,6 +48,15 @@ public final class ReplyListener extends NotificationListenerService {
         }
     }
 
+    /** Whether answers can be sent now. When not, Android is asked to start the listener, and the caller looks again later. */
+    public static boolean ready(Context context) {
+        synchronized (LOCK) {
+            ComponentName name = new ComponentName(context, ReplyListener.class);
+            if (bound == null && granted(context, name)) requestRebind(name);
+            return bound != null;
+        }
+    }
+
     /**
      * Sends {@code text} to the chat of the notification {@code key}. {@code number} names this one answer: asked twice,
      * it is sent once. Answers wait for each other, in the order in which they were written.
@@ -69,9 +78,8 @@ public final class ReplyListener extends NotificationListenerService {
     @Nullable
     private static String tryReply(
             Context context, String key, String chatId, String chat, String text, String number) {
-        NotificationManager manager = context.getSystemService(NotificationManager.class);
         ComponentName name = new ComponentName(context, ReplyListener.class);
-        if (!manager.isNotificationListenerAccessGranted(name)) return "reply_off";
+        if (!granted(context, name)) return "reply_off";
         ReplyListener listener = ensureBound(name);
         if (listener == null) return "listener_not_connected";
         Notification notification = listener.find(key);
@@ -88,6 +96,10 @@ public final class ReplyListener extends NotificationListenerService {
         }
         rules.record(number, ReplyRules.UNKNOWN);
         return listener.send(action, text);
+    }
+
+    private static boolean granted(Context context, ComponentName name) {
+        return context.getSystemService(NotificationManager.class).isNotificationListenerAccessGranted(name);
     }
 
     /** Android binds the service by itself; some phones only after they are asked. */

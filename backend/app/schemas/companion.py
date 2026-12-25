@@ -59,6 +59,11 @@ class QrCode(BaseModel):
     seconds: int = Field(description="How long it is valid; a newer one ends it at once")
 
 
+class ReplyAccess(BaseModel):
+    result: Literal["done", "open_on_phone"] = Field(
+        description="`open_on_phone`: the phone refused; its own page for this is open there now")
+
+
 class CompanionStatus(BaseModel):
     supported: bool = Field(description="False on a system without the remote control process; then nothing else is filled in")
     state: Literal[

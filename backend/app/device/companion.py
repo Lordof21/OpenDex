@@ -39,6 +39,7 @@ NEEDED_BYTES = 250_000_000
 OLDEST_ANDROID = 29
 INSTALL_TIMEOUT_S = 300.0      # some phones scan the app, or wait for a press on their own screen
 GREETING_TIMEOUT_S = 15.0
+LISTENER_TIMEOUT_S = 5.0
 WAIT_LIMIT_S = 600.0           # for the user to unlock the phone, or for a file that the app is sending
 LATER_S = 24 * 3600
 CHUNK = 256 * 1024
@@ -52,7 +53,7 @@ LIFTABLE = frozenset({"user_restricted", "confirm_closed", "verification", "no_s
 
 
 class NotNow(Exception):
-    """The request cannot be done, and nothing was started: `no_device`, `not_allowed`, `need_adb`."""
+    """The request cannot be done, and nothing was started: `no_device`, `not_allowed`, `need_adb`, `not_installed`."""
 
     def __init__(self, code: str) -> None:
         super().__init__(code)
@@ -606,6 +607,43 @@ class Companion:
         await settings_db.delete_companion_answers(android_id)
         self._job = None
         return await self.check()
+
+    async def set_reply_access(self, on: bool) -> Literal["done", "open_on_phone"]:
+        """Gives the app access to notifications, or takes it back. A phone that refuses this over adb shows its own page for it."""
+        serial, android_id = self._phone()
+        if serial is None or android_id is None:
+            raise NotNow("no_device")
+        async with self._starting:
+            if self._job is not None and self._job.running:
+                raise NotNow("not_allowed")
+            facts = await self._look()
+            if facts is None:
+                raise NotNow("need_adb")
+            if not facts["installed"]:
+                raise NotNow("not_installed")
+            done = await self._allow_listener(serial, on)
+            # Some phones show the access as given and do not start the app's part. Giving it once more does.
+            if done and on and not await self._listens():
+                await self._allow_listener(serial, False)
+                done = await self._allow_listener(serial, True) and await self._listens()
+            if not done:
+                await self._adb.shell("am start -a android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS", serial=serial)
+            await self._tell()
+            return "done" if done else "open_on_phone"
+
+    async def _allow_listener(self, serial: str, on: bool) -> bool:
+        listener = shlex.quote(f"{self._app}/com.opendex.phone.reply.ReplyListener")
+        await self._adb.shell(f"cmd notification {'allow' if on else 'disallow'}_listener {listener} 2>&1; true", serial=serial)
+        facts = await self._look()
+        return bool(facts and facts.get("reply_access")) == on
+
+    async def _listens(self) -> bool:
+        until = time.monotonic() + LISTENER_TIMEOUT_S
+        while not (await self._ask_app("state")).get("reply_ready"):
+            if time.monotonic() > until:
+                return False
+            await asyncio.sleep(0.5)
+        return True
 
     async def update_asked(self, phone: str) -> Job:
         """ "Update" pressed on the phone. Installing needs adb, and adb needs this very phone."""

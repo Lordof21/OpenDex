@@ -10,12 +10,21 @@ from pydantic import BaseModel
 from app.api.deps import ApiProblem, AppContextDep
 from app.device.companion import NotNow
 from app.device.remote_client import RemoteError
-from app.schemas.companion import CompanionAction, CompanionAnswer, CompanionJob, CompanionStatus, PhoneNumber, QrCode
+from app.schemas.companion import (
+    CompanionAction,
+    CompanionAnswer,
+    CompanionJob,
+    CompanionStatus,
+    PhoneNumber,
+    QrCode,
+    ReplyAccess,
+)
 
 router = APIRouter(prefix="/companion", tags=["companion"])
 
 _WORDS = {
     "no_device": "Cihaz bağlı değil.",
+    "not_installed": "Telefon uygulaması kurulu değil.",
     "not_allowed": "Bu işlem şu an yapılamaz.",
     "need_adb": "Güncellemek için telefonu USB ile bağlayın.",
     "remote_off": "Kumanda süreci çalışmıyor.",
@@ -48,6 +57,10 @@ class QrAnswerRequest(BaseModel):
 
 class PhoneRequest(BaseModel):
     phone: str = PhoneNumber
+
+
+class ReplyAccessRequest(BaseModel):
+    on: bool
 
 
 class PermissionRequest(PhoneRequest):
@@ -106,6 +119,13 @@ async def permission(ctx: AppContextDep, body: PermissionRequest) -> None:
     """Whether the phone may act on this PC. Counts at once, also for a button that it holds down."""
     with _answered():
         await ctx.remote_client.call("permission", phone=body.phone, on=body.on)
+
+
+@router.put("/reply-access", response_model=ReplyAccess)
+async def reply_access(ctx: AppContextDep, body: ReplyAccessRequest):
+    """Whether the app may answer notifications. Android calls this notification access, and it covers all of them."""
+    with _answered():
+        return ReplyAccess(result=await ctx.companion.set_reply_access(body.on))
 
 
 @router.post("/cut", status_code=204)

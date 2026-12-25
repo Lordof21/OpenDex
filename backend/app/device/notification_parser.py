@@ -112,6 +112,8 @@ class RawNotification:
     silent: bool = False                   # daemon only: its channel makes no sound
     dnd: bool = False                      # daemon only: held back by Do Not Disturb
     progress: dict[str, Any] | None = None  # daemon only
+    reply: dict[str, Any] | None = None    # daemon only: how it is answered in writing (NotificationEvents.replyInfo)
+    chat: str = ""                         # daemon only: the name of the chat it belongs to
     web_url: str | None = None             # daemon only: the https page the tap intent stands for (chosen and verified on the phone)
 
 
@@ -232,8 +234,11 @@ def _build_item(raw: RawNotification, now_ts: float) -> tuple[RichNotificationIt
         raw_title = _clean_str(action_title)
         if not raw_title or raw_title.startswith("String [") or raw_title.startswith("SpannableString ["):
             continue
-        if any(w in raw_title.lower() for w in ("yanıtla", "reply", "cevap", "respond")):
-            continue  # Remove unusable reply action
+        if raw.reply is not None:
+            if index == raw.reply["index"]:
+                continue        # the interface has a field for it
+        elif any(w in raw_title.lower() for w in ("yanıtla", "reply", "cevap", "respond")):
+            continue            # without its field it would do nothing
         actions.append(NotificationAction(action_id=index, title=raw_title[:30], action_type="button"))
 
     nid = hashlib.md5(f"{pkg}:{raw.android_key}".encode("utf-8")).hexdigest()[:12]
@@ -272,6 +277,10 @@ def _build_item(raw: RawNotification, now_ts: float) -> tuple[RichNotificationIt
         progress=raw.progress,
         otp=None if is_ongoing else find_otp(title, body_text),
         web_url=None if is_ongoing or raw.ringing in ("call", "alarm") else raw.web_url,
+        can_reply=raw.reply is not None,
+        reply_hint=raw.reply["label"] if raw.reply else "",
+        reply_choices=raw.reply["choices"] if raw.reply else [],
+        conversation=raw.shortcut or raw.chat,
     )
     return item, bool(raw.flags & (_FLAG_GROUP_SUMMARY | _FLAG_AUTOGROUP_SUMMARY))
 
@@ -303,6 +312,13 @@ def _progress(d: dict[str, Any]) -> dict[str, Any] | None:
         return None
     total = max(0, total)
     return {"value": min(max(0, value), total), "max": total, "indeterminate": indeterminate}
+
+
+def _reply(value: Any) -> dict[str, Any] | None:
+    if not isinstance(value, dict) or not isinstance(value.get("index"), int):
+        return None
+    choices = [choice for choice in value.get("choices") or [] if isinstance(choice, str) and choice]
+    return {"index": value["index"], "label": _str(value.get("label")), "choices": choices[:3]}
 
 
 def raw_from_daemon(d: dict[str, Any]) -> RawNotification | None:
@@ -337,6 +353,8 @@ def raw_from_daemon(d: dict[str, Any]) -> RawNotification | None:
         silent=d.get("silent") is True,
         dnd=d.get("dnd") is True,
         progress=_progress(d),
+        reply=_reply(d.get("reply")),
+        chat=_str(d.get("chat")),
         web_url=clean_https_url(d.get("web_url")),
     )
 

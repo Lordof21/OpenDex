@@ -65,6 +65,26 @@ async def call(android_key: str, action: str) -> dict[str, Any]:
     return {k: v for k, v in resp.items() if k not in ("type", "req_id")}
 
 
+# After these nobody knows whether the text went out: the way broke between the request and its result.
+_UNCLEAR = frozenset({"timeout", "door_error", "unknown"})
+
+
+async def reply(android_key: str, chat_id: str, chat: str, text: str, number: str) -> str | None:
+    """Has OpenDeX's app on the phone answer `android_key` with `text`. None once the messaging app has it; otherwise why not,
+    or "unknown", after which it must not be asked again.
+
+    Daemon only, like `launch`. The app takes `number` once: the same one again brings the first result, not a second message."""
+    daemon = daemon_registry.live("companion_call")
+    if daemon is None:
+        return "daemon_not_connected"
+    answer = await daemon.companion_call(
+        "reply", {"key": android_key, "chat_id": chat_id, "chat": chat, "text": text, "number": number})
+    if answer.get("ok"):
+        return None
+    code = answer.get("code") or "send_failed"
+    return "unknown" if code in _UNCLEAR else code
+
+
 async def clear(adb: Any, serial: str, android_key: str, package: str, *, timeout_s: float = 5.0) -> str:
     """Removes one notification from the phone's shade (status bar + NotificationManager)."""
     return await _run(adb, serial, "clear", _encode_key(android_key), package or "", timeout_s=timeout_s)

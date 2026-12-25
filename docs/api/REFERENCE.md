@@ -2,7 +2,7 @@
 
 # API reference
 
-All 173 operations of the public OpenAPI document ([`openapi.json`](openapi.json), OpenAPI 3.1.0), grouped by tag. Conventions that apply to every operation — authentication, the Origin/Host guard, limits, error shapes — are in [API.md](../API.md); the WebSocket channels and the event types are there too.
+All 174 operations of the public OpenAPI document ([`openapi.json`](openapi.json), OpenAPI 3.1.0), grouped by tag. Conventions that apply to every operation — authentication, the Origin/Host guard, limits, error shapes — are in [API.md](../API.md); the WebSocket channels and the event types are there too.
 
 Paths are relative to `http://127.0.0.1:8710/api/v1` (every operation is also served under `/api`, unversioned). **Auth** `token` = needs the API token; **Device** = answers `409` while no phone is bound.
 
@@ -18,7 +18,7 @@ Paths are relative to `http://127.0.0.1:8710/api/v1` (every operation is also se
 | [audio](#audio) | 8 |
 | [clipboard](#clipboard) | 6 |
 | [links](#links) | 5 |
-| [companion](#companion) | 10 |
+| [companion](#companion) | 11 |
 | [input](#input) | 5 |
 | [notifications](#notifications) | 11 |
 | [diagnostics](#diagnostics) | 6 |
@@ -1516,6 +1516,7 @@ OpenDeX's own, optional phone app: whether it is installed and fits, installing 
 | `POST` | `/companion/qr` | A new QR code for a phone without adb. The phone that reads it shows up as `pairing` in the status. | token |  |
 | `POST` | `/companion/qr/answer` | Pairs the waiting phone, or ends the code and turns the phone away. | token |  |
 | `PUT` | `/companion/permission` | Whether the phone may act on this PC. Counts at once, also for a button that it holds down. | token |  |
+| `PUT` | `/companion/reply-access` | Whether the app may answer notifications. Android calls this notification access, and it covers all of them. | token |  |
 | `POST` | `/companion/cut` | Ends the phone's connection; it comes back when the user asks for it there. | token |  |
 | `POST` | `/companion/update-asked` | "Update" was pressed on the phone; the remote control process passes it on. `need_adb`: this phone is not c… | token |  |
 
@@ -1607,6 +1608,20 @@ Whether the phone may act on this PC. Counts at once, also for a button that it 
 | `on` | boolean | yes |  |
 
 **Responses:** `204` Successful Response · `422` Validation Error · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
+
+### `PUT /companion/reply-access`
+
+Whether the app may answer notifications. Android calls this notification access, and it covers all of them.
+
+*token required*
+
+**Request body** (JSON, `ReplyAccessRequest`)
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `on` | boolean | yes |  |
+
+**Responses:** `200` Successful Response · `422` Validation Error · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
 
 ### `POST /companion/cut`
 
@@ -1722,7 +1737,7 @@ The phone's notifications (list, act, dismiss, open) and media-session control.
 | `POST` | `/notifications/dismiss` | Dismisses an individual notification by ID on both PC and Android phone. | token |  |
 | `POST` | `/notifications/clear_all` | Clears all notifications. | token |  |
 | `POST` | `/notifications/open` | Handles notification click: - Deep Conversation Navigation: triggers native contentIntent via NotificationI… | token |  |
-| `POST` | `/notifications/reply` | Direct reply (RemoteInput) is not possible from the shell: a RemoteInput result must be delivered through t… | token |  |
+| `POST` | `/notifications/reply` | Answers a message notification in writing, through OpenDeX's app on the phone. A 409 names why nothing was… | token |  |
 | `POST` | `/notifications/refresh` | Forces an immediate full re-sync: the daemon listener's list, or `dumpsys notification` without it. | token | yes |
 | `POST` | `/notifications/action` | Invokes an individual notification action button (Media, Mark as read, etc.). | token | yes |
 | `POST` | `/notifications/call` | Answers or declines a call that is ringing on the phone, with the call notification's own button. | token | yes |
@@ -1784,9 +1799,7 @@ Handles notification click:
 
 ### `POST /notifications/reply`
 
-Direct reply (RemoteInput) is not possible from the shell: a RemoteInput result must be delivered through the
-posting app's own PendingIntent, which no shell-level API exposes. The UI offers a reply box only for items the
-backend marks `can_reply`; none are today. This route exists so the contract is explicit (501, not a 404).
+Answers a message notification in writing, through OpenDeX's app on the phone. A 409 names why nothing was sent.
 
 *token required*
 
@@ -1796,8 +1809,10 @@ backend marks `can_reply`; none are today. This route exists so the contract is 
 |---|---|---|---|
 | `id` | string (1–256 chars) | yes |  |
 | `message` | string (1–4000 chars) | yes |  |
+| `reply_id` | string (pattern) | yes | A new one for every text: the same one again sends nothing |
+| `conversation` | string (≤ 1000 chars) | yes | The notification's `conversation` when the user began to write |
 
-**Responses:** `501` Successful Response · `422` Validation Error · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
+**Responses:** `200` Successful Response · `422` Validation Error · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
 
 ### `POST /notifications/refresh`
 

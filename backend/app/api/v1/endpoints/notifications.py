@@ -174,14 +174,46 @@ async def open_notification_target(body: OpenNotificationRequest, ctx: AppContex
 class ReplyRequest(BaseModel):
     id: str = Field(min_length=1, max_length=256)
     message: str = Field(min_length=1, max_length=4000)
+    reply_id: str = Field(pattern=r"^[0-9a-f]{32}$", description="A new one for every text: the same one again sends nothing")
+    conversation: str = Field(max_length=1000, description="The notification's `conversation` when the user began to write")
 
 
-@router.post("/notifications/reply", status_code=501)
+class ReplyResult(BaseModel):
+    result: Literal["sent", "handed", "unknown"] = Field(
+        description="`sent`: the messaging app showed it. `handed`: it has the text. `unknown`: the result was lost, do not repeat it")
+
+
+_REPLY_PROBLEMS = {
+    "notification_not_found": "Bu bildirim artık yok.",
+    "not_repliable": "Bu bildirime yazılı yanıt verilemiyor.",
+    "no_reply_action": "Bu bildirime yazılı yanıt verilemiyor.",
+    "conversation_changed": "Bu bildirim artık başka bir sohbete ait.",
+    "phone_locked": "Bu uygulama yanıt için telefonun kilidinin açılmasını istiyor.",
+    "withdrawn": "Mesaj uygulaması bu bildirimi geri çekti.",
+    "daemon_not_connected": "Telefon bağlı değil.",
+    "not_installed": "Yanıt için OpenDeX'in telefon uygulaması gerekir.",
+    "reply_off": "Bildirimlere yanıt verme kapalı.",
+    "listener_not_connected": "Telefon bildirim erişimini henüz başlatmadı.",
+    "send_failed": "Yanıt gönderilemedi.",
+}
+
+
+@router.post("/notifications/reply", response_model=ReplyResult)
 async def reply_to_notification(body: ReplyRequest, ctx: AppContextDep):
-    """Direct reply (RemoteInput) is not possible from the shell: a RemoteInput result must be delivered through the
-    posting app's own PendingIntent, which no shell-level API exposes. The UI offers a reply box only for items the
-    backend marks `can_reply`; none are today. This route exists so the contract is explicit (501, not a 404)."""
-    raise ApiProblem(501, "reply_unsupported", "Bildirime buradan yanıt verilemiyor; telefondan yanıtlayın.")
+    """Answers a message notification in writing, through OpenDeX's app on the phone. A 409 names why nothing was sent."""
+    item = ctx.notifications.get_notification(body.id)
+    if item is None:
+        problem = "notification_not_found"
+    elif not item.can_reply:
+        problem = "not_repliable"
+    elif item.conversation != body.conversation:
+        problem = "conversation_changed"
+    else:
+        result = await ctx.notifications.reply(item, body.message, body.reply_id)
+        if result in ("sent", "handed", "unknown"):
+            return ReplyResult(result=result)
+        problem = result if result in _REPLY_PROBLEMS else "send_failed"
+    raise ApiProblem(409, problem, _REPLY_PROBLEMS[problem])
 
 
 @router.post("/notifications/refresh", dependencies=[RequireDevice])

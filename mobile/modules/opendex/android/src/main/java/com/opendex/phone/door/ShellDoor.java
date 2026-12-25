@@ -101,7 +101,7 @@ public final class ShellDoor extends ContentProvider {
     private JSONObject state(LinkCore link) throws JSONException, IOException {
         JSONArray pcs = new JSONArray();
         for (Pair pair : link.pairs()) pcs.put(new JSONObject().put("pc", pair.pc()).put("valid", pair.valid()));
-        return about(link).put("pairs", pcs);
+        return about(link).put("pairs", pcs).put("reply_ready", ReplyListener.ready(context()));
     }
 
     /**

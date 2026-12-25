@@ -75,6 +75,10 @@ class RichNotificationItem:
     # The web page the notification stands for (an https address the posting app opens itself — chosen on the phone, see
     # WebLinks.java; rebuilt by web_address.clean_https_url here). Lets the PC open it in its own browser.
     web_url: str | None = None
+    can_reply: bool = False               # it can be answered in writing, through OpenDeX's app on the phone
+    reply_hint: str = ""                  # what the messaging app writes into its empty field
+    reply_choices: list[str] = field(default_factory=list)  # its ready answers, three at most
+    conversation: str = ""                # which chat it belongs to now: the chat's number there, else its name
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -104,4 +108,8 @@ class RichNotificationItem:
             "progress": self.progress,
             "otp": self.otp,
             "web_url": self.web_url,
+            "can_reply": self.can_reply,
+            "reply_hint": self.reply_hint,
+            "reply_choices": self.reply_choices,
+            "conversation": self.conversation,
         }
