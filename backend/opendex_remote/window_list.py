@@ -10,6 +10,7 @@ from .windows import MOST, Window, context_of, is_protected
 if TYPE_CHECKING:
     from .devret import Devret
     from .line_tcp import Channel
+    from .store import Phone
     from .windows import Windows
 
 LOOK_S = 0.5                           # between two looks while the phone shows the list
@@ -17,10 +18,10 @@ SCREEN = "screen"
 
 
 class WindowList:
-    def __init__(self, windows: Windows, devret: Devret, phone: str, channel: Channel) -> None:
+    def __init__(self, windows: Windows, devret: Devret, phone: Phone, channel: Channel) -> None:
         self._windows = windows
         self._devret = devret
-        self._phone = phone                    # its ANDROID_ID
+        self._phone = phone                    # itself: which phone it is may come later
         self._channel = channel
         self._telling = asyncio.Lock()
         self._told: list[Window] | None = None
@@ -29,7 +30,7 @@ class WindowList:
 
     async def show(self, width: int) -> None:
         """The whole list, then a picture of each window, from the front to the back: `width` pixels
-        wide, or with 0 the icon alone."""
+        wide, or with 0 none. The icon comes too, once."""
         async with self._telling:
             windows = await self._windows.look()
             await self._tell(windows)
@@ -37,7 +38,7 @@ class WindowList:
             picture = await self._windows.still(window, width) if width else None
             if picture is not None:
                 self._channel.picture(f"win:{window.id if window else SCREEN}", picture, "jpeg")
-            elif window is not None and window.id not in self._icons:
+            if window is not None and window.id not in self._icons:
                 self._icons.add(window.id)
                 icon = await self._windows.icon(window)
                 if icon is not None:
@@ -84,7 +85,7 @@ class WindowList:
         ours = [window for window in windows if window.is_opendex]
         if not ours:
             return {}
-        apps = await self._devret.names(self._phone)
+        apps = await self._devret.names(self._phone.android_id)
         titles = [window.title for window in ours]
         return {window.id: apps[window.title] for window in ours
                 if window.title in apps and titles.count(window.title) == 1}

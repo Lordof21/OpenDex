@@ -20,6 +20,8 @@ PROTO = 1
 PROTO_MIN = 1
 TCP_PORTS = (28120, 28121, 28122)
 UDP_PORT = 28120
+PHONE_UDP_PORTS = (28120, 28121, 28122)
+TUNNEL_PORTS = (28130, 28131, 28132)   # on this PC only: where adb finds a phone behind its app
 ALPN = "opendex-phone"
 SERVICE = "_opendex-phone._udp"
 
@@ -28,6 +30,7 @@ GREETING_JSON_LIMIT = 2_048
 VIDEO_LIMIT = 4 * 1024 * 1024
 IMAGE_LIMIT = 256 * 1024
 FILE_LIMIT = 128 * 1024
+TUNNEL_LIMIT = 64 * 1024
 
 GREETING_MS = 3_000
 REPLY_MS = 5_000
@@ -36,6 +39,8 @@ PING_MS = 1_000
 SILENCE_MS = 3_000
 BEAT_MS = 100
 BEAT_LOST_MS = 300
+TUNNEL_BEAT_MS = 2_000
+TUNNEL_LOST_MS = 7_000
 PAIRING_S = 60
 VOLUME_PER_S = 20
 
@@ -44,6 +49,7 @@ Rect = tuple[int, int, int, int]      # left, top, right, bottom
 JSON, MOTION, TOUCH, CURSOR, BEAT = 0x01, 0x02, 0x03, 0x04, 0x05
 VIDEO_CONFIG, VIDEO_FRAME, IMAGE = 0x10, 0x11, 0x12
 FILE_CHUNK, FILE_END = 0x20, 0x21
+TUNNEL = 0x30
 
 CODES = frozenset((
     "bad_frame", "bad_message",
@@ -81,11 +87,13 @@ _SIZES = {
     MOTION: (20, 20), TOUCH: (16, 80), CURSOR: (10, 10), BEAT: (4, 4),
     VIDEO_CONFIG: (10, 1_024), VIDEO_FRAME: (34, VIDEO_LIMIT), IMAGE: (4, IMAGE_LIMIT),
     FILE_CHUNK: (1, FILE_LIMIT), FILE_END: (32, 32),
+    TUNNEL: (1, TUNNEL_LIMIT),
 }
 _FROM_PHONE = {
     "control": (JSON, MOTION, TOUCH, BEAT),
     "video": (),
     "file": (FILE_CHUNK, FILE_END),
+    "adb": (TUNNEL, BEAT),
     "host": (JSON,),
     "pair": (JSON,),
 }
@@ -406,7 +414,13 @@ _ASKED: dict[str, dict[str, Field]] = {
     "pair.qr_answer": {**_RID, "accept": Field(_flag)},
     "unpair": {**_RID, **_PHONE},
     "permission": {**_RID, **_PHONE, "on": Field(_flag)},
+    "known": {**_RID, **_PHONE, "android_id": Field(_text(1, 64))},
     "cut": {**_RID, **_PHONE, "reason": Field(_one("cut", "replaced"))},
+    "near": {
+        **_RID, "android_id": Field(_text(1, 64)),
+        "addrs": Field(_list(_pattern(r"\d{1,3}(\.\d{1,3}){3}"), 0, 8)),
+    },
+    "tunnel": {**_RID, "android_id": Field(_text(1, 64)), "on": Field(_flag), "port": Field(_U16)},
     "pick": {
         **_RID,
         "android_id": Field(_text(1, 64)),

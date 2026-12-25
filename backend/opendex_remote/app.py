@@ -16,6 +16,7 @@ from .backend_client import Backend, start_opendex
 from .devret import Devret
 from .feel import Feel
 from .files import Files
+from .knock import Knocker
 from .line_iroh import IrohLine
 from .line_tcp import Channel, TcpLine
 from .live import Live
@@ -27,6 +28,7 @@ from .protocol import Problem
 from .qr import QrPairing
 from .session import Session
 from .tray import Shown
+from .tunnel import Tunnel
 from .windows import Windows
 
 if TYPE_CHECKING:
@@ -47,6 +49,7 @@ MOST_PHONES = 2
 STOP_S = 2
 LEAVE_S = 1.0                                  # for a window that has to go back to its place
 FAREWELL_S = 0.2
+HOST_FAREWELL_S = 0.8                          # OpenDeX has to reach the phone over adb first
 NEWS_S = 2.0                                   # ten pictures are one notice, not ten
 
 
@@ -88,6 +91,8 @@ class Remote:
         self._saying: asyncio.TimerHandle | None = None
         self._cable = TcpLine(self)
         self._wireless = IrohLine(self)
+        self.tunnel = Tunnel(self)
+        self.knocker = Knocker(self, self._wireless)
         self._nearby = Neighbourhood(self._network_changed)
         self.qr = QrPairing(self)
         self._sessions: dict[str, Session] = {}
@@ -95,6 +100,7 @@ class Remote:
         self.watchers: set[Callable[[], None]] = set()
         # Nothing is left to do: the last phone was unpaired, or Windows wants the process closed.
         self.over = asyncio.Event()
+        self.asleep = False                    # this PC goes to sleep, or is switched off
         self.bundled = bundled_version()       # an update of OpenDeX replaces this process too
 
     async def start(self) -> None:
@@ -119,7 +125,11 @@ class Remote:
 
     async def stop(self) -> None:
         """A button that a phone holds is released whatever happens; the rest has two seconds."""
+        self.asleep = True
+        self.changed()
         self._cable.stop()
+        self.knocker.stop()
+        self.tunnel.stop()
         self.power.stop()
         self.files.stop()
         self.feel.stop()
@@ -144,6 +154,9 @@ class Remote:
 
     # --- connections ---
 
+    def is_connected(self, phone: Phone) -> bool:
+        return phone.id in self._sessions
+
     def is_full(self, phone: Phone) -> bool:
         others = self._sessions.keys() - {phone.id}
         return len(others) >= MOST_PHONES
@@ -152,6 +165,9 @@ class Remote:
         """A phone that comes twice has lost its first connection before we noticed."""
         if hello["ch"] == "file":
             await self._serve_file(channel, phone, hello["file"])
+            return
+        if hello["ch"] == "adb":
+            await self.tunnel.serve(channel, phone)
             return
         if hello["ch"] == "video":
             await self._serve_video(channel, phone, hello["view"])
@@ -237,21 +253,33 @@ class Remote:
                 "line": session.line if session else None, "app": session.app if session else None,
                 "proto": session.proto if session else None,
                 "moved": session is not None and session.has_moved,
+                "tunnel": self.tunnel.port_of(phone), "tunnel_here": self.tunnel.is_here(phone),
             })
         return {
             "pc": self.store.pc, "version": __version__, "proto": protocol.PROTO,
             "proto_min": protocol.PROTO_MIN, "phones": phones, "pairing": self.qr.asked(),
+            "asleep": self.asleep,
         }
 
     async def pair(self, phone: Phone) -> None:
         await self.store.add(phone)
-        for old in self._sessions.keys() - {kept.id for kept in self.store.all()}:
-            self._sessions[old].close("cut")   # the same phone, with an app that is gone
+        self._close_replaced()
         self.over.clear()
         self.changed()
 
+    async def recognize(self, phone: Phone, android_id: str) -> None:
+        await self.store.recognize(phone, android_id)
+        self._close_replaced()
+        self.changed()
+        self._devret_changed()                 # "another phone" was this one
+
+    def _close_replaced(self) -> None:
+        for old in self._sessions.keys() - {kept.id for kept in self.store.all()}:
+            self._sessions[old].close("cut")   # the same phone, with an app that is gone
+
     async def unpair(self, phone: Phone) -> None:
         await self.store.remove(phone.id)
+        self.tunnel.close(phone)
         self.cut(phone, "cut")
         self.changed()
         self.rest()
@@ -269,6 +297,30 @@ class Remote:
         session = self._sessions.get(phone.id)
         if session is not None:
             session.close(reason)
+
+    async def set_tunnel(self, android_id: str, on: bool, adb_port: int) -> dict[str, Any] | None:
+        """A way for adb through the app. An app that is on the phone's screen hears of it here;
+        otherwise the backend tells it over the adb connection that it still has."""
+        phone = next((one for one in self.store.all() if one.android_id == android_id), None)
+        if phone is None:
+            raise Problem("unknown_phone")
+        if not on:
+            self.tunnel.close(phone)
+            return None
+        about = self.about()
+        if not about["addrs"]:
+            raise Problem("no_network")
+        try:
+            port = await self.tunnel.open(phone, adb_port)
+        except OSError:
+            raise Problem("busy") from None
+        session = self._sessions.get(phone.id)
+        if session is not None and not self.tunnel.is_here(phone):
+            session.tell_tunnel(adb_port, about["addrs"])
+        return {
+            "port": port, "pc": self.store.pc, "addrs": about["addrs"],
+            "told": session is not None, "here": self.tunnel.is_here(phone),
+        }
 
     def pick(
         self, android_id: str, accept: str, multiple: bool, end: Callable[[list[Path]], None],
@@ -321,11 +373,15 @@ class Remote:
 
     async def fall_asleep(self) -> None:
         """The phone says so instead of searching for a PC that does not answer."""
+        self.asleep = True
+        self.changed()
         for session in self._sessions.values():
             session.close("sleep")
-        await asyncio.sleep(FAREWELL_S)
+        await asyncio.sleep(HOST_FAREWELL_S if self.watchers else FAREWELL_S)
 
     def wake_up(self) -> None:
+        self.asleep = False
+        self.changed()
         self._network_changed()
 
     # --- what the phones are told ---

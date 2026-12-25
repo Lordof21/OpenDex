@@ -145,7 +145,7 @@ class FakeChain:
         self.is_open = True
         self.gives(is_key=True)
         width, height = source.rect[2] - source.rect[0], source.rect[3] - source.rect[1]
-        return Opened("h264", width, height, b"header", family or "mf")
+        return Opened("h264", width, height, b"header", family or "mf", self._chains.is_place)
 
     def gives(self, is_key: bool = False, data: bytes = b"picture") -> None:
         assert self.source is not None
@@ -180,6 +180,7 @@ class FakeChains:
     def __init__(self) -> None:
         self.all: list[FakeChain] = []
         self.refusal: str | None = None
+        self.is_place = False
 
     async def start(self) -> Any:
         chain = FakeChain(self)

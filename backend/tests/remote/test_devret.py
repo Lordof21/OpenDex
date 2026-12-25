@@ -141,6 +141,15 @@ async def test_another_phone_sees_nothing(
     assert (await looks(phone))["phone"] == "none"
 
 
+async def test_the_phones_own_screen_does_not_go_to_the_phone(
+    opendex: Desktop, phone: PhoneEnd,
+) -> None:
+    opendex.routes["/windows"] = [window(9, "com.opendex.screen_mirror", focused=True), window(1, CHAT)]
+    phone.tell("devret.list")
+    told = await phone.hears("devret")
+    assert [(app["package"], app["front"]) for app in told["items"]] == [(CHAT, True)]
+
+
 async def test_without_the_permission_no_app_is_named(pc: Pc, phone: PhoneEnd) -> None:
     await pc.remote.set_control(pc.store.all()[0], False)
     await phone.state(control="off")

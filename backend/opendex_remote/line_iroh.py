@@ -160,6 +160,7 @@ class IrohLine:
         self._tasks: set[asyncio.Task[Any]] = set()
         self.id = iroh.SecretKey.from_bytes(remote.store.secret).public().to_bytes().hex()
         self.port = 0
+        self.stranger = iroh.SecretKey.generate().public().to_bytes().hex()   # nobody's
 
     async def start(self) -> bool:
         """False when Windows gives no UDP port; phones on a cable do not need one."""
@@ -200,6 +201,17 @@ class IrohLine:
     async def network_changed(self) -> None:
         if self._endpoint is not None:
             await self._endpoint.network_change()
+
+    async def knock(self, endpoint: str, addresses: list[str], seconds: float) -> None:
+        """Calls the phone, which does not answer (knock.py). What matters is that it was called."""
+        if self._endpoint is None:
+            return
+        phone = iroh.EndpointId.from_bytes(bytes.fromhex(endpoint))
+        there = iroh.EndpointAddr(phone, None, addresses)
+        with contextlib.suppress(IrohError, TimeoutError):
+            async with asyncio.timeout(seconds):
+                connection = await self._endpoint.connect(there, protocol.ALPN.encode())
+                connection.close(0, b"")
 
     def _spawn(self, work: Any) -> None:
         task = asyncio.create_task(work)

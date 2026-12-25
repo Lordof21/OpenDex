@@ -95,6 +95,7 @@ async def test_pairing_opens_the_line(pc: Pc, backend: Backend) -> None:
     assert phone == {
         "phone": ONE, "android_id": "a1", "name": "Phone", "model": "M", "control": False,
         "connected": True, "line": "usb", "app": 1, "proto": 1, "moved": False,
+        "tunnel": None, "tunnel_here": False,
     }
 
 
@@ -255,6 +256,28 @@ async def test_a_permission_that_is_taken_away_counts_at_once(pc: Pc, backend: B
     assert len(pc.win.events) == 2
     await backend.data("permission", phone=ONE, on=True)
     assert (await phone.hears("state"))["control"] == "on"
+
+
+async def test_a_phone_paired_by_qr_code_is_recognized_later(
+    pc: Pc, backend: Backend, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    await backend.pair("2" * 16)                          # the same phone, an app that is gone
+    new = await pc.pair(ONE)
+    phone = pc.phone(new)
+    await phone.connect()
+
+    def full(*_args: Any) -> None:
+        raise OSError
+
+    with monkeypatch.context() as patch:
+        patch.setattr(store, "write_private", full)
+        assert (await backend.ask("known", phone=ONE, android_id="a1"))["code"] == "write_failed"
+    assert new.android_id == ""
+    await backend.data("known", phone=ONE, android_id="a1")
+    assert [(kept.id, kept.android_id) for kept in pc.store.all()] == [(ONE, "a1")]
+    assert pc.remote.status()["phones"][0]["connected"], "its line stays"
+    await backend.data("known", phone=ONE, android_id="b2")
+    assert new.android_id == "a1", "said once, it stays"
 
 
 async def test_a_permission_that_cannot_be_written_stays(

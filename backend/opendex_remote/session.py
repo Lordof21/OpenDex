@@ -95,7 +95,7 @@ class Session:
         self._devret: dict[str, Any] | None = None         # the list of apps that it has
         self._icons: set[str] = set()          # and the pictures
         self._listing = asyncio.Lock()
-        self._windows = WindowList(remote.windows, remote.devret, phone.android_id, channel)
+        self._windows = WindowList(remote.windows, remote.devret, phone, channel)
         self._showing: asyncio.Task[None] | None = None    # the list of windows, picture by picture
         self._following: asyncio.Task[None] | None = None  # and what changes in it
         self._state = self._collect()
@@ -540,6 +540,9 @@ class Session:
     def tell_power(self, act: str, left: int) -> None:
         if not self._closed:
             self._channel.tell("power.count", act=act, left=left)
+
+    def tell_tunnel(self, adb_port: int, addrs: list[str]) -> None:
+        self._channel.tell("tunnel", port=adb_port, addrs=addrs)
 
     def tell_file(self, number: str, end: str) -> None:
         """`end` is `done` or the name of what went wrong."""

@@ -33,6 +33,9 @@ NEWS = frozenset((
 ))
 UNLOCKED = frozenset(("app_lock_resolved", "app_lock_cancelled", "app_lock_timeout"))
 
+# OpenDeX's own windows, such as the one that shows the phone's screen: nothing that could be on the phone.
+OWN = "com.opendex."
+
 
 class Devret:
     """Belongs to the event loop. `tell` is called when a phone that looks at the list needs a new
@@ -110,7 +113,7 @@ class Devret:
         if self._phone != phone:
             return {"phone": "other" if self._phone else "none", "items": []}
         try:
-            windows = await self._backend.read("/windows")
+            windows = await self._apps()
         except Problem as problem:
             log.info("no list of windows: %s", problem.code)
             return None
@@ -127,6 +130,10 @@ class Devret:
             }
             for window in windows[:MOST]
         ]}
+
+    async def _apps(self) -> list[dict[str, Any]]:
+        windows = await self._backend.read("/windows")
+        return [window for window in windows if not window["package"].startswith(OWN)]
 
     async def names(self, phone: str) -> dict[str, str]:
         """The apps with a window here, by the names they have there; none that has two."""
@@ -157,7 +164,7 @@ class Devret:
         """Brings the app in front to the phone. Whoever locks the PC afterwards does so only when
         this returns."""
         self._check(phone)
-        front = _front(await self._backend.read("/windows"))
+        front = _front(await self._apps())
         if front is None:
             raise Problem("no_window")
         await self.move(phone, front["window_id"], "phone")

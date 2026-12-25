@@ -242,6 +242,7 @@ async def test_a_phone_that_talks_on_still_hears_the_farewell(pc: Pc) -> None:
         phone.motion(0, 1, 2, 5_000, 0)
         await asyncio.sleep(0.005)
     assert await phone.hears("bye") == {"t": "bye", "reason": "cut"}
+    await pc.until(lambda: len(pc.win.events) > 1)     # the button comes up beside the farewell
     assert [event[:2] for event in pc.win.events] == [("left", True), ("left", False)]
     phone.writer.close()
     await pc.until(lambda: not pc.remote._sessions)

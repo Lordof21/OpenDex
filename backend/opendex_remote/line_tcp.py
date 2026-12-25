@@ -121,7 +121,10 @@ class TcpLine:
             writer.close()
             return
         writer.transport.set_write_buffer_limits(0)            # `push` counts on it
-        writer.get_extra_info("socket").setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, SEND_BUFFER)
+        connection = writer.get_extra_info("socket")
+        connection.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, SEND_BUFFER)
+        # asyncio does this only for a socket that names its protocol; one accepted on Windows says 0.
+        connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         channel = Channel(reader, writer, writer.get_extra_info("sockname")[1])
         self._waiting += 1
         try:
@@ -158,7 +161,7 @@ async def greet(channel: Channel, remote: Remote) -> Caller:
     phone, key = None, None
     if kind == "host" and channel.endpoint is None:
         key = host_key() if hello["phone"] == protocol.HOST else None
-    elif kind in ("control", "file", "video"):
+    elif kind in ("control", "file", "video") or kind == "adb" and channel.endpoint is not None:
         phone = remote.store.find(hello["phone"])
         if phone and channel.endpoint in (None, phone.endpoint):
             key = phone.key

@@ -89,6 +89,17 @@ class Store:
 
         await self._change(with_it)
 
+    async def recognize(self, phone: Phone, android_id: str) -> None:
+        """Which phone it is, for a pairing by QR code, where only the app has spoken. Said once, it stays."""
+        if phone.android_id:
+            return
+        phone.android_id = android_id
+        try:
+            await self.add(phone)
+        except Problem:
+            phone.android_id = ""
+            raise
+
     async def remove(self, phone: str) -> None:
         await self._change(lambda phones: {k: v for k, v in phones.items() if k != phone})
 

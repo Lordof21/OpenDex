@@ -50,6 +50,7 @@ class HostChannel:
         self._channel = channel
         self._pairings: dict[str, Pairing] = {}
         self._told: dict[str, Any] | None = None
+        self._seen: set[str] = set()           # the phones whose place it told
         self._works: dict[str, Callable[[dict[str, Any]], Awaitable[dict[str, Any] | None]]] = {
             "status": self._status,
             "watch": self._watch,
@@ -59,8 +60,11 @@ class HostChannel:
             "pair.qr_answer": self._qr_answer,
             "unpair": self._unpair,
             "permission": self._permission,
+            "known": self._known,
             "cut": self._cut,
+            "near": self._near,
             "pick": self._pick,
+            "tunnel": self._tunnel,
         }
 
     async def run(self) -> None:
@@ -72,6 +76,8 @@ class HostChannel:
             log.info("the backend's connection ended: %s", problem.code)
         finally:
             self._remote.watchers.discard(self._tell_changes)
+            for android_id in self._seen:
+                self._remote.knocker.tell(android_id, ())
             self._channel.close()
 
     async def _answer(self, message: dict[str, Any]) -> None:
@@ -133,7 +139,9 @@ class HostChannel:
         await self._remote.open_wireless()
         if not self._remote.about()["addrs"]:
             raise Problem("no_network")
-        return {"url": self._remote.qr.open(), "seconds": CODE_S}
+        url = self._remote.qr.open()
+        self._remote.knocker.begin()
+        return {"url": url, "seconds": CODE_S}
 
     async def _qr_answer(self, asked: dict[str, Any]) -> None:
         """Also closes the window: with `accept` false nothing is open any more."""
@@ -147,8 +155,19 @@ class HostChannel:
     async def _permission(self, asked: dict[str, Any]) -> None:
         await self._remote.set_control(self._phone(asked), asked["on"])
 
+    async def _known(self, asked: dict[str, Any]) -> None:
+        """A phone that was paired by QR code has only now been seen over adb."""
+        await self._remote.recognize(self._phone(asked), asked["android_id"])
+
     async def _cut(self, asked: dict[str, Any]) -> None:
         self._remote.cut(self._phone(asked), asked["reason"])
+
+    async def _near(self, asked: dict[str, Any]) -> None:
+        self._seen.add(asked["android_id"])
+        self._remote.knocker.tell(asked["android_id"], tuple(asked["addrs"]))
+
+    async def _tunnel(self, asked: dict[str, Any]) -> dict[str, Any] | None:
+        return await self._remote.set_tunnel(asked["android_id"], asked["on"], asked["port"])
 
     async def _pick(self, asked: dict[str, Any]) -> dict[str, Any]:
         """The files follow as `pick.result` on this connection, which the backend keeps open."""
