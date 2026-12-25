@@ -26,9 +26,9 @@ export function SettingsSheet({ open, onClose, onLanguage }: Props) {
       <Group>
         <Speed name="pointerSpeed" title="set.pointer_speed" />
         <Speed name="scrollSpeed" title="set.scroll_speed" />
+        <ScrollWay />
       </Group>
       <Group>
-        <Switch name="scrollNatural" title="set.natural" under="set.natural_how" />
         <Switch name="haptics" title="set.haptics" />
         <Choice name="sideStrip" title="set.strip" />
       </Group>
@@ -64,7 +64,7 @@ function Speed({ name, title }: { name: keyof typeof RANGE; title: Key }) {
     onChange={(value) => setSetting(name, value)} />;
 }
 
-type SwitchProps = { name: Of<boolean | null>; title: Key; under?: Key; needs?: Of<boolean> };
+type SwitchProps = { name: Of<boolean>; title: Key; under?: Key; needs?: Of<boolean> };
 
 /** `needs`: without that one it does nothing, so it cannot be pressed. */
 function Switch({ name, title, under, needs }: SwitchProps) {
@@ -78,6 +78,19 @@ function Choice<K extends keyof typeof CHOICES>({ name, title }: { name: K; titl
   const options = CHOICES[name].map((value) => ({ value: value as Settings[K], label: t(`${title}_${value}` as Key) }));
   return <Segment label={t(title)} value={pad[name] as Settings[K]} options={options}
     onChange={(value) => setSetting(name, value)} />;
+}
+
+/** Says what happens, not what it is called: a page that is at its end already looks frozen to whoever expects the other way. */
+function ScrollWay() {
+  const { scrollNatural } = usePadProps();
+  const way = scrollNatural ? 'phone' : 'wheel';
+  return (
+    <>
+      <Segment label={t('set.scroll_way')} value={way} onChange={(value) => setSetting('scrollNatural', value === 'phone')}
+        options={[{ value: 'phone', label: t('set.scroll_way_phone') }, { value: 'wheel', label: t('set.scroll_way_wheel') }]} />
+      <Txt role="second" tone="muted" accessibilityLiveRegion="polite" style={styles.way}>{t(`set.scroll_way_${way}_does`)}</Txt>
+    </>
+  );
 }
 
 function About() {
@@ -99,5 +112,6 @@ function About() {
 }
 
 const styles = StyleSheet.create({
+  way: { paddingBottom: size.space[1] },
   version: { textAlign: 'center', marginTop: size.space[2] },
 });

@@ -530,7 +530,7 @@ public class GestureMachineTest {
     }
 
     @Test
-    public void fourFingersSwipeSidewaysAndTap() {
+    public void fourFingersSwipeEveryWayAndTap() {
         four();
         move4(-8, 0);
         assertSaid("swipe 4 left");
@@ -542,13 +542,19 @@ public class GestureMachineTest {
         upAll();
         said.clear();
         four();
-        move4(0, 40);
+        move4(0, 8);
+        assertSaid("swipe 4 down");
         upAll();
-        assertSaid("end");
+        said.clear();
+        four();
+        move4(0, -8);
+        assertSaid("swipe 4 up");
+        upAll();
+        said.clear();
         four();
         upAll();
         assertSaid("tapFour", "end");
-        assertNames("swipe4_left", "swipe4_right", "tap4");
+        assertNames("swipe4_left", "swipe4_right", "swipe4_down", "swipe4_up", "tap4");
     }
 
     @Test

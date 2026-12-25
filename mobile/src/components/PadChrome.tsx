@@ -12,7 +12,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { send } from '../bridge';
 import { t, type Key } from '../i18n';
-import { useWindowSize } from '../lib/window';
+import { useLowerRoom, useWindowSize } from '../lib/window';
 import type { KeyName } from '../protocol';
 import { currentTip, endTips, useTips, type PadTip } from '../state/tips';
 import { colors, size } from '../theme';
@@ -45,7 +45,7 @@ const SCROLLS: readonly { key: KeyName; name: Key; icon: Icon }[] = [
  */
 export function useButtonAreas({ mirrored, reserved }: { mirrored: boolean; reserved: number }) {
   const { width, height } = useWindowSize();
-  const { bottom } = useSafeAreaInsets();
+  const bottom = useLowerRoom();
   const { x: dx, y: dy } = useDrift();
   return useMemo(() => {
     const x = (mirrored ? size.space[3] : width - size.space[3] - BUTTON) + dx;

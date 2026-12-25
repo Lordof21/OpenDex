@@ -3,12 +3,11 @@ import { StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, type SharedValue } from 'react-native-reanimated';
 import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 import { haptic } from '../bridge';
 import { t, type Key } from '../i18n';
 import { darkness, covered, page, useShaded } from '../lib/shade';
-import { useWindowSize } from '../lib/window';
+import { useLowerRoom, useWindowSize } from '../lib/window';
 import { useTab } from '../state/tab';
 import { noteGesture } from '../state/tips';
 import { pill, settle, size, useTheme } from '../theme';
@@ -61,7 +60,7 @@ export function TabBar<T extends string>({
   tabs, tab, compact, mirrored, dot, onChange, peek, onPeek,
 }: Props<T>) {
   const theme = useTheme(compact);
-  const { bottom } = useSafeAreaInsets();
+  const bottom = useLowerRoom();
   const { width: window, height: screen } = useWindowSize();
   const [isTouched, setTouched] = useState(false);   // the compact bar is open for a moment
   const isOpen = !compact || isTouched;

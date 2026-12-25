@@ -123,7 +123,8 @@ jest.mock('../src/native/ScreenViewNativeComponent', () => {
 });
 
 import App from '../src/App';
-import { contextButtons } from '../src/components/ContextStrip';
+import { contextButtons, GUTTER } from '../src/components/ContextStrip';
+import { onGlass } from '../src/lib/fit';
 import { TabBar } from '../src/components/TabBar';
 import { itemAt } from '../src/components/TabPeek';
 import { applyCaret, applyPower, useLink } from '../src/state/link';
@@ -183,13 +184,16 @@ test('the pill names the PC and shows with a full dot that it is there', async (
   expect(isFull()).toBe(true);
 });
 
-test("the pad scrolls the PC's way until the user chooses", async () => {
-  expect(screen.getByTestId('pad').props.scrollNatural).toBe(true);
+test('two fingers scroll as on a phone, whatever the PC has, until the user chooses', async () => {
   await connect({});
-  expect(screen.getByTestId('pad').props.scrollNatural).toBe(false);
-  await fireEvent.press(screen.getByText('Doğal kaydırma'));
   expect(screen.getByTestId('pad').props.scrollNatural).toBe(true);
-  expect(useSettings.getState().scrollNatural).toBe(true);
+  await fireEvent.press(screen.getByText('Desk'));
+  await fireEvent.press(screen.getByText('Ayarlar'));
+  expect(screen.getByText('Parmaklarını yukarı götürünce sayfanın aşağısı gelir')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('radio', { name: 'Tekerlek gibi' }));
+  expect(screen.getByTestId('pad', { includeHiddenElements: true }).props.scrollNatural).toBe(false);
+  expect(screen.getByText('Parmaklarını yukarı götürünce sayfanın başına gidilir')).toBeTruthy();
+  expect(useSettings.getState().scrollNatural).toBe(false);
 });
 
 test('a slider follows the finger and decides when it lifts', async () => {
@@ -955,6 +959,27 @@ test('the strip changes how the window is looked at, and what a finger is', asyn
   expect(mockNative.setMode).toHaveBeenLastCalledWith({ orientation: 'landscape' });
   await back();
   expect(mockNative.setMode).toHaveBeenCalledWith({ orientation: 'auto' });
+});
+
+test('the picture is enlarged on the phone with a button, and a touch on its size shows all of it', async () => {
+  await showWindows([WHOLE, NOTES]);
+  await openNotes(7);
+  await fireEvent(screen.getByTestId('live'), 'firstFrame', { nativeEvent: null });
+  const before = screen.getByTestId('live').props.glass;
+  await fireEvent.press(screen.getByRole('switch', { name: 'Büyüt' }));
+  expect(screen.getByTestId('live').props.glass).toBe(before + 1);
+  await fireEvent(screen.getByTestId('live'), 'padGesture', { nativeEvent: { name: 'glass_24' } });
+  expect(screen.getByRole('switch', { name: 'Büyüt' })).toBeChecked();
+  expect(screen.getByText('×2.4')).toBeTruthy();
+  await press('Görüntünün tamamını göster');
+  expect(screen.getByTestId('live').props.glass).toBe(before + 2);
+  await fireEvent(screen.getByTestId('live'), 'padGesture', { nativeEvent: { name: 'glass_10' } });
+  expect(screen.queryByText('×2.4')).toBeNull();
+});
+
+test('on a phone that lies nothing of the picture is under the buttons', () => {
+  const lying = { width: 889, height: 400 };
+  expect(onGlass(16 / 9, { x: 42, y: 0, width: lying.width - 42 - GUTTER, height: 400 }).height).toBe(400);   // and it is as large as before
 });
 
 test('the strip goes after a while and comes back when it is asked for', async () => {

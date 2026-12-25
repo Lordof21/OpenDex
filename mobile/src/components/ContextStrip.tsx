@@ -13,6 +13,7 @@ import Sliders from 'lucide-react-native/icons/sliders-horizontal';
 import Phone from 'lucide-react-native/icons/smartphone';
 import Recents from 'lucide-react-native/icons/square-stack';
 import Close from 'lucide-react-native/icons/x';
+import Enlarge from 'lucide-react-native/icons/zoom-in';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
@@ -21,7 +22,7 @@ import { t, type Key } from '../i18n';
 import type { Place } from '../lib/fit';
 import { useWindowSize } from '../lib/window';
 import type { PcWindow, StripAct } from '../protocol';
-import { setViewMode, useView } from '../state/view';
+import { pressGlass, setViewMode, useGlass, useView } from '../state/view';
 import { colors, size } from '../theme';
 import type { Icon } from '../ui/Button';
 import { Txt } from '../ui/Txt';
@@ -30,6 +31,8 @@ import { Txt } from '../ui/Txt';
 const STAY_MS = 3_000;
 const FIRST_MS = 8_000;
 const CELL = 64;
+/** What the buttons take at the side of a phone that lies. */
+export const GUTTER = 88;
 
 type ContextButton = { act: StripAct; name: Key; icon: Icon };
 
@@ -69,17 +72,19 @@ type Props = {
 export function ContextStrip({ area, corner, mirrored, onAdjust }: Props) {
   const window = useView((view) => view.window);
   const { mobile, input } = useView((view) => view.mode);
+  const isLarge = useGlass((glass) => glass.tenths > 10);
   const { isHidden, show, touch, release } = useHide();
   const { width, height } = useWindowSize();
   const isUpright = height > width;
 
   const edge = mirrored ? 'left' : 'right';
-  const side = (mirrored ? area.x : width - area.x - area.width) + size.space[2];
+  const beside = (mirrored ? area.x : width - area.x - area.width) + size.space[2];
+  const side = isUpright ? beside : beside - GUTTER;
   const bottom = height - area.y - area.height + size.space[2];
   // Beside the round buttons on a phone that stands, above them on one that lies.
   const place = isUpright
     ? { bottom, [edge]: side + corner.width, maxWidth: area.width - corner.width - 2 * size.space[2] }
-    : { bottom: bottom + corner.height, [edge]: side, maxHeight: area.height - corner.height - 2 * size.space[2] };
+    : { bottom: bottom + corner.height, [edge]: side, maxHeight: area.height - corner.height - 2 * size.space[2], maxWidth: GUTTER - size.space[2] };
   if (isHidden) {
     return (
       <Animated.View entering={FadeIn} style={[styles.place, place]}>
@@ -101,6 +106,7 @@ export function ContextStrip({ area, corner, mirrored, onAdjust }: Props) {
           <Cell icon={Phone} name="live.mobile" isOn={mobile} onPress={() => setViewMode({ mobile: !mobile })} />
         )}
         <Cell icon={Turn} name="live.turn" onPress={() => setMode({ orientation: isUpright ? 'landscape' : 'portrait' })} />
+        <Cell icon={Enlarge} name="live.enlarge" isOn={isLarge} onPress={pressGlass} />
         <Cell icon={Sliders} name="live.adjust" onPress={onAdjust} />
         {contextButtons(window?.context ?? 'other').map(({ act, name, icon }) => (
           <Cell key={act} icon={icon} name={name} onPress={() => send({ t: 'strip', act })} />

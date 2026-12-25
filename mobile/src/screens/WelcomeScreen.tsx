@@ -71,7 +71,7 @@ export function WelcomeScreen({ onLeave }: { onLeave?: () => void }) {
     case 'asking':
       return (
         <Page isCentred foot={<Button label={t('action.cancel')} onPress={stopPairing} />}>
-          {now.digits === null ? <Reaching /> : <Compare digits={now.digits} />}
+          {now.digits === null ? <Reaching /> : <Digits digits={now.digits} />}
         </Page>
       );
     case 'failed':
@@ -220,8 +220,8 @@ function Reaching() {
   );
 }
 
-/** The same four stand on the PC: whoever sees both knows that nobody is in between. */
-function Compare({ digits }: { digits: string }) {
+/** They are typed at the PC, which does not show them: so the PC takes this phone and no other that has read the code. */
+function Digits({ digits }: { digits: string }) {
   const theme = useTheme();
   return (
     <>
@@ -232,7 +232,7 @@ function Compare({ digits }: { digits: string }) {
           </View>
         ))}
       </View>
-      <Txt style={styles.middle}>{t('welcome.compare', { digits })}</Txt>
+      <Txt style={styles.middle}>{t('welcome.type')}</Txt>
     </>
   );
 }

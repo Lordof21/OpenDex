@@ -52,6 +52,7 @@ let known = { w: 0, h: 0 };
 /** From a card. A second touch while the first one opens is none. */
 export function showView(window: PcWindow, poster: Live['poster']): void {
   if (isLooking(useView.getState())) return;
+  useGlass.setState({ tenths: 10 });
   useView.setState({ ...NONE, window, mode: modeOf(window), poster, refused: null });
 }
 
@@ -119,6 +120,20 @@ export function closeView(refused: Reason | null = null): void {
   turn++;
   if (step === 'live' && opened) send({ t: 'view.close', view: opened.view });
   useView.setState({ ...NONE, refused });
+}
+
+// --- the picture on this glass ---
+
+/** `tenths`: 10 is all of it. `presses`: of the button. ScreenView.java enlarges, and says how far it is. */
+export const useGlass = create<{ tenths: number; presses: number }>(() => ({ tenths: 10, presses: 0 }));
+
+export const pressGlass = () => useGlass.setState(({ presses }) => ({ presses: presses + 1 }));
+
+/** True when this gesture of the picture only tells its size. */
+export function noteGlass(name: string): boolean {
+  const tenths = /^glass_(\d+)$/.exec(name)?.[1];
+  if (tenths) useGlass.setState({ tenths: Number(tenths) });
+  return tenths !== undefined;
 }
 
 // --- the lens ---

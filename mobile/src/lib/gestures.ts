@@ -46,11 +46,30 @@ export const PAD_GESTURES: readonly Gesture[] = [
     name: 'gesture.side4', does: 'gesture.side4_does', seen: ['swipe4_left', 'swipe4_right'],
     demo: slide(14, 0, ...FOUR),
   },
+  {
+    name: 'gesture.vertical4', does: 'gesture.vertical4_does', seen: ['swipe4_up', 'swipe4_down'],
+    demo: slide(0, 18, ...FOUR),
+  },
   { name: 'gesture.tap4', does: 'gesture.tap4_does', seen: ['tap4'], demo: tap(...FOUR) },
 ];
 
-/** On a live picture, as a mouse. */
+/** Over an OpenDeX window on the PC, large or small: there the fingers are the app's. */
+export const WINDOW_GESTURES: readonly Gesture[] = [
+  { name: 'gesture.scroll', does: 'gesture.window_scroll', seen: ['scroll'], demo: slide(0, 26, ...TWO) },
+  {
+    name: 'gesture.pinch', does: 'gesture.window_pinch', seen: ['pinch'],
+    demo: { fingers: [[[42, 58], [22, 78]], [[58, 42], [78, 22]]] },
+  },
+  { name: 'gesture.tap2', does: 'live.back', seen: ['tap2'], demo: tap(...TWO) },
+  { name: 'gesture.vertical4', does: 'gesture.window_vertical4', seen: ['swipe4_up', 'swipe4_down'], demo: slide(0, 18, ...FOUR) },
+];
+
+/** On a live picture. The second one only as a mouse. */
 export const VIEW_GESTURES: readonly Gesture[] = [
+  {
+    name: 'gesture.glass', does: 'gesture.glass_does', seen: ['glass'],
+    demo: { fingers: [[[14, 60], [14, 60]], [[52, 56], [38, 74]], [[66, 42], [82, 24]]] },
+  },
   {
     name: 'gesture.zoom', does: 'gesture.zoom_does', seen: ['zoom'],
     demo: { fingers: [[[42, 58], [22, 78]], [[58, 42], [78, 22]]] },

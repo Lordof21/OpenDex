@@ -1,7 +1,8 @@
 import Keyboard from 'lucide-react-native/icons/keyboard';
+import Whole from 'lucide-react-native/icons/minimize';
 import { useEffect, useState } from 'react';
 import {
-  ActivityIndicator, AppState, BackHandler, PixelRatio, StyleSheet, View, type LayoutChangeEvent,
+  ActivityIndicator, AppState, BackHandler, PixelRatio, Pressable, StyleSheet, View, type LayoutChangeEvent,
 } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { setMode } from '../bridge';
@@ -19,8 +20,10 @@ import { canControl, useLink } from '../state/link';
 import { usePadProps } from '../state/settings';
 import { useTab } from '../state/tab';
 import { noteGesture, noteShortcut } from '../state/tips';
-import { closeView, loseView, noteFrame, openView, resizeView, useView } from '../state/view';
+import { closeView, loseView, noteFrame, noteGlass, openView, pressGlass, resizeView, useGlass, useView } from '../state/view';
+import { t } from '../i18n';
 import { colors, size } from '../theme';
+import { Txt } from '../ui/Txt';
 import type { ScreenProps } from './PadScreen';
 
 /** The bars are on their way out while the PC is about to be asked; a phone that is being turned takes longer. */
@@ -44,6 +47,7 @@ export function LiveScreen({ isActive, reserved, area: { x: left, y: top, width,
   const step = useView((view) => view.step);
   const opened = useView((view) => view.opened);
   const input = useView((view) => view.mode.input);
+  const glass = useGlass((now) => now.presses);
   const hasFrame = useView((view) => view.hasFrame);
   const isThere = useLink(canControl);
   const pad = usePadProps();
@@ -53,8 +57,8 @@ export function LiveScreen({ isActive, reserved, area: { x: left, y: top, width,
   const { areas: [button], corner } = useButtonAreas({ mirrored, reserved });
   const mirror = useMirrorNote();
   const isBarOpen = useTab((tabs) => tabs.isBarOpen);
-  const { height: whole } = useWindowSize();
-  const above = { ...corner, bottom: whole - (button?.y ?? 0) + size.space[1] };
+  const whole = useWindowSize();
+  const above = { ...corner, bottom: whole.height - (button?.y ?? 0) + size.space[1] };
   const quick = useQuickAdjust({
     isUsable: isUsable && isActive && !keyboard.panel.open, isSpoken: false, corner: above, origin: { x: left, y: top },
   });
@@ -66,6 +70,8 @@ export function LiveScreen({ isActive, reserved, area: { x: left, y: top, width,
     else closeView(reasonOf({ code }));
   };
   const onGesture = (name: string) => {
+    if (noteGlass(name)) return;
+    if (name === 'glass') noteGesture('glass');
     if (name === 'pinch') noteGesture('zoom');
     keyboard.noteGesture(name);
     quick.noteGesture(name);
@@ -84,6 +90,7 @@ export function LiveScreen({ isActive, reserved, area: { x: left, y: top, width,
         view={step === 'live' ? opened?.view ?? 0 : 0}
         // Two fingers adjust only on a pad.
         input={quick.kind === null ? input : 'mouse'}
+        glass={glass}
         adjust={quick.adjust}
         onAdjust={quick.onAdjust}
         onLayout={onLayout}
@@ -110,10 +117,25 @@ export function LiveScreen({ isActive, reserved, area: { x: left, y: top, width,
           )}
         </>
       )}
+      {hasFrame && <GlassNote place={{ top: top + size.space[2], [mirrored ? 'right' : 'left']: size.space[2] + (mirrored ? whole.width - left - width : left) }} />}
       <QuickAdjust quick={quick} corner={above} mirrored={mirrored} />
       {mirror.isShown && <MirrorNote />}
       <KeyboardPanel {...keyboard.panel} />
     </View>
+  );
+}
+
+/** How large the picture is on this phone, while that is not its own size. A touch shows all of it again. */
+function GlassNote({ place }: { place: object }) {
+  const tenths = useGlass((now) => now.tenths);
+  if (tenths <= 10) return null;
+  return (
+    <Animated.View entering={FadeIn.duration(120)} style={[styles.note, place]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={t('live.whole')} onPress={pressGlass} style={styles.glass}>
+        <Whole size={18} color={colors.pad.muted} />
+        <Txt onPad role="second">{`×${(tenths / 10).toFixed(1)}`}</Txt>
+      </Pressable>
+    </Animated.View>
   );
 }
 
@@ -171,4 +193,9 @@ const styles = StyleSheet.create({
   ground: { backgroundColor: colors.pad.background },
   old: { backgroundColor: colors.pad.background, opacity: 0.6 },
   whole: { flex: 1 },
+  note: { position: 'absolute' },
+  glass: {
+    minHeight: size.row, flexDirection: 'row', alignItems: 'center', gap: size.space[1], paddingHorizontal: size.space[2],
+    borderRadius: size.row / 2, backgroundColor: colors.pad.card,
+  },
 });

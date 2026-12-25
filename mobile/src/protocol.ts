@@ -153,7 +153,7 @@ const SAID = {
   'power.count': { act: one('lock', 'sleep'), left: number(-1, 2 ** 31 - 1) },
   /** Not from the PC: the native side has stored a picture and names its file. */
   image: { slot: text(64), path: text(1_000) },
-  /** Not from the PC either: what both screens show while a phone is paired by QR code. */
+  /** Not from the PC either: what this phone shows, to be typed at the PC, while a phone is paired by QR code. */
   digits: { code: id(/^[0-9]{4}$/) },
   /** Nor this: whether the app lies over the phone's lock screen. */
   phone: { locked: flag },

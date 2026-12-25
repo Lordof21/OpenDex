@@ -44,6 +44,14 @@ final class PicturePlace {
         moveTo(glassX - x * width(), glassY - y * height());
     }
 
+    /** Around a place on the glass, and along by so many pixels: what is under the fingers stays under them. */
+    void drag(double ratio, double x, double y, double dx, double dy) {
+        double shareX = (x - dx - left) / width();
+        double shareY = (y - dy - top) / height();
+        scale = Math.max(1, Math.min(MOST, scale * ratio));
+        moveTo(x - shareX * width(), y - shareY * height());
+    }
+
     /** The pointer has moved to this share of the picture. */
     void follow(double x, double y) {
         if (isLens) {                          // also past the picture's border, where there is nothing to see

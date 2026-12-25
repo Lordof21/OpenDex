@@ -354,9 +354,13 @@ final class GestureMachine {
                 }
             }
             case FOUR -> {
-                double way = centreX - anchorX;
-                if (counted() == 4 && Math.abs(way) >= SWIPE_MM && Math.abs(way) > Math.abs(centreY - anchorY)) {
-                    swipe(4, way < 0 ? "left" : "right");
+                double dx4 = centreX - anchorX;
+                double dy4 = centreY - anchorY;
+                if (counted() < 4) return;
+                if (Math.abs(dx4) >= SWIPE_MM && Math.abs(dx4) > Math.abs(dy4)) {
+                    swipe(4, dx4 < 0 ? "left" : "right");
+                } else if (Math.abs(dy4) >= SWIPE_MM) {
+                    swipe(4, dy4 < 0 ? "up" : "down");
                 }
             }
             default -> { }

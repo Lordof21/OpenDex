@@ -343,7 +343,7 @@ public final class LinkCore implements PadInput.Out {
     }
 
     /**
-     * Pairs with the PC whose QR code this is. {@code digits} gets what both screens show, and {@code done} null or why
+     * Pairs with the PC whose QR code this is. {@code digits} gets what is typed at the PC, and {@code done} null or why
      * it did not come to a pairing; both on the link thread. A second call ends the first.
      */
     public void pairFromLink(String url, Consumer<String> digits, Consumer<String> done) {

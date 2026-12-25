@@ -10,15 +10,17 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { send } from '../bridge';
 import { useWork } from '../components/actions';
 import { AppIcon } from '../components/AppIcon';
+import { GUTTER } from '../components/ContextStrip';
 import { Poster } from '../components/Poster';
 import { PILL } from '../components/StatusPill';
 import { CORNER } from '../components/TabBar';
 import { t } from '../i18n';
-import { around } from '../lib/fit';
+import { around, type Place } from '../lib/fit';
 import { useWindowSize } from '../lib/window';
 import type { PcWindow } from '../protocol';
 import { canControl, useLink } from '../state/link';
 import { pickWindow, usePcStore } from '../state/pc';
+import { useSettings } from '../state/settings';
 import { useTab } from '../state/tab';
 import { isLooking, showView, useView } from '../state/view';
 import { colors, pill, settle, size, useTheme } from '../theme';
@@ -38,7 +40,7 @@ export function PcScreen({ isActive, reserved }: ScreenProps) {
   const isLive = useView(isLooking);
   const { top, bottom, left, right } = useSafeAreaInsets();
   const { width, height } = useWindowSize();
-  const area = { x: left, y: top, width: width - left - right, height: height - top - bottom };
+  const area = usePictureArea({ x: left, y: top, width: width - left - right, height: height - top - bottom });
   return (
     <View style={styles.screen}>
       <View importantForAccessibility={isLive ? 'no-hide-descendants' : 'auto'} style={styles.screen}>
@@ -48,6 +50,16 @@ export function PcScreen({ isActive, reserved }: ScreenProps) {
       <Poster area={area} />
     </View>
   );
+}
+
+/**
+ * On a phone that lies, the buttons get a strip of their own at the side of the hand, and nothing of the PC is under them. A PC's
+ * screen is no smaller for it: it does not fill the glass sideways anyway.
+ */
+function usePictureArea(glass: Place): Place {
+  const isLeft = useSettings((settings) => settings.sideStrip === 'left');
+  if (glass.height >= glass.width) return glass;
+  return { ...glass, x: glass.x + (isLeft ? GUTTER : 0), width: glass.width - GUTTER };
 }
 
 /** Pictures that stand still. Nothing is captured or encoded for them. */

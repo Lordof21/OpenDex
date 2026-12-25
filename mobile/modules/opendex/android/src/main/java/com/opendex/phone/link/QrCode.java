@@ -46,7 +46,7 @@ record QrCode(String name, String endpoint, List<String> addrs, byte[] code) {
         return Handshake.hex(Handshake.hmac(code, "pair|" + own + "|" + endpoint));
     }
 
-    /** The four digits that both screens show. */
+    /** The four digits that this phone shows and the person at the PC types. */
     String digits(String own) {
         int number = ByteBuffer.wrap(Handshake.hmac(code, "check|" + own + "|" + endpoint)).getInt();
         return String.format(Locale.ROOT, "%04d", Integer.remainderUnsigned(number, 10_000));

@@ -1,13 +1,12 @@
 import Storage from 'expo-sqlite/kv-store';
 import { create } from 'zustand';
-import { useLink } from './link';
 
 /** What the user chose; the only place that knows the limits and the beginning. Twelve in all, and no more. */
 export type Settings = {
   pointerSpeed: number;
   scrollSpeed: number;
-  /** null until the user chooses: then the pad scrolls the way the PC's own touchpad does. */
-  scrollNatural: boolean | null;
+  /** The page follows the fingers, as everywhere else on a phone; false: as a mouse wheel does. On the pad and on a live picture. */
+  scrollNatural: boolean;
   haptics: boolean;
   /** Where a single thumb scrolls. `left` also brings the buttons to that side. */
   sideStrip: 'off' | 'right' | 'left';
@@ -31,7 +30,7 @@ export const CHOICES = {
 export const START: Settings = {
   pointerSpeed: 1,
   scrollSpeed: 1,
-  scrollNatural: null,
+  scrollNatural: true,
   haptics: true,
   sideStrip: 'off',
   linear: false,
@@ -79,7 +78,5 @@ export function setSetting<K extends keyof Settings>(name: K, value: Settings[K]
 
 /** The settings as the native pad takes them. */
 export function usePadProps() {
-  const { scrollNatural, ...rest } = useSettings();
-  const pcs = useLink((link) => link.state?.scroll_natural);
-  return { ...rest, scrollNatural: scrollNatural ?? pcs ?? true };
+  return useSettings();
 }

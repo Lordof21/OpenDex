@@ -59,6 +59,11 @@ public final class ScreenViewManager extends PadManager<ScreenView>
     }
 
     @Override
+    public void setGlass(ScreenView view, int value) {
+        view.setGlass(value);
+    }
+
+    @Override
     public void setFollow(ScreenView view, boolean value) {
         view.setFollow(value);
     }

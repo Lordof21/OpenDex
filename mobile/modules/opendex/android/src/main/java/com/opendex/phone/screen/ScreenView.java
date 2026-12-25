@@ -1,5 +1,6 @@
 package com.opendex.phone.screen;
 
+import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Rect;
@@ -27,6 +28,9 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 public final class ScreenView extends ViewGroup implements SurfaceHolder.Callback, VideoPlayer.Listener {
     private static final double WHOLE = 65_535;
+    private static final double AT_ONCE = 2;    // what a press on the button enlarges by
+    private static final long GROW_MS = 200;
+    private static final float REST_DP = 14;
 
     final PadInput input;
     private final PadEvents events;
@@ -36,6 +40,11 @@ public final class ScreenView extends ViewGroup implements SurfaceHolder.Callbac
     private final PointerView pointer;
     private final PicturePlace place = new PicturePlace();
     private final TouchMapper fingers = new TouchMapper(place);
+    private final GlassGrip grip;
+    private final Haptics haptics;
+    @Nullable private ValueAnimator growing;
+    private int asked;                         // the last press on the button
+    private int told = 10;                     // tenths of the enlargement that the screen knows
     private final AtomicReference<Cursor> arrived = new AtomicReference<>();
     private final Runnable pointerMoved = this::pointerMoved;
 
@@ -62,7 +71,9 @@ public final class ScreenView extends ViewGroup implements SurfaceHolder.Callbac
                 return true;
             }
         };
-        input = new PadInput(getResources().getDisplayMetrics(), new Haptics(context), link, events);
+        haptics = new Haptics(context);
+        grip = new GlassGrip(REST_DP * getResources().getDisplayMetrics().density);
+        input = new PadInput(getResources().getDisplayMetrics(), haptics, link, events);
         picture = new SurfaceView(context);
         picture.setPivotX(0);
         picture.setPivotY(0);
@@ -99,6 +110,19 @@ public final class ScreenView extends ViewGroup implements SurfaceHolder.Callbac
         place.setLens(on);
         clip();
         arrange();
+    }
+
+    /** Another number than the last one: all of the picture when it is enlarged, else twice as large. */
+    void setGlass(int press) {
+        if (press == asked) return;
+        asked = press;
+        if (!place.isKnown()) return;
+        if (growing != null) growing.cancel();
+        double from = place.scale();
+        double to = from > 1.01 ? 1 : AT_ONCE;
+        growing = ValueAnimator.ofFloat(0, 1).setDuration(GROW_MS);
+        growing.addUpdateListener(now -> zoom(from * Math.pow(to / from, now.getAnimatedFraction()) / place.scale()));
+        growing.start();
     }
 
     void setUsable(boolean on) {
@@ -196,6 +220,10 @@ public final class ScreenView extends ViewGroup implements SurfaceHolder.Callbac
         picture.setTranslationX((float) place.left());
         picture.setTranslationY((float) place.top());
         drawPointer();
+        int tenths = isLens ? 10 : (int) Math.round(place.scale() * 10);
+        if (tenths == told) return;
+        told = tenths;
+        events.padGesture("glass_" + tenths);
     }
 
     private void zoom(double ratio) {
@@ -247,10 +275,43 @@ public final class ScreenView extends ViewGroup implements SurfaceHolder.Callbac
     public boolean onTouchEvent(MotionEvent event) {
         Fingers.claim(this, event);
         if (event.getActionMasked() == MotionEvent.ACTION_DOWN) isMirrored = Fingers.areFromAPc(event);
+        if (isGlass(event)) return true;
         if (isTouch && isMirrored) onMirrored(event);
         else if (isTouch) onFingers(event);
         else input.onMotion(event);
         return true;
+    }
+
+    /** Whether this event is about the picture on this phone, and not about what is in it. */
+    private boolean isGlass(MotionEvent event) {
+        int action = event.getActionMasked();
+        int index = event.getActionIndex();
+        boolean was = grip.isActive();
+        switch (action) {
+            case MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                if (action == MotionEvent.ACTION_DOWN) grip.forget();
+                if (isLens || !place.isKnown()) return false;
+                if (grip.down(event.getPointerId(index), event.getX(index), event.getY(index), event.getEventTime())) {
+                    input.cancel();            // what they have begun on the PC ends here
+                    cancelFingers();
+                    haptics.play("start");
+                    events.padGesture("glass");
+                }
+                return grip.isActive();
+            }
+            case MotionEvent.ACTION_MOVE -> {
+                for (int i = 0; i < event.getPointerCount(); i++) {
+                    grip.move(event.getPointerId(i), event.getX(i), event.getY(i));
+                }
+                grip.moved();
+                if (!was) return false;
+                place.drag(grip.ratio, grip.x, grip.y, grip.dx, grip.dy);
+                move();
+            }
+            case MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_UP -> grip.up(event.getPointerId(index));
+            default -> grip.forget();
+        }
+        return was;
     }
 
     /** See PadInput: the PC's own pointer must not come back to it. */
@@ -307,6 +368,7 @@ public final class ScreenView extends ViewGroup implements SurfaceHolder.Callbac
 
     @Override
     protected void onDetachedFromWindow() {
+        if (growing != null) growing.cancel();
         input.cancel();
         stop();
         view = 0;
