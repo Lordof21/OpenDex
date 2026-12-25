@@ -217,6 +217,17 @@ Source ids are 1 to 300 characters, window ids are `w` and 1 to 16 hex digits.
 * A `volume` whose `n` is below the last applied one is dropped.
 * While the phone is not connected, gestures, keys and text are not queued. A late click is worse than none.
 
+### Files
+
+1. The phone offers one file at a time: `file.offer`. Its number stays the same for as long as it takes, also after a day.
+2. `file.accept` names the first byte that is missing, or `file.state` says at once that it is `done` or why not.
+3. The phone opens the channel `file` with that number, sends the chunks from `offset` on and `0x21` at the end. The digest covers the whole file,
+   the part from last time included.
+4. `file.state` comes on `control`. After `hash_mismatch` the PC has thrown its part away, and the next offer starts at 0.
+
+A channel that ends without `0x21` is no failure: the part stays for three days. A text or a link goes the same way, at most 1 MB. It takes the
+permission to control this PC, but no open lock: files are stored behind it, a text or a link waits until the user opens it.
+
 ### State
 
 All fields come together every time. The phone finds the difference itself.

@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any
 from . import __version__, protocol
 from .announce import Neighbourhood
 from .backend_client import Backend, start_opendex
+from .files import Files
 from .line_iroh import IrohLine
 from .line_tcp import Channel, TcpLine
 from .pointer import InputThread
@@ -22,6 +23,7 @@ from .tray import Shown
 
 if TYPE_CHECKING:
     from .desk import Desk
+    from .files import Explorer
     from .power import Switch
     from .sources import Sources
     from .store import Phone, Store
@@ -33,6 +35,7 @@ log = logging.getLogger(__name__)
 MOST_PHONES = 2
 STOP_S = 2
 FAREWELL_S = 0.2
+NEWS_S = 2.0                                   # ten pictures are one notice, not ten
 
 
 def bundled_version() -> int:
@@ -51,6 +54,7 @@ def bundled_version() -> int:
 class Remote:
     def __init__(
         self, store: Store, win: WinInput, desk: Desk, tray: Tray, sources: Sources, switch: Switch,
+        explorer: Explorer,
     ) -> None:
         self.store = store
         self.win = win
@@ -60,6 +64,9 @@ class Remote:
         self.input = InputThread(win)
         self.tray = tray
         self.power = Power(switch, self._tell_power)
+        self.files = Files(explorer, win.allowed, self._has_arrived)
+        self._news: list[tuple[str, str]] = []           # what has arrived, until it is said
+        self._saying: asyncio.TimerHandle | None = None
         self._cable = TcpLine(self)
         self._wireless = IrohLine(self)
         self._nearby = Neighbourhood(self._network_changed)
@@ -94,6 +101,7 @@ class Remote:
         """A button that a phone holds is released whatever happens; the rest has two seconds."""
         self._cable.stop()
         self.power.stop()
+        self.files.stop()
         for session in self._sessions.values():
             session.close("shutdown")
         if self._running:
@@ -113,9 +121,13 @@ class Remote:
 
     async def serve(self, channel: Channel, phone: Phone, hello: dict[str, Any]) -> None:
         """A phone that comes twice has lost its first connection before we noticed."""
+        if hello["ch"] == "file":
+            await self._serve_file(channel, phone, hello["file"])
+            return
         before = self._sessions.get(phone.id)
         if before is not None:
             before.close("replaced")
+            self.files.drop(phone.id)          # it was coming over the old line
         self.backend.watch()
         if not self._sessions:
             self.sources.start()
@@ -131,10 +143,28 @@ class Remote:
             self._running.discard(task)
             if self._sessions.get(phone.id) is session:
                 del self._sessions[phone.id]
+                self.files.drop(phone.id)
                 self.changed()
                 if not self._sessions:
                     self.sources.stop()
                     await self.backend.rest()
+
+    async def _serve_file(self, channel: Channel, phone: Phone, number: str) -> None:
+        """Only for a file that this phone has offered and that nobody is sending yet."""
+        task = asyncio.current_task()
+        assert task is not None
+        self._running.add(task)
+        try:
+            if phone.id not in self._sessions or not self.files.expects(phone.id, number):
+                return
+            channel.tell("ready")
+            end = await self.files.receive(phone.id, channel)
+            session = self._sessions.get(phone.id)
+            if end is not None and session is not None:
+                session.tell_file(number, end)
+        finally:
+            self._running.discard(task)
+            channel.close()
 
     # --- what OpenDeX's backend may do ---
 
@@ -205,12 +235,25 @@ class Remote:
         try:
             if act == "open":
                 self.open_opendex()
+            elif act == "files":
+                await self.files.show()
             elif phone and act == "cut":
                 self.cut(phone, "cut")
             elif phone and act == "forbid":
                 await self.set_control(phone, False)
         except Problem as problem:
             log.warning("%s from the icon's menu: %s", act, problem.code)
+
+    def _has_arrived(self, kind: str, name: str) -> None:
+        self._news.append((kind, name))
+        if self._saying is not None:
+            self._saying.cancel()
+        self._saying = asyncio.get_running_loop().call_later(NEWS_S, self._say_news)
+
+    def _say_news(self) -> None:
+        names = [name for kind, name in self._news if kind == "file"]
+        self._news.clear()
+        self.tray.notify(names)
 
     async def fall_asleep(self) -> None:
         """The phone says so instead of searching for a PC that does not answer."""
@@ -257,5 +300,6 @@ class Remote:
             "front": "admin" if is_open and self.desk.front_is_higher() else "normal",
             "opendex": self.backend.state, "own_window": self.desk.over_opendex(),
             "scroll_natural": self.desk.scrolls_naturally(),
-            "bundled": self.bundled, "can_sleep": self.power.can_sleep, "wired": self._nearby.network.wired,
+            "bundled": self.bundled, "can_sleep": self.power.can_sleep,
+            "wired": self._nearby.network.wired,
         }

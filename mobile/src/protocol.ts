@@ -157,6 +157,8 @@ const SAID = {
   digits: { code: id(/^[0-9]{4}$/) },
   /** Nor this: whether the app lies over the phone's lock screen. */
   phone: { locked: flag },
+  /** Nor this: a file has come from the PC, and the app may not say so yet. */
+  arrived: {},
 } as const;
 
 type Said = { [K in keyof typeof SAID]: { t: K } & Clean<(typeof SAID)[K]> };

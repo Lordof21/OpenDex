@@ -75,6 +75,8 @@ jest.mock('../src/native/NativeOpenDex', () => ({
     haptic: jest.fn(),
     setVolumeTarget: (json: string) => mockNative.setVolumeTarget(json),
     onVolume: () => ({ remove: jest.fn() }),
+    onFiles: () => ({ remove: jest.fn() }),
+    outbox: jest.fn(),
     copy: (text: string) => mockNative.copy(text),
     onLink: () => ({ remove: jest.fn() }),
     onMessage: () => ({ remove: jest.fn() }),

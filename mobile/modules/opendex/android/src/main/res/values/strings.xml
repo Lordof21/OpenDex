@@ -1,6 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- What Android shows without starting the app. Everything else is in src/locales/. -->
+<!-- What Android shows without starting the screens. Everything else is in src/locales/. -->
 <resources>
     <string name="opendex_tile">OpenDeX Pad</string>
     <string name="opendex_tile_nobody">Not connected</string>
+    <string name="opendex_send">Send to PC</string>
+    <string name="opendex_sending">Sending to %1$s</string>
+    <string name="opendex_sent">Sent to %1$s</string>
+    <string name="opendex_queued">Waiting for %1$s. It goes as soon as OpenDeX is connected.</string>
+    <string name="opendex_phone_full">The phone has no room to keep it. Share it again while the PC is connected.</string>
+    <string name="opendex_nothing">This cannot be sent</string>
+    <string name="opendex_no_pc">Connect OpenDeX to a PC first</string>
+    <string name="opendex_open">Open OpenDeX</string>
+    <string name="opendex_other_pc">Another PC</string>
+    <string name="opendex_unnamed">Shared %1$s</string>
+    <string name="opendex_transfer">Sending to the PC</string>
+    <string name="opendex_files">Files from the PC</string>
+    <string name="opendex_arrived">From the PC</string>
+    <string name="opendex_cancel">Cancel</string>
+    <plurals name="opendex_count">
+        <item quantity="one">%1$d file</item>
+        <item quantity="other">%1$d files</item>
+    </plurals>
 </resources>

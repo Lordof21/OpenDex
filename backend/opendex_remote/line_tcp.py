@@ -139,7 +139,7 @@ async def greet(channel: Channel, remote: Remote) -> Caller:
     phone, key = None, None
     if kind == "host" and channel.endpoint is None:
         key = host_key() if hello["phone"] == protocol.HOST else None
-    elif kind == "control":
+    elif kind in ("control", "file"):
         phone = remote.store.find(hello["phone"])
         if phone and channel.endpoint in (None, phone.endpoint):
             key = phone.key

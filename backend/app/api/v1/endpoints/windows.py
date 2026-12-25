@@ -475,4 +475,6 @@ async def share_file(ctx: AppContextDep, body: ShareRequest):
         raise ApiProblem(409, "window_not_ready", "Pencere henüz hazır değil.")
     local = ctx.fs.local.canonical(body.path)
     result = await dropped_files.share(ctx.adb, serial, local, session.state.package, display)
+    if not result.ok:
+        spawn_background(ctx.companion.file_left(serial, result.phone_path), "companion-file-left")
     return ShareOutcome(**result.__dict__)

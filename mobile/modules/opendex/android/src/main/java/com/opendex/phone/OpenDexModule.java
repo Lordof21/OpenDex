@@ -17,6 +17,8 @@ import androidx.annotation.Nullable;
 import com.facebook.react.bridge.LifecycleEventListener;
 import com.facebook.react.bridge.Promise;
 import com.facebook.react.bridge.ReactApplicationContext;
+import com.opendex.phone.files.FileSender;
+import com.opendex.phone.files.TransferService;
 import com.opendex.phone.keys.VolumeKeys;
 import com.opendex.phone.link.LinkCore;
 import com.opendex.phone.link.Requests;
@@ -28,6 +30,7 @@ import com.opendex.phone.system.PadTileService;
 import com.opendex.phone.system.WindowModes;
 import com.opendex.phone.system.WindowTap;
 import java.io.IOException;
+import java.util.List;
 import java.util.Set;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -51,6 +54,8 @@ final class OpenDexModule extends NativeOpenDexSpec implements LifecycleEventLis
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final WindowModes modes;
     private final LinkCore link;
+    private final FileSender files;
+    private final FileSender.Watcher watcher = (items, busy) -> emitOnFiles(FileSender.json(items));
     private final Haptics haptics;
     private final VolumeKeys volume;
     @Nullable private WindowTap tap;
@@ -58,6 +63,7 @@ final class OpenDexModule extends NativeOpenDexSpec implements LifecycleEventLis
     OpenDexModule(ReactApplicationContext context) {
         super(context);
         link = LinkCore.get(context);
+        files = FileSender.get(context);
         haptics = new Haptics(context);
         modes = new WindowModes(
             context, locked -> onMessage(Wire.message("phone", "locked", locked).toString()));
@@ -69,11 +75,13 @@ final class OpenDexModule extends NativeOpenDexSpec implements LifecycleEventLis
         super.initialize();
         getReactApplicationContext().addLifecycleEventListener(this);
         link.addListener(this);
+        files.watch(watcher);
     }
 
     @Override
     public void invalidate() {
         link.removeListener(this);
+        files.unwatch(watcher);
         ui.post(() -> {
             modes.pause();
             listen(null);
@@ -207,6 +215,13 @@ final class OpenDexModule extends NativeOpenDexSpec implements LifecycleEventLis
         ui.post(() -> PadTileService.offer(getReactApplicationContext()));
     }
 
+    /** {@code retry} or {@code cancel}; {@code list} only asks for {@code onFiles}. */
+    @Override
+    public void outbox(String action, String id) {
+        if (action.equals("list")) files.watch(watcher);
+        else files.act(action, id);
+    }
+
     @Override
     public void haptic(String kind) {
         haptics.play(kind);
@@ -252,10 +267,13 @@ final class OpenDexModule extends NativeOpenDexSpec implements LifecycleEventLis
             modes.resume(activity);
         }
         link.setForeground(true);
+        files.resume();
     }
 
     @Override
     public void onHostPause() {
+        // A moment later Android would not allow it any more.
+        if (files.isSending()) TransferService.start(getReactApplicationContext(), List.of());
         modes.pause();
         link.setForeground(false);
     }

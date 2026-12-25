@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The colours of src/theme.ts, for the one screen that is not React Native. -->
+<resources>
+    <color name="opendex_card">#FCFCFC</color>
+    <color name="opendex_text">#121212</color>
+    <color name="opendex_muted">#55554F</color>
+
+    <style name="OpenDexShare" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:backgroundDimAmount">0.3</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>

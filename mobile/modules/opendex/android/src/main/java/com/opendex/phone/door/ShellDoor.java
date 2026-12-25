@@ -14,6 +14,8 @@ import android.os.Process;
 import android.util.Base64;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import com.opendex.phone.files.Arrivals;
+import com.opendex.phone.files.FileSender;
 import com.opendex.phone.link.LinkCore;
 import com.opendex.phone.link.PairStore.Pair;
 import com.opendex.phone.link.Wire;
@@ -57,6 +59,7 @@ public final class ShellDoor extends ContentProvider {
                 case "unpair" -> unpair(link, given);
                 case "state" -> state(link);
                 case "setting" -> setting(given);
+                case "arrived" -> arrived(given);
                 case "reply" -> reply(given);
                 default -> throw new Problem("bad_message");
             };
@@ -104,7 +107,13 @@ public final class ShellDoor extends ContentProvider {
         JSONArray pcs = new JSONArray();
         for (Pair pair : link.pairs()) pcs.put(new JSONObject().put("pc", pair.pc()).put("valid", pair.valid()));
         return about(link).put("pairs", pcs).put("front", link.isInFront())
-            .put("reply_ready", ReplyListener.ready(context()));
+            .put("sending", FileSender.get(context()).isSending()).put("reply_ready", ReplyListener.ready(context()));
+    }
+
+    /** {@code name, uri, mime} of a file that OpenDeX has put on this phone. */
+    private JSONObject arrived(JSONObject given) throws JSONException, Problem {
+        Arrivals.show(context(), given.getString("name"), given.getString("uri"), given.optString("mime"));
+        return new JSONObject();
     }
 
     /** {@code lock_screen}: whether the pad may open over it. Chosen on the PC, because the choice is about the PC. */

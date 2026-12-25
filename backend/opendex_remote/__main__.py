@@ -13,6 +13,7 @@ from typing import Any
 from . import __version__
 from .app import Remote
 from .desk import Desk
+from .explorer import WindowsExplorer
 from .power import WindowsSwitch
 from .sources import Sources
 from .store import Store
@@ -44,7 +45,8 @@ def main(until: Callable[[], Awaitable[object]] | None = None) -> int:
 async def _run(until: Callable[[], Awaitable[object]] | None) -> int:
     store = Store()
     store.load()
-    remote = Remote(store, WinInput(), Desk(), Tray(), Sources(), WindowsSwitch())
+    remote = Remote(
+        store, WinInput(), Desk(), Tray(), Sources(), WindowsSwitch(), WindowsExplorer())
     try:
         await remote.start()
     except OSError:

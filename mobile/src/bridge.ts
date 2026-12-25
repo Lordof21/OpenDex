@@ -1,5 +1,7 @@
+import { PermissionsAndroid } from 'react-native';
 import NativeOpenDex from './native/NativeOpenDex';
 import { parseLink, parseMessage, type LinkInfo, type Outgoing, type Request } from './protocol';
+import { applyFiles } from './state/files';
 import { applyCaret, applyLink, applyPower, applyState } from './state/link';
 import { applyKey, applySources } from './state/media';
 import { applyDigits } from './state/pairing';
@@ -29,7 +31,9 @@ export function startBridge(): () => void {
   // Listening first and reading second: whatever happens in between is heard twice instead of not at all.
   const subscriptions = [
     NativeOpenDex.onLink(onLink), NativeOpenDex.onMessage(onMessage), NativeOpenDex.onVolume(onVolume),
+    NativeOpenDex.onFiles(applyFiles),
   ];
+  NativeOpenDex.outbox('list', '');
   const { link, state, locked } = JSON.parse(NativeOpenDex.snapshot()) as Whole;
   applyLock(locked);
   onLink(JSON.stringify(link));
@@ -66,6 +70,10 @@ function onMessage(json: string): void {
       break;
     case 'phone':
       applyLock(message.locked);
+      break;
+    case 'arrived':
+      // The first file from the PC is the moment at which a notice makes sense. Android asks only once.
+      void PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS!);
       break;
     case 'digits':
       applyDigits(message.code);
@@ -112,6 +120,9 @@ export function setVolumeTarget(source: { id: string; level: number | null } | n
   const known = source !== null && source.level !== null;
   NativeOpenDex.setVolumeTarget(known ? JSON.stringify({ src: source.id, level: source.level }) : '');
 }
+
+export const retryFile = (id: string): void => NativeOpenDex.outbox('retry', id);
+export const cancelFile = (id: string): void => NativeOpenDex.outbox('cancel', id);
 
 export const copy = (text: string): void => NativeOpenDex.copy(text);
 

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="opendex_card">#191919</color>
+    <color name="opendex_text">#EDEDEB</color>
+    <color name="opendex_muted">#A9A9A5</color>
+</resources>

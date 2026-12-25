@@ -31,6 +31,9 @@ ENGLISH = {
     "remote_cut": "Disconnect",
     "remote_forbid": "Don't allow this phone",
     "remote_open": "Open OpenDeX",
+    "remote_file": "From the phone: {name}",
+    "remote_files": "{count} files from the phone",
+    "remote_text": "The text from the phone is on the clipboard",
 }
 
 STOP_S = 2.5
@@ -38,12 +41,13 @@ SLEEP_S = 1.0
 
 _DESTROY, _CLOSE, _ENDSESSION = 0x0002, 0x0010, 0x0016
 _CONTEXTMENU, _POWER, _NULL = 0x007B, 0x0218, 0x0000
-_ICON, _SHOW, _STOP, _HALO = 0x8001, 0x8002, 0x8003, 0x8004    # our own, from WM_APP on
+# Our own, from WM_APP on.
+_ICON, _SHOW, _STOP, _HALO, _NEWS = 0x8001, 0x8002, 0x8003, 0x8004, 0x8005
 _TIMER = 0x0113
-_SELECT, _KEYSELECT = 0x0400, 0x0401
+_SELECT, _KEYSELECT, _NEWS_CLICKED = 0x0400, 0x0401, 0x0405
 _SUSPEND, _RESUME = 0x0004, 0x0012
 _ADD, _MODIFY, _DELETE, _SETVERSION = 0, 1, 2, 4
-_MESSAGE, _PICTURE, _TIP, _SHOW_TIP = 0x01, 0x02, 0x04, 0x80
+_MESSAGE, _PICTURE, _TIP, _INFO, _SHOW_TIP = 0x01, 0x02, 0x04, 0x10, 0x80
 
 
 class Shown(NamedTuple):
@@ -98,6 +102,15 @@ def tip(phones: Sequence[Shown], texts: Texts) -> str:
     return texts["remote_connected"].replace("{name}", names)[:127]
 
 
+def news(files: Sequence[str], texts: Texts) -> str:
+    """What has come from the phone; without a file it was a text."""
+    if not files:
+        return texts["remote_text"]
+    if len(files) == 1:
+        return texts["remote_file"].replace("{name}", files[0])[:255]
+    return texts["remote_files"].replace("{count}", str(len(files)))
+
+
 class _IconData(ctypes.Structure):
     """NOTIFYICONDATAW"""
 
@@ -126,6 +139,7 @@ class Tray:
         self._declare()
         self._texts = Texts()
         self._phones: tuple[Shown, ...] = ()
+        self._news: tuple[str, ...] = ()       # the files in the last notice
         self._has_icon = False
         self._icon: int | None = None
         self._window: int | None = None
@@ -187,6 +201,11 @@ class Tray:
             self._phones = tuple(phones)
             self._post(_SHOW)
 
+    def notify(self, files: Sequence[str]) -> None:
+        """A notice of Windows about what has come. Nobody sits at the PC when no phone is there."""
+        self._news = tuple(files)
+        self._post(_NEWS)
+
     def halo(self) -> None:
         """From any thread: shows where the pointer is."""
         self._post(_HALO)
@@ -237,6 +256,11 @@ class Tray:
         if message == _ICON:
             if second & 0xFFFF in (_CONTEXTMENU, _SELECT, _KEYSELECT):
                 self._open_menu(window)
+            elif second & 0xFFFF == _NEWS_CLICKED and self._news:
+                asyncio.run_coroutine_threadsafe(self._remote.choose("files", ""), self._loop)
+        elif message == _NEWS:
+            if self._has_icon:
+                self._tell_shell(_MODIFY, news(self._news, self._texts))
         elif message == _SHOW:
             self._draw()
         elif message == _HALO:
@@ -283,11 +307,12 @@ class Tray:
             self._has_icon = True
             self._tell_shell(_SETVERSION)
 
-    def _tell_shell(self, act: int) -> bool:
+    def _tell_shell(self, act: int, info: str = "") -> bool:
         data = _IconData(
             size=ctypes.sizeof(_IconData), window=self._window, id=1,
-            flags=_MESSAGE | _PICTURE | _TIP | _SHOW_TIP, message=_ICON, icon=self._icon,
-            tip=tip(self._phones, self._texts), version=4,
+            flags=_MESSAGE | _PICTURE | _TIP | _SHOW_TIP | (_INFO if info else 0), message=_ICON,
+            icon=self._icon, tip=tip(self._phones, self._texts), info=info, info_title="OpenDeX",
+            version=4,
         )
         done = bool(self._shell32.Shell_NotifyIconW(act, ctypes.byref(data)))
         if not done:

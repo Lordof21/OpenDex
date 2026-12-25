@@ -168,9 +168,36 @@ class FakeSwitch:
         return True
 
 
+class FakeExplorer:
+    """Windows' own hands, and a folder for what has come."""
+
+    def __init__(self, folder: Path) -> None:
+        self.folder = folder
+        self.marked: list[str] = []
+        self.shown: list[str] = []
+        self.copied: list[str] = []
+        self.opened: list[str] = []
+
+    def downloads(self) -> Path:
+        return self.folder
+
+    def mark(self, file: Path) -> None:
+        self.marked.append(file.name)
+
+    def show(self, file: Path) -> None:
+        self.shown.append(file.name)
+
+    def copy(self, text: str) -> None:
+        self.copied.append(text)
+
+    def open(self, link: str) -> None:
+        self.opened.append(link)
+
+
 class FakeTray:
     def __init__(self) -> None:
         self.shown: list[Any] = []
+        self.news: list[list[str]] = []
         self.halos = 0
 
     def start(self, remote: Remote) -> None:
@@ -181,6 +208,9 @@ class FakeTray:
 
     def halo(self) -> None:
         self.halos += 1
+
+    def notify(self, files: Any) -> None:
+        self.news.append(list(files))
 
     def stop(self) -> None:
         self.shown = []
@@ -195,7 +225,7 @@ def make_remote(
     store: Store, win: FakeWin | None = None, switch: FakeSwitch | None = None,
 ) -> Remote:
     remote = Remote(store, win or FakeWin(), FakeDesk(), FakeTray(), FakeSources(),
-                    switch or FakeSwitch())
+                    switch or FakeSwitch(), FakeExplorer(store._path.parent))
     remote.backend = Backend(httpx.MockTransport(closed))
     return remote
 
@@ -271,8 +301,23 @@ class WifiEnd(PhoneEnd):
         self.id = endpoint_of(secret)
         self._pc = pc
         self._secret = secret
+        self.connection: iroh.Connection
+
+    def beside(self) -> WifiEnd:
+        """Another channel of the same connection."""
+        other = WifiEnd(self._pc, self.port, self.phone, self._secret)
+        other.connection = self.connection
+        return other
 
     async def dial(self) -> WifiEnd:
+        if not hasattr(self, "connection"):
+            self.connection = await self._reach()
+        stream = await self.connection.open_bi()
+        self.reader = IrohReader(stream.recv())
+        self.writer = IrohWriter(stream.send(), self.reader)
+        return self
+
+    async def _reach(self) -> iroh.Connection:
         builder = iroh.EndpointBuilder()
         builder.apply_minimal()
         builder.relay_mode(iroh.RelayMode.disabled())
@@ -280,11 +325,7 @@ class WifiEnd(PhoneEnd):
         self.home = await builder.bind()
         pc = iroh.EndpointId.from_bytes(bytes.fromhex(self._pc))
         there = iroh.EndpointAddr(pc, None, [f"127.0.0.1:{self.port}"])
-        self.connection = await self.home.connect(there, protocol.ALPN.encode())
-        stream = await self.connection.open_bi()
-        self.reader = IrohReader(stream.recv())
-        self.writer = IrohWriter(stream.send(), self.reader)
-        return self
+        return await self.home.connect(there, protocol.ALPN.encode())
 
     async def connect(self, **changes: Any) -> dict[str, Any] | None:
         await self.dial()
@@ -332,6 +373,7 @@ class Pc:
         self.desk: Any = self.remote.desk
         self.tray: Any = self.remote.tray
         self.sources: Any = self.remote.sources
+        self.explorer: Any = self.remote.files._explorer
 
     async def pair(self, number: str) -> Phone:
         phone = new_phone(number, "phone", "model")

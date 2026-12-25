@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 
 from app.api.deps import ApiProblem, AppContextDep, no_device
 from app.apps import dropped_files, icon_service
+from app.events import spawn_background
 from app.schemas import PACKAGE_PATTERN, AppInfo, RegistryDiff
 
 log = logging.getLogger(__name__)
@@ -103,4 +104,6 @@ async def install_apk(ctx: AppContextDep, body: InstallRequest):
         result = await dropped_files.install(ctx.adb, serial, local)
     except dropped_files.UnreadableFile:
         raise ApiProblem(422, "unreadable_package", "Dosya okunamadı ya da bir uygulama paketi değil.")
+    if result.phone_path is not None:
+        spawn_background(ctx.companion.file_left(serial, result.phone_path), "companion-file-left")
     return InstallOutcome(**result.__dict__)

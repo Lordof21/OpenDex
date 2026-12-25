@@ -15,6 +15,7 @@ import { WelcomeScreen } from './screens/WelcomeScreen';
 import { GesturesSheet } from './sheets/GesturesSheet';
 import { SettingsSheet } from './sheets/SettingsSheet';
 import { StatusSheet } from './sheets/StatusSheet';
+import { hydrateFiles } from './state/files';
 import { canControl, useLink } from './state/link';
 import { onPairUrl, usePairing } from './state/pairing';
 import { hydrateSettings, useSettings } from './state/settings';
@@ -24,6 +25,7 @@ import { askTileOnce, hydrateTips, noteOpened, saveCounts } from './state/tips';
 initI18n();
 hydrateSettings();
 hydrateTips();
+hydrateFiles();
 noteOpened();
 
 type Screen = TabItem<Tab> & { Screen: ComponentType<ScreenProps> };

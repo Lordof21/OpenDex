@@ -120,6 +120,7 @@ class Phone:
         self.given = 0
         self.pair_answer = None
         self.over_lock = None              # what the app was told
+        self.arrived = []
         self.on_open = lambda: None
 
     # adb
@@ -153,6 +154,8 @@ class Phone:
             self.door["reply_ready"] = self.more["reply_access"] and self.given >= self.starts
         elif command.startswith("am start"):
             self.on_open()
+        elif command.startswith("content query"):
+            return "Row: 0 _id=42\n"
         return ""
 
     async def reverse(self, port, serial):
@@ -173,6 +176,8 @@ class Phone:
             self.stored = None
         if method == "setting":
             self.over_lock = data["lock_screen"]
+        if method == "arrived":
+            self.arrived.append(data)
         return {"ok": True, "data": self.door if method == "state" else {}}
 
     # the sync service
@@ -650,6 +655,15 @@ async def test_the_app_hears_whether_it_may_open_over_the_lock_screen(pc, phone)
     await settings_db.save_project_settings(settings.model_copy(update={"phone_over_lock": True}))
     await pc.find_again()
     assert phone.over_lock is True
+
+
+async def test_a_file_that_stays_on_the_phone_is_named_to_the_app(pc, phone):
+    await pc.companion.file_left("CABLE", "/storage/emulated/0/Download/OpenDeX/a (2).jpg")
+    assert phone.arrived == [], "there is no app"
+    phone.app = (20, 5, OURS)
+    await pc.companion.check()
+    await pc.companion.file_left("CABLE", "/storage/emulated/0/Download/OpenDeX/a (2).jpg")
+    assert phone.arrived == [{"name": "a (2).jpg", "uri": "content://media/external/file/42", "mime": "image/jpeg"}]
 
 
 # ---------------------------------------------------------------- answering notifications

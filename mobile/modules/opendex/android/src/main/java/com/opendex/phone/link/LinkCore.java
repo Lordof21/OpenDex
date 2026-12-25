@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -68,6 +69,7 @@ public final class LinkCore implements PadInput.Out {
     private static final Set<String> UNSAID = Set.of("lost", "timeout", "no_network", "bad_frame", "bad_proof");
     private static final long SLOW_WRITE_MS = 1_000;
     private static final long CALL_MS = 2_000;
+    private static final long MOVING_MS = 100;
 
     @Nullable private static LinkCore instance;
 
@@ -94,7 +96,8 @@ public final class LinkCore implements PadInput.Out {
     private int rtt = -1;
     private long beats;
     private boolean held;
-    private long lastPacket;
+    private volatile long lastPacket;
+    private final Set<Channel> channels = ConcurrentHashMap.newKeySet();
     private long wakingUntil;                  // a PC needs its time to wake up, so it is asked more often
     private boolean trying;
     private boolean tryAgain;                  // a full search was asked for while a probe was still running
@@ -116,6 +119,7 @@ public final class LinkCore implements PadInput.Out {
     // Read by any thread
     private volatile boolean connected;
     private volatile boolean front;
+    private volatile boolean busy;
     private volatile String linkJson = "";
     private volatile String stateJson = "null";
 
@@ -183,9 +187,61 @@ public final class LinkCore implements PadInput.Out {
 
     public void setForeground(boolean isFront) {
         front = isFront;
+        stayOrLeave();
+    }
+
+    /** Something is on its way to the PC: the line is looked for and held, also while the app is not in front. */
+    public void setBusy(boolean isBusy) {
+        if (busy == isBusy) return;
+        busy = isBusy;
+        if (!front) stayOrLeave();
+    }
+
+    private void stayOrLeave() {
         link.removeCallbacks(leave);
-        if (isFront) link.post(() -> on(Event.FOREGROUND, null));
+        if (front || busy) link.post(() -> on(Event.FOREGROUND, null));
         else link.postDelayed(leave, LEAVE_MS);
+    }
+
+    /** Whether a finger is moving the pointer at this moment. */
+    public boolean isMoving() {
+        return SystemClock.uptimeMillis() - lastPacket < MOVING_MS;
+    }
+
+    /**
+     * Opens a channel beside the connection that stands, with a handshake of its own. Waits, so never on the UI or the
+     * link thread. {@code more} is what {@code hello} has to say beyond the channel's name.
+     */
+    public Channel openChannel(String name, JSONObject more) throws IOException {
+        record Way(Line line, Handshake.Caller caller) {}
+        Way way = call(() -> {
+            Pair pair = store.current();
+            if (!connected || line == null || pair == null) throw new Problem("lost");
+            return new Way(line, new Handshake.Caller(store.phoneId(), version, overAir() ? null : pair.key()));
+        });
+        Line.Streams streams = way.line().open();
+        Channel channel = new Channel(streams);
+        try {
+            streams.readTimeout(Wire.GREETING_MS);
+            Handshake.run(streams.in(), streams.out(), way.caller(), way.line().port(), name, more);
+        } catch (IOException problem) {
+            channel.close();
+            throw problem;
+        }
+        channels.add(channel);
+        if (!connected) close(channel);          // the line went while it was being opened
+        return channel;
+    }
+
+    /** Every channel that {@link #openChannel} gave comes back here. */
+    public void close(Channel channel) {
+        channels.remove(channel);
+        channel.close();
+    }
+
+    /** A message of our own for the screens. */
+    public void announce(JSONObject message) {
+        link.post(() -> tellMessage(message.toString()));
     }
 
     /** Connects with this PC, from any state. A screen asks, so the app is in front. */
@@ -347,6 +403,12 @@ public final class LinkCore implements PadInput.Out {
         return call(() -> store.phoneId());
     }
 
+    /** The PC that the app belongs to now, whether it is there or not. Waits for the link thread. */
+    @Nullable
+    public Pair current() throws IOException {
+        return call(() -> store.current());
+    }
+
     /** The stored PCs. Waits for the link thread. */
     public List<Pair> pairs() throws IOException {
         return call(() -> store.list());
@@ -505,6 +567,7 @@ public final class LinkCore implements PadInput.Out {
         link.removeCallbacks(considerCable);
         motions.clear();
         requests.lost();
+        for (Channel channel : channels) close(channel);
         if (control != null) quietly(control);
         if (line != null) line.close();
         control = null;

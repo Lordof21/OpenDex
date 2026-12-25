@@ -22,7 +22,8 @@ const DEFAULTS: [(&str, &str); 7] = [
 ];
 
 /// Words of the remote control process, which shows its own icon and reads them from the same file (opendex_remote/tray.py).
-const REMOTE: [&str; 4] = ["remote_connected", "remote_cut", "remote_forbid", "remote_open"];
+const REMOTE: [&str; 7] =
+    ["remote_connected", "remote_cut", "remote_forbid", "remote_open", "remote_file", "remote_files", "remote_text"];
 
 fn file(app: &AppHandle) -> Option<PathBuf> {
     app.path().app_config_dir().ok().map(|dir| dir.join(FILE))

@@ -4,7 +4,7 @@ type Listener = (json: string) => void;
 
 const mockNative = {
   text: '',
-  listeners: { link: [] as Listener[], message: [] as Listener[], volume: [] as Listener[] },
+  listeners: { link: [] as Listener[], message: [] as Listener[], volume: [] as Listener[], files: [] as Listener[] },
   sent: [] as [string, string][],
 };
 const mockStored = new Map<string, string>();
@@ -18,7 +18,7 @@ jest.mock('expo-sqlite/kv-store', () => ({
 }));
 
 jest.mock('../src/native/NativeOpenDex', () => {
-  const event = (name: 'link' | 'message' | 'volume') => (listener: Listener) => {
+  const event = (name: 'link' | 'message' | 'volume' | 'files') => (listener: Listener) => {
     mockNative.listeners[name].push(listener);
     return { remove: () => mockNative.listeners[name].splice(mockNative.listeners[name].indexOf(listener), 1) };
   };
@@ -32,11 +32,14 @@ jest.mock('../src/native/NativeOpenDex', () => {
       onLink: event('link'),
       onMessage: event('message'),
       onVolume: event('volume'),
+      onFiles: event('files'),
+      outbox: jest.fn(),
     },
   };
 });
 
 import { send, snapshot, startBridge } from '../src/bridge';
+import { hasNews, hydrateFiles, lookedAtFiles, useFiles, type Sent } from '../src/state/files';
 import { applyLink, canControl, useLink } from '../src/state/link';
 import { useMedia, volumeSource } from '../src/state/media';
 import { hydrateSettings, setSetting, START, useSettings } from '../src/state/settings';
@@ -76,7 +79,7 @@ test('the snapshot fills the stores, events keep them current, stopping stops', 
   hear({ t: 'state', ...STATE, lock: 'locked' });
   expect(useLink.getState().state?.lock).toBe('locked');
   stop();
-  expect(mockNative.listeners).toEqual({ link: [], message: [], volume: [] });
+  expect(mockNative.listeners).toEqual({ link: [], message: [], volume: [], files: [] });
 });
 
 test('before the native side has read its pairings there is nothing to show, and that is no error', () => {
@@ -169,6 +172,28 @@ test('the tile is offered once, from the second opening on', () => {
   hydrateTips();
   askTileOnce(ask);
   expect(ask).toHaveBeenCalledTimes(1);
+});
+
+test('the dot says that a file has ended since the user last looked', () => {
+  const stop = start(LINK, STATE);
+  const file = (id: string, state: Sent['state'], time: number): Sent => (
+    { id, name: 'a', size: 1, kind: 'file', state, code: '', time, sent: 0 });
+  const tell = (...files: Sent[]) => mockNative.listeners.files.forEach((listener) => listener(JSON.stringify(files)));
+  const dot = () => hasNews(useFiles.getState());
+  mockStored.clear();
+  hydrateFiles();
+  tell(file('1', 'SENDING', 10), file('2', 'QUEUED', 20));
+  expect(useFiles.getState().items.map(({ id }) => id)).toEqual(['2', '1']);
+  expect(dot()).toBe(false);
+  tell(file('1', 'DONE', 30));
+  expect(dot()).toBe(true);
+  lookedAtFiles();
+  expect(dot()).toBe(false);
+  hydrateFiles();
+  expect(dot()).toBe(false);
+  tell(file('1', 'ASK', Date.now() + 1));
+  expect(dot()).toBe(true);
+  stop();
 });
 
 test('a message goes out by name, its fields as JSON', () => {

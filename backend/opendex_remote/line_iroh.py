@@ -20,6 +20,7 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 CHUNK = 64 * 1024
+MOST_BESIDE = 4             # channels of one phone beside its first
 MOST_HELD = 64              # frames that nobody has taken yet; the line then waits
 
 
@@ -219,7 +220,12 @@ class IrohLine:
         try:
             async with asyncio.timeout(protocol.GREETING_MS / 1_000):
                 stream = await connection.accept_bi()
-            await self._channel(connection, stream)
+            beside = asyncio.create_task(self._beside(connection))
+            try:
+                await self._channel(connection, stream)
+            finally:
+                beside.cancel()
+                await asyncio.gather(beside, return_exceptions=True)
             # The last words are on their way: whoever closes first throws them away.
             with contextlib.suppress(TimeoutError):
                 async with asyncio.timeout(FAREWELL_S):
@@ -228,6 +234,23 @@ class IrohLine:
             return
         finally:
             connection.close(0, b"")
+
+    async def _beside(self, connection: iroh.Connection) -> None:
+        """What comes while the first channel stands: a file, a picture."""
+        channels: set[asyncio.Task[None]] = set()
+        try:
+            while stream := await connection.accept_bi():
+                if len(channels) == MOST_BESIDE:
+                    continue
+                task = asyncio.create_task(self._channel(connection, stream))
+                channels.add(task)
+                task.add_done_callback(channels.discard)
+        except IrohError:
+            return                             # the line is gone, and the first channel says so
+        finally:
+            for task in channels:
+                task.cancel()
+            await asyncio.gather(*channels, return_exceptions=True)
 
     async def _channel(self, connection: iroh.Connection, stream: iroh.BiStream) -> None:
         channel = IrohChannel(connection, stream, self.port)

@@ -10,6 +10,8 @@ import contextlib
 import hashlib
 import json
 import logging
+import mimetypes
+import posixpath
 import secrets
 import shlex
 import sys
@@ -19,7 +21,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
-from ..apps.dropped_files import classify
+from ..apps.dropped_files import classify, media_uri
 from ..companion_key import CERT_SHA256
 from ..config import VENDOR_DIR
 from ..events import Coalescer, EventBus, cancel_and_wait, spawn_background
@@ -616,6 +618,15 @@ class Companion:
         if android_id in self._remote.paired():
             settings = await settings_db.get_project_settings()
             await self._ask_app("setting", lock_screen=settings.phone_over_lock)
+
+    async def file_left(self, serial: str, path: str) -> None:
+        """A file that nobody has taken lies in the phone's Download folder. The app says so there; without the app nobody does."""
+        if not (self._facts and self._facts["installed"]):
+            return
+        uri = await media_uri(self._adb, serial, path)
+        if uri is not None:
+            name = posixpath.basename(path)
+            await self._ask_app("arrived", name=name[:200], uri=uri, mime=mimetypes.guess_type(name)[0] or "")
 
     async def set_reply_access(self, on: bool) -> Literal["done", "open_on_phone"]:
         """Gives the app access to notifications, or takes it back. A phone that refuses this over adb shows its own page for it."""

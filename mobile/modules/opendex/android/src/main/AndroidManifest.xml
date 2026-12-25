@@ -6,6 +6,10 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- For the Wi-Fi lock while the app is in front. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- A file that is on its way while the app is not in front, and the notice about it. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application>
         <!-- Must match PROTOCOL in docs/PHONE_APP_PROTOCOL.md. The PC reads it without starting the app. -->
@@ -40,5 +44,27 @@
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
         </service>
+
+        <!-- "Send to PC" in the share sheet. A task of its own, so that it does not bring the app up. -->
+        <activity
+            android:name="com.opendex.phone.files.ShareActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|uiMode"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="@string/opendex_send"
+            android:taskAffinity=""
+            android:theme="@style/OpenDexShare">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name="com.opendex.phone.files.TransferService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
     </application>
 </manifest>

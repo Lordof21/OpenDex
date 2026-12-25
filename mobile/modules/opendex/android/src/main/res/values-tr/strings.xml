@@ -2,4 +2,22 @@
 <resources>
     <string name="opendex_tile">OpenDeX Pad</string>
     <string name="opendex_tile_nobody">Bağlı değil</string>
+    <string name="opendex_send">PC\'ye gönder</string>
+    <string name="opendex_sending">Gönderiliyor: %1$s</string>
+    <string name="opendex_sent">Ulaştı: %1$s</string>
+    <string name="opendex_queued">Sırada. OpenDeX, %1$s ile bağlanınca gider.</string>
+    <string name="opendex_phone_full">Telefonda saklayacak yer yok. PC bağlıyken yeniden paylaş.</string>
+    <string name="opendex_nothing">Bu gönderilemiyor</string>
+    <string name="opendex_no_pc">Önce OpenDeX\'i bir PC\'ye bağla</string>
+    <string name="opendex_open">OpenDeX\'i aç</string>
+    <string name="opendex_other_pc">Başka PC</string>
+    <string name="opendex_unnamed">Paylaşılan %1$s</string>
+    <string name="opendex_transfer">PC\'ye gönderiliyor</string>
+    <string name="opendex_files">PC\'den gelen dosyalar</string>
+    <string name="opendex_arrived">PC\'den geldi</string>
+    <string name="opendex_cancel">İptal</string>
+    <plurals name="opendex_count">
+        <item quantity="one">%1$d dosya</item>
+        <item quantity="other">%1$d dosya</item>
+    </plurals>
 </resources>

@@ -26,9 +26,11 @@ SETTLE_S = 0.12                                # a click opens a page or moves t
 MOST_MESSAGES, MOST_REQUESTS = 1_000, 200      # in one second
 
 # They act on the PC, so they pass both gates: the phone's permission and an open lock.
-GATED = frozenset(("press", "end", "swipe", "switcher", "launcher", "key", "text"))
+GATED = frozenset((
+    "press", "end", "swipe", "switcher", "launcher", "key", "text", "file.show",
+))
 # These start something that does no harm behind a lock.
-FORBIDDEN = GATED | {"volume", "power", "opendex.start", "update.ask"}
+FORBIDDEN = GATED | {"volume", "power", "file.offer", "opendex.start", "update.ask"}
 
 # What Windows' own touchpads do. The desktops move with the fingers, so the next one is on the right.
 SWIPES = {
@@ -81,10 +83,14 @@ class Session:
             "key": self._on_key,
             "text": self._on_text,
             "volume": self._on_volume,
+            "file.offer": lambda message: self._later(self._offered(message)),
+            "file.cancel": lambda message: self._later(
+                remote.files.cancel(phone.id, message["file"])),
         }
         # What has a `rid`, and so gets an answer: it may take a while, and the pointer must not wait.
         self._works: dict[str, Work] = {
             "power": self._on_power,
+            "file.show": self._on_show,
             "opendex.start": self._start_opendex,
             "update.ask": self._ask_update,
         }
@@ -155,6 +161,8 @@ class Session:
             self._begin(self._work(name, clean, refusal))
         elif name in self._handlers and refusal is None:
             self._handlers[name](clean)
+        elif name == "file.offer" and refusal is not None:
+            self.tell_file(clean["file"], refusal)
 
     def _begin(self, work: Coroutine[Any, Any, None]) -> asyncio.Task[None]:
         """Something that takes a while. It ends with the connection."""
@@ -162,6 +170,9 @@ class Session:
         self._working.add(task)
         task.add_done_callback(self._working.discard)
         return task
+
+    def _later(self, work: Coroutine[Any, Any, None]) -> None:
+        self._begin(work)
 
     async def _work(self, name: str, message: dict[str, Any], refusal: str | None) -> None:
         """Every request gets exactly one answer."""
@@ -261,6 +272,20 @@ class Session:
         else:
             self._remote.power.request(message["act"])
 
+    async def _offered(self, message: dict[str, Any]) -> None:
+        try:
+            offset = await self._remote.files.offer(self.phone.id, message)
+        except Problem as problem:
+            self.tell_file(message["file"], problem.code)
+            return
+        if offset is None:
+            self.tell_file(message["file"], "done")
+        else:
+            self._channel.tell("file.accept", file=message["file"], offset=offset)
+
+    async def _on_show(self, message: dict[str, Any]) -> None:
+        await self._remote.files.show(message["file"])
+
     async def _start_opendex(self, _message: dict[str, Any]) -> None:
         self._remote.open_opendex()
 
@@ -312,6 +337,13 @@ class Session:
     def tell_power(self, act: str, left: int) -> None:
         if not self._closed:
             self._channel.tell("power.count", act=act, left=left)
+
+    def tell_file(self, number: str, end: str) -> None:
+        """`end` is `done` or the name of what went wrong."""
+        if end == "done":
+            self._channel.tell("file.state", file=number, state="done")
+        else:
+            self._channel.tell("file.state", file=number, state="failed", code=end)
 
     def _tell_sources(self) -> None:
         """Names of programs are for a phone that may control this PC."""

@@ -112,6 +112,7 @@ process, a key and a permission of its own, apart from the backend and its token
 | `content://com.opendex.phone.door` in the app | adb's `shell` user | Android's `DUMP` permission **and** the caller's uid | 64 KB a call |
 | Notification access of the app (`ReplyListener`) | nobody from outside; its `reply` call goes through the door above | as above, and only after you switched the answers on in OpenDeX | looks at the one notification it is asked to answer, never at what is posted; a text goes out only if the notification still belongs to the same chat; each answer has a number and is sent once |
 | The pad over a locked phone | whoever holds the phone | nothing, so it is off until you switch it on in OpenDeX | the pad alone; the other screens need the phone unlocked |
+| "Send to PC" in the phone's share sheet (`ShareActivity`) | every app on the phone, with a press of the user | nothing: a card shows what goes where | 50 files of 20 GB, a text of 1 MB; an address of the app's own files is refused; on the PC only into `Downloads\OpenDeX`, under a cleaned name, never over another file, marked as coming from the internet and never opened |
 | `opendex://pair` in the app | every app and web page on the phone | a code from the screen of the PC: single use, 120 s; both screens show the same four digits and **the person at the PC agrees** | one code at a time |
 
 * **An app on the phone that takes the port first** and passes every byte on to the PC fails: `adb reverse` then lands on the next port, and the port is part of the proof.
