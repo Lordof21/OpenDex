@@ -1,0 +1,162 @@
+"""win_input.py: what reaches `SendInput`, on a fake Windows; and, by hand on a real one, whether
+every click arrives."""
+from __future__ import annotations
+
+import ctypes
+import sys
+import time
+from typing import Any
+
+import pytest
+
+from opendex_remote import win_input
+from opendex_remote.win_input import CTRL, WinInput
+
+METRICS = {76: -1920, 77: 0, 78: 3840, 79: 1080}   # a second monitor on the left
+SWAPPED = 23
+
+
+class User32:
+    """Only the functions whose answers matter; every other one says yes."""
+
+    def __init__(self) -> None:
+        self.metrics = dict(METRICS)
+        self.takes = True
+        self.sent: list[Any] = []
+
+    def __getattr__(self, name: str) -> Any:
+        def function(*_arguments: Any) -> int:
+            return 1
+
+        setattr(self, name, function)
+        return function
+
+    def GetSystemMetrics(self, index: int) -> int:
+        return self.metrics.get(index, 0)
+
+    def MapVirtualKeyW(self, vk: int, _kind: int) -> int:
+        return {CTRL: 0x1D, 0x26: 0x48, 0x41: 0x1E}.get(vk, 0)
+
+    def SendInput(self, count: int, array: Any, _size: int) -> int:
+        if not self.takes:
+            return 0
+        self.sent.extend(type(event).from_buffer_copy(event) for event in array)
+        return count
+
+
+class Function:
+    """Takes `restype` and `argtypes`, which a bound method does not."""
+
+    def __init__(self, function: Any) -> None:
+        self.function = function
+
+    def __call__(self, *arguments: Any) -> Any:
+        return self.function(*arguments)
+
+
+@pytest.fixture
+def user32(monkeypatch: pytest.MonkeyPatch) -> User32:
+    fake = User32()
+    for name in ("GetSystemMetrics", "MapVirtualKeyW", "SendInput"):
+        setattr(fake, name, Function(getattr(fake, name)))
+    monkeypatch.setattr(ctypes, "WinDLL", lambda _name, **_: fake, raising=False)
+    monkeypatch.setattr(ctypes, "WINFUNCTYPE", ctypes.CFUNCTYPE, raising=False)
+    monkeypatch.setattr(win_input, "_ALLOWED_FOR_S", -1)
+    return fake
+
+
+def mice(user32: User32) -> list[tuple[int, int, int, int]]:
+    def signed(data: int) -> int:
+        return data - 2**32 if data >= 2**31 else data
+
+    return [(e.mouse.flags, e.mouse.dx, e.mouse.dy, signed(e.mouse.data)) for e in user32.sent]
+
+
+def test_a_place_is_a_share_of_the_whole_desktop(user32: User32) -> None:
+    win = WinInput()
+    for x, y in ((-1920, 0), (0, 540), (1919, 1079)):
+        assert win.move_to(x, y)
+    places = [(x, y) for _, x, y, _ in mice(user32)]
+    # Windows turns them back the way it documents: position * size / 65,536
+    assert [(x * 3840 // 65_536 - 1920, y * 1080 // 65_536) for x, y in places] == [
+        (-1920, 0), (0, 540), (1919, 1079),
+    ]
+    assert {event.mouse.extra for event in user32.sent} == {win_input.MARK}
+
+
+def test_a_click_moves_first_and_apart(user32: User32) -> None:
+    WinInput().button("left", True, (0, 0))
+    assert [flags for flags, *_ in mice(user32)] == [0xC001, 0x0002]
+
+
+def test_a_swapped_button_comes_up_as_it_went_down(user32: User32) -> None:
+    win = WinInput()
+    user32.metrics[SWAPPED] = 1
+    win.button("left", True, None)
+    user32.metrics[SWAPPED] = 0
+    win.button("left", False, None)
+    win.button("middle", True, None)
+    assert [flags for flags, *_ in mice(user32)] == [0x0008, 0x0010, 0x0020]
+
+
+def test_the_wheel_keeps_what_is_less_than_a_unit(user32: User32) -> None:
+    win = WinInput()
+    for _ in range(10):
+        win.wheel(-0.75, 0.25)
+    turned = mice(user32)
+    assert sum(data for flags, _, _, data in turned if flags == 0x0800) == -7
+    assert sum(data for flags, _, _, data in turned if flags == 0x1000) == 2
+
+
+def test_keys_travel_as_scan_codes(user32: User32) -> None:
+    up_arrow, print_screen, letter = 0x26, 0x2C, 0x41
+    WinInput().keys(((CTRL, True), (up_arrow, True), (letter, False), (print_screen, True)))
+    keys = [(e.key.vk, e.key.scan, e.key.flags) for e in user32.sent]
+    assert keys == [
+        (CTRL, 0x1D, 0x8), (up_arrow, 0x48, 0x9), (letter, 0x1E, 0xA), (print_screen, 0, 0),
+    ]
+
+
+def test_a_release_that_was_turned_away_is_sent_later(user32: User32) -> None:
+    win = WinInput()
+    win.button("left", True, None)
+    user32.takes = False
+    assert not win.button("left", False, (5, 5))
+    assert not win.move_to(1, 1)
+    assert win.refused == 2
+    user32.takes = True
+    win.release_owed()
+    win.release_owed()
+    assert [flags for flags, *_ in mice(user32)] == [0x0002, 0x0004], "once, and without the move"
+
+
+@pytest.mark.windows
+@pytest.mark.skipif(sys.platform != "win32", reason="a real mouse")
+def test_every_click_arrives_in_a_real_window() -> None:
+    import tkinter
+
+    from opendex_remote.__main__ import _prepare_process
+    from opendex_remote.pointer import InputThread, Pointer
+
+    _prepare_process()
+    window = tkinter.Tk()
+    window.attributes("-topmost", True)
+    window.geometry("300x300+200+200")
+    clicks: list[tuple[int, int]] = []
+    window.bind("<ButtonRelease-1>", lambda event: clicks.append((event.x_root, event.y_root)))
+    window.update()
+    win = WinInput()
+    target = (window.winfo_rootx() + 150, window.winfo_rooty() + 150)
+    win.move_to(*target)
+    thread = InputThread(win)
+    thread.start()
+    pointer = Pointer(win, thread)
+    for click in range(200):
+        thread.post(pointer.press, "left", True, click, 0, 0, 0)
+        thread.post(pointer.press, "left", False, click, 1, 0, 0)
+    end = time.monotonic() + 15
+    while len(clicks) < 200 and time.monotonic() < end:
+        window.update()
+    window.destroy()
+    thread.stop()
+    assert clicks == [target] * 200

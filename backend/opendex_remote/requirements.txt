@@ -1,0 +1,16 @@
+# What the packaged remote control process ships with, Python 3.12, 64 bit. The trial of the touchpad
+# needs none of it. iroh has to be the same version as the app's (mobile/modules/opendex/android).
+iroh==2.0.0
+av==19.1.0
+winrt-runtime==4.2.1
+winrt-Windows.Media.Control==4!10.0.28000.3231
+winrt-Windows.Foundation==4!10.0.28000.3231
+winrt-Windows.Foundation.Collections==4!10.0.28000.3231
+winrt-Windows.Storage.Streams==4!10.0.28000.3231
+pycaw==20260927
+comtypes==1.5.1
+psutil==7.2.2
+zeroconf==0.154.1
+Pillow==13.0.0
+httpx==0.29.0
+websockets==17.4

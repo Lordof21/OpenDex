@@ -1,0 +1,127 @@
+"""The USB line: three ports on 127.0.0.1 that `adb reverse` carries to the phone, and the PC's
+side of the handshake."""
+from __future__ import annotations
+
+import asyncio
+import logging
+from typing import TYPE_CHECKING, Any
+
+from . import protocol
+from .protocol import Problem
+from .session import may_talk
+
+if TYPE_CHECKING:
+    from .app import Remote
+    from .store import Phone
+
+log = logging.getLogger(__name__)
+
+WAITING = 8                 # connections that have not proven anything yet
+WRONG_PROOF_S = 0.5
+
+
+class Channel:
+    """One connection of a phone. `kind` is None until the handshake is over."""
+
+    def __init__(
+        self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter, port: int
+    ) -> None:
+        self._reader = reader
+        self._writer = writer
+        self.port = port
+        self.kind: str | None = None
+
+    async def read(self) -> tuple[int, bytes] | None:
+        return await protocol.read_frame(self._reader, self.kind)
+
+    def tell(self, name: str, **fields: Any) -> None:
+        """A JSON message; does not wait. After `close` it goes nowhere."""
+        self._writer.write(protocol.encode_json({"t": name, **fields}))
+
+    def close(self) -> None:
+        """What was told before still leaves."""
+        self._writer.close()
+
+
+class TcpLine:
+    def __init__(self, remote: Remote) -> None:
+        self._remote = remote
+        self._servers: list[asyncio.Server] = []
+        self._waiting = 0
+
+    async def start(self) -> None:
+        """Raises OSError when not even one port is free."""
+        for port in protocol.TCP_PORTS:
+            try:
+                self._servers.append(await asyncio.start_server(self._accept, "127.0.0.1", port))
+            except OSError as error:
+                log.warning("port %d is taken: %s", port, error.errno)
+        if not self._servers:
+            raise OSError("no free port")
+
+    def stop(self) -> None:
+        for server in self._servers:
+            server.close()
+
+    async def _accept(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        if self._waiting >= WAITING:
+            writer.close()
+            return
+        channel = Channel(reader, writer, writer.get_extra_info("sockname")[1])
+        self._waiting += 1
+        try:
+            async with asyncio.timeout(protocol.GREETING_MS / 1_000):
+                phone, hello = await greet(channel, self._remote)
+        except (Problem, TimeoutError) as problem:
+            code = problem.code if isinstance(problem, Problem) else "timeout"
+            log.info("a connection was turned away: %s", code)
+            if code == "bad_proof":
+                await asyncio.sleep(WRONG_PROOF_S)
+            return
+        finally:
+            self._waiting -= 1
+            if channel.kind is None:
+                channel.close()
+        await self._remote.serve(channel, phone, hello)
+
+
+async def greet(channel: Channel, remote: Remote) -> tuple[Phone, dict[str, Any]]:
+    """The four messages up to `ready`, which the session sends. Whoever is turned away gets a
+    `refused` where the protocol allows one, and here a Problem is raised."""
+    hello = await _expect(channel, "hello")
+    kind = hello["ch"]
+    if kind != "control":
+        raise Problem("bad_message")
+    phone = remote.store.find(hello["phone"])
+    if phone is None or remote.is_full(phone):
+        raise _refuse(channel, "busy" if phone else "unknown_phone")
+    ours, theirs = protocol.nonce(), hello["nonce"]
+    channel.tell(
+        "challenge", proto=protocol.PROTO, proto_min=protocol.PROTO_MIN, pc=remote.store.pc,
+        nonce=ours, proof=protocol.proof("pc", phone.key, theirs, ours, channel.port, kind),
+    )
+    auth = await _expect(channel, "auth")
+    if not protocol.verify(
+        auth["proof"], "phone", phone.key, ours, theirs, channel.port, kind
+    ):
+        raise Problem("bad_proof")
+    code = may_talk(hello)
+    if code is not None:
+        raise _refuse(channel, code, need="app" if code == "proto_app_old" else "pc")
+    channel.kind = kind
+    return phone, hello
+
+
+async def _expect(channel: Channel, name: str) -> dict[str, Any]:
+    frame = await channel.read()
+    if frame is None:
+        raise Problem("lost")
+    message = protocol.check(protocol.decode_json(frame[1]))
+    if message is None or message["t"] != name:
+        raise Problem("bad_message")
+    return message
+
+
+def _refuse(channel: Channel, code: str, **more: str) -> Problem:
+    channel.tell("refused", code=code, **more)
+    return Problem(code)

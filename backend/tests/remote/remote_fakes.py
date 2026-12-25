@@ -1,0 +1,121 @@
+"""A PC without Windows and a phone without Android, for the tests of the remote control process."""
+from __future__ import annotations
+
+import asyncio
+import struct
+from typing import Any
+
+from opendex_remote import protocol
+from opendex_remote.win_input import Monitor
+
+ONE_MONITOR = (Monitor(0, 0, 1920, 1080, 1.0),)
+
+
+class FakeWin:
+    """Remembers every event in order and moves a pointer of its own."""
+
+    def __init__(self, monitors: tuple[Monitor, ...] = ONE_MONITOR) -> None:
+        self.at = (960, 540)
+        self.events: list[tuple[Any, ...]] = []
+        self.is_open = True
+        self.refused = 0
+        self._monitors = monitors
+
+    def allowed(self) -> bool:
+        return self.is_open
+
+    def cursor(self) -> tuple[int, int] | None:
+        return self.at if self.is_open else None
+
+    def monitors(self) -> list[Monitor]:
+        return list(self._monitors)
+
+    def move_to(self, x: int, y: int) -> bool:
+        self.at = (x, y)
+        self.events.append(("move", x, y))
+        return True
+
+    def move_by(self, dx: int, dy: int) -> bool:
+        self.events.append(("by", dx, dy))
+        return True
+
+    def button(self, name: str, down: bool, at: tuple[int, int] | None) -> bool:
+        self.events.append((name, down, at))
+        return True
+
+    def wheel(self, vertical: float, horizontal: float) -> bool:
+        self.events.append(("wheel", vertical, horizontal))
+        return True
+
+    def keys(self, events: Any) -> bool:
+        self.events.extend(("key", vk, down) for vk, down in events)
+        return True
+
+    def release_owed(self) -> None:
+        pass
+
+    def raise_priority(self) -> None:
+        pass
+
+
+class PhoneEnd:
+    """The phone's end of one connection."""
+
+    def __init__(self, port: int, phone: str, key: bytes, proven_port: int | None = None) -> None:
+        self.port = port
+        self.phone = phone
+        self.key = key
+        self.proven_port = proven_port or port    # another one than `port` for a relayed line
+        self.reader: asyncio.StreamReader
+        self.writer: asyncio.StreamWriter
+
+    async def dial(self) -> PhoneEnd:
+        self.reader, self.writer = await asyncio.open_connection("127.0.0.1", self.port)
+        return self
+
+    async def connect(self, **changes: Any) -> dict[str, Any] | None:
+        """The whole handshake; the PC's `ready` or `refused`, or None when it only hung up."""
+        await self.dial()
+        ours = protocol.nonce()
+        hello = {
+            "proto": 1, "proto_min": 1, "app": 1, "phone": self.phone, "ch": "control",
+            "nonce": ours, **changes,
+        }
+        self.tell("hello", **hello)
+        challenge = await self.hear()
+        if challenge is None or challenge["t"] != "challenge":
+            return challenge
+        theirs = challenge["nonce"]
+        place = (self.proven_port, hello["ch"])
+        self.trusts = protocol.verify(challenge["proof"], "pc", self.key, ours, theirs, *place)
+        self.tell("auth", proof=protocol.proof("phone", self.key, theirs, ours, *place))
+        return await self.hear()
+
+    def tell(self, name: str, **fields: Any) -> None:
+        self.writer.write(protocol.encode_json({"t": name, **fields}))
+
+    def motion(self, mode: int, gesture: int, seq: int, x: int, y: int, time: int = 0) -> None:
+        body = struct.pack(">BBHIIii", mode, 0, gesture, seq, time, x, y)
+        self.writer.write(protocol.encode(protocol.MOTION, body))
+
+    async def hear(self) -> dict[str, Any] | None:
+        """The next JSON message, or None once the PC has hung up."""
+        try:
+            async with asyncio.timeout(5):
+                kind, size = struct.unpack(">BI", await self.reader.readexactly(5))
+                body = await self.reader.readexactly(size)
+        except (asyncio.IncompleteReadError, ConnectionError):
+            return None
+        assert kind == protocol.JSON
+        return protocol.decode_json(body)
+
+    async def hears(self, name: str) -> dict[str, Any]:
+        while message := await self.hear():
+            if message["t"] == name:
+                return message
+        raise AssertionError(f"the PC hung up before {name}")
+
+    async def is_dropped(self) -> bool:
+        while await self.hear():
+            pass
+        return True

@@ -1,0 +1,118 @@
+"""The trial's tool against an adb server and an adb program that are not there."""
+from __future__ import annotations
+
+import base64
+import json
+import socket
+import subprocess
+import threading
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from opendex_remote import store
+from opendex_remote.trial import latency
+
+
+class Adb:
+    """Tells one list of phones after the other, like the server, and answers for the program."""
+
+    def __init__(self, *lists: str) -> None:
+        self.runs: list[tuple[list[str], str]] = []
+        self.door = {"ok": True, "phone": "00000000000000aa", "model": "Test", "version": 1}
+        self.reverse = 0
+        self._lists = lists
+        self._listener = socket.create_server(("127.0.0.1", 0))
+        self.address = self._listener.getsockname()
+        threading.Thread(target=self._serve, daemon=True).start()
+
+    def _serve(self) -> None:
+        connection, _ = self._listener.accept()
+        self._listener.close()
+        with connection:
+            if connection.recv(64) != b"0012host:track-devices":
+                return
+            connection.sendall(b"OKAY")
+            for text in self._lists:
+                connection.sendall(b"%04x" % len(text) + text.encode())
+
+    def run(self, command: list[str], input: str, **_: Any) -> subprocess.CompletedProcess[str]:
+        self.runs.append((command, input))
+        if command[3] == "reverse":
+            return subprocess.CompletedProcess(command, self.reverse, "", "")
+        text = base64.b64encode(json.dumps(self.door).encode()).decode()
+        return subprocess.CompletedProcess(command, 0, f"Result: Bundle[{{json={text}}}]\n", "")
+
+
+def start(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, adb: Adb, *arguments: str
+) -> int:
+    monkeypatch.setattr(latency, "ADB_SERVER", adb.address)
+    monkeypatch.setattr(subprocess, "run", adb.run)
+    monkeypatch.setattr(store.Store.__init__, "__defaults__", (tmp_path / "pairs.json",))
+    monkeypatch.setattr("sys.argv", ["latency", "--adb", "my-adb", *arguments])
+    return latency.main()
+
+
+CABLE = "CABLE1\tdevice\n"
+
+
+def test_pair(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    adb = Adb(CABLE + "192.168.1.5:5555\tdevice\nadb-X-Y._adb-tls-connect._tcp\tdevice\n")
+    assert start(monkeypatch, tmp_path, adb, "pair") == 0
+    *reversed_, (door, typed) = adb.runs
+    assert [command[2:] for command, _ in reversed_] == [
+        ["CABLE1", "reverse", f"tcp:{port}", f"tcp:{port}"] for port in (28120, 28121, 28122)
+    ]
+    assert door == ["my-adb", "-s", "CABLE1", "shell"], "the key is not in the arguments"
+    sent = json.loads(base64.b64decode(typed.split("json:s:")[1]))
+    known = store.Store(tmp_path / "pairs.json")
+    known.load()
+    phone = known.find("00000000000000aa")
+    assert phone is not None and phone.key.hex() == sent["link_key"] and phone.model == "Test"
+    assert sent["pc"] == known.pc
+
+
+@pytest.mark.parametrize("phones", ["", "CABLE1\tunauthorized\n", CABLE + "CABLE2\tdevice\n"])
+def test_pair_wants_exactly_one_phone(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, phones: str,
+) -> None:
+    adb = Adb(phones)
+    assert start(monkeypatch, tmp_path, adb, "pair") == 1
+    assert adb.runs == []
+
+
+def test_pair_with_a_choice_and_a_refusal(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str],
+) -> None:
+    adb = Adb(CABLE + "CABLE2\tdevice\n")
+    adb.door = {"ok": False, "code": "write_failed"}
+    assert start(monkeypatch, tmp_path, adb, "--serial", "CABLE2", "pair") == 1
+    assert "write_failed" in capsys.readouterr().err
+    assert {command[2] for command, _ in adb.runs} == {"CABLE2"}
+    assert not (tmp_path / "pairs.json").exists()
+
+
+def test_keep_works_once_for_every_time_the_cable_comes(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+) -> None:
+    adb = Adb(CABLE, CABLE + "OTHER\toffline\n", "", "CABLE1\toffline\n", CABLE)
+
+    def closed(_seconds: float) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(latency.time, "sleep", closed)
+    assert start(monkeypatch, tmp_path, adb, "keep") == 0
+    assert len(adb.runs) == 2 * 3
+
+
+def test_no_server_is_never_started(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str],
+) -> None:
+    adb = Adb()
+    socket.create_connection(adb.address).close()
+    adb.address = ("127.0.0.1", 1)
+    assert start(monkeypatch, tmp_path, adb, "pair") == 1
+    assert "Expo" in capsys.readouterr().err
+    assert adb.runs == []

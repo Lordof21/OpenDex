@@ -28,6 +28,8 @@ dev = [
     "httpx>=0.27",
     "ruff>=0.4",
     "openapi-spec-validator>=0.7",
+    "iroh==2.0.0",          # tests/remote talks over the real line; the rest of what the remote control process needs is Windows'
+    "psutil>=7",
 ]
 
 [tool.setuptools.packages.find]
@@ -35,7 +37,8 @@ include = ["app*", "opendex_remote*"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
-addopts = "-n logical"        # the suite is large: every run is parallel by default (one worker per logical CPU: 16 workers ≈ 45 s, `auto` = 8 ≈ 64 s)
+addopts = "-n logical -m 'not windows'"        # the suite is large: every run is parallel by default (one worker per logical CPU: 16 workers ≈ 45 s, `auto` = 8 ≈ 64 s)
+markers = ["windows: takes over the mouse of the PC it runs on; only by hand: pytest -m windows -n 0"]
 testpaths = ["tests"]
 pythonpath = [".", "backend"]
 
