@@ -13,6 +13,7 @@ from .keyboard import Keyboard
 from .pointer import ZOOM, Pointer
 from .protocol import Beat, Motion, Problem
 from .sources import NOTHING, stamped
+from .window_list import WindowList
 
 if TYPE_CHECKING:
     from .app import Remote
@@ -29,7 +30,8 @@ MOST_MESSAGES, MOST_REQUESTS = 1_000, 200      # in one second
 
 # They act on the PC, so they pass both gates: the phone's permission and an open lock.
 GATED = frozenset((
-    "press", "end", "swipe", "switcher", "launcher", "key", "text", "arrows",
+    "press", "end", "swipe", "switcher", "launcher", "key", "text", "arrows", "win.list",
+    "win.close",
     "file.show",
 ))
 # These start something that does no harm behind a lock.
@@ -76,6 +78,9 @@ class Session:
         self._devret: dict[str, Any] | None = None         # the list of apps that it has
         self._icons: set[str] = set()          # and the pictures
         self._listing = asyncio.Lock()
+        self._windows = WindowList(remote.windows, remote.devret, phone.android_id, channel)
+        self._showing: asyncio.Task[None] | None = None    # the list of windows, picture by picture
+        self._following: asyncio.Task[None] | None = None  # and what changes in it
         self._state = self._collect()
         self._clock = asyncio.get_running_loop().time
         self._heard = self._clock()
@@ -95,6 +100,7 @@ class Session:
             "text": self._on_text,
             "volume": self._on_volume,
             "surface": self._on_surface,
+            "win.list": self._on_win_list,
             "devret.list": self._on_devret_list,
             "file.offer": lambda message: self._later(self._offered(message)),
             "file.cancel": lambda message: self._later(
@@ -106,6 +112,7 @@ class Session:
             "media": self._on_media,
             "arrows": self._on_arrows,
             "power": self._on_power,
+            "win.close": self._on_win_close,
             "devret.move": self._on_devret_move,
             "go": self._on_go,
             "file.show": self._on_show,
@@ -311,6 +318,21 @@ class Session:
         self._surface = message["name"]
         if self._surface == "pad":
             self._later(self._remote.devret.light_up(self.phone.android_id))
+        if self._following is not None:
+            self._following.cancel()
+        self._following = None
+        if self._surface == "pc":
+            self._following = self._begin(
+                self._windows.follow(lambda: self._refusal("win.list") is None))
+
+    def _on_win_list(self, message: dict[str, Any]) -> None:
+        """Asked again, it begins again: the user has pulled the list down."""
+        if self._showing is not None:
+            self._showing.cancel()
+        self._showing = self._begin(self._windows.show(message["w"] if message["thumbs"] else 0))
+
+    async def _on_win_close(self, message: dict[str, Any]) -> None:
+        await self._remote.windows.close(message["id"])
 
     def _on_devret_list(self, _message: dict[str, Any]) -> None:
         self._devret = None                    # an answer comes also when nothing has changed
@@ -336,7 +358,8 @@ class Session:
                         self._channel.picture(slot, icon)
 
     async def _on_devret_move(self, message: dict[str, Any]) -> None:
-        await self._remote.devret.move(self.phone.android_id, message["id"], message["to"])
+        number = self._windows.app(message["id"])
+        await self._remote.devret.move(self.phone.android_id, number, message["to"])
 
     async def _on_go(self, _message: dict[str, Any]) -> None:
         await self._remote.take_along(self.phone)

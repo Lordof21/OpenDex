@@ -1,0 +1,239 @@
+"""The windows that are open on this PC. Only asks Windows, and closes one when the phone wants it.
+
+The module can be imported anywhere, but a `WindowsShell` exists only on Windows.
+"""
+from __future__ import annotations
+
+import asyncio
+import ctypes
+import os
+from concurrent.futures import ThreadPoolExecutor
+from ctypes import wintypes
+from typing import Any, NamedTuple, Protocol
+
+from . import programs
+from .programs import OPENDEX, Program
+from .protocol import Problem, Rect
+
+MOST = 59                              # the 60th place is the whole screen's
+MOST_KNOWN = 200
+TITLE, APP = 120, 60
+
+_BROWSERS = frozenset(("chrome.exe", "msedge.exe", "firefox.exe", "opera.exe", "brave.exe",
+                       "vivaldi.exe"))
+# Their picture is black outside of the screen, where the browser lets them protect it.
+_PROTECTED = ("netflix", "disney+", "prime video", "hbo max", "apple tv", "blutv", "exxen", "gain")
+
+_THICK_FRAME = 0x0004_0000              # the edges can be dragged
+_STYLE, _EX_STYLE, _TOOL_WINDOW = -16, -20, 0x0080
+_CLOAKED, _FRAME_BOUNDS = 14, 9        # DWMWA_…
+_CLOSE = 0x0010
+_DESKTOP = frozenset(("Progman", "WorkerW"))
+_STORE_FRAME, _STORE_APP = "ApplicationFrameWindow", "Windows.UI.Core.CoreWindow"
+
+
+class Window(NamedTuple):
+    handle: int
+    pid: int
+    title: str
+    app: str                           # as its maker calls the program
+    file: str                          # the .exe, in lower case
+    is_minimized: bool
+    is_black: bool                     # Windows gives nobody its picture
+    is_resizable: bool
+
+    @property
+    def id(self) -> str:
+        return f"w{self.handle:x}"
+
+    @property
+    def is_opendex(self) -> bool:
+        return self.file == OPENDEX
+
+
+def context_of(window: Window) -> str:
+    """Which buttons help with it. An app of the phone in an OpenDeX window is `opendex`, and only
+    window_list.py knows those."""
+    if window.file == "powerpnt.exe" or (
+        window.file == "soffice.bin" and "impress" in window.title.casefold()
+    ):
+        return "slides"
+    return "browser" if window.file in _BROWSERS else "other"
+
+
+def is_protected(window: Window) -> bool:
+    title = window.title.casefold()
+    return window.is_black or (
+        window.file in _BROWSERS and any(name in title for name in _PROTECTED))
+
+
+class Shell(Protocol):
+    def all(self) -> list[Window]: ...
+
+    def still(self, window: Window | None, width: int) -> bytes | None: ...
+
+    def icon(self, window: Window) -> bytes | None: ...
+
+    def close(self, window: Window) -> None: ...
+
+
+class Windows:
+    """Belongs to the event loop. A window that does not answer may hold up the pictures, never the
+    list."""
+
+    def __init__(self, shell: Shell) -> None:
+        self._shell = shell
+        self._asking = ThreadPoolExecutor(1, "win")
+        self._drawing = ThreadPoolExecutor(1, "stills")
+        self._seen: dict[str, Window] = {}
+
+    async def look(self) -> list[Window]:
+        """From the front to the back."""
+        loop = asyncio.get_running_loop()
+        windows = await loop.run_in_executor(self._asking, self._shell.all)
+        self._seen = {window.id: window for window in windows}
+        return windows
+
+    async def find(self, number: str) -> Window:
+        """As it is now. Windows gives the number of a closed window away again, so its process has
+        to be the same as in the phone's list."""
+        before = self._seen.get(number)
+        now = next((window for window in await self.look() if window.id == number), None)
+        if before is None or now is None or before.pid != now.pid:
+            raise Problem("window_gone")
+        return now
+
+    async def still(self, window: Window | None, width: int) -> bytes | None:
+        """A JPEG of the window, or of the whole screen."""
+        loop = asyncio.get_running_loop()
+        return await loop.run_in_executor(self._drawing, self._shell.still, window, width)
+
+    async def icon(self, window: Window) -> bytes | None:
+        loop = asyncio.get_running_loop()
+        return await loop.run_in_executor(self._drawing, self._shell.icon, window)
+
+    async def close(self, number: str) -> None:
+        """Asks it to close, as its own X does: it may still want to save something."""
+        self._shell.close(await self.find(number))
+
+    def stop(self) -> None:
+        for thread in (self._asking, self._drawing):
+            thread.shutdown(wait=False, cancel_futures=True)
+
+
+class WindowsShell:
+    def __init__(self) -> None:
+        self._user32: Any = ctypes.WinDLL("user32", use_last_error=True)
+        self._dwmapi: Any = ctypes.WinDLL("dwmapi")
+        self._visitor: Any = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        self._known: dict[tuple[int, int], Program | None] = {}
+        self._declare()
+
+    def _declare(self) -> None:
+        user32, window = self._user32, wintypes.HWND
+        number = ctypes.POINTER(wintypes.DWORD)
+        for function, result, arguments in (
+            (user32.EnumWindows, wintypes.BOOL, (self._visitor, wintypes.LPARAM)),
+            (user32.IsWindowVisible, wintypes.BOOL, (window,)),
+            (user32.IsIconic, wintypes.BOOL, (window,)),
+            (user32.GetWindowTextW, ctypes.c_int, (window, wintypes.LPWSTR, ctypes.c_int)),
+            (user32.GetClassNameW, ctypes.c_int, (window, wintypes.LPWSTR, ctypes.c_int)),
+            (user32.GetWindowLongW, wintypes.DWORD, (window, ctypes.c_int)),
+            (user32.GetWindowThreadProcessId, wintypes.DWORD, (window, number)),
+            (user32.GetWindowDisplayAffinity, wintypes.BOOL, (window, number)),
+            (user32.FindWindowExW, window, (window, window, wintypes.LPCWSTR, wintypes.LPCWSTR)),
+            (user32.PostMessageW, wintypes.BOOL,
+             (window, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)),
+            (self._dwmapi.DwmGetWindowAttribute, ctypes.c_long,
+             (window, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD)),
+        ):
+            function.restype, function.argtypes = result, arguments
+
+    def all(self) -> list[Window]:
+        found: list[Window] = []
+
+        def visit(handle: int, _: int) -> bool:
+            window = self._look_at(handle)
+            if window is not None:
+                found.append(window)
+            return len(found) < MOST
+
+        self._user32.EnumWindows(self._visitor(visit), 0)
+        return found
+
+    def close(self, window: Window) -> None:
+        self._user32.PostMessageW(window.handle, _CLOSE, 0, 0)
+
+    def still(self, window: Window | None, width: int) -> bytes | None:
+        from . import stills               # Pillow: 10 MB that a touchpad never needs
+
+        if window is None:
+            return stills.of_screen(width)
+        if window.is_minimized or window.is_black:
+            return None
+        return stills.of_window(window.handle, self.frame(window.handle), width)
+
+    def icon(self, window: Window) -> bytes | None:
+        from . import stills
+
+        program = self._program(window.handle, window.pid)
+        return stills.of_icon(window.handle, program.path if program else "")
+
+    def frame(self, handle: int) -> Rect:
+        """What is seen of it: around that, Windows keeps a border that nobody sees."""
+        rect = wintypes.RECT()
+        self._dwmapi.DwmGetWindowAttribute(
+            handle, _FRAME_BOUNDS, ctypes.byref(rect), ctypes.sizeof(rect))
+        return rect.left, rect.top, rect.right, rect.bottom
+
+    # --- below ---
+
+    def _look_at(self, handle: int) -> Window | None:
+        """None for what nobody would call a window."""
+        user32 = self._user32
+        if not user32.IsWindowVisible(handle) or self._is_cloaked(handle):
+            return None
+        title = ctypes.create_unicode_buffer(TITLE + 1)
+        if not user32.GetWindowTextW(handle, title, len(title)):
+            return None
+        kind = ctypes.create_unicode_buffer(64)
+        user32.GetClassNameW(handle, kind, len(kind))
+        style = user32.GetWindowLongW(handle, _STYLE)
+        if kind.value in _DESKTOP or user32.GetWindowLongW(handle, _EX_STYLE) & _TOOL_WINDOW:
+            return None
+        pid = self._pid(handle, kind.value)
+        if pid == os.getpid():
+            return None
+        program = self._program(handle, pid)
+        file = program.path.rpartition("\\")[2].lower() if program else ""
+        if file == OPENDEX and title.value == "OpenDeX":        # its desktop, not one of its apps
+            return None
+        affinity = wintypes.DWORD()
+        user32.GetWindowDisplayAffinity(handle, ctypes.byref(affinity))
+        return Window(
+            handle, pid, title.value, (program.name if program else title.value)[:APP], file,
+            bool(user32.IsIconic(handle)), affinity.value != 0,
+            bool(style & _THICK_FRAME))
+
+    def _is_cloaked(self, handle: int) -> bool:
+        """On another virtual desktop, or an app from the Store that Windows has put to sleep."""
+        cloaked = wintypes.DWORD()
+        self._dwmapi.DwmGetWindowAttribute(
+            handle, _CLOAKED, ctypes.byref(cloaked), ctypes.sizeof(cloaked))
+        return cloaked.value != 0
+
+    def _pid(self, handle: int, kind: str) -> int:
+        """An app from the Store lies inside a frame that belongs to Windows."""
+        if kind == _STORE_FRAME:
+            handle = self._user32.FindWindowExW(handle, None, _STORE_APP, None) or handle
+        pid = wintypes.DWORD()
+        self._user32.GetWindowThreadProcessId(handle, ctypes.byref(pid))
+        return pid.value
+
+    def _program(self, handle: int, pid: int) -> Program | None:
+        key = (handle, pid)
+        if key not in self._known:
+            if len(self._known) >= MOST_KNOWN:
+                self._known.clear()
+            self._known[key] = programs.look(pid)
+        return self._known[key]

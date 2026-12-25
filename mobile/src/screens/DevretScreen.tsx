@@ -1,9 +1,11 @@
 import Play from 'lucide-react-native/icons/play';
 import { useEffect, useState } from 'react';
-import { Image, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { cancelFile, request, retryFile, send } from '../bridge';
 import { useWork } from '../components/actions';
+import { AppIcon } from '../components/AppIcon';
+import { PILL } from '../components/StatusPill';
 import { CORNER } from '../components/TabBar';
 import { t } from '../i18n';
 import { reasonText } from '../lib/statusModel';
@@ -19,7 +21,6 @@ import { Txt } from '../ui/Txt';
 import type { ScreenProps } from './PadScreen';
 
 const MOST_FILES = 10;
-const PILL = 64;         // what the status takes at the top
 
 /** Apps that go from the PC to the phone and back, and what was shared with the PC. */
 export function DevretScreen({ isActive }: ScreenProps) {
@@ -98,7 +99,7 @@ function TakeAndGo({ app, canMove }: { app: DevretItem; canMove: boolean }) {
   const isLocked = app.locked;
   return (
     <Card>
-      <Row lead={<AppIcon app={app} />} title={t('devret.go_title')}
+      <Row lead={<AppIcon slot={app.icon} name={app.name} />} title={t('devret.go_title')}
         under={isLocked ? reasonText('app_locked') : t('devret.go_how', { name: app.name })} />
       {said && <Txt role="second" tone="muted" accessibilityLiveRegion="polite">{said}</Txt>}
       <Button kind="primary" label={t('devret.go')} busy={busy} disabled={!canMove || isLocked} onPress={go} />
@@ -114,24 +115,11 @@ function AppRow({ app, canMove }: { app: DevretItem; canMove: boolean }) {
   const { run, busy, said } = useWork();
   const to = app.where === 'pc' ? 'phone' : 'pc';
   return (
-    <Row lead={<AppIcon app={app} />} title={app.name}
+    <Row lead={<AppIcon slot={app.icon} name={app.name} />} title={app.name}
       under={said ?? (app.locked ? reasonText('app_locked') : undefined)}>
       <Button small label={t(to === 'phone' ? 'devret.to_phone' : 'devret.to_pc')} busy={busy}
         disabled={!canMove || app.locked} onPress={() => run(() => request({ t: 'devret.move', id: app.id, to }))} />
     </Row>
-  );
-}
-
-/** Its first letter until the picture is there. */
-function AppIcon({ app }: { app: DevretItem }) {
-  const theme = useTheme();
-  const path = usePcStore((pc) => pc.pictures[app.icon]);
-  if (path) return <Image source={{ uri: `file://${path}` }} style={styles.icon} />;
-  return (
-    <View importantForAccessibility="no-hide-descendants"
-      style={[styles.icon, styles.letter, { backgroundColor: theme.secondary }]}>
-      <Txt tone="muted">{[...app.name][0]}</Txt>
-    </View>
   );
 }
 
@@ -196,10 +184,6 @@ function SlideTip() {
   );
 }
 
-const ICON = 40;
-
 const styles = StyleSheet.create({
   page: { paddingHorizontal: size.space[3], gap: size.space[1] },
-  icon: { width: ICON, height: ICON, borderRadius: ICON / 4 },
-  letter: { alignItems: 'center', justifyContent: 'center' },
 });

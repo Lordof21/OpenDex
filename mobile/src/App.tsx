@@ -1,4 +1,5 @@
 import Exchange from 'lucide-react-native/icons/arrow-right-left';
+import Monitor from 'lucide-react-native/icons/monitor';
 import Touchpad from 'lucide-react-native/icons/touchpad';
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import { AppState, Linking, StyleSheet, useWindowDimensions, View } from 'react-native';
@@ -14,14 +15,17 @@ import { VolumeNote, VolumeTarget } from './components/VolumeNote';
 import { initI18n } from './i18n';
 import { DevretScreen } from './screens/DevretScreen';
 import { PadScreen, type ScreenProps } from './screens/PadScreen';
+import { PcScreen } from './screens/PcScreen';
 import { WelcomeScreen } from './screens/WelcomeScreen';
 import { GesturesSheet } from './sheets/GesturesSheet';
 import { SettingsSheet } from './sheets/SettingsSheet';
 import { StatusSheet } from './sheets/StatusSheet';
+import { WindowSheet } from './sheets/WindowSheet';
 import { hasNews, hydrateFiles, useFiles } from './state/files';
 import { canControl, useLink } from './state/link';
 import { useMedia } from './state/media';
 import { onPairUrl, usePairing } from './state/pairing';
+import { usePcStore } from './state/pc';
 import { hydrateSettings, useSettings } from './state/settings';
 import { hydrateTab, onPadUrl, setTab, shownTab, useBack, useTab, type Tab } from './state/tab';
 import { askTileOnce, hydrateTips, noteOpened, saveCounts } from './state/tips';
@@ -37,6 +41,7 @@ type Screen = TabItem<Tab> & { Screen: ComponentType<ScreenProps> };
 /** From left to right. */
 const SCREENS: readonly Screen[] = [
   { tab: 'pad', name: 'tab.pad', icon: Touchpad, Screen: PadScreen },
+  { tab: 'pc', name: 'tab.pc', icon: Monitor, Screen: PcScreen },
   { tab: 'devret', name: 'tab.devret', icon: Exchange, Screen: DevretScreen },
 ];
 hydrateTab(SCREENS.map(({ tab }) => tab));
@@ -85,6 +90,8 @@ function Shell() {
   const [sheet, setSheet] = useState<SheetName | null>(null);
   const isAdjusting = useMedia((media) => media.quick !== null);
   const isPicking = useMedia((media) => media.isListOpen);
+  const hasPicked = usePcStore((pc) => pc.picked !== null);
+  const isCovered = sheet !== null || isPicking || hasPicked;
   const tab = useTab(shownTab);
   const isReady = useLink(canControl);
   const isWelcome = hasNoPc || isPairing || isAdding;
@@ -114,8 +121,8 @@ function Shell() {
   return (
     <>
       <VolumeTarget />
-      <View importantForAccessibility={sheet || isPicking ? 'no-hide-descendants' : 'auto'} style={styles.whole}>
-        <Screens tab={tab} isCovered={sheet !== null || isPicking} />
+      <View importantForAccessibility={isCovered ? 'no-hide-descendants' : 'auto'} style={styles.whole}>
+        <Screens tab={tab} isCovered={isCovered} />
         <VolumeNote />
         {/* Its place is the readout's on a phone that lies on its side, and that closes when the line is lost. */}
         {!isAdjusting && <StatusPill onPad={tab === 'pad'} onOpen={() => openSheet('status')} onPair={add} />}
@@ -124,6 +131,7 @@ function Shell() {
       <SettingsSheet open={sheet === 'settings'} onClose={closeSheet} />
       <GesturesSheet open={sheet === 'gestures'} onClose={closeSheet} />
       <SourceSheet />
+      <WindowSheet />
     </>
   );
 }

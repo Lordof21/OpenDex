@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 from collections.abc import Callable
@@ -16,6 +17,7 @@ from .devret import Devret
 from .files import Files
 from .line_iroh import IrohLine
 from .line_tcp import Channel, TcpLine
+from .mobile_view import MobileView
 from .phone_media import PhoneMedia
 from .pointer import InputThread
 from .power import Power
@@ -23,20 +25,24 @@ from .protocol import Problem
 from .qr import QrPairing
 from .session import Session
 from .tray import Shown
+from .windows import Windows
 
 if TYPE_CHECKING:
     from .desk import Desk
     from .files import Explorer
+    from .mobile_view import Places
     from .power import Switch
     from .sources import Sources
     from .store import Phone, Store
     from .tray import Tray
     from .win_input import WinInput
+    from .windows import Shell
 
 log = logging.getLogger(__name__)
 
 MOST_PHONES = 2
 STOP_S = 2
+LEAVE_S = 1.0                                  # for a window that has to go back to its place
 FAREWELL_S = 0.2
 NEWS_S = 2.0                                   # ten pictures are one notice, not ten
 
@@ -57,11 +63,13 @@ def bundled_version() -> int:
 class Remote:
     def __init__(
         self, store: Store, win: WinInput, desk: Desk, tray: Tray, sources: Sources, switch: Switch,
-        explorer: Explorer,
+        explorer: Explorer, shell: Shell, places: Places,
     ) -> None:
         self.store = store
         self.win = win
         self.desk = desk
+        self.windows = Windows(shell)
+        self.mobile = MobileView(places)
         self.sources = sources
         self.backend = Backend()
         names = AppNames(self.backend)
@@ -87,6 +95,7 @@ class Remote:
     async def start(self) -> None:
         """Raises OSError when no port is free."""
         await self._cable.start()
+        await self.mobile.recover()
         self.tray.start(self)
         self.input.start()
         await self._nearby.start()
@@ -112,6 +121,11 @@ class Remote:
             session.close("shutdown")
         if self._running:
             await asyncio.wait(self._running, timeout=STOP_S)
+        with contextlib.suppress(TimeoutError):          # the next start makes up for it
+            async with asyncio.timeout(LEAVE_S):
+                await self.mobile.leave()
+        self.mobile.stop()
+        self.windows.stop()
         await self._cable.drop()
         await self._nearby.stop()
         await self._wireless.stop()

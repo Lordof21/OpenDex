@@ -3,7 +3,7 @@ import { Dimensions, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { fireGestureHandler, getByGestureTestId } from 'react-native-gesture-handler/jest-utils';
 import { useSharedValue } from 'react-native-reanimated';
-import type { DevretItem, LinkInfo, PcState, Source } from '../src/protocol';
+import type { DevretItem, LinkInfo, PcState, PcWindow, Source } from '../src/protocol';
 
 const mockStored = new Map<string, string>();
 jest.mock('expo-sqlite/kv-store', () => ({
@@ -134,7 +134,7 @@ beforeEach(async () => {
   useSettings.setState(START);
   closeQuick();
   useMedia.setState({ items: [], volume: null, video: null, key: null, before: null, waiting: null });
-  usePcStore.setState({ devret: null, pictures: {} });
+  usePcStore.setState({ windows: null, picked: null, devret: null, pictures: {} });
   useFiles.setState({ items: [], seen: 0 });
   setTab('pad');
   await render(<App />);
@@ -720,6 +720,59 @@ test('an empty list says why', async () => {
   await connect({}, { ...ON, opendex: 'off' });
   await press('Başlat');
   expect(mockNative.request).toHaveBeenLastCalledWith('opendex.start', '{}');
+});
+
+const NOTES: PcWindow = {
+  id: 'w1a', title: 'Notes', app: 'Notepad', min: false, protected: false, resizable: true, context: 'other',
+};
+const WHOLE: PcWindow = { ...NOTES, id: 'screen', title: '', app: '', resizable: false };
+
+const showWindows = async (windows: PcWindow[], state: PcState = ON) => {
+  await act(() => setTab('pc'));
+  await connect({}, state);
+  await act(() => usePcStore.setState({ windows }));
+};
+
+test('the windows of the PC are asked for when they are looked at, not on another screen', async () => {
+  await connect({});
+  expect(mockNative.send).not.toHaveBeenCalledWith('win.list', expect.anything());
+  await showWindows([WHOLE, NOTES]);
+  expect(mockNative.send).toHaveBeenCalledWith('win.list', { thumbs: true, w: expect.any(Number) });
+  expect(screen.getByText('Tüm ekran')).toBeTruthy();
+  expect(screen.getByText('Notes')).toBeTruthy();
+  await act(() => usePcStore.setState({ windows: [WHOLE] }));
+  expect(screen.getByText("PC'de açık pencere yok")).toBeTruthy();
+});
+
+test('a window is closed from its menu', async () => {
+  await showWindows([WHOLE, NOTES]);
+  await press('Notepad: seçenekler');
+  expect(screen.queryByRole('button', { name: 'Telefona al' })).toBeNull();
+  await press("PC'de kapat");
+  expect(mockNative.request).toHaveBeenLastCalledWith('win.close', '{"id":"w1a"}');
+  expect(usePcStore.getState().picked).toBeNull();
+});
+
+test('an app of the phone goes there from its window', async () => {
+  await showWindows([WHOLE, { ...NOTES, app: 'OpenDeX', title: 'Chat', context: 'opendex' }]);
+  await press('OpenDeX: seçenekler');
+  mockNative.request.mockRejectedValueOnce(Object.assign(new Error('no'), { code: 'handoff_failed' }));
+  await press('Telefona al');
+  expect(screen.getByText('Aktarılamadı')).toBeTruthy();
+  await press('Telefona al');
+  expect(mockNative.request).toHaveBeenLastCalledWith('devret.move', '{"id":"w1a","to":"phone"}');
+  expect(usePcStore.getState().picked).toBeNull();
+});
+
+test('behind the lock of the PC the list stays, and nothing in it can be touched', async () => {
+  await showWindows([WHOLE, { ...NOTES, protected: true }]);
+  expect(screen.getByText('Videosu telefonda siyah görünür')).toBeTruthy();
+  mockNative.send.mockClear();
+  await connect({}, { ...ON, lock: 'locked' });
+  await press('Notepad: seçenekler');
+  expect(usePcStore.getState().picked).toBeNull();
+  await connect({}, ON);
+  expect(mockNative.send).toHaveBeenCalledWith('win.list', expect.anything());
 });
 
 test('what was shared is followed to its end', async () => {

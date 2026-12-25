@@ -51,9 +51,9 @@ class Channel:
         if not self._told_all:
             self._writer.write(protocol.encode_json({"t": name, **fields}))
 
-    def picture(self, slot: str, png: bytes) -> None:
+    def picture(self, slot: str, data: bytes, form: str = "png") -> None:
         if not self._told_all:
-            self._writer.write(protocol.image(slot, "png", png))
+            self._writer.write(protocol.image(slot, form, data))
 
     def close(self) -> None:
         """What was told before still leaves."""

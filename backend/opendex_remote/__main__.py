@@ -14,11 +14,13 @@ from . import __version__
 from .app import Remote
 from .desk import Desk
 from .explorer import WindowsExplorer
+from .mobile_view import WindowsPlaces
 from .power import WindowsSwitch
 from .sources import Sources
 from .store import Store
 from .tray import Tray
 from .win_input import WinInput
+from .windows import WindowsShell
 
 log = logging.getLogger(__name__)
 
@@ -50,7 +52,8 @@ async def _run(until: Callable[[], Awaitable[object]] | None) -> int:
     store = Store()
     store.load()
     remote = Remote(
-        store, WinInput(), Desk(), Tray(), Sources(), WindowsSwitch(), WindowsExplorer())
+        store, WinInput(), Desk(), Tray(), Sources(), WindowsSwitch(), WindowsExplorer(),
+        WindowsShell(), WindowsPlaces())
     try:
         await remote.start()
     except OSError:

@@ -104,6 +104,7 @@
   "tab.pad": "Pad",
   "tab.devret": "Devret",
   "tab.news": "Yeni haber var",
+  "tab.pc": "PC",
   "pad.keyboard": "Klavye",
   "pad.scroll_up": "Yukarı kaydır",
   "pad.scroll_down": "Aşağı kaydır",
@@ -229,5 +230,11 @@
   "quick.normal": "Normal",
   "quick.coarse": "Hızlı",
   "quick.pc": "PC",
-  "quick.phone": "Telefon"
+  "quick.phone": "Telefon",
+  "pc.screen": "Tüm ekran",
+  "pc.none": "PC'de açık pencere yok",
+  "pc.refresh": "Yenile",
+  "pc.more": "{{name}}: seçenekler",
+  "pc.close": "PC'de kapat",
+  "pc.protected": "Videosu telefonda siyah görünür"
 }

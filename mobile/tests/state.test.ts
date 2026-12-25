@@ -46,7 +46,7 @@ import {
   adjusted, applySources, chosen, closeQuick, hold, listOf, livePosition, openQuick, pick, setQuick, shownKind, takeBack,
   useMedia, volumeSource,
 } from '../src/state/media';
-import { usePcStore } from '../src/state/pc';
+import { pickedWindow, pickWindow, usePcStore } from '../src/state/pc';
 import { hydrateSettings, setSetting, START, useSettings } from '../src/state/settings';
 import { hydrateTab, onPadUrl, setTab, shownTab, useTab } from '../src/state/tab';
 import {
@@ -316,6 +316,7 @@ test('the list of apps belongs to one PC, and its pictures come one by one', () 
   hear({ t: 'devret', phone: 'this', items });
   hear({ t: 'image', slot: 'icon:com.example.chat', path: '/cache/1.png' });
   expect(usePcStore.getState()).toEqual({
+    windows: null, picked: null,
     devret: { phone: 'this', items }, pictures: { 'icon:com.example.chat': '/cache/1.png' },
   });
   const say = (link: LinkInfo) => mockNative.listeners.link.forEach((listener) => listener(JSON.stringify(link)));
@@ -323,6 +324,22 @@ test('the list of apps belongs to one PC, and its pictures come one by one', () 
   expect(usePcStore.getState().devret).not.toBeNull();
   say({ ...LINK, pc: { ...LINK.pc!, id: 'fedcba9876543210' } });
   expect(usePcStore.getState().devret).toBeNull();
+  stop();
+});
+
+test('a window that is gone takes its picture with it, and what the user wanted to do with it', () => {
+  const stop = start(LINK, STATE);
+  const window = { title: 'Notes', app: 'Notepad', min: false, protected: false, resizable: true, context: 'other' };
+  hear({ t: 'windows', items: [{ ...window, id: 'screen' }, { ...window, id: 'w1a' }] });
+  hear({ t: 'image', slot: 'win:w1a', path: '/cache/1.jpg' });
+  hear({ t: 'image', slot: 'win:screen', path: '/cache/2.jpg' });
+  pickWindow('w1a');
+  expect(pickedWindow(usePcStore.getState())?.title).toBe('Notes');
+  hear({ t: 'windows', items: [{ ...window, id: 'screen' }] });
+  expect(pickedWindow(usePcStore.getState())).toBeNull();
+  expect(usePcStore.getState().picked).toBeNull();
+  expect(usePcStore.getState().pictures['win:w1a']).toBeUndefined();
+  expect(usePcStore.getState().pictures['win:screen']).toBe('/cache/2.jpg');
   stop();
 });
 

@@ -104,6 +104,7 @@
   "tab.pad": "Pad",
   "tab.devret": "Hand off",
   "tab.news": "Something new",
+  "tab.pc": "PC",
   "pad.keyboard": "Keyboard",
   "pad.scroll_up": "Scroll up",
   "pad.scroll_down": "Scroll down",
@@ -229,5 +230,11 @@
   "quick.normal": "Normal",
   "quick.coarse": "Fast",
   "quick.pc": "PC",
-  "quick.phone": "Phone"
+  "quick.phone": "Phone",
+  "pc.screen": "Whole screen",
+  "pc.none": "No window is open on the PC",
+  "pc.refresh": "Refresh",
+  "pc.more": "{{name}}: options",
+  "pc.close": "Close on the PC",
+  "pc.protected": "Its video is black on the phone"
 }

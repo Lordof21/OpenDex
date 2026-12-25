@@ -5,7 +5,7 @@ import { applyFiles } from './state/files';
 import { applyCaret, applyLink, applyPower, applyState, useLink } from './state/link';
 import { applyKey, applySources } from './state/media';
 import { applyDigits } from './state/pairing';
-import { applyDevret, applyPictures, forgetWindows } from './state/pc';
+import { applyDevret, applyPictures, applyWindows, forgetWindows } from './state/pc';
 import { useSettings } from './state/settings';
 import { applyLock } from './state/tab';
 import { count } from './state/tips';
@@ -66,6 +66,9 @@ function onMessage(json: string): void {
       applySources(sources);
       break;
     }
+    case 'windows':
+      applyWindows(message.items);
+      break;
     case 'devret':
       applyDevret({ phone: message.phone, items: message.items });
       break;

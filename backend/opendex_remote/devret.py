@@ -128,6 +128,13 @@ class Devret:
             for window in windows[:MOST]
         ]}
 
+    async def names(self, phone: str) -> dict[str, str]:
+        """The apps with a window here, by the names they have there; none that has two."""
+        devret = await self.look(phone)
+        apps = [app for app in devret["items"] if app["where"] == "pc"] if devret else []
+        names = [app["name"] for app in apps]
+        return {app["name"]: app["id"] for app in apps if names.count(app["name"]) == 1}
+
     async def icon(self, package: str) -> bytes | None:
         try:
             png = await self._backend.picture(f"/apps/icon-v2/{package}")

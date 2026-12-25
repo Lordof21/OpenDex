@@ -154,8 +154,8 @@ WITH_PERMISSION = {
     "update.ask",
 }
 ON_AN_OPEN_PC = {
-    "press", "end", "swipe", "switcher", "launcher", "key", "text", "arrows",
-    "file.show",
+    "press", "end", "swipe", "switcher", "launcher", "key", "text", "arrows", "win.list",
+    "win.close", "file.show",
 }
 
 
@@ -203,7 +203,7 @@ async def test_without_the_permission_nothing_happens(
     answered = {name for name in WITH_PERMISSION | ON_AN_OPEN_PC if "rid" in SAID[name]}
     assert refused == dict.fromkeys(answered | {"file.offer"}, "permission_off")
     assert pc.win.events == [] and pc.sources.wishes == [] and pc.switch.done == []
-    assert pc.explorer.shown == [] and pc.sources.asked == []
+    assert pc.explorer.shown == [] and pc.sources.asked == [] and pc.shell.asked == []
 
 
 async def test_behind_the_lock_the_mouse_and_the_keyboard_are_dead(

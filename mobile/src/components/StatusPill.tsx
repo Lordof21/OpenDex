@@ -9,6 +9,9 @@ import { Button } from '../ui/Button';
 import { Txt } from '../ui/Txt';
 import { useAction } from './actions';
 
+/** What it takes at the top of a screen, in dp. */
+export const PILL = 64;
+
 type Props = { onOpen: () => void; onPair: () => void; onPad?: boolean };
 
 /**

@@ -29,6 +29,9 @@ from opendex_remote.sources import Message, Messages
 from opendex_remote.phone_media import PhoneMedia, PhoneSound
 from opendex_remote.store import Phone, Store, new_phone
 from opendex_remote.win_input import Monitor
+from opendex_remote.mobile_view import Around, Before
+from opendex_remote.protocol import Rect
+from opendex_remote.windows import Window
 
 HERE = Network(("127.0.0.1",), ("02:11:22:33:44:55",), "127.255.255.255", True)
 LATIN = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
@@ -224,6 +227,65 @@ class FakeExplorer:
         self.opened.append(link)
 
 
+class FakeShell:
+    """The windows of the PC, the one in front first."""
+
+    def __init__(self) -> None:
+        self.windows: list[Window] = []
+        self.black: set[int] = set()           # give no picture
+        self.asked: list[tuple[Any, ...]] = []
+
+    def all(self) -> list[Window]:
+        self.asked.append(("all",))
+        return list(self.windows)
+
+    def still(self, window: Window | None, width: int) -> bytes | None:
+        self.asked.append(("still", window and window.handle, width))
+        return None if window and window.handle in self.black else b"still"
+
+    def icon(self, window: Window) -> bytes | None:
+        self.asked.append(("icon", window.handle))
+        return b"icon"
+
+    def close(self, window: Window) -> None:
+        self.asked.append(("close", window.handle))
+
+
+class FakePlaces:
+    """Windows with a place on a monitor of 1920 x 1080 whose taskbar takes 48."""
+
+    def __init__(self) -> None:
+        self.at: dict[int, Rect] = {}
+        self.least = (0, 0)                    # smaller than that no window gets
+        self.moves: list[tuple[Any, ...]] = []
+        self.scale = 1.0
+
+    def around(self, _handle: int) -> Around:
+        return Around((0, 0, 1920, 1032), self.scale)
+
+    def seen(self, handle: int) -> Rect | None:
+        return self.at.get(handle)
+
+    def before(self, window: Window) -> Before:
+        place = self.at[window.handle]
+        return Before(window.handle, window.pid, 1, (-1, -1), (-1, -1), place, place)
+
+    def bring(self, handle: int) -> None:
+        self.moves.append(("bring", handle))
+
+    def put(self, handle: int, to: Rect) -> None:
+        wide, high = max(to[2] - to[0], self.least[0]), max(to[3] - to[1], self.least[1])
+        self.at[handle] = (to[0], to[1], to[0] + wide, to[1] + high)
+        self.moves.append(("put", handle, to))
+
+    def back(self, before: Before) -> None:
+        self.at[before.handle] = before.place
+        self.moves.append(("back", before.handle))
+
+    def is_there(self, handle: int, _pid: int) -> bool:
+        return handle in self.at
+
+
 class FakeTray:
     def __init__(self) -> None:
         self.shown: list[Any] = []
@@ -303,7 +365,9 @@ def make_remote(
     store: Store, win: FakeWin | None = None, switch: FakeSwitch | None = None,
 ) -> Remote:
     remote = Remote(store, win or FakeWin(), FakeDesk(), FakeTray(), FakeSources(),
-                    switch or FakeSwitch(), FakeExplorer(store._path.parent))
+                    switch or FakeSwitch(), FakeExplorer(store._path.parent), FakeShell(),
+                    FakePlaces())
+    remote.mobile._path = store._path.with_name("view.json")
     use_backend(remote, Backend(httpx.MockTransport(closed), no_events))
     return remote
 
@@ -462,6 +526,8 @@ class Pc:
         self.tray: Any = self.remote.tray
         self.sources: Any = self.remote.sources
         self.explorer: Any = self.remote.files._explorer
+        self.shell: Any = self.remote.windows._shell
+        self.places: Any = self.remote.mobile._places
 
     async def pair(self, number: str) -> Phone:
         phone = new_phone(number, "phone", "model")
