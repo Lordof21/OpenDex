@@ -13,22 +13,20 @@ import {
 } from '../src/window/fitModes.js';
 
 describe('FIT_MODES tablosu', () => {
-  it('her modun render çıktısı tabloyla birebir (css sınıfı + yakınlaştırma)', () => {
+  it('her modun render çıktısı tabloyla birebir (css sınıfı)', () => {
     const expected = {
-      fit: ['object-contain', 1.0],
-      fill: ['object-fill', 1.0],
-      cover: ['object-cover', 1.0],
-      zoom125: ['object-cover', 1.25],
-      zoom150: ['object-cover', 1.5],
+      fit: 'object-contain',
+      fill: 'object-fill',
+      cover: 'object-cover',
     };
-    for (const [key, [css, zoom]] of Object.entries(expected)) {
+    for (const [key, css] of Object.entries(expected)) {
       const r = resolveFit(key, 'contain');
-      expect({ key: r.key, css: r.css, zoom: r.zoom }).toEqual({ key, css, zoom });
+      expect({ key: r.key, css: r.css }).toEqual({ key, css });
     }
   });
 
   it('Hub döngüsü tablo ile birebir ve kapalı bir çevrim oluşturur', () => {
-    expect(FIT_CYCLE).toEqual(['auto', 'fit', 'fill', 'cover', 'zoom125', 'zoom150']);
+    expect(FIT_CYCLE).toEqual(['auto', 'fit', 'fill', 'cover']);
     expect(new Set(FIT_CYCLE)).toEqual(new Set(Object.keys(FIT_MODES)));
     let mode = 'auto';
     const seen = [];
@@ -36,17 +34,13 @@ describe('FIT_MODES tablosu', () => {
       mode = nextFitMode(mode);
       seen.push(mode);
     }
-    expect(seen).toEqual(['fit', 'fill', 'cover', 'zoom125', 'zoom150', 'auto']);
+    expect(seen).toEqual(['fit', 'fill', 'cover', 'auto']);
   });
 
   it('gerçek "Uzat (doldur)" (fill) artık Hub döngüsünden ulaşılabilir', () => {
     expect(FIT_CYCLE).toContain('fill');
   });
 
-  it('"1.25×" gerçekten yakınlaştırır (eskiden hiçbir şey yapmıyordu)', () => {
-    expect(resolveFit('zoom125', 'contain').zoom).toBe(1.25);
-    expect(resolveFit('zoom150', 'contain').zoom).toBe(1.5);
-  });
 });
 
 describe('otomatik mod genel ayara uyar', () => {
@@ -59,7 +53,6 @@ describe('otomatik mod genel ayara uyar', () => {
 
   it('etiket, çözülmüş modu parantezle gösterir', () => {
     expect(fitLabel('auto', 'fill')).toBe('Otomatik (Uzat (doldur))');
-    expect(fitLabel('zoom125', 'fill')).toBe('1.25× yakın');
   });
 
   it('genel ayar seçenekleri backend enum ile çift yönlü tutarlı', () => {
@@ -72,8 +65,10 @@ describe('otomatik mod genel ayara uyar', () => {
 describe('eski kalıcı değerler yeni anahtarlara taşınır', () => {
   it.each([
     ['contain', 'fit'],
-    ['zoom', 'zoom125'],
-    ['zoom_150', 'zoom150'],
+    ['zoom', 'cover'],
+    ['zoom_150', 'cover'],
+    ['zoom125', 'cover'],
+    ['zoom150', 'cover'],
     ['cover', 'cover'],
     ['fill', 'fill'],
     ['auto', 'auto'],

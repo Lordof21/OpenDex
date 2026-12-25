@@ -155,7 +155,8 @@ export default function App() {
   useInterfaceSize(isMainWindow);
   const dropOver = useAppDrop(isMainWindow && backendHealthy);        // APKs and files dragged from Explorer
   useAppSearchSync(isMainWindow && backendHealthy ? settings?.windows_search_apps : undefined, connectionState === 'connected');
-  useWindowsToasts(isMainWindow && backendHealthy, settings?.windows_notifications, settings?.windows_notifications_hide_content);
+  useWindowsToasts(isMainWindow && backendHealthy, settings?.windows_notifications, settings?.windows_notifications_hide_content,
+    JSON.stringify([settings?.windows_notifications_level, settings?.windows_notifications_apps]));
 
   // The phone's "several apps at once" flag: a page that loaded after the phone was bound still learns its last reading; a phone
   // that is gone leaves nothing behind (the backend pushes every later change as multi_audio_focus_update).

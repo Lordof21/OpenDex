@@ -69,10 +69,8 @@ const FIT_SHORT = {
   fit: () => t('common.sigdir'),
   fill: () => t('window.uzat'),
   cover: () => t('window.kirp'),
-  zoom125: () => '1.25×',
-  zoom150: () => '1.5×',
 };
-const FIT_ORDER = ['auto', 'fit', 'fill', 'cover', 'zoom125', 'zoom150'];
+const FIT_ORDER = ['auto', 'fit', 'fill', 'cover'];
 
 /** The short name of a fit mode ("Sığdır"). */
 export const fitShortLabel = (key) => (FIT_SHORT[key] || FIT_SHORT.fit)();
@@ -566,7 +564,7 @@ function Action({ testId, icon, short, label, hint, on, busy = false, danger = f
 
 /**
  * The settings, each with its value of the moment. Pressing one unfolds it from where it stands over the whole row: its choices are
- * then in reach of the next click, and the row is no taller than it was (only a very narrow Hub puts six choices on two lines).
+ * then in reach of the next click, and the row is no taller than it was (only a very narrow Hub puts many choices on two lines).
  */
 function Settings({ items, slots, choiceSlots, open, setOpen, reduce, divider = 0 }) {
   const pages = pagesOf(items, slots);

@@ -22,7 +22,7 @@ export const RESOLUTION_OPTIONS = [
 
 // Picture fit: ONE dictionary (window/fitModes.js), the same names as the Hub and Settings.
 export const CANVAS_FIT = GLOBAL_FIT_CHOICES.map((value) => ({ value, label: FIT_MODES[value].label }));
-// Per window: the global setting's three ways plus the zooms; 'auto' = "Follow the default" (window/fitModes.js).
+// Per window: the global setting's three ways; 'auto' = "Follow the default" (window/fitModes.js).
 export const WINDOW_FIT = FIT_CYCLE.filter((value) => value !== 'auto').map((value) => ({ value, label: FIT_MODES[value].label }));
 
 // One row, rising: five ready densities.

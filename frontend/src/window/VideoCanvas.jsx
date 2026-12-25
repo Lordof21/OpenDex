@@ -43,17 +43,6 @@ import { PRESENT_BELOW, createSharpPresenter, presentScale } from '../media/shar
 import { isPipWebview } from '../lib/tauriShell.js';
 import { useWindowSeen } from './windowSeen.js';
 
-const ANCHOR_ORIGIN_MAP = {
-  se: 'top left',
-  nw: 'bottom right',
-  ne: 'bottom left',
-  sw: 'top right',
-  n: 'bottom center',
-  s: 'top center',
-  e: 'left center',
-  w: 'right center',
-};
-
 export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = false }) {
   const canvasRef = useRef(null);
   // State, not a ref: the HUD subscribes to THIS decoder's stats. A ref read during render is null on the first render
@@ -70,7 +59,6 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
   const presenterDeadRef = useRef(false);
   const presentingRef = useRef(false);
   const presentBoxRef = useRef({ w: 0, h: 0 });
-  const zoomRef = useRef(1);
   const sharpenRef = useRef('adaptive');
   const freezeClearTimerRef = useRef(null);
   const surfaceRef = useRef(null);
@@ -91,10 +79,9 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
 
   // Görüntü ölçeği: pencere modu (auto → genel ayar) tek tabloya (fitModes.js) çözülür; Hub, ayar panelleri ve
   // bu render AYNI sözlüğü kullanır.
-  const { key: fitKey, css: effectiveFitMode, zoom: zoomScale } = resolveFit(win.videoFitMode, globalFit);
-  zoomRef.current = zoomScale;
-  // A still screen sends no frames: a zoom or sharpening change re-presents the last one.
-  useEffect(() => { presentFrame(); }, [zoomScale, sharpeningMode]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { key: fitKey, css: effectiveFitMode } = resolveFit(win.videoFitMode, globalFit);
+  // A still screen sends no frames: a sharpening change re-presents the last one.
+  useEffect(() => { presentFrame(); }, [sharpeningMode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const cssFilterFor = (mode) => (
     mode === 'ultra'
@@ -125,7 +112,7 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
     if (!source || !el || !(source.width > 0)) return setPresenting(false);
     const { w: boxW, h: boxH } = presentBoxRef.current;
     const dpr = typeof window !== 'undefined' && window.devicePixelRatio > 0 ? window.devicePixelRatio : 1;
-    const k = presentScale(boxW, boxH, source.width, source.height, dpr, zoomRef.current || 1);
+    const k = presentScale(boxW, boxH, source.width, source.height, dpr);
     if (k >= PRESENT_BELOW) return setPresenting(false);
     // Lazy WebGL2 creation: 1:1 windows allocate zero WebGL2 contexts (saves 10–25 MB/window & preserves 16-context budget).
     if (!presenterApiRef.current && !presenterDeadRef.current) {
@@ -171,15 +158,12 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
   const trans = win.pendingResizeTransition;
   const isTransitioning = Boolean(trans?.isAwaitingFirstFrame || trans?.isAnimating || isResizing);
   // The picture is no longer pinned to the dragged edge while the window resizes (the old object-position anchors made it stick to a
-  // side): the resize morph below stretches it from its old fit to its new one. Only the zoom modes keep an anchored transform origin.
-  const activeTransformOrigin = (isTransitioning && trans?.edgeId && ANCHOR_ORIGIN_MAP[trans.edgeId])
-    ? ANCHOR_ORIGIN_MAP[trans.edgeId]
-    : 'center center';
+  // side): the resize morph below stretches it from its old fit to its new one.
 
   // Resize morph: while the window springs to its new size the picture is stretched from how the OLD frame sat in the start box to how the NEW
   // frame sits in the target box (windowMath.resizeMorph, computed when the first new frame arrived) — instead of being re-fitted into a box
-  // whose shape changes every frame (side bars opening and closing). Zoom modes keep their own transform and are left alone.
-  const morph = trans?.isAnimating && trans.morph && zoomScale === 1 ? trans.morph : null;
+  // whose shape changes every frame (side bars opening and closing).
+  const morph = trans?.isAnimating && trans.morph ? trans.morph : null;
   useLayoutEffect(() => {
     const canvas = canvasRef.current;
     const surface = surfaceRef.current;
@@ -287,7 +271,7 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
     const surface = surfaceRef.current;
     // Only "Sığdır" sits on the pixel grid: "Uzat" / "Kırp" exist to FILL the box, and a canvas pinned to the stream's own size would leave the
     // few-pixel black rim they are meant to close (switching from Sığdır to Uzat then changed nothing).
-    if (!surface || isTransitioning || !streamSize || zoomScale !== 1 || fitKey !== 'fit') {
+    if (!surface || isTransitioning || !streamSize || fitKey !== 'fit') {
       setExactBox(null);
       return undefined;
     }
@@ -310,7 +294,7 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
       observer?.disconnect();
       view.removeEventListener('resize', recompute);
     };
-  }, [streamSize, isTransitioning, zoomScale, fitKey, pixelPerfectDpr, winX, winY]);
+  }, [streamSize, isTransitioning, fitKey, pixelPerfectDpr, winX, winY]);
 
   // The video box measurement & ResizeObserver. The SURFACE (the box the video may fill) is measured, not the canvas: a 1:1
   // canvas is the stream's own size, and measuring it would feed the few-pixel slack back into the next stream request.
@@ -425,18 +409,10 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [win.id]);
 
-  // İmleci cihaz koordinatına çevirir: pencerenin GERÇEK ölçek modu (yakınlaştırma dahil) hesaba katılır.
+  // İmleci cihaz koordinatına çevirir: pencerenin GERÇEK ölçek modu hesaba katılır.
   const mapPointerToDevice = (clientX, clientY, rect, cw, ch) => {
-    let x = clientX;
-    let y = clientY;
-    if (zoomScale !== 1.0) {
-      const cx = rect.left + rect.width / 2;
-      const cy = rect.top + rect.height / 2;
-      x = cx + (x - cx) / zoomScale;
-      y = cy + (y - cy) / zoomScale;
-    }
     // During the resize morph the canvas box IS the picture (object-fit: fill), whatever the window's fit mode.
-    return mapClickToDeviceCoords(x, y, rect, cw, ch, morph ? 'object-fill' : effectiveFitMode);
+    return mapClickToDeviceCoords(clientX, clientY, rect, cw, ch, morph ? 'object-fill' : effectiveFitMode);
   };
 
   const toPhone = (clientX, clientY) => {
@@ -509,7 +485,7 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
       const ch = canvas.height || win.deviceH;
       return mapPointerToDevice(e.clientX, e.clientY, rect, cw, ch);
     },
-    deps: [win.id, win.package, win.deviceW, win.deviceH, effectiveFitMode, zoomScale, editorBlocksInput],
+    deps: [win.id, win.package, win.deviceW, win.deviceH, effectiveFitMode, editorBlocksInput],
   });
 
   return (
@@ -527,8 +503,7 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
           filter: (presentingRef.current || win.frozen || win.handoffToPhone || win.appLockPending || win.minimized)
             ? 'none'
             : cssFilterFor(sharpeningMode),
-          transform: `scale(${zoomScale}) translateZ(0)`,
-          transformOrigin: activeTransformOrigin,
+          transform: 'translateZ(0)',
           userSelect: 'none',
           WebkitUserSelect: 'none',
           touchAction: 'none',
@@ -538,7 +513,7 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
         {...gesture.handlers}
       />
 
-      {/* The presented copy (media/sharpPresenter): the same place, fit, zoom and sharpening as the canvas above, drawn area-averaged at
+      {/* The presented copy (media/sharpPresenter): the same place, fit and sharpening as the canvas above, drawn area-averaged at
           the size it is shown. It takes no pointer: the canvas under it does. Hidden until a frame is shown smaller than PRESENT_BELOW. */}
       <canvas
         ref={presenterRef}
@@ -550,8 +525,7 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
           visibility: 'hidden',
           // Sharpening runs inside sharpPresenter's GLSL fragment shader — zero SVG feConvolveMatrix offscreen surfaces.
           filter: 'none',
-          transform: `scale(${zoomScale}) translateZ(0)`,
-          transformOrigin: activeTransformOrigin,
+          transform: 'translateZ(0)',
         }}
       />
 
@@ -566,8 +540,7 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
           isFreezeActive ? 'opacity-100' : 'opacity-0'
         }`}
         style={{
-          transform: `scale(${zoomScale}) translateZ(0)`,
-          transformOrigin: activeTransformOrigin,
+          transform: 'translateZ(0)',
           visibility: isFreezeActive ? 'visible' : 'hidden',
           transitionProperty: 'opacity, visibility',
           transitionDuration: '120ms',

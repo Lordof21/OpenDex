@@ -4,11 +4,13 @@ import { ThemeProvider } from './state/ThemeContext.jsx';
 import { installLogTransport } from './lib/logTransport.js';
 import { initLanguage } from './i18n/index.js';
 import { loadPlatform } from './lib/platform.js';
+import { installPointerFocus } from './lib/pointerFocus.js';
 import FlyoutTooltips from './ui/FlyoutTooltips.jsx';
 import './index.css';
 
 const params = new URLSearchParams(window.location.search);
 if (!params.has('standby')) installLogTransport();   // no backend to send to while off
+installPointerFocus();
 
 /** The system first (texts and the video decoder depend on it), then the language. */
 const start = () => loadPlatform().then(initLanguage);

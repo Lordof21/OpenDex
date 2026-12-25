@@ -139,7 +139,7 @@ describe('HubPanel in its window', () => {
     expect(screen.getByTestId('hub-fit')).toHaveTextContent('Sığdır');
     fireEvent.click(screen.getByTestId('hub-fit'));
     const choices = screen.getByTestId('hub-fit-choices');
-    expect(within(choices).getAllByRole('radio')).toHaveLength(6);
+    expect(within(choices).getAllByRole('radio')).toHaveLength(4);
     expect(screen.getByTestId('hub-band')).toHaveTextContent('Ölçek');
     expect(screen.getByTestId('hub-hint')).toHaveTextContent('→ Sığdır');
     fireEvent.click(within(choices).getByRole('radio', { name: 'Kırp' }));
@@ -149,10 +149,10 @@ describe('HubPanel in its window', () => {
     expect(screen.getByTestId('hub-metrics')).toHaveTextContent('800×600');
   });
 
-  it('six choices go on two lines only where they could not be read on one', () => {
-    open(260, 300);
+  it('the choices go on two lines only where they could not be read on one', () => {
+    open(180, 300);
     fireEvent.click(screen.getByTestId('hub-fit'));
-    expect(screen.getByRole('radiogroup').style.gridTemplateColumns).toBe('repeat(3, minmax(0, 1fr))');
+    expect(screen.getByRole('radiogroup').style.gridTemplateColumns).toBe('repeat(2, minmax(0, 1fr))');
     cleanup();
     open(900, 900);
     fireEvent.click(screen.getByTestId('hub-fit'));

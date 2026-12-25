@@ -234,8 +234,8 @@ describe('DexSettings — pencere başına seçimler', () => {
     const spy = spyOn('setWindowFitMode', () => {});
     renderPanel();
     open('win-fit');
-    fireEvent.click(tile('win-fit', /^1\.25× yakın/));
-    expect(spy).toHaveBeenCalledWith('wa', 'zoom125');
+    fireEvent.click(tile('win-fit', /^Kırp/));
+    expect(spy).toHaveBeenCalledWith('wa', 'cover');
   });
 
   it('başlık kipi odaktaki pencereye yazılır; "Genele uy" genel değeri söyler', () => {

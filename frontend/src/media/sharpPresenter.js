@@ -51,11 +51,11 @@ export const PRESENT_BELOW = 0.8;
 
 /**
  * The scale a frame is shown at, in device pixels: the larger axis ratio of its box (so `contain`, `cover` and `fill` all get at least
- * one presented pixel per screen pixel), times the window's own zoom; never above 1 (nothing is enlarged here).
+ * one presented pixel per screen pixel); never above 1 (nothing is enlarged here).
  */
-export function presentScale(boxW, boxH, frameW, frameH, dpr = 1, zoom = 1) {
+export function presentScale(boxW, boxH, frameW, frameH, dpr = 1) {
   if (!(boxW > 0 && boxH > 0 && frameW > 0 && frameH > 0)) return 1;
-  return Math.min(1, Math.max(boxW / frameW, boxH / frameH) * dpr * zoom);
+  return Math.min(1, Math.max(boxW / frameW, boxH / frameH) * dpr);
 }
 
 /** True when the shader reads below the full-size level: its `lod = floor(log2(max ratio))` is above 0, i.e. a 2× shrink or more. */
