@@ -107,7 +107,9 @@ process, a key and a permission of its own, apart from the backend and its token
 | Door | Who can reach it | How a caller is known | Limits |
 |---|---|---|---|
 | Remote control process, TCP `127.0.0.1:28120-28122` | every program here; on the phone, through `adb reverse`, every app | mutual HMAC-SHA256 with the pairing's 256-bit key, over fresh nonces, **the port** and the channel | 8 unproven connections, 2 KB each, 3 s; a wrong proof is answered by silence after 500 ms |
-| The same, UDP `28120` on the local network | everybody in that network | the iroh endpoint identity (Ed25519 over TLS 1.3); an unknown one is closed before any message | open only while a phone is paired; the installer's firewall rule: local subnet, private and domain networks |
+| The same, UDP `28120` on the local network | everybody in that network | the iroh endpoint identity (Ed25519 over TLS 1.3); an unknown one is closed before any message | open only while a phone is paired; the installer's firewall rule: local subnet, private and domain networks. Everywhere else only a paired phone's own address can answer, after this PC has knocked there |
+| adb's port behind the app, TCP `127.0.0.1:28130-28132` | every program here, as with adb itself | adb's own key, which the phone asks for as ever | open only while the encrypted line is in use; leads to the phone's adbd and nowhere else |
+| `TunnelService` in the app | adb's `shell` user | Android's `DUMP` permission | connects to the phone's own `127.0.0.1` only |
 | Channel `host` of the TCP door | the backend | the same HMAC with the API token as the key | pairing, permission, status; no input |
 | `content://com.opendex.phone.door` in the app | adb's `shell` user | Android's `DUMP` permission **and** the caller's uid | 64 KB a call |
 | Notification access of the app (`ReplyListener`) | nobody from outside; its `reply` call goes through the door above | as above, and only after you switched the answers on in OpenDeX | looks at the one notification it is asked to answer, never at what is posted; a text goes out only if the notification still belongs to the same chat; each answer has a number and is sent once |
@@ -125,8 +127,10 @@ process, a key and a permission of its own, apart from the backend and its token
   signature is reported as foreign and gets no key. Nothing is installed without a press.
 * **The keys.** On the PC `~/.opendex/remote/pairs.json`, readable by the user; on the phone encrypted by the Android Keystore and left out of backups. Unpairing removes
   both and cuts the connection. The key travels once, over adb; with a QR code none travels at all.
-* **What is protected on the way.** The wireless line between the app and the PC is encrypted end to end. Pictures of the phone's windows still come over adb: with
-  plain `adb tcpip` (port 5555) those are **not** encrypted, app or no app. The app's own TCP line is never laid over a wireless adb connection.
+* **What is protected on the way.** The wireless line between the app and the PC is encrypted end to end. Pictures of the phone's windows come over adb.
+  Through the app (Device Center › Wi-Fi) adb runs inside that encrypted line; with plain `adb tcpip` (port 5555) it is **not** encrypted.
+  Unless Android's wireless debugging is on, the encrypted way needs 5555 open on the phone too: nothing of the session goes over it, but
+  others in the network can still knock there, and the phone then asks you. The app's own TCP line is never laid over a wireless adb connection.
 * The process's log (`~/.opendex/logs/remote.log`) holds error names, counters, versions and the phone's model. No key, address, file name, window title or typed text.
 
 ## What OpenDeX changes on the phone

@@ -4,7 +4,7 @@
 
 Every tunable of the backend is an environment variable with the prefix `OPENDEX_` (a `.env` file next to where the backend starts is read too). Nothing is hard-coded at call sites. Values are validated at start-up; an invalid value stops the backend with a message instead of running half-configured.
 
-94 settings, generated from [`backend/app/config.py`](../backend/app/config.py) — the comment above each setting there is the description below.
+95 settings, generated from [`backend/app/config.py`](../backend/app/config.py) — the comment above each setting there is the description below.
 
 
 ## ADB / scrcpy
@@ -131,6 +131,12 @@ Every tunable of the backend is an environment variable with the prefix `OPENDEX
 | `OPENDEX_UPDATE_STATE_FILE` | `Path` | `~/.opendex/update-state.json` | What the checker remembers between runs (last answer, ETag, skipped version, "privacy notice answered"). |
 | `OPENDEX_UPDATE_FIRST_DELAY_S` | `float` | `30.0` | the first automatic look after start-up (the boot is never slowed down by it) |
 | `OPENDEX_UPDATE_INTERVAL_S` | `float` | `86400.0` | then once a day while the app stays open |
+
+## Started by an arriving phone
+
+| Variable | Type | Default | Description |
+|---|---|---|---|
+| `OPENDEX_RETURNING` | `bool` | `false` | The desktop shell sets it when the last phone turned up and OpenDeX was started for it (src-tauri/arrival.rs). |
 
 ## Phone app
 

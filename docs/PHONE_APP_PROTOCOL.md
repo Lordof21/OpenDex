@@ -26,10 +26,15 @@ Three implementations follow it, and one file of examples keeps them equal:
 | motion | both | inside `control` | datagrams | pointer, scroll, zoom, heartbeat; the pointer's place in the picture |
 | `video` | PC → phone | its own TCP connection | its own stream | video configuration and frames |
 | `file` | phone → PC | one TCP connection per file | one stream per file | file chunks |
+| `adb` | both | — | the only stream of a connection of its own | the bytes between the PC's adb and the phone's adbd, see [adb through the app](#adb-through-the-app) |
 | `host` | both | TCP, this PC only | — | the OpenDeX backend asking the remote control process |
 | `pair` | both | — | one stream | pairing by QR code |
 
 * `TCP_NODELAY` is on for every connection.
+* The phone calls the PC, but Windows' firewall drops a call that nobody expects, on a public network always. So the PC **knocks**: while a paired
+  phone is not connected and OpenDeX knows its address over adb, a QUIC greeting goes to its `phone_udp_ports` every 2 seconds. The phone does not
+  answer it; the firewall now takes what comes from there for an answer. While a QR code is open the phone is not known yet: then the PC knocks at every phone that adb
+  sees and at its gateway, which is the phone when the PC is on its hotspot. The connection is still the phone's, with the same proofs.
 * `video` and `file` open only after `control` is ready. When `control` closes, everything closes.
 * Motion may be lost. Every packet carries the **total** way since the gesture began, so the next one repairs the loss.
 
@@ -44,12 +49,13 @@ length: type (1 byte), then the body. Every number in this protocol is big-endia
 | `0x02` | motion | exactly 20 | `control`, datagram | — |
 | `0x03` | touch | 16 to 80 | `control` | — |
 | `0x04` | cursor | exactly 10 | — | `control`, datagram |
-| `0x05` | beat | exactly 4 | `control`, datagram | — |
+| `0x05` | beat | exactly 4 | `control`, datagram, `adb` | — |
 | `0x10` | video configuration | 10 to 1,024 | — | `video` |
 | `0x11` | video frame | 34 to `video` | — | `video` |
 | `0x12` | picture | 4 to `image` | — | `control` |
 | `0x20` | file chunk | 1 to `file` | `file` | — |
 | `0x21` | end of file | exactly 32, SHA-256 of the whole file | `file` | — |
+| `0x30` | tunnel | 1 to 65,536 | `adb` | `adb` |
 
 **Rules for a reader**
 
@@ -102,7 +108,7 @@ The first messages of every channel. Work begins after step 4.
 
 | Message | Fields |
 |---|---|
-| `hello` | `proto`, `proto_min` 1 to 65,535 · `app` version code · `phone` 16 hex · `ch` one of `control`, `video`, `file`, `host`, `pair` · `nonce` 32 hex. With `video` also `view` (u32), with `file` also `file` (16 hex), with `pair` also `endpoint` (64 hex), `model` (up to 60 characters), `code_proof` (64 hex) |
+| `hello` | `proto`, `proto_min` 1 to 65,535 · `app` version code · `phone` 16 hex · `ch` one of `control`, `video`, `file`, `adb`, `host`, `pair` · `nonce` 32 hex. With `video` also `view` (u32), with `file` also `file` (16 hex), with `pair` also `endpoint` (64 hex), `model` (up to 60 characters), `code_proof` (64 hex) |
 | `challenge` | `proto`, `proto_min` · `pc` 16 hex · `nonce` 32 hex · `proof` 64 hex |
 | `auth` | `proof` 64 hex |
 | `ready` | On `control`: `state` ([below](#state)) · `limits` with `json`, `image`, `file` · `pc_name` up to 60 characters · `pc_version` up to 20 · `wol` with `mac` (up to 8) and `broadcast` · `endpoint` 64 hex · `addrs` up to 8 `ip:port`. On the other channels: no field |
@@ -290,6 +296,19 @@ For a phone without adb. The code never travels.
 
 The key of both HMACs is the 16 raw bytes of `code`. A code lives 120 seconds, and only the newest one is valid.
 
+## adb through the app
+
+The phone's windows on the PC come over adb. So that they are encrypted on a wireless line too, the app carries adb's bytes.
+
+1. The backend asks with `tunnel` (`android_id`, `on`, `port`: where adbd listens on the phone). The PC then listens on one of `127.0.0.1:28130-28132`.
+2. The app hears of it: from the PC's adb shell, which starts its `TunnelService`, or while it is on the screen with the message `tunnel` (`port`, `addrs`) on `control`.
+3. The app opens a connection beside the one of the touchpad, says `hello` with `ch: adb`, gets `ready` and waits. Only on iroh; `refused` with `cut` when nobody asked.
+4. When adb connects to the PC's port, its bytes go to the phone in `tunnel` frames. With the first one the app connects to its own
+   `127.0.0.1:<port>`, and opens the next waiting connection. Either end that closes ends the other.
+
+On the connection that waits the app sends a `beat` every 2 seconds. After 7 seconds without one the PC ends that phone's connections, so that adb hears of it.
+Without a waiting connection the PC closes adb's at once. adb still proves its own key to adbd. After three minutes without the PC the app stops.
+
 ## The backend's questions
 
 On the channel `host` OpenDeX's backend asks the remote control process. Both run on the same PC and are always of the same version, so this part
@@ -305,7 +324,9 @@ may change freely and is not in the examples. After `ready`, which has no fields
 | `pair.qr_answer` | `accept` bool | Pairs the waiting phone; `false` ends the code too. When no phone is waiting any more, `accept` gets `pair_closed` |
 | `unpair` | `phone` | After the last one the process ends |
 | `permission` | `phone` · `on` bool | |
+| `known` | `phone` · `android_id` | Which phone a pairing by QR code belongs to, once its app has answered over adb. Replaces an older pairing of the same phone; ignored when `android_id` is already known |
 | `cut` | `phone` · `reason`: `cut`, `replaced` | |
+| `near` | `android_id` · `addrs`: up to 8 IPv4 addresses, empty when the phone is gone | Where to [knock](#lines-and-channels). Ends with this connection |
 | `pick` | `android_id` · `accept`: `image`, `any` · `multiple` bool | `pick`, the number of the request, `pc`, and `told`: whether the phone was connected and has got it. Otherwise OpenDeX opens the app's `PickActivity` over adb, with the number |
 
 After a `pick` the same connection gets one `pick.result`: `pick` and `paths`, the files on this PC in the order in which they were chosen. `paths` is
@@ -343,6 +364,7 @@ The names are those of the `constants` block in [`phone_app_vectors.json`](phone
 | `proto`, `proto_min` | 1, 1 | Version, oldest version understood |
 | `tcp_ports` | 28120, 28121, 28122 | Tried in this order |
 | `udp_port` | 28120 | iroh on the PC |
+| `phone_udp_ports` | 28120, 28121, 28122 | iroh on the phone, the first free one; another port when all are taken |
 | `alpn` | `opendex-phone` | iroh application name |
 | `service` | `_opendex-phone._udp` | Announcement on the local network |
 | `json` | 65,536 | Bytes of a JSON body |
