@@ -84,27 +84,17 @@ public final class PairStore {
     }
 
     public synchronized void select(String pc) throws IOException {
-        if (find(pc) == null) return;
-        current = pc;
-        save();
+        if (find(pc) != null) change(() -> current = pc);
     }
 
     /** Stores a pairing and makes it the current one. A sixth one replaces the PC that was away the longest. */
     public synchronized void add(Pair pair) throws IOException {
-        List<Pair> before = List.copyOf(pairs);
-        String selected = current;
-        pairs.removeIf(old -> old.pc().equals(pair.pc()));
-        if (pairs.size() == MOST) pairs.remove(oldest());
-        pairs.add(pair);
-        current = pair.pc();
-        try {
-            save();
-        } catch (IOException failed) {   // what the PC is told and what is stored must be the same
-            pairs.clear();
-            pairs.addAll(before);
-            current = selected;
-            throw failed;
-        }
+        change(() -> {
+            pairs.removeIf(old -> old.pc().equals(pair.pc()));
+            if (pairs.size() == MOST) pairs.remove(oldest());
+            pairs.add(pair);
+            current = pair.pc();
+        });
     }
 
     /** What the PC said about itself in {@code ready}. The key is never touched. */
@@ -127,9 +117,25 @@ public final class PairStore {
     }
 
     public synchronized void remove(String pc) throws IOException {
-        if (!pairs.removeIf(pair -> pair.pc().equals(pc))) return;
-        if (current.equals(pc)) current = pairs.isEmpty() ? "" : pairs.get(pairs.size() - 1).pc();
-        save();
+        change(() -> {
+            pairs.removeIf(pair -> pair.pc().equals(pc));
+            if (current.equals(pc)) current = pairs.isEmpty() ? "" : pairs.get(pairs.size() - 1).pc();
+        });
+    }
+
+    /** What the PC and the user are told and what is stored must be the same: all of it, or nothing. */
+    private void change(Runnable change) throws IOException {
+        List<Pair> before = List.copyOf(pairs);
+        String selected = current;
+        change.run();
+        try {
+            save();
+        } catch (IOException failed) {
+            pairs.clear();
+            pairs.addAll(before);
+            current = selected;
+            throw failed;
+        }
     }
 
     private void replace(Pair pair) {

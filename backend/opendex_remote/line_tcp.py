@@ -19,6 +19,7 @@ log = logging.getLogger(__name__)
 
 WAITING = 8                 # connections that have not proven anything yet
 WRONG_PROOF_S = 0.5
+FAREWELL_S = 1.0
 
 
 class Channel:
@@ -31,17 +32,31 @@ class Channel:
         self._writer = writer
         self.port = port
         self.kind: str | None = None
+        self._told_all = False
 
     async def read(self) -> tuple[int, bytes] | None:
         return await protocol.read_frame(self._reader, self.kind)
 
     def tell(self, name: str, /, **fields: Any) -> None:
-        """A JSON message; does not wait. After `close` it goes nowhere."""
-        self._writer.write(protocol.encode_json({"t": name, **fields}))
+        """A JSON message; does not wait. After `close` or `farewell` it goes nowhere."""
+        if not self._told_all:
+            self._writer.write(protocol.encode_json({"t": name, **fields}))
 
     def close(self) -> None:
         """What was told before still leaves."""
         self._writer.close()
+
+    def farewell(self) -> None:
+        """Nothing more is told, and the other side hangs up once it has read the rest. Closing right
+        away would lose its last words: a packet of the phone that is still on its way would make
+        Windows reset the connection, and a phone throws away what it had not read by then."""
+        self._told_all = True
+        try:
+            self._writer.write_eof()
+        except OSError:                        # it was the phone that left
+            self._writer.close()
+        else:
+            asyncio.get_running_loop().call_later(FAREWELL_S, self._writer.close)
 
 
 class TcpLine:

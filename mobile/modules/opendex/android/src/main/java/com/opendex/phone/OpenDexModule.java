@@ -7,11 +7,14 @@ import android.util.DisplayMetrics;
 import android.util.Log;
 import androidx.annotation.NonNull;
 import com.facebook.react.bridge.LifecycleEventListener;
+import com.facebook.react.bridge.Promise;
 import com.facebook.react.bridge.ReactApplicationContext;
 import com.opendex.phone.link.LinkCore;
+import com.opendex.phone.link.Requests;
 import com.opendex.phone.pad.PadInput;
 import com.opendex.phone.spec.NativeOpenDexSpec;
 import com.opendex.phone.system.WindowModes;
+import java.io.IOException;
 import java.util.Set;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -26,6 +29,11 @@ final class OpenDexModule extends NativeOpenDexSpec implements LifecycleEventLis
     /** What a screen may send. Clicks, gestures and the volume under a finger come from the native side alone. */
     private static final Set<String> SENDS = Set.of(
         "surface", "key", "win.list", "view.resize", "view.set", "view.close", "strip", "devret.list", "prefs");
+
+    /** What a screen may ask. The rest of the requests belong to the native side. */
+    private static final Set<String> ASKS = Set.of(
+        "seek", "media", "arrows", "win.close", "view.open", "devret.move", "go", "power", "opendex.start", "file.show",
+        "update.ask");
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final WindowModes modes = new WindowModes();
@@ -80,6 +88,55 @@ final class OpenDexModule extends NativeOpenDexSpec implements LifecycleEventLis
             link.send(new JSONObject(json).put("t", type));
         } catch (JSONException broken) {
             Log.w(TAG, "a screen sent text that is no JSON");
+        }
+    }
+
+    /** Resolves with the {@code result}'s JSON; a "no" of the PC and no answer reject with their name. */
+    @Override
+    public void request(String type, String json, Promise promise) {
+        if (!ASKS.contains(type)) {
+            promise.reject("bad_message", "a screen may not ask this");
+            return;
+        }
+        Requests.Answer answer = result -> {
+            if (result.optBoolean("ok")) promise.resolve(result.toString());
+            else promise.reject(result.optString("code", "timeout"), type);
+        };
+        try {
+            JSONObject message = new JSONObject(json).put("t", type);
+            if (type.equals("update.ask")) link.askUpdate(answer);
+            else link.request(message, answer);
+        } catch (JSONException broken) {
+            promise.reject("bad_message", "a screen asked in text that is no JSON");
+        }
+    }
+
+    @Override
+    public void usePc(String id) {
+        link.usePc(id);
+    }
+
+    @Override
+    public void disconnect() {
+        link.disconnect();
+    }
+
+    @Override
+    public void wake(Promise promise) {
+        link.wake(code -> {
+            if (code == null) promise.resolve(null);
+            else promise.reject(code, "wake");
+        });
+    }
+
+    /** Runs on React Native's own thread for modules, which may wait for the disk. */
+    @Override
+    public void forgetPc(String id, Promise promise) {
+        try {
+            if (!id.isEmpty()) link.forget(id);
+            promise.resolve(null);
+        } catch (IOException notStored) {
+            promise.reject("write_failed", "forgetPc");
         }
     }
 

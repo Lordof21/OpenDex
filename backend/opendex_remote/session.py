@@ -51,6 +51,7 @@ class Session:
         self._heard = self._clock()
         self._beaten = self._heard             # last sign of a finger on the glass
         self._holding: set[str] = set()
+        self._closed = False                   # the phone may still be talking, but not to us
         self._second = (self._heard, 0, 0)     # when it began, its messages, its requests
         self._handlers: dict[str, Callable[[dict[str, Any]], None]] = {
             "bye": self._on_bye,
@@ -69,7 +70,8 @@ class Session:
         try:
             while (frame := await self._channel.read()) is not None:
                 self._heard = self._clock()
-                self._take(*frame)
+                if not self._closed:
+                    self._take(*frame)
         except Problem as problem:
             reason = problem.code
         finally:
@@ -81,9 +83,13 @@ class Session:
             await asyncio.wait((watcher,))
 
     def close(self, reason: str) -> None:
-        """`run` ends by itself: the stream it reads is over."""
+        """Counts at once; `run` ends by itself when the phone hangs up."""
+        if self._closed:
+            return
+        self._closed = True
+        self._let_go()
         self._channel.tell("bye", reason=reason)
-        self._channel.close()
+        self._channel.farewell()
 
     # --- what arrives ---
 

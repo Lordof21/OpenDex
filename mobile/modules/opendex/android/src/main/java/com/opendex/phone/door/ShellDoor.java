@@ -62,6 +62,7 @@ public final class ShellDoor extends ContentProvider {
             LinkCore link = LinkCore.get(context());
             answer = switch (method) {
                 case "pair" -> pair(link, given);
+                case "unpair" -> unpair(link, given);
                 case "state" -> state(link);
                 default -> throw new Refused("bad_message");
             };
@@ -104,6 +105,14 @@ public final class ShellDoor extends ContentProvider {
             PairStore.texts(given.optJSONArray("mac"), List.of()),
             given.optString("broadcast"), false, System.currentTimeMillis(), true));
         return about(link).put("model", Build.MODEL);
+    }
+
+    /** Forgets the PC {@code pc}; without one, all of them: the app is about to be uninstalled. */
+    private static JSONObject unpair(LinkCore link, JSONObject given) throws IOException, Refused {
+        String pc = given.optString("pc");
+        if (!pc.isEmpty() && !HEX_16.matcher(pc).matches()) throw new Refused("bad_message");
+        link.forget(pc);
+        return new JSONObject();
     }
 
     /** What the PC may know without a pairing. No key leaves through here. */

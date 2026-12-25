@@ -232,6 +232,22 @@ async def test_the_same_phone_again_replaces_itself(pc: Pc) -> None:
     await second.hears("pong")
 
 
+async def test_a_phone_that_talks_on_still_hears_the_farewell(pc: Pc) -> None:
+    phone = pc.phone(await pc.pair(ONE))
+    await phone.connect()
+    phone.tell("press", b="left", down=True, g=1, s=1, x=0, y=0)
+    await pc.until(lambda: pc.win.events)
+    session = pc.remote._sessions[ONE]
+    session.close("cut")
+    for _ in range(20):
+        phone.motion(0, 1, 2, 5_000, 0)
+        await asyncio.sleep(0.005)
+    assert await phone.hears("bye") == {"t": "bye", "reason": "cut"}
+    assert [event[:2] for event in pc.win.events] == [("left", True), ("left", False)]
+    phone.writer.close()
+    await pc.until(lambda: not pc.remote._sessions)
+
+
 async def test_there_is_room_for_two(pc: Pc) -> None:
     pairs = [await pc.pair(number) for number in (ONE, TWO, THREE)]
     phones = [pc.phone(paired) for paired in (*pairs, pairs[0])]

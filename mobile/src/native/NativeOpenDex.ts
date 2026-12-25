@@ -8,6 +8,12 @@ import { TurboModuleRegistry } from 'react-native';
 export interface Spec extends TurboModule {
   snapshot(): string;
   send(type: string, json: string): void;
+  /** Rejects with one of the names in REASONS. */
+  request(type: string, json: string): Promise<string>;
+  usePc(id: string): void;
+  disconnect(): void;
+  wake(): Promise<void>;
+  forgetPc(id: string): Promise<void>;
   setMode(json: string): void;
 
   readonly onLink: CodegenTypes.EventEmitter<string>;

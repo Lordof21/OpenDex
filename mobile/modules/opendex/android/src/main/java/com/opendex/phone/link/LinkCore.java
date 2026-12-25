@@ -28,6 +28,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Consumer;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -51,6 +52,9 @@ public final class LinkCore implements PadInput.Out {
     private static final long LEAVE_MS = 2_000;
     /** The cable may be back at any moment, and asking the loopback costs nothing. */
     private static final long PROBE_MS = 500;
+    /** Nobody was there. After a refusal the PC is asked again at the slower pace: it was there and said no. */
+    private static final Set<String> UNREACHED =
+        Set.of("no_answer", "no_network", "other_network", "pc_asleep", "pc_off");
     private static final long SLOW_WRITE_MS = 1_000;
     private static final long CALL_MS = 2_000;
 
@@ -60,6 +64,8 @@ public final class LinkCore implements PadInput.Out {
     private final ExecutorService lines = Executors.newSingleThreadExecutor(work -> new Thread(work, "opendex-line"));
     private final List<Listener> listeners = new CopyOnWriteArrayList<>();
     private final MotionQueue motions = new MotionQueue();
+    private final Requests requests;
+    private final PcFinder finder;
     private final int version;
     private PairStore store;
     private LinkMachine machine;
@@ -68,6 +74,7 @@ public final class LinkCore implements PadInput.Out {
     @Nullable private Line line;
     @Nullable private Line.Streams control;
     private String pcVersion = "";
+    @Nullable private volatile String farewell;         // the PC went to sleep or was switched off, and has not been back
     private long pings;
     private long pingSent;
     private long pongHeard;
@@ -79,7 +86,7 @@ public final class LinkCore implements PadInput.Out {
     private boolean tryAgain;                  // a full search was asked for while a probe was still running
     private final byte[] packet = new byte[Wire.PACKET];
 
-    private final Runnable leave = () -> on(Event.BACKGROUND, null);
+    private final Runnable leave = () -> hangUp("background");
     private final Runnable graceOver = () -> on(Event.GRACE_OVER, null);
     private final Runnable retry = () -> tryLines(false);
     private final Runnable probe = this::probe;
@@ -102,6 +109,8 @@ public final class LinkCore implements PadInput.Out {
         HandlerThread thread = new HandlerThread("opendex-link", android.os.Process.THREAD_PRIORITY_DISPLAY);
         thread.start();
         link = new Handler(thread.getLooper());
+        requests = new Requests(link);
+        finder = new PcFinder(app, link, this::networkChanged);
         version = versionOf(app);
         link.post(() -> {   // the keystore is slow, and nobody on the UI thread may wait for it
             store = new PairStore(app);
@@ -137,6 +146,71 @@ public final class LinkCore implements PadInput.Out {
         link.removeCallbacks(leave);
         if (front) link.post(() -> on(Event.FOREGROUND, null));
         else link.postDelayed(leave, LEAVE_MS);
+    }
+
+    /** Connects with this PC, from any state. A screen asks, so the app is in front. */
+    public void usePc(String pc) {
+        link.post(() -> {
+            try {
+                store.select(pc);
+            } catch (IOException notStored) {
+                Log.w(TAG, "the chosen PC could not be stored");   // the last one stays
+            }
+            hangUp("user");
+            on(Event.FOREGROUND, null);
+        });
+    }
+
+    /** Until the app comes to the front anew, or the user picks a PC. */
+    public void disconnect() {
+        link.post(() -> hangUp("user"));
+    }
+
+    /**
+     * Forgets a pairing, or with an empty name all of them. Waits for the disk.
+     *
+     * @throws IOException when it could not be stored; then the pairing still stands
+     */
+    public void forget(String pc) throws IOException {
+        call(() -> {
+            Pair before = store.current();
+            try {
+                for (Pair pair : store.list()) {
+                    if (pc.isEmpty() || pc.equals(pair.pc())) store.remove(pair.pc());
+                }
+            } finally {   // some of them may be gone all the same
+                if (store.current() != before) {
+                    on(Event.UNPAIRED, null);
+                    if (store.current() != null) on(Event.PAIRED, null);
+                }
+                tell();
+            }
+            return null;
+        });
+    }
+
+    /** Wakes the current PC and looks for it at once. {@code done} comes on the link thread, null when all went well. */
+    public void wake(Consumer<String> done) {
+        link.post(() -> {
+            Pair pair = store.current();
+            if (pair == null) {
+                done.accept("no_answer");
+                return;
+            }
+            lines.execute(() -> {
+                String code = null;
+                try {
+                    PcFinder.wake(pair);
+                } catch (IOException notSent) {
+                    code = "no_network";
+                }
+                String result = code;
+                link.post(() -> {
+                    done.accept(result);
+                    on(Event.RETRY, null);
+                });
+            });
+        });
     }
 
     /**
@@ -181,6 +255,35 @@ public final class LinkCore implements PadInput.Out {
         link.post(() -> write(message));
     }
 
+    /** Asks the PC something. The answer comes once, on the link thread. */
+    public void request(JSONObject message, Requests.Answer answer) {
+        motions.seal();
+        link.post(() -> {
+            try {
+                if (connected) say(requests.number(message, answer));
+                else answer.on(Requests.timeout());
+            } catch (JSONException impossible) {   // a number under a constant name
+                throw new IllegalStateException(impossible);
+            }
+        });
+    }
+
+    /** Asks OpenDeX on the PC to update this app. Also works while the PC refuses the app because it is too old. */
+    public void askUpdate(Requests.Answer answer) {
+        link.post(() -> {
+            Pair pair = store.current();
+            if (pair == null || !"proto_app_old".equals(machine.reason())) {
+                request(Wire.message("update.ask"), answer);
+                return;
+            }
+            Handshake.Caller caller = new Handshake.Caller(store.phoneId(), version, pair.key());
+            lines.execute(() -> {
+                JSONObject result = askRefused(caller);
+                link.post(() -> answer.on(result));
+            });
+        });
+    }
+
     @Override
     public void sendMotion(int mode, int gesture, long seq, long time, int x, int y) {
         if (connected && motions.put(mode, gesture, seq, time, x, y)) link.post(motion);
@@ -217,10 +320,15 @@ public final class LinkCore implements PadInput.Out {
 
     // --- the link thread ---
 
+    /** The end that this side wants. The PC lets go of every button at once, and does not wait for the silence. */
+    private void hangUp(String why) {
+        if (connected) say(Wire.message("bye", "reason", why));
+        on(Event.BACKGROUND, null);
+    }
+
     private void on(Event event, @Nullable String detail) {
         State before = machine.state();
         String why = machine.reason();
-        if (event == Event.BACKGROUND && before == State.CONNECTED) say(Wire.message("bye", "reason", "background"));
         Set<Effect> effects = machine.on(event, detail);
         connected = machine.state() == State.CONNECTED;
         for (Effect effect : effects) {
@@ -238,14 +346,21 @@ public final class LinkCore implements PadInput.Out {
         if (probes()) link.postDelayed(probe, PROBE_MS);
         if (!machine.searching()) link.removeCallbacks(retry);
         if (machine.state() != State.GRACE) link.removeCallbacks(graceOver);
+        finder.watch(machine.searching());
         if (machine.state() != before || !Objects.equals(machine.reason(), why)) tell();
     }
 
-    /** Not after a refusal: the PC was there and said no, so it is asked again at the slower pace. */
     private boolean probes() {
         State state = machine.state();
-        return state == State.GRACE || state == State.RECONNECTING
-            || state == State.WAITING && "no_answer".equals(machine.reason());
+        return state == State.GRACE || state == State.RECONNECTING || unreached();
+    }
+
+    private boolean unreached() {
+        return machine.state() == State.WAITING && machine.reason() != null && UNREACHED.contains(machine.reason());
+    }
+
+    private void networkChanged() {
+        if (unreached()) on(Event.RETRY, null);
     }
 
     private void probe() {
@@ -257,6 +372,7 @@ public final class LinkCore implements PadInput.Out {
         connected = false;
         link.removeCallbacks(ping);
         motions.clear();
+        requests.lost();
         if (control != null) quietly(control);
         if (line != null) line.close();
         control = null;
@@ -282,7 +398,9 @@ public final class LinkCore implements PadInput.Out {
         String phone = store.phoneId();
         lines.execute(() -> {
             Found found = overUsb(new Handshake.Caller(phone, version, pair.key()));
-            link.post(() -> tried(pair, found, quiet));
+            // Only for a search that somebody waits for: it lists the phone's networks.
+            String why = found.streams() != null || quiet ? "" : finder.diagnose(farewell, pair);
+            link.post(() -> tried(pair, found, why));
         });
     }
 
@@ -312,22 +430,45 @@ public final class LinkCore implements PadInput.Out {
         return new Found(null, null, null, code);
     }
 
-    private void tried(Pair pair, Found found, boolean quiet) {
+    /** The line that the PC refused still takes this one question (docs/PHONE_APP_PROTOCOL.md, "When a refusal comes"). */
+    private static JSONObject askRefused(Handshake.Caller caller) {
+        for (int port : Wire.TCP_PORTS) {
+            try (Line.Streams streams = new UsbLine(port).open()) {
+                streams.readTimeout(Wire.GREETING_MS);
+                try {
+                    Handshake.run(streams.in(), streams.out(), caller, port, "control", null);
+                } catch (Problem refused) {
+                    if (!refused.code.equals("proto_app_old")) continue;
+                    Wire.writeJson(streams.out(), Wire.message("update.ask", "rid", 1));
+                    Frame answer = Wire.readFrame(streams.in(), "control");
+                    if (answer != null) return Wire.readJson(answer.body());
+                }
+            } catch (IOException closed) {
+                // the next port, or nobody
+            }
+        }
+        return Requests.timeout();
+    }
+
+    /** {@code why}: what to say when nobody answered; empty when nobody waits for that. */
+    private void tried(Pair pair, Found found, String why) {
         trying = false;
         boolean again = tryAgain;
         tryAgain = false;
-        if (found.streams() != null && found.line() != null && found.ready() != null) {
-            if (machine.searching() && pair == store.current()) {
+        if (pair != store.current()) {   // the user paired anew or picked another PC meanwhile
+            if (found.streams() != null) quietly(found.streams());
+            again = true;
+        } else if (found.streams() != null && found.line() != null && found.ready() != null) {
+            if (machine.searching()) {
                 connect(pair, found.line(), found.streams(), found.ready());
                 return;
             }
-            quietly(found.streams());   // the user left or paired anew meanwhile
-            again = true;
+            quietly(found.streams());   // the user left meanwhile
         } else if (!found.code().equals("no_answer")) {
             if (found.code().equals("unknown_phone")) store.invalidate(pair.pc());
             on(Event.REFUSED, found.code());
-        } else if (!quiet) {
-            on(Event.FAILED, "no_answer");
+        } else if (!why.isEmpty()) {
+            on(Event.FAILED, why);
         }
         if (again) tryLines(false);
     }
@@ -336,6 +477,7 @@ public final class LinkCore implements PadInput.Out {
         line = nextLine;
         control = streams;
         pcVersion = ready.optString("pc_version");
+        farewell = null;
         store.update(pair.pc(), ready);
         Log.i(TAG, "connected over " + nextLine.name());
         JSONObject state = ready.optJSONObject("state");
@@ -377,7 +519,12 @@ public final class LinkCore implements PadInput.Out {
                 rtt = (int) (pongHeard - pingSent);
                 tell();
             }
-            case "bye" -> on(Event.BYE, message.optString("reason"));
+            case "result" -> requests.answered(message);
+            case "bye" -> {
+                on(Event.BYE, message.optString("reason"));
+                String why = machine.reason();
+                farewell = "pc_asleep".equals(why) || "pc_off".equals(why) ? why : null;
+            }
             case "state" -> {
                 stateJson = text;
                 tellMessage(text);
