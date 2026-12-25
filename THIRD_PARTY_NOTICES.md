@@ -99,7 +99,7 @@ Test and lint tools (pytest, pytest-asyncio, httpx, ruff, openapi-spec-validator
 | Pillow | MIT-CMU (HPND) |
 | certifi (a list of certificates that httpx brings along; not used here) | MPL-2.0 |
 | **zeroconf** | **LGPL-2.1-or-later** — as in the backend, above |
-| PyAV, with FFmpeg | BSD-3-Clause; FFmpeg: GPL-2.0-or-later (its source: <https://ffmpeg.org>, the version named in the package) |
+| PyAV, with FFmpeg | BSD-3-Clause; FFmpeg: GPL-3.0-or-later. Built from FFmpeg 9.1 (<https://ffmpeg.org>) with <https://github.com/PyAV-Org/pyav-ffmpeg> 9.1-2, as `scripts/build_ffmpeg_wheel.md` says |
 
 ## Phone app (Android — optional)
 

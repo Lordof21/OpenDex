@@ -46,7 +46,8 @@ Every step either finishes or stops the whole run; nothing is skipped silently:
    binary, verifies that no distinctive source text survived inside it, and copies it to
    `frontend/src-tauri/binaries/opendex-backend-<rustc host triple>.exe` — the name Tauri's `externalBin` expects.
 5. **Remote control process** (Windows) — `backend/build_remote.py`: makes `backend/.venv-remote` with Python 3.12 and the pinned libraries of
-   `backend/opendex_remote/requirements.txt`, compiles a folder, and starts the result once with `--version` from another folder.
+   `backend/opendex_remote/requirements.txt`, compiles a folder, and starts the result once with `--version` from another folder. It needs the PyAV
+   wheel of [build_ffmpeg_wheel.md](../scripts/build_ffmpeg_wheel.md) in `backend/wheels/` and stops without it.
 6. **Installer** — `npm run tauri build` (in `frontend/`): bundles the UI, the sidecar and `backend/vendor/` (as a Tauri *resource*, landing
    next to the installed exe, where `resolve_backend_root()` in `config.py` looks for it) into an `.msi`. On Windows
    `src-tauri/tauri.remote.conf.json` adds `remote/`, and the two installers' firewall rule and closing of that process

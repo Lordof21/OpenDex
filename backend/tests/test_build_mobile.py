@@ -7,6 +7,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -117,6 +118,7 @@ def test_the_process_is_a_folder_without_a_console():
     args = build_remote.nuitka_args(Path("python"))
     assert "--standalone" in args and "--onefile" not in args
     assert "--windows-console-mode=disable" in args
+    assert "--include-package=av" in args
     assert args[-1] == str(build_remote.ENTRY_POINT) and build_remote.ENTRY_POINT.is_file() and build_remote.ICON.is_file()
 
 
@@ -131,6 +133,19 @@ def test_a_missing_library_stops_the_build(tmp_path):
     out.mkdir()
     build_remote.add_iroh(out, python)
     assert (out / "iroh" / "iroh_ffi.dll").read_bytes() == b"library"
+
+
+def test_a_program_that_cannot_load_ffmpeg_is_not_packed(tmp_path, monkeypatch):
+    asked = []
+
+    def run(command, **_options):
+        asked.append(command[1])
+        return SimpleNamespace(returncode=int(command[1] == "--chain"))
+
+    monkeypatch.setattr(build_remote.subprocess, "run", run)
+    with pytest.raises(build_remote.BuildError, match="--chain"):
+        build_remote.check(tmp_path / build_remote.PROGRAM)
+    assert asked == ["--version", "--chain"]
 
 
 # --- the two installers ---

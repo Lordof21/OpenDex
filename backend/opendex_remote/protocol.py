@@ -39,6 +39,8 @@ BEAT_LOST_MS = 300
 PAIRING_S = 60
 VOLUME_PER_S = 20
 
+Rect = tuple[int, int, int, int]      # left, top, right, bottom
+
 JSON, MOTION, TOUCH, CURSOR, BEAT = 0x01, 0x02, 0x03, 0x04, 0x05
 VIDEO_CONFIG, VIDEO_FRAME, IMAGE = 0x10, 0x11, 0x12
 FILE_CHUNK, FILE_END = 0x20, 0x21
@@ -214,7 +216,7 @@ def video_config(view: int, codec: str, width: int, height: int, header: bytes) 
 
 
 def video_frame(
-    view: int, frame: int, time_us: int, key: bool, rect: tuple[int, int, int, int],
+    view: int, frame: int, time_us: int, key: bool, rect: Rect,
     data: bytes | memoryview,
 ) -> bytes:
     """`data` is copied once, here: header and picture leave in one write."""

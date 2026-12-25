@@ -222,10 +222,10 @@ def test_a_release_that_was_turned_away_is_sent_later(user32: User32) -> None:
 def test_every_click_arrives_in_a_real_window() -> None:
     import tkinter
 
-    from opendex_remote.__main__ import _prepare_process
+    from opendex_remote.__main__ import prepare_process
     from opendex_remote.pointer import InputThread, Pointer
 
-    _prepare_process()
+    prepare_process()
     window = tkinter.Tk()
     window.attributes("-topmost", True)
     window.geometry("300x300+200+200")

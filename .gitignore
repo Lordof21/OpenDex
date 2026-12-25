@@ -7,6 +7,8 @@ __pycache__/
 backend/.venv-remote/
 backend/build/
 backend/dist/
+# PyAV built by hand (scripts/build_ffmpeg_wheel.md), ~40 MB
+backend/wheels/
 
 # Node
 node_modules/

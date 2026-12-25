@@ -34,7 +34,11 @@ def main(until: Callable[[], Awaitable[object]] | None = None) -> int:
     if sys.platform != "win32":
         print("The remote control process runs on Windows only.", file=sys.stderr)
         return 1
-    _prepare_process()
+    prepare_process()
+    if "--chain" in sys.argv:
+        from . import chain
+
+        chain.main()
     mutex = single_instance()
     if mutex is None:
         return 0
@@ -60,7 +64,7 @@ async def _run(until: Callable[[], Awaitable[object]] | None) -> int:
     return 0
 
 
-def _prepare_process() -> None:
+def prepare_process() -> None:
     """First of all: a coordinate read before this is in a scaled pixel, and every one after it
     would be wrong."""
     per_monitor_v2, above_normal = -4, 0x8000

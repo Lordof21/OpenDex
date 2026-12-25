@@ -19,6 +19,7 @@ from app.version import APP_VERSION
 BACKEND_DIR = pathlib.Path(__file__).parent.resolve()
 ENTRY_POINT = BACKEND_DIR / "opendex_remote_main.py"
 REQUIREMENTS = BACKEND_DIR / "opendex_remote" / "requirements.txt"
+WHEELS = BACKEND_DIR / "wheels"                 # PyAV with Windows' own window capture, scripts/build_ffmpeg_wheel.md
 VENV_DIR = BACKEND_DIR / ".venv-remote"
 BUILD_DIR = BACKEND_DIR / "build" / "remote"
 OUTPUT_DIR = BACKEND_DIR / "dist" / "opendex-remote"
@@ -37,7 +38,10 @@ def environment() -> pathlib.Path:
     if not python.is_file():
         here = "{}.{}".format(*sys.version_info) == PYTHON
         subprocess.check_call([*([sys.executable] if here else ["py", f"-{PYTHON}"]), "-m", "venv", str(VENV_DIR)])
-    subprocess.check_call([str(python), "-m", "pip", "install", "--disable-pip-version-check", "-r", str(REQUIREMENTS), "nuitka"])
+    subprocess.check_call([str(python), "-m", "pip", "install", "--disable-pip-version-check", "--find-links", str(WHEELS),
+                           "-r", str(REQUIREMENTS), "nuitka"])
+    if subprocess.run([str(python), "-c", "from av.filter import Filter; Filter('gfxcapture')"]).returncode != 0:
+        raise BuildError(f"this PyAV cannot show a window: put the wheel of scripts/build_ffmpeg_wheel.md into {WHEELS}")
     return python
 
 
@@ -46,6 +50,7 @@ def nuitka_args(python: pathlib.Path) -> list[str]:
         str(python), "-m", "nuitka",
         "--standalone",
         "--include-package=opendex_remote",
+        "--include-package=av",                             # it finds its own modules at run time
         "--nofollow-import-to=opendex_remote.trial",       # a tool for developers
         "--assume-yes-for-downloads",
         "--remove-output",
@@ -73,9 +78,10 @@ def add_iroh(folder: pathlib.Path, python: pathlib.Path) -> None:
 def check(program: pathlib.Path) -> None:
     """Starts it as Windows would, far from the sources: everything it needs has to be in its folder."""
     with tempfile.TemporaryDirectory() as elsewhere:
-        code = subprocess.run([str(program), "--version"], cwd=elsewhere, timeout=60).returncode
-    if code != 0:
-        raise BuildError(f"{program.name} --version ended with {code}")
+        for argument in ("--version", "--chain"):           # the second one loads FFmpeg, and ends with its input
+            code = subprocess.run([str(program), argument], cwd=elsewhere, stdin=subprocess.DEVNULL, timeout=60).returncode
+            if code != 0:
+                raise BuildError(f"{program.name} {argument} ended with {code}")
 
 
 def build() -> pathlib.Path:

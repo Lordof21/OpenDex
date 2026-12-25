@@ -55,11 +55,11 @@ def main() -> int:
     commands.add_parser("pair", help="telefonu bu PC ile eşler")
     commands.add_parser("keep", help="kablo her takıldığında hattı yeniden kurar")
     recording = commands.add_parser("record", help="kumanda sürecini ölçerek çalıştırır")
-    recording.add_argument("name", type=_name)
+    recording.add_argument("name", type=record_name)
     recording.add_argument("--minutes", type=int, default=5)
     comparing = commands.add_parser("compare", help="iki kaydın farkı")
-    comparing.add_argument("before", type=_name)
-    comparing.add_argument("after", type=_name)
+    comparing.add_argument("before", type=record_name)
+    comparing.add_argument("after", type=record_name)
     given = parser.parse_args()
     try:
         {"pair": pair, "keep": keep, "record": record, "compare": compare}[given.command](given)
@@ -267,7 +267,7 @@ def whole(name: str) -> dict[str, str]:
         raise Stop(f"{name} adında kayıt yok.") from None
 
 
-def _name(text: str) -> str:
+def record_name(text: str) -> str:
     if not re.fullmatch(r"[a-z0-9-]{1,40}", text):
         raise argparse.ArgumentTypeError("yalnız küçük harf, rakam ve tire")
     return text

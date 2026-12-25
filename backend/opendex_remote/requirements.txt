@@ -1,6 +1,7 @@
 # What the packaged remote control process ships with, Python 3.12, 64 bit. The trial of the touchpad
 # needs none of it. iroh has to be the same version as the app's (mobile/modules/opendex/android).
 iroh==2.0.0
+# On a PC that packs a release this one comes from backend/wheels (scripts/build_ffmpeg_wheel.md).
 av==19.1.0
 winrt-runtime==4.2.1
 winrt-Windows.Media.Control==4!10.0.28000.3231
