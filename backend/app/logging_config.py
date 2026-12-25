@@ -150,6 +150,7 @@ TRACE_CATEGORIES: dict[str, tuple[str, ...]] = {
     "files": ("app.fs",),
     "telemetry": ("app.telemetry", "app.windows.thermal_monitor"),
     "pairing": ("app.wireless",),
+    "companion": ("app.device.companion", "app.device.remote_client"),
     "api": ("app.api",),
     "apps": ("app.apps",),
     "core": ("app.events", "app.storage", "app.lifecycle", "app.updates"),
