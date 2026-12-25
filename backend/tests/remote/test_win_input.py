@@ -10,7 +10,9 @@ from typing import Any
 import pytest
 
 from opendex_remote import win_input
-from opendex_remote.win_input import CTRL, WinInput
+from opendex_remote.win_input import (
+    CTRL, FINGER_CANCELS, FINGER_LANDS, FINGER_LIFTS, FINGER_MOVES, Contact, WinInput,
+)
 
 METRICS = {76: -1920, 77: 0, 78: 3840, 79: 1080}   # a second monitor on the left
 SWAPPED = 23
@@ -38,6 +40,8 @@ class User32:
         self.caps = False
         self.method_is_open = False
         self.sent: list[Any] = []
+        self.frames: list[list[tuple[int, ...]]] = []
+        self.answers: list[int] = []           # of the next touches: 0 is yes, else an error
 
     def __getattr__(self, name: str) -> Any:
         def function(*_arguments: Any) -> int:
@@ -52,6 +56,15 @@ class User32:
     def MapVirtualKeyExW(self, vk: int, _kind: int, layout: int) -> int:
         assert layout == self.layout
         return {CTRL: 0x1D, 0x26: 0x48, 0x41: 0x1E}.get(vk, 0)
+
+    def InjectTouchInput(self, count: int, contacts: Any) -> int:
+        self.frames.append([
+            (c.pointer.number, c.pointer.flags, c.pointer.place.x, c.pointer.place.y)
+            for c in contacts[:count]])
+        assert all(c.pointer.kind == 2 for c in contacts[:count])
+        error = self.answers.pop(0) if self.answers else 0
+        ctypes.set_last_error(error)           # type: ignore[attr-defined,unused-ignore]
+        return int(error == 0)
 
     def GetKeyboardLayout(self, _thread: int) -> int:
         return self.layout
@@ -101,12 +114,16 @@ def user32(monkeypatch: pytest.MonkeyPatch) -> User32:
     fake = User32()
     for name in (
         "GetSystemMetrics", "MapVirtualKeyExW", "SendInput", "GetKeyboardLayout", "GetKeyState",
-        "VkKeyScanExW", "ToUnicodeEx", "SendMessageTimeoutW",
+        "VkKeyScanExW", "ToUnicodeEx", "SendMessageTimeoutW", "InjectTouchInput",
     ):
         setattr(fake, name, Function(getattr(fake, name)))
     monkeypatch.setattr(ctypes, "WinDLL", lambda _name, **_: fake, raising=False)
     monkeypatch.setattr(ctypes, "WINFUNCTYPE", ctypes.CFUNCTYPE, raising=False)
     monkeypatch.setattr(win_input, "_ALLOWED_FOR_S", -1)
+    errors = [0]
+    monkeypatch.setattr(
+        ctypes, "set_last_error", lambda code: errors.__setitem__(0, code), raising=False)
+    monkeypatch.setattr(ctypes, "get_last_error", lambda: errors[0], raising=False)
     return fake
 
 
@@ -127,6 +144,37 @@ def test_a_place_is_a_share_of_the_whole_desktop(user32: User32) -> None:
         (-1920, 0), (0, 540), (1919, 1079),
     ]
     assert {event.mouse.extra for event in user32.sent} == {win_input.MARK}
+
+
+DOWN, MOVED, UP, GONE = 0x1_0006, 0x2_0006, 0x4_0000, 0x4_8000
+
+
+def test_fingers_land_move_and_lift_in_one_frame_each(user32: User32) -> None:
+    win = WinInput()
+    assert win.touch([Contact(0, FINGER_LANDS, 10, 20)])
+    assert win.touch([Contact(0, FINGER_MOVES, 11, 20), Contact(1, FINGER_LANDS, 5, 5)])
+    assert win.touch([Contact(0, FINGER_LIFTS, 11, 20), Contact(1, FINGER_CANCELS, 5, 5)])
+    assert user32.frames == [
+        [(0, DOWN, 10, 20)], [(0, MOVED, 11, 20), (1, DOWN, 5, 5)],
+        [(0, UP, 11, 20), (1, GONE, 5, 5)],
+    ]
+
+
+def test_a_frame_that_came_too_soon_is_sent_once_more(user32: User32) -> None:
+    win, one = WinInput(), [Contact(0, FINGER_LANDS, 1, 1)]
+    user32.answers = [21]
+    assert win.touch(one) and len(user32.frames) == 2
+    user32.answers = [21, 21]
+    assert not win.touch(one) and len(user32.frames) == 4
+    user32.answers = [5]                       # a window of higher rights
+    assert not win.touch(one) and len(user32.frames) == 5
+    assert win.refused == 2
+
+
+def test_behind_the_lock_nothing_is_touched(user32: User32) -> None:
+    user32.OpenInputDesktop = Function(lambda *_: 0)
+    assert not WinInput().touch([Contact(0, FINGER_LANDS, 1, 1)])
+    assert user32.frames == []
 
 
 def test_a_click_moves_first_and_apart(user32: User32) -> None:

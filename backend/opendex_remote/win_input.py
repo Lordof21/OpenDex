@@ -1,8 +1,9 @@
-"""The mouse and the keyboard of this PC: one thin layer over `SendInput`.
+"""The mouse, the keyboard and a touch screen of this PC: one thin layer over `SendInput` and
+`InjectTouchInput`.
 
 Only the thread `input` may send with it (pointer.py); questions may come from anywhere. Nothing
-here raises: a call that Windows turned away returns False and is counted. The module can be imported
-anywhere, but a `WinInput` exists only on Windows.
+here raises: a call that Windows turned away returns False and is counted. The module can be
+imported anywhere, but a `WinInput` exists only on Windows.
 """
 from __future__ import annotations
 
@@ -16,6 +17,8 @@ from typing import Any, NamedTuple
 MARK = 0x4F44_5058
 
 SHIFT, CTRL, ALT, WINDOWS = 0x10, 0x11, 0x12, 0x5B
+# What a finger does in one frame, by the numbers of docs/PHONE_APP_PROTOCOL.md.
+FINGER_LANDS, FINGER_MOVES, FINGER_LIFTS, FINGER_CANCELS = range(4)
 
 _ALLOWED_FOR_S = 0.1
 
@@ -30,6 +33,14 @@ _EXTENDED = frozenset((*range(0x21, 0x29), 0x2D, 0x2E, WINDOWS))
 _PRINT_SCREEN = 0x2C                  # its scan code means Alt+PrintScreen
 _CAPS_LOCK, _RIGHT_WINDOWS = 0x14, 0x5C
 _COMPOSED = frozenset((0x04, 0x11, 0x12))   # Chinese, Japanese and Korean go through a method
+_MOST_FINGERS, _NO_RINGS = 10, 3      # the user sees the own finger, not Windows' picture of it
+_TOUCH, _NOT_READY, _BREATH_S = 2, 21, 0.001
+_IN_RANGE, _IN_CONTACT, _CANCELED = 0x0002, 0x0004, 0x8000
+_LANDS, _MOVES, _LIFTS = 0x0001_0000, 0x0002_0000, 0x0004_0000
+_STEPS = {
+    FINGER_LANDS: _LANDS | _IN_RANGE | _IN_CONTACT, FINGER_MOVES: _MOVES | _IN_RANGE | _IN_CONTACT,
+    FINGER_LIFTS: _LIFTS, FINGER_CANCELS: _LIFTS | _CANCELED,
+}
 _IME_CONTROL, _GET_OPEN, _ABORT_IF_HUNG, _IME_PATIENCE_MS = 0x0283, 0x0005, 0x0002, 50
 
 
@@ -39,6 +50,15 @@ class Monitor(NamedTuple):
     right: int
     bottom: int
     scale: float
+
+
+class Contact(NamedTuple):
+    """A finger on the desktop. `step` is one of `FINGER_…`."""
+
+    number: int
+    step: int
+    x: int
+    y: int
 
 
 class _MouseInput(ctypes.Structure):
@@ -64,6 +84,25 @@ class _Input(ctypes.Structure):
     _fields_ = [("type", wintypes.DWORD), ("either", _Either)]
 
 
+class _PointerInfo(ctypes.Structure):
+    _fields_ = [
+        ("kind", wintypes.DWORD), ("number", wintypes.UINT), ("frame", wintypes.UINT),
+        ("flags", wintypes.DWORD), ("device", wintypes.HANDLE), ("window", wintypes.HWND),
+        ("place", wintypes.POINT), ("himetric", wintypes.POINT),
+        ("raw_place", wintypes.POINT), ("raw_himetric", wintypes.POINT),
+        ("time", wintypes.DWORD), ("history", wintypes.UINT), ("data", ctypes.c_int32),
+        ("keys", wintypes.DWORD), ("counter", ctypes.c_uint64), ("change", ctypes.c_int),
+    ]
+
+
+class _TouchInfo(ctypes.Structure):
+    _fields_ = [
+        ("pointer", _PointerInfo), ("flags", wintypes.DWORD), ("mask", wintypes.DWORD),
+        ("area", wintypes.RECT), ("raw_area", wintypes.RECT), ("orientation", wintypes.UINT),
+        ("pressure", wintypes.UINT),
+    ]
+
+
 class WinInput:
     def __init__(self) -> None:
         self.refused = 0
@@ -71,6 +110,7 @@ class WinInput:
         self._down: dict[str, tuple[int, int]] = {}  # the flags a held button went down with
         self._owed: list[_Input] = []                # releases that Windows has not taken yet
         self._allowed = (-1.0, False)
+        self._has_screen: bool | None = None         # a touch screen; None until the first finger
         self._user32: Any = ctypes.WinDLL("user32", use_last_error=True)
         self._shcore: Any = ctypes.WinDLL("shcore", use_last_error=True)
         self._kernel32: Any = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -88,6 +128,9 @@ class WinInput:
         for function, result, arguments in (
             (user32.SendInput, wintypes.UINT,
              (wintypes.UINT, ctypes.POINTER(_Input), ctypes.c_int)),
+            (user32.InitializeTouchInjection, wintypes.BOOL, (wintypes.UINT, wintypes.DWORD)),
+            (user32.InjectTouchInput, wintypes.BOOL,
+             (wintypes.UINT, ctypes.POINTER(_TouchInfo))),
             (user32.GetCursorPos, wintypes.BOOL, (ctypes.POINTER(wintypes.POINT),)),
             (user32.GetSystemMetrics, ctypes.c_int, (ctypes.c_int,)),
             (user32.GetForegroundWindow, window, ()),
@@ -179,6 +222,27 @@ class WinInput:
             if whole:
                 events.append(_mouse(flags, data=whole))
         return not events or self._send(*events)
+
+    # --- the touch screen ---
+
+    def touch(self, contacts: Sequence[Contact]) -> bool:
+        """One frame, with every finger that is on the screen. Windows moves the pointer out of
+        sight, and back with the next movement of a mouse."""
+        if not self.allowed():
+            self.refused += 1
+            return False
+        if self._has_screen is None:
+            self._has_screen = bool(
+                self._user32.InitializeTouchInjection(_MOST_FINGERS, _NO_RINGS))
+        frame = (_TouchInfo * len(contacts))(*(_finger(contact) for contact in contacts))
+        for _ in range(2 if self._has_screen else 0):
+            if self._user32.InjectTouchInput(len(frame), frame):
+                return True
+            if ctypes.get_last_error() != _NOT_READY:   # two frames were too close together
+                break
+            time.sleep(_BREATH_S)
+        self.refused += 1
+        return False
 
     # --- the keyboard ---
 
@@ -301,6 +365,12 @@ def _releases(event: _Input) -> bool:
     if event.type == _KEYBOARD:
         return bool(event.key.flags & _KEY_UP)
     return any(event.mouse.flags == up for _, up in _BUTTONS.values())
+
+
+def _finger(contact: Contact) -> _TouchInfo:
+    number, step, x, y = contact
+    place = wintypes.POINT(x, y)
+    return _TouchInfo(_PointerInfo(kind=_TOUCH, number=number, flags=_STEPS[step], place=place))
 
 
 def _mouse(flags: int, dx: int = 0, dy: int = 0, data: int = 0) -> _Input:

@@ -52,10 +52,10 @@ class Hand:
         """Lets the glide run out; the wheel units it brought, up and down."""
         before = len(self.win.events)
         for _ in range(2_000):
-            if self.thread.glide is None:
+            if self.thread.beside is None:
                 break
             self.wait(GLIDE_STEP_S)
-            self.thread._glide_on()
+            self.thread._go_on()
         return sum(event[1] for event in self.win.events[before:])
 
     def turned(self) -> tuple[float, float]:
@@ -266,31 +266,31 @@ def test_a_fast_scroll_glides_and_ends(hand: Hand) -> None:
     units_per_s = WHEEL_PER_MM / 0.008
     # The way of a speed that decays from there to 20 units a second.
     assert hand.glides() == pytest.approx(0.325 * (units_per_s - 20), rel=0.02)
-    assert hand.thread.glide is None
+    assert hand.thread.beside is None
 
 
 def test_a_slow_scroll_or_a_rest_before_lifting_does_not_glide(hand: Hand) -> None:
     hand.swipe(1, ((0, step * 50) for step in range(1, 21)), SCROLL)
     hand.pointer.end(SCROLL, 1, 20, 0, 1_000)
-    assert hand.thread.glide is None
+    assert hand.thread.beside is None
     hand.swipe(2, ((0, step * 300) for step in range(1, 21)), SCROLL)
     hand.wait(0.4)
     hand.pointer.end(SCROLL, 2, 20, 0, 6_000)
-    assert hand.thread.glide is None
+    assert hand.thread.beside is None
 
 
 @pytest.mark.parametrize("stop", ["gesture", "press", "release"])
 def test_whatever_comes_next_stops_the_glide(hand: Hand, stop: str) -> None:
     hand.swipe(1, ((0, step * 1_000) for step in range(1, 21)), SCROLL)
     hand.pointer.end(SCROLL, 1, 20, 0, 20_000)
-    assert hand.thread.glide is not None
+    assert hand.thread.beside is not None
     if stop == "gesture":
         hand.move(2, 0, 0, 0)
     elif stop == "press":
         hand.pointer.press("left", True, 1, 21, 0, 20_000)
     else:
         hand.pointer.release_all()
-    assert hand.thread.glide is None
+    assert hand.thread.beside is None
 
 
 def test_the_phones_clock_may_wrap_around_while_scrolling(hand: Hand) -> None:
@@ -307,7 +307,7 @@ def test_zoom_turns_the_wheel_with_ctrl_held(hand: Hand) -> None:
     assert hand.win.events[0] == ("key", CTRL, True)
     assert hand.win.events[-1] == ("key", CTRL, False)
     assert hand.turned()[0] == pytest.approx(240, abs=0.01)
-    assert hand.thread.glide is None
+    assert hand.thread.beside is None
 
 
 def test_a_zoom_that_never_ended_lets_ctrl_go(hand: Hand) -> None:
@@ -335,7 +335,7 @@ def test_work_runs_in_order_and_a_broken_piece_stops_nothing(
         return False
 
     def set_glide() -> None:
-        thread.glide = glide
+        thread.beside = glide
 
     thread.start()
     thread.post(done.append, 1)

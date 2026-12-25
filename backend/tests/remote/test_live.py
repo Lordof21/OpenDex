@@ -318,7 +318,8 @@ def test_the_pace_follows_the_line() -> None:
     (600, 100, (0, 0, 0, False)),
 ])
 def test_its_place_is_a_share_of_the_picture(x: int, y: int, place: tuple[Any, ...]) -> None:
-    assert on_picture(PointerNow(x, y, 0, True), (100, 100, 600, 841)) == pytest.approx(place, abs=40)
+    now = on_picture(PointerNow(x, y, 0, True), (100, 100, 600, 841))
+    assert now == pytest.approx(place, abs=1)
 
 
 async def test_the_pointer_is_told_when_it_changes(pc: Pc, viewer: Viewer) -> None:

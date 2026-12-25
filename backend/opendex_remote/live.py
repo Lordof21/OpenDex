@@ -111,6 +111,13 @@ class View:
         touched. None for one that is long gone."""
         return self._rects.get(self._frame if frame is None else frame)
 
+    def under_finger(self, frame: int) -> Rect | None:
+        """What a finger has touched, or None when it cannot have meant this window: as a mouse, or
+        while the picture changes. A finger on a very old frame means what has not moved since."""
+        if self.input != "touch" or self._chain is None or self._again:
+            return None
+        return self.rect(frame) or self.rect()
+
     # --- what the phone wants ---
 
     def attach(self, channel: Channel) -> None:

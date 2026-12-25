@@ -33,19 +33,20 @@ CLICK_APART_S = 0.020           # the taskbar of Windows 11 misses anything shor
 RECENT_MS = 80
 GLIDE_S, GLIDE_FROM, GLIDE_TO, GLIDE_STEP_S = 0.325, 150.0, 20.0, 1 / 120
 
-Glide = Callable[[], bool]
+Beside = Callable[[], bool]
 
 
 class InputThread:
     """The thread `input`: the only one that moves the mouse or presses a key. Work runs in the
-    order in which it was posted; between two pieces of work a scroll may glide on."""
+    order in which it was posted; between two pieces of work a scroll may glide on, or a finger that
+    rests is told again."""
 
     def __init__(self, win: WinInput) -> None:
         self._win = win
         self._work: SimpleQueue[Callable[[], object] | None] = SimpleQueue()
         self._thread = threading.Thread(target=self._run, name="input", daemon=True)
-        # One wheel, so one glide, whoever began it. Returns False when it is over.
-        self.glide: Glide | None = None
+        # One hand at a time, whoever's it is. Returns False when it is over.
+        self.beside: Beside | None = None
 
     def start(self) -> None:
         self._thread.start()
@@ -70,10 +71,10 @@ class InputThread:
         self._win.raise_priority()
         while True:
             try:
-                work = self._work.get(block=self.glide is None)
+                work = self._work.get(block=self.beside is None)
             except Empty:
                 time.sleep(GLIDE_STEP_S)   # a high-resolution timer on Windows
-                work = self._glide_on
+                work = self._go_on
             if work is None:
                 return
             try:
@@ -81,9 +82,9 @@ class InputThread:
             except Exception:   # one broken piece of work must not take the mouse away
                 log.exception("input work failed")
 
-    def _glide_on(self) -> None:
-        if self.glide is not None and not self.glide():
-            self.glide = None
+    def _go_on(self) -> None:
+        if self.beside is not None and not self.beside():
+            self.beside = None
 
 
 class Pointer:
@@ -137,7 +138,7 @@ class Pointer:
                 self._recent.popleft()
 
     def press(self, button: str, down: bool, gesture: int, seq: int, x: int, y: int) -> None:
-        self._thread.glide = None
+        self._thread.beside = None
         # A press knows no mode. The way it brings can only be the pointer's.
         self._settle(POINTER, gesture, seq, x, y)
         if down == (button in self._held):
@@ -157,7 +158,7 @@ class Pointer:
 
     def release_all(self) -> None:
         """Nothing stays pressed when the phone is gone. Twice does no harm."""
-        self._thread.glide = None
+        self._thread.beside = None
         for button in tuple(self._held):
             self._win.button(button, False, None)
         self._held.clear()
@@ -182,7 +183,7 @@ class Pointer:
         return True
 
     def _begin(self, gesture: int, way: tuple[int, int]) -> None:
-        self._thread.glide = None
+        self._thread.beside = None
         self._release_ctrl()
         self._gesture = gesture
         self._way = way
@@ -276,7 +277,7 @@ class Pointer:
         self._speed = ((last.y - first.y) * units, (first.x - last.x) * units)
         if math.hypot(*self._speed) >= GLIDE_FROM:
             self._stepped = self._clock()
-            self._thread.glide = self._step
+            self._thread.beside = self._step
 
     def _step(self) -> bool:
         now = self._clock()

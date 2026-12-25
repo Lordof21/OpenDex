@@ -7,7 +7,7 @@ import hashlib
 import hmac
 import json
 import struct
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -33,7 +33,7 @@ from opendex_remote.phone_media import PhoneMedia, PhoneSound
 from opendex_remote.protocol import Problem, Rect
 from opendex_remote.sources import Message, Messages
 from opendex_remote.store import Phone, Store, new_phone
-from opendex_remote.win_input import Monitor
+from opendex_remote.win_input import Contact, Monitor
 from opendex_remote.windows import Glance, Window
 
 HERE = Network(("127.0.0.1",), ("02:11:22:33:44:55",), "127.255.255.255", True)
@@ -61,6 +61,8 @@ class FakeWin:
         self.events: list[tuple[Any, ...]] = []
         self.is_open = True
         self.refused = 0
+        self.touches: list[list[tuple[int, ...]]] = []
+        self.takes_fingers = True
         self.strokes = {char: (ord(char.upper()), char.isupper()) for char in LATIN}
         self.method = False                    # an input method composes
         self.held = 0                          # how many more looks find Ctrl held at the PC
@@ -105,6 +107,10 @@ class FakeWin:
 
     def composes(self) -> bool:
         return self.method
+
+    def touch(self, contacts: Sequence[Contact]) -> bool:
+        self.touches.append([tuple(contact) for contact in contacts])
+        return self.is_open and self.takes_fingers
 
     def lend_foreground(self) -> None:
         self.events.append(("lend",))
@@ -506,6 +512,12 @@ class PhoneEnd:
     def motion(self, mode: int, gesture: int, seq: int, x: int, y: int, time: int = 0) -> None:
         body = struct.pack(">BBHIIii", mode, 0, gesture, seq, time, x, y)
         self.writer.write(protocol.encode(protocol.MOTION, body))
+
+    def touch(self, view: int, frame: int, *fingers: tuple[int, int, int, int]) -> None:
+        """Each finger: number, phase and place."""
+        body = struct.pack(">IIBx", view, frame, len(fingers))
+        body += b"".join(struct.pack(">BBHH", *finger) for finger in fingers)
+        self.writer.write(protocol.encode(protocol.TOUCH, body))
 
     async def hear(self) -> dict[str, Any] | None:
         """The next JSON message, or None once the PC has hung up."""

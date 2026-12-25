@@ -12,8 +12,10 @@ from . import protocol
 from .keyboard import Keyboard
 from .live import Ask
 from .pointer import ZOOM, Pointer
-from .protocol import Beat, Motion, Problem
+from .protocol import Beat, Motion, Problem, Touch
 from .sources import NOTHING, stamped
+from .touch import Touchscreen
+from .win_input import FINGER_LIFTS
 from .window_list import WindowList
 
 if TYPE_CHECKING:
@@ -24,7 +26,8 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 LOOK_S = 0.1                                   # between two looks at the gates and the clocks
-ZOOMING, SWITCHING = "zoom", "switcher"        # stand beside the buttons that are held
+# Stand beside the buttons that are held.
+ZOOMING, SWITCHING, TOUCHING = "zoom", "switcher", "touch"
 SETTLE_S = 0.12                                # a click opens a page or moves the text cursor
 ARROW_S = 0.03                                 # between two arrow keys for a player
 MOST_MESSAGES, MOST_REQUESTS = 1_000, 200      # in one second
@@ -72,6 +75,7 @@ class Session:
         self._channel = channel
         self._pointer = Pointer(
             remote.win, remote.input, remote.desk.looks_around, remote.tray.halo)
+        self._screen = Touchscreen(remote.win, remote.input)
         self._keyboard = Keyboard(remote.win, remote.input)
         self._sources = NOTHING                # the list that the phone has
         self._volumes = -1                     # the number of its last wish
@@ -176,6 +180,8 @@ class Session:
                 self._on_message(message)
             elif kind == protocol.MOTION:
                 self._on_motion(Motion.read(body))
+            elif kind == protocol.TOUCH:
+                self._on_touch(Touch.read(body))
             elif kind == protocol.BEAT:
                 Beat.read(body)
                 self._beaten = self._heard
@@ -244,9 +250,28 @@ class Session:
             if packet.mode == ZOOM:   # it holds Ctrl
                 self._holding.add(ZOOMING)
             self._remote.input.post(self._pointer.motion, packet)
-            if not self.has_moved:
-                self.has_moved = True
-                self._remote.changed()
+            self._note_finger()
+
+    def _on_touch(self, touch: Touch) -> None:
+        self._beaten = self._heard
+        view = self._remote.live.view(self.phone.id, touch.view)
+        rect = view.under_finger(touch.frame) if view and self._open() else None
+        if rect is None:
+            self._holding.discard(TOUCHING)
+            self._remote.input.post(self._screen.cancel)
+            return
+        self._remote.input.post(self._screen.frame, touch.fingers, rect)
+        self._note_finger()
+        if any(finger.phase < FINGER_LIFTS for finger in touch.fingers):
+            self._holding.add(TOUCHING)
+        elif TOUCHING in self._holding:
+            self._holding.discard(TOUCHING)
+            self._clicked()
+
+    def _note_finger(self) -> None:
+        if not self.has_moved:
+            self.has_moved = True
+            self._remote.changed()
 
     def _on_press(self, message: dict[str, Any]) -> None:
         self._beaten = self._heard
@@ -255,9 +280,12 @@ class Session:
         place = (message["g"], message["s"], message["x"], message["y"])
         self._remote.input.post(self._pointer.press, button, down, *place)
         if button == "left" and not down:
-            if self._looking is not None:
-                self._looking.cancel()
-            self._looking = self._begin(self._look_for_caret())
+            self._clicked()
+
+    def _clicked(self) -> None:
+        if self._looking is not None:
+            self._looking.cancel()
+        self._looking = self._begin(self._look_for_caret())
 
     async def _look_for_caret(self) -> None:
         """Whether the click has gone into a text box: then the phone brings its keyboard."""
@@ -486,4 +514,5 @@ class Session:
     def _let_go(self) -> None:
         self._holding.clear()
         self._remote.input.post(self._pointer.release_all)
+        self._remote.input.post(self._screen.cancel)
         self._remote.input.post(self._keyboard.release)
