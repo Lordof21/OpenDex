@@ -9,6 +9,7 @@ from .endpoints import (
     apps,
     audio,
     clipboard,
+    companion,
     devices,
     diagnostics,
     fs,
@@ -41,3 +42,4 @@ api_router.include_router(fs.router, tags=["fs"])
 api_router.include_router(updates.router, tags=["updates"])
 api_router.include_router(clipboard.router)
 api_router.include_router(links.router)
+api_router.include_router(companion.router)

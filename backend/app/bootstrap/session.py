@@ -280,6 +280,7 @@ class SessionMixin:
         else:
             log.info("[OpenDexDaemon] Sağlıklı (deneme %d, %.1f ms).", self.startup.current.daemon_attempt, rtt)
             await self.startup.update(daemon="healthy", daemon_rtt_ms=rtt)
+        spawn_background(self.companion.on_ready(serial), "companion-ready")   # nobody waits for the phone app
 
     async def unbind_device(self, disconnect_adb: bool = True, pause_bootstrap_s: float = 4.0) -> None:
         """The user's "disconnect": the session ends AND stays ended — automatic connecting pauses until the user picks a
@@ -307,6 +308,7 @@ class SessionMixin:
         self.android_id = None
         tools_jar.forget(serial)
         await self._step("daemon_client.stop", self.daemon_client.stop(kill_remote=True))
+        await self._step("companion.on_unbound", self.companion.on_unbound())
         await self._step("window_manager.close_all", self.window_manager.close_all(), 15.0)
         await self._step("phone_awake.release", self.phone_awake.release(serial))
         await self._step("app_audio.on_device_unbound", self.app_audio.on_device_unbound())

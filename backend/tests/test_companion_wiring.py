@@ -1,0 +1,132 @@
+"""Where the phone app touches the rest of the backend: a session's start and end, the cable, the routes, the shutdown."""
+from __future__ import annotations
+
+import asyncio
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+import pytest
+from starlette.testclient import TestClient
+
+from app.bootstrap.factory import create_app
+from app.config import Settings
+from app.device.companion import NotNow
+from app.device.remote_client import RemoteError
+from app.main import AppContext
+from app.schemas import DeviceInfo, DeviceState
+
+USB, WIFI = "R5CT123", "192.168.1.50:5555"
+PHONE = "0123456789abcdef"
+
+
+async def _settled():
+    for _ in range(5):
+        await asyncio.sleep(0)
+
+
+@pytest.fixture
+def ctx():
+    ctx = AppContext(Settings())
+    ctx.companion.on_line = AsyncMock()
+    ctx.companion.on_ready = AsyncMock()
+    ctx.companion.on_unbound = AsyncMock()
+    return ctx
+
+
+def _listed(ctx, *devices):
+    ctx.device_manager._observe([
+        DeviceInfo(serial=serial, state=DeviceState.DEVICE, transport_id=number) for serial, number in devices])
+
+
+# ---------------------------------------------------------------- the session
+
+
+async def test_the_session_does_not_wait_for_the_app(ctx):
+    """And it hears of the phone even when the daemon does not answer."""
+    gate = asyncio.Event()
+    ctx.companion.on_ready = AsyncMock(side_effect=lambda _serial: gate.wait())
+    ctx._ensure_tools_jar_and_daemon = AsyncMock()
+    ctx._stabilize_usb = AsyncMock()
+    for rtt in (4.0, None):
+        ctx.daemon_client.health_check = AsyncMock(return_value=rtt)
+        await asyncio.wait_for(ctx._bring_up_daemon(USB), 1)
+        await _settled()
+    assert ctx.companion.on_ready.await_count == 2
+    gate.set()
+
+
+async def test_a_daemon_that_came_late_is_asked_once_a_phone_is_bound(ctx):
+    ctx.companion.check = AsyncMock()
+    await ctx.event_bus.emit("device_daemon_connected", version="1.2")
+    await _settled()
+    ctx.companion.check.assert_not_awaited()
+    ctx.serial = USB
+    await ctx.event_bus.emit("device_daemon_connected", version="1.2")
+    await _settled()
+    ctx.companion.check.assert_awaited_once()
+
+
+# ---------------------------------------------------------------- the cable
+
+
+async def test_the_line_follows_the_cable_also_under_a_wireless_session(ctx):
+    ctx.serial, ctx.android_id = WIFI, "a1"
+    ctx.device_manager._identities = {WIFI: (1, "a1"), USB: (2, "a1"), "OTHER": (9, "b2")}
+    _listed(ctx, (WIFI, 1))
+    _listed(ctx, (WIFI, 1), ("OTHER", 9))
+    await _settled()
+    ctx.companion.on_line.assert_not_awaited()          # Wi-Fi, and somebody else's cable
+
+    _listed(ctx, (WIFI, 1), (USB, 2))                   # plugged in
+    await _settled()
+    ctx.companion.on_line.assert_awaited_once_with("a1")
+    _listed(ctx, (WIFI, 1), (USB, 2), ("OTHER", 9))     # nothing new about our cable
+    await _settled()
+    assert ctx.companion.on_line.await_count == 1
+
+    _listed(ctx, (WIFI, 1))
+    _listed(ctx, (WIFI, 1), (USB, 3))                   # pulled and back, or a restarted adb server: `adb reverse` is gone
+    await _settled()
+    assert ctx.companion.on_line.await_count == 2
+
+
+# ---------------------------------------------------------------- the routes
+
+
+@pytest.fixture
+def api(monkeypatch):
+    app = create_app(Settings())
+    ctx = app.state.ctx
+    ctx.companion = SimpleNamespace(
+        check=AsyncMock(return_value={"supported": True, "state": "same"}), install=AsyncMock(), cancel=AsyncMock(),
+        remove=AsyncMock(return_value={"supported": True}), answer=AsyncMock(return_value={"supported": True}), update_asked=AsyncMock())
+    ctx.remote_client = SimpleNamespace(call=AsyncMock(return_value={}))
+    return SimpleNamespace(http=TestClient(app), ctx=ctx)
+
+
+def test_the_status_route(api):
+    body = api.http.get("/api/companion").json()
+    assert body["state"] == "same" and body["phones"] == [] and body["answers"]["never"] is False
+
+
+def test_what_cannot_be_done_now_is_a_409_with_its_name(api):
+    api.ctx.companion.install.side_effect = NotNow("not_allowed")
+    answer = api.http.post("/api/companion/install", json={"action": "update"})
+    assert (answer.status_code, answer.json()["code"]) == (409, "not_allowed")
+    api.ctx.companion.update_asked.side_effect = NotNow("need_adb")
+    assert api.http.post("/api/companion/update-asked", json={"phone": PHONE}).json()["code"] == "need_adb"
+    api.ctx.remote_client.call.side_effect = RemoteError("remote_off")
+    assert api.http.post("/api/companion/cut", json={"phone": PHONE}).json()["code"] == "remote_off"
+
+
+def test_permission_reaches_the_process(api):
+    assert api.http.put("/api/companion/permission", json={"phone": PHONE, "on": False}).status_code == 204
+    api.ctx.remote_client.call.assert_awaited_once_with("permission", phone=PHONE, on=False)
+
+
+@pytest.mark.parametrize("method, path, body", [
+    ("post", "install", {"action": "downgrade"}), ("put", "answer", {"answer": "maybe"}),
+    ("post", "cut", {"phone": "all"}), ("put", "permission", {"phone": PHONE}),
+])
+def test_nonsense_is_refused_before_it_gets_anywhere(api, method, path, body):
+    assert getattr(api.http, method)(f"/api/companion/{path}", json=body).status_code == 422

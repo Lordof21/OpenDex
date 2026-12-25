@@ -1,0 +1,102 @@
+"""OpenDeX's own, optional phone app: install it, pair it, what a paired phone may do (device/companion.py)."""
+from __future__ import annotations
+
+import contextlib
+from collections.abc import Iterator
+
+from fastapi import APIRouter
+from pydantic import BaseModel
+
+from app.api.deps import ApiProblem, AppContextDep
+from app.device.companion import NotNow
+from app.device.remote_client import RemoteError
+from app.schemas.companion import CompanionAction, CompanionAnswer, CompanionJob, CompanionStatus, PhoneNumber
+
+router = APIRouter(prefix="/companion", tags=["companion"])
+
+_WORDS = {
+    "no_device": "Cihaz bağlı değil.",
+    "not_allowed": "Bu işlem şu an yapılamaz.",
+    "need_adb": "Güncellemek için telefonu USB ile bağlayın.",
+    "remote_off": "Kumanda süreci çalışmıyor.",
+    "unknown_phone": "Bu telefon eşleşmiş değil.",
+}
+
+
+@contextlib.contextmanager
+def _answered() -> Iterator[None]:
+    """What cannot be done now is a 409 with its name; the interface has the words."""
+    try:
+        yield
+    except (NotNow, RemoteError) as exc:
+        raise ApiProblem(409, exc.code, _WORDS.get(exc.code, "Telefon uygulaması yanıt vermedi.")) from exc
+
+
+class InstallRequest(BaseModel):
+    action: CompanionAction
+
+
+class AnswerRequest(BaseModel):
+    answer: CompanionAnswer
+
+
+class PhoneRequest(BaseModel):
+    phone: str = PhoneNumber
+
+
+class PermissionRequest(PhoneRequest):
+    on: bool
+
+
+@router.get("", response_model=CompanionStatus)
+async def companion_status(ctx: AppContextDep):
+    """Looks at the phone anew."""
+    return await ctx.companion.check()
+
+
+@router.post("/install", response_model=CompanionJob)
+async def install(ctx: AppContextDep, body: InstallRequest):
+    """Starts the job, or answers with the one that is running; its steps follow as `companion_state` events."""
+    with _answered():
+        return (await ctx.companion.install(body.action)).view()
+
+
+@router.post("/cancel", status_code=204)
+async def cancel(ctx: AppContextDep) -> None:
+    """Stops a job that has not begun to install, or puts away one that has ended."""
+    with _answered():
+        await ctx.companion.cancel()
+
+
+@router.post("/remove", response_model=CompanionStatus)
+async def remove(ctx: AppContextDep):
+    """Uninstalls the app and ends its pairing."""
+    with _answered():
+        return await ctx.companion.remove()
+
+
+@router.put("/answer", response_model=CompanionStatus)
+async def answer(ctx: AppContextDep, body: AnswerRequest):
+    with _answered():
+        return await ctx.companion.answer(body.answer)
+
+
+@router.put("/permission", status_code=204)
+async def permission(ctx: AppContextDep, body: PermissionRequest) -> None:
+    """Whether the phone may act on this PC. Counts at once, also for a button that it holds down."""
+    with _answered():
+        await ctx.remote_client.call("permission", phone=body.phone, on=body.on)
+
+
+@router.post("/cut", status_code=204)
+async def cut(ctx: AppContextDep, body: PhoneRequest) -> None:
+    """Ends the phone's connection; it comes back when the user asks for it there."""
+    with _answered():
+        await ctx.remote_client.call("cut", phone=body.phone, reason="cut")
+
+
+@router.post("/update-asked", response_model=CompanionJob)
+async def update_asked(ctx: AppContextDep, body: PhoneRequest):
+    """ "Update" was pressed on the phone; the remote control process passes it on. `need_adb`: this phone is not connected to OpenDeX."""
+    with _answered():
+        return (await ctx.companion.update_asked(body.phone)).view()

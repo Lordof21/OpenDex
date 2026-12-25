@@ -57,6 +57,7 @@ async def lifespan(app: FastAPI):
     ctx.auto_wireless.start()
     ctx.updates.start()
     ctx.clipboard.start()
+    ctx.companion.start()
     parent_watch = asyncio.create_task(watch_parent(), name="parent-watch")
     try:
         yield {"ctx": ctx}
@@ -99,7 +100,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     # ONE live context object; routes and websockets read app.state.ctx so
     # mutable fields (serial, android_id) are never stale copies.
-    app.state.ctx = AppContext(settings, daemon_token=daemon_token)
+    app.state.ctx = AppContext(settings, daemon_token=daemon_token, api_token=api_token)
     app.state.api_token = api_token
 
     # Middleware order (add_middleware: last added = outermost). Request path, outer → inner:

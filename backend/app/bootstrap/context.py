@@ -12,10 +12,11 @@ from ..clipboard.phone import PhoneClipboard
 from ..clipboard.sync import ClipboardSync
 from ..config import Settings
 from ..device import android_shell, daemon_registry
-from ..device.adb import Adb
+from ..device.adb import Adb, is_wireless
 from ..device.adb_setup import AdbSetup
 from ..device.battery_health import BatteryHealthService
 from ..device.capability_probe import CapabilityProbe
+from ..device.companion import Companion
 from ..device.connection_supervisor import ConnectionSupervisor
 from ..device.device_manager import DeviceManager
 from ..device.device_tracker import DeviceTracker
@@ -24,8 +25,10 @@ from ..device.freeform_caption import FreeformCaptionLease
 from ..device.multi_audio_focus import MultiAudioFocusService
 from ..device.phone_awake import PhoneAwakeLease
 from ..device.phone_footprint import PhoneFootprint
+from ..device.remote_client import RemoteClient
 from ..device.usb_stability import UsbStabilityGuard
 from ..events import EventBus, spawn_background
+from ..fs.adb_sync import AdbSync
 from ..fs.service import FsService
 from ..schemas import (
     AudioRoute,
@@ -63,7 +66,7 @@ log = logging.getLogger("app.main")  # one logger for the whole composition root
 class AppContext(SessionMixin, TransportMixin):
     """Singleton wiring stored at app.state (the spec's app.state singletons)."""
 
-    def __init__(self, settings: Settings, daemon_token: str | None = None) -> None:
+    def __init__(self, settings: Settings, daemon_token: str | None = None, api_token: str = "") -> None:
         self.settings = settings
         self.adb = Adb(settings.ADB_PATH, settings.ADB_SERIAL)
         self.event_bus = EventBus()
@@ -224,6 +227,17 @@ class AppContext(SessionMixin, TransportMixin):
             phone_tasks_getter=self._phone_tasks,
             daemon_getter=lambda: self.daemon_client,
         )
+
+        # OpenDeX's own phone app (optional), and the process on this PC that the paired phones control it through.
+        self.remote_client = RemoteClient(lambda: api_token)
+        self.companion = Companion(
+            self.adb, lambda: self.daemon_client, self.remote_client, self.device_manager, self.event_bus,
+            AdbSync(port=settings.FS_ADB_PORT), app=settings.PHONE_APP_PACKAGE, phone=lambda: (self.serial, self.android_id),
+        )
+        self._cables: set[tuple[str, int | None]] = set()
+        self.device_manager.on_change(self._on_cables_changed)
+        # A daemon that came up later than the session: only now can it say whether the app is there.
+        self.event_bus.on("device_daemon_connected", self._on_daemon_there)
 
         self._serial: str | None = None
         # What the boot screen shows: device → daemon health check → services, as it happens (GET /api/startup).
@@ -390,6 +404,22 @@ class AppContext(SessionMixin, TransportMixin):
         self._device_list_changed.set()
         self.device_state_changed()
 
+    def _on_cables_changed(self) -> None:
+        """The bound phone hangs on a cable that was not there a moment ago: plugged in, back after a drop, or listed anew by a
+        restarted adb server. Each time its `adb reverse` is gone, also while the session itself runs over Wi-Fi."""
+        cables = {
+            (d.serial, d.transport_id): d.android_id for d in self.device_manager.current()
+            if d.android_id and d.state == DeviceState.DEVICE and not is_wireless(d.serial)
+        }
+        fresh = cables.keys() - self._cables
+        self._cables = set(cables)
+        if self.android_id and self.android_id in {cables[cable] for cable in fresh}:
+            spawn_background(self.companion.on_line(self.android_id), "companion-line")
+
+    async def _on_daemon_there(self, **_payload) -> None:
+        if self.serial:
+            await self.companion.check()
+
     def device_state_changed(self) -> None:
         """Publishes device_state() once the current burst of changes is over (a cable re-seat is several pushes)."""
         self._device_state_dirty = True
@@ -550,4 +580,6 @@ class AppContext(SessionMixin, TransportMixin):
         await self._step("adb_setup.shutdown", self.adb_setup.shutdown(), 1.0)
         await self._step("updates.stop", self.updates.stop(), 1.0)
         await self._step("clipboard.stop", self.clipboard.stop(), 1.0)
+        await self._step("companion.stop", self.companion.stop(), 1.0)
+        await self._step("remote_client.stop", self.remote_client.stop(), 1.0)
         log.info("OpenDeX backend shutdown complete.")

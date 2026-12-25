@@ -2209,7 +2209,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/InstallRequest"
+                "$ref": "#/components/schemas/app__api__v1__endpoints__apps__InstallRequest"
               }
             }
           },
@@ -7576,6 +7576,350 @@
           }
         }
       }
+    },
+    "/api/v1/companion": {
+      "get": {
+        "tags": [
+          "companion"
+        ],
+        "summary": "Companion Status",
+        "description": "Looks at the phone anew.",
+        "operationId": "companion_status_api_v1_companion_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanionStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForeignOrigin"
+          }
+        }
+      }
+    },
+    "/api/v1/companion/install": {
+      "post": {
+        "tags": [
+          "companion"
+        ],
+        "summary": "Install",
+        "description": "Starts the job, or answers with the one that is running; its steps follow as `companion_state` events.",
+        "operationId": "install_api_v1_companion_install_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/app__api__v1__endpoints__companion__InstallRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanionJob"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForeignOrigin"
+          },
+          "411": {
+            "$ref": "#/components/responses/LengthRequired"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          }
+        }
+      }
+    },
+    "/api/v1/companion/cancel": {
+      "post": {
+        "tags": [
+          "companion"
+        ],
+        "summary": "Cancel",
+        "description": "Stops a job that has not begun to install, or puts away one that has ended.",
+        "operationId": "cancel_api_v1_companion_cancel_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForeignOrigin"
+          },
+          "411": {
+            "$ref": "#/components/responses/LengthRequired"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          }
+        }
+      }
+    },
+    "/api/v1/companion/remove": {
+      "post": {
+        "tags": [
+          "companion"
+        ],
+        "summary": "Remove",
+        "description": "Uninstalls the app and ends its pairing.",
+        "operationId": "remove_api_v1_companion_remove_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanionStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForeignOrigin"
+          },
+          "411": {
+            "$ref": "#/components/responses/LengthRequired"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          }
+        }
+      }
+    },
+    "/api/v1/companion/answer": {
+      "put": {
+        "tags": [
+          "companion"
+        ],
+        "summary": "Answer",
+        "operationId": "answer_api_v1_companion_answer_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanionStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForeignOrigin"
+          },
+          "411": {
+            "$ref": "#/components/responses/LengthRequired"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          }
+        }
+      }
+    },
+    "/api/v1/companion/permission": {
+      "put": {
+        "tags": [
+          "companion"
+        ],
+        "summary": "Permission",
+        "description": "Whether the phone may act on this PC. Counts at once, also for a button that it holds down.",
+        "operationId": "permission_api_v1_companion_permission_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PermissionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForeignOrigin"
+          },
+          "411": {
+            "$ref": "#/components/responses/LengthRequired"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          }
+        }
+      }
+    },
+    "/api/v1/companion/cut": {
+      "post": {
+        "tags": [
+          "companion"
+        ],
+        "summary": "Cut",
+        "description": "Ends the phone's connection; it comes back when the user asks for it there.",
+        "operationId": "cut_api_v1_companion_cut_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhoneRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForeignOrigin"
+          },
+          "411": {
+            "$ref": "#/components/responses/LengthRequired"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          }
+        }
+      }
+    },
+    "/api/v1/companion/update-asked": {
+      "post": {
+        "tags": [
+          "companion"
+        ],
+        "summary": "Update Asked",
+        "description": "\"Update\" was pressed on the phone; the remote control process passes it on. `need_adb`: this phone is not connected to OpenDeX.",
+        "operationId": "update_asked_api_v1_companion_update_asked_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhoneRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanionJob"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForeignOrigin"
+          },
+          "411": {
+            "$ref": "#/components/responses/LengthRequired"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -7607,6 +7951,25 @@
           "package"
         ],
         "title": "AdoptPhoneAppRequest"
+      },
+      "AnswerRequest": {
+        "properties": {
+          "answer": {
+            "type": "string",
+            "enum": [
+              "card_no",
+              "later",
+              "later_broken",
+              "never"
+            ],
+            "title": "Answer"
+          }
+        },
+        "type": "object",
+        "required": [
+          "answer"
+        ],
+        "title": "AnswerRequest"
       },
       "AppAudioPatch": {
         "properties": {
@@ -7717,6 +8080,29 @@
         ],
         "title": "AppLayoutEntry",
         "description": "One desktop cell. `package` is an Android package, or a `custom-…` id whose content is in `custom`."
+      },
+      "AppVersion": {
+        "properties": {
+          "version_code": {
+            "type": "integer",
+            "title": "Version Code"
+          },
+          "version_name": {
+            "type": "string",
+            "title": "Version Name"
+          },
+          "protocol": {
+            "type": "integer",
+            "title": "Protocol"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version_code",
+          "version_name",
+          "protocol"
+        ],
+        "title": "AppVersion"
       },
       "AudioSyncReport": {
         "properties": {
@@ -8008,6 +8394,276 @@
           "window_id"
         ],
         "title": "CloseWorkspaceTaskRequest"
+      },
+      "CompanionAnswers": {
+        "properties": {
+          "card_no": {
+            "type": "boolean",
+            "title": "Card No",
+            "default": false
+          },
+          "later_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Later Version",
+            "description": "No row for this version of the app"
+          },
+          "later_until": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Later Until",
+            "description": "No panel that opens by itself before this time, seconds since 1970"
+          },
+          "never": {
+            "type": "boolean",
+            "title": "Never",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "CompanionAnswers",
+        "description": "What the user said on this phone, and is not asked again."
+      },
+      "CompanionJob": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "install",
+              "update",
+              "replace",
+              "open"
+            ],
+            "title": "Action"
+          },
+          "step": {
+            "type": "string",
+            "enum": [
+              "checking",
+              "blocked",
+              "copying",
+              "installing",
+              "verifying",
+              "pairing",
+              "done",
+              "failed"
+            ],
+            "title": "Step"
+          },
+          "waiting": {
+            "type": "boolean",
+            "title": "Waiting",
+            "description": "Blocked by something that ends by itself, or with one press on the phone; it goes on then"
+          },
+          "percent": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Percent",
+            "description": "Only while copying"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code",
+            "description": "Why it is blocked or failed; a name OpenDeX does not know is Android's own"
+          },
+          "need_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Need Bytes",
+            "description": "Only with `no_space`, like `free_bytes`"
+          },
+          "free_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Free Bytes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "action",
+          "step",
+          "waiting"
+        ],
+        "title": "CompanionJob"
+      },
+      "CompanionStatus": {
+        "properties": {
+          "supported": {
+            "type": "boolean",
+            "title": "Supported",
+            "description": "False on a system without the remote control process; then nothing else is filled in"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "not_installed",
+                  "same",
+                  "old_ok",
+                  "old_broken",
+                  "newer_ok",
+                  "pc_old",
+                  "foreign",
+                  "removed",
+                  "interrupted"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          },
+          "action": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "install",
+                  "update",
+                  "replace",
+                  "open"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Action",
+            "description": "The one thing that /install would do now"
+          },
+          "obstacle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Obstacle",
+            "description": "What that would stop at right now"
+          },
+          "job": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CompanionJob"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "installed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AppVersion"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bundled": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AppVersion"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The app that came with this OpenDeX"
+          },
+          "brand": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brand"
+          },
+          "answers": {
+            "$ref": "#/components/schemas/CompanionAnswers",
+            "default": {
+              "card_no": false,
+              "never": false
+            }
+          },
+          "reply_access": {
+            "type": "boolean",
+            "title": "Reply Access",
+            "default": false
+          },
+          "phones": {
+            "items": {
+              "$ref": "#/components/schemas/RemotePhone"
+            },
+            "type": "array",
+            "title": "Phones",
+            "default": []
+          },
+          "remote": {
+            "type": "string",
+            "enum": [
+              "running",
+              "off"
+            ],
+            "title": "Remote",
+            "default": "off"
+          }
+        },
+        "type": "object",
+        "required": [
+          "supported"
+        ],
+        "title": "CompanionStatus"
       },
       "CustomDesktopItem": {
         "properties": {
@@ -8591,21 +9247,6 @@
           "code"
         ],
         "title": "InstallOutcome"
-      },
-      "InstallRequest": {
-        "properties": {
-          "path": {
-            "type": "string",
-            "maxLength": 4096,
-            "minLength": 1,
-            "title": "Path"
-          }
-        },
-        "type": "object",
-        "required": [
-          "path"
-        ],
-        "title": "InstallRequest"
       },
       "InvokeActionRequest": {
         "properties": {
@@ -9416,6 +10057,41 @@
         "type": "object",
         "title": "PauseRequest"
       },
+      "PermissionRequest": {
+        "properties": {
+          "phone": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{16}$",
+            "title": "Phone",
+            "description": "The phone's number in the app's protocol"
+          },
+          "on": {
+            "type": "boolean",
+            "title": "On"
+          }
+        },
+        "type": "object",
+        "required": [
+          "phone",
+          "on"
+        ],
+        "title": "PermissionRequest"
+      },
+      "PhoneRequest": {
+        "properties": {
+          "phone": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{16}$",
+            "title": "Phone",
+            "description": "The phone's number in the app's protocol"
+          }
+        },
+        "type": "object",
+        "required": [
+          "phone"
+        ],
+        "title": "PhoneRequest"
+      },
       "PopoutWindowRequest": {
         "properties": {
           "window_id": {
@@ -9917,6 +10593,70 @@
         },
         "type": "object",
         "title": "RegistryDiff"
+      },
+      "RemotePhone": {
+        "properties": {
+          "phone": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{16}$",
+            "title": "Phone",
+            "description": "The phone's number in the app's protocol"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "connected": {
+            "type": "boolean",
+            "title": "Connected"
+          },
+          "line": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "usb",
+                  "wifi"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line"
+          },
+          "control": {
+            "type": "boolean",
+            "title": "Control",
+            "description": "Whether it may act on this PC"
+          },
+          "this_device": {
+            "type": "boolean",
+            "title": "This Device",
+            "description": "The phone that OpenDeX is connected to"
+          },
+          "moved": {
+            "type": "boolean",
+            "title": "Moved",
+            "description": "It has moved the pointer since it connected"
+          }
+        },
+        "type": "object",
+        "required": [
+          "phone",
+          "name",
+          "model",
+          "connected",
+          "line",
+          "control",
+          "this_device",
+          "moved"
+        ],
+        "title": "RemotePhone"
       },
       "RenameRequest": {
         "properties": {
@@ -11008,6 +11748,21 @@
         ],
         "title": "WindowState"
       },
+      "app__api__v1__endpoints__apps__InstallRequest": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Path"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "title": "InstallRequest"
+      },
       "app__api__v1__endpoints__clipboard__ModeRequest": {
         "properties": {
           "mode": {
@@ -11025,6 +11780,25 @@
           "mode"
         ],
         "title": "ModeRequest"
+      },
+      "app__api__v1__endpoints__companion__InstallRequest": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "install",
+              "update",
+              "replace",
+              "open"
+            ],
+            "title": "Action"
+          }
+        },
+        "type": "object",
+        "required": [
+          "action"
+        ],
+        "title": "InstallRequest"
       },
       "app__api__v1__endpoints__windows__ModeRequest": {
         "properties": {
@@ -11161,6 +11935,10 @@
     {
       "name": "links",
       "description": "Web links between the phone and the PC: the page an app shows (open it on the PC) and a link opened on the phone."
+    },
+    {
+      "name": "companion",
+      "description": "OpenDeX's own, optional phone app: whether it is installed and fits, installing and updating it, and what the paired phones may do on this PC."
     },
     {
       "name": "input",
