@@ -47,7 +47,9 @@
     "update_channel": "stable",
     "phone_handoff_windowing": "fullscreen",
     "app_closed_behavior": "close",
-    "window_close_action": "keep"
+    "window_close_action": "keep",
+    "phone_direct_typing": false,
+    "phone_over_lock": false
   },
   "windows": [
     {

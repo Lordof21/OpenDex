@@ -354,6 +354,23 @@ class Adb:
         except AdbError:
             log.debug("forward --remove %s already gone", local_spec)
 
+    async def reverse(self, port: int, serial: str) -> bool:
+        """The phone's own 127.0.0.1:<port> leads to this PC's. False: another program on the phone holds the port. Over a
+        cable only: on Wi-Fi the phone app has a line of its own, which does not end with the adb connection."""
+        if is_wireless(serial):
+            raise ValueError("reverse needs a USB serial")
+        try:
+            await self.run("reverse", f"tcp:{port}", f"tcp:{port}", serial=serial)
+        except AdbError as exc:
+            if "address already in use" in exc.stderr.lower():
+                return False
+            raise
+        return True
+
+    async def reverse_remove(self, port: int, serial: str) -> None:
+        with contextlib.suppress(AdbError):   # gone with the cable already
+            await self.run("reverse", "--remove", f"tcp:{port}", serial=serial)
+
     async def spawn_shell(
         self, command: str, serial: str | None = None
     ) -> asyncio.subprocess.Process:

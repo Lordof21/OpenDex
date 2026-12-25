@@ -100,3 +100,15 @@ def test_a_saved_opus_choice_is_read_as_raw():
     """The option was offered once and never worked; a database that holds it must still load."""
     from app.schemas import ProjectSettings
     assert ProjectSettings.model_validate({"audio_codec": "opus"}).audio_codec == "raw"
+
+
+async def test_companion_answers_are_per_phone(tmp_path):
+    await settings_db.init(tmp_path / "settings.db")
+    assert await settings_db.get_companion_answers("abc123") == {}
+    await settings_db.set_companion_answers("abc123", {"never": True})
+    await settings_db.set_companion_answers("abc123", {"card_no": True, "later_until": 5.0})
+    await settings_db.set_companion_answers("def456", {"later_version": 7})
+    assert await settings_db.get_companion_answers("abc123") == {"card_no": True, "later_until": 5.0}
+    await settings_db.delete_companion_answers("abc123")
+    assert await settings_db.get_companion_answers("abc123") == {}
+    assert await settings_db.get_companion_answers("def456") == {"later_version": 7}

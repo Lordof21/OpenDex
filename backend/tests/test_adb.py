@@ -208,3 +208,32 @@ async def test_a_cancelled_call_kills_its_process(monkeypatch):
     with pytest.raises(asyncio.CancelledError):
         await Adb().run("shell", "sleep 60")
     assert proc.killed
+
+
+async def test_reverse_leads_the_phones_port_here(monkeypatch):
+    ran = []
+
+    async def fake_exec(*cmd, **_kwargs):
+        ran.append(cmd)
+        return _Proc()
+
+    monkeypatch.setattr(adb_module.asyncio, "create_subprocess_exec", fake_exec)
+    adb = Adb()
+    assert await adb.reverse(28120, "ABC123") is True
+    await adb.reverse_remove(28120, "ABC123")
+    assert [cmd[-3:] for cmd in ran] == [("reverse", "tcp:28120", "tcp:28120"), ("reverse", "--remove", "tcp:28120")]
+    assert all("ABC123" in cmd for cmd in ran)
+
+
+async def test_a_port_that_is_taken_on_the_phone_is_no_failure(monkeypatch):
+    _spawn(monkeypatch, _Proc(returncode=1, stderr=b"adb.exe: error: cannot bind listener: Address already in use"))
+    assert await Adb().reverse(28120, "ABC123") is False
+    await Adb().reverse_remove(28120, "ABC123")   # nothing to remove is fine
+    _spawn(monkeypatch, _Proc(returncode=1, stderr=b"adb.exe: more than one device/emulator"))
+    with pytest.raises(AdbError):
+        await Adb().reverse(28120, "ABC123")
+
+
+async def test_reverse_is_for_a_cable():
+    with pytest.raises(ValueError):
+        await Adb().reverse(28120, "192.168.1.5:5555")

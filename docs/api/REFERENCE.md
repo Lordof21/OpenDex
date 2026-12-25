@@ -1202,6 +1202,8 @@ Updates settings and applies live quality/audio reconfigurations.
 | `phone_handoff_windowing` | `"fullscreen"` \| `"freeform"` | no | default `"fullscreen"` |
 | `app_closed_behavior` | `"close"` \| `"badge"` | no | default `"close"` |
 | `window_close_action` | `"keep"` \| `"close"` | no | default `"keep"` |
+| `phone_direct_typing` | boolean | no | default `false` |
+| `phone_over_lock` | boolean | no | default `false` |
 
 **Responses:** `200` Successful Response · `422` Validation Error · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
 

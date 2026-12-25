@@ -111,6 +111,9 @@ EventType = Literal[
     "migration_started",             # {window_id, new_serial}
     "migration_completed",           # {window_id, new_serial}
     "migration_failed",              # {window_id, new_serial}
+    # --- Phone app ---
+    "companion_state",               # the app on the phone: installed or not, its version, an installation in progress — the body of GET /companion
+    "phone_pick_result",             # {pick, paths} — what the user added from the phone, already copied to this PC
     # --- Update check ---
     "update_available",              # {version, security} — a newer OpenDeX than the one running (announced once per version)
     # --- File manager ---

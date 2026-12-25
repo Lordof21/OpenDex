@@ -132,11 +132,11 @@ Every tunable of the backend is an environment variable with the prefix `OPENDEX
 | `OPENDEX_UPDATE_FIRST_DELAY_S` | `float` | `30.0` | the first automatic look after start-up (the boot is never slowed down by it) |
 | `OPENDEX_UPDATE_INTERVAL_S` | `float` | `86400.0` | then once a day while the app stays open |
 
-## Helper APK
+## Phone app
 
 | Variable | Type | Default | Description |
 |---|---|---|---|
-| `OPENDEX_HELPER_APK_PACKAGE` | `str` | `com.opendex.helper` | Reserved: the package name of the optional on-device helper APK (nothing reads it yet). |
+| `OPENDEX_PHONE_APP_PACKAGE` | `str` | `com.opendex.phone` | The package name of OpenDeX's own, optional phone app. A development build of the app is another package. |
 
 ## Flex display
 

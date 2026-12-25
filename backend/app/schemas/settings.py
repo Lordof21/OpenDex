@@ -135,6 +135,11 @@ class ProjectSettings(BaseModel):
     # planında açık kalır (yarım mesaj, duraklatılmış video, kaydırma yeri korunur), "close" görevi kapatılır. Yalnız
     # kullanıcının X'i için: "Bağlantıyı kes" ve çıkış uygulamaları kapatmaz.
     window_close_action: Literal["keep", "close"] = "keep"
+    # Telefon uygulaması kuruluyken, PC'de yazılan Türkçe harfler telefondaki kutuya doğrudan yazılsın mı (o sırada telefonun
+    # klavyesi OpenDeX'inkidir). Kapalıyken bugünkü yol: harf panodan yapıştırılır.
+    phone_direct_typing: bool = False
+    # Telefon uygulamasının touchpad'i kilit ekranının üstünde de açılsın mı.
+    phone_over_lock: bool = False
 
     @field_validator("audio_codec", mode="before")
     @classmethod

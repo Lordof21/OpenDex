@@ -9767,6 +9767,16 @@
             ],
             "title": "Window Close Action",
             "default": "keep"
+          },
+          "phone_direct_typing": {
+            "type": "boolean",
+            "title": "Phone Direct Typing",
+            "default": false
+          },
+          "phone_over_lock": {
+            "type": "boolean",
+            "title": "Phone Over Lock",
+            "default": false
           }
         },
         "type": "object",

@@ -53,6 +53,11 @@ CREATE TABLE IF NOT EXISTS workspace_slots (
     package TEXT PRIMARY KEY,
     data    TEXT NOT NULL
 );
+-- What the user said about OpenDeX's phone app on this phone ("not now", "never" …): it is not asked again.
+CREATE TABLE IF NOT EXISTS companion_answers (
+    android_id TEXT PRIMARY KEY,
+    data       TEXT NOT NULL
+);
 -- File system. `device` is '' for the PC so it can sit in a primary key.
 CREATE TABLE IF NOT EXISTS fs_roots (
     path  TEXT PRIMARY KEY,
@@ -102,6 +107,7 @@ _EXPECTED_COLUMNS: dict[str, set[str]] = {
     "known_devices": {"android_id", "data"},
     "app_audio_prefs": {"package", "data"},
     "workspace_slots": {"package", "data"},
+    "companion_answers": {"android_id", "data"},
     "fs_roots": {"path", "added"},
     "fs_favorites": {"id", "provider", "device", "path", "name", "position"},
     "fs_transfers": {"id", "finished", "data"},
@@ -320,4 +326,27 @@ async def save_workspace_slot(package: str, slot: dict) -> None:
             "ON CONFLICT(package) DO UPDATE SET data = excluded.data",
             (package, json.dumps(slot)),
         )
+        await db.commit()
+
+
+async def get_companion_answers(android_id: str) -> dict:
+    async with aiosqlite.connect(_require_path()) as db:
+        cur = await db.execute("SELECT data FROM companion_answers WHERE android_id = ?", (android_id,))
+        row = await cur.fetchone()
+    return json.loads(row[0]) if row else {}
+
+
+async def set_companion_answers(android_id: str, answers: dict) -> None:
+    async with aiosqlite.connect(_require_path()) as db:
+        await db.execute(
+            "INSERT INTO companion_answers (android_id, data) VALUES (?, ?) "
+            "ON CONFLICT(android_id) DO UPDATE SET data = excluded.data",
+            (android_id, json.dumps(answers)),
+        )
+        await db.commit()
+
+
+async def delete_companion_answers(android_id: str) -> None:
+    async with aiosqlite.connect(_require_path()) as db:
+        await db.execute("DELETE FROM companion_answers WHERE android_id = ?", (android_id,))
         await db.commit()

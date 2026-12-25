@@ -97,5 +97,7 @@ _BT_VERBS = ("connect", "disconnect", "forget")
 _MARKER_RE = re.compile(r"[A-Za-z0-9_.:-]{1,128}")
 _EVENT_TAG_RE = re.compile(r"[a-z0-9_]{1,64}")
 _B64_ARG_RE = re.compile(r"[A-Za-z0-9+/=]{1,4096}")
+_B64_LONG_RE = re.compile(r"[A-Za-z0-9+/=]{1,65536}")   # what the phone app's door takes: a long answer to a message is longer than any argument above
+_COMPANION_METHOD_RE = re.compile(r"[a-z]{1,16}")
 _DUMP_ARG_RE = re.compile(r"[A-Za-z0-9_.-]{1,64}")
 _DUMP_SERVICES = ("battery", "SurfaceFlinger", "window")  # mirrors BinderDump.ALLOWED on the device

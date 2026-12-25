@@ -2,14 +2,15 @@
 from __future__ import annotations
 
 import base64
+import json
 from typing import TYPE_CHECKING, Any, Iterable
 
 if TYPE_CHECKING:
     pass
 
 from .constants import (
-    _B64_ARG_RE,
-    _BT_ADDRESS_RE, _BT_VERBS, _DUMP_ARG_RE, _DUMP_SERVICES, _EVENT_TAG_RE, _MARKER_RE,
+    _B64_ARG_RE, _B64_LONG_RE,
+    _BT_ADDRESS_RE, _BT_VERBS, _COMPANION_METHOD_RE, _DUMP_ARG_RE, _DUMP_SERVICES, _EVENT_TAG_RE, _MARKER_RE,
     _PACKAGE_RE, _PROC_PROBE_TIMEOUT_S,
 )
 from .wire import _flag, _payload
@@ -96,6 +97,37 @@ class DeviceMixin:
             return {"ok": False, "error": "bad_arguments"}
         resp = await self._send_rpc_full(f"notif_invoke call {key_b64} {action}", "notif_invoke", timeout=6.0)
         return _payload(resp) if isinstance(resp, dict) else {"ok": False, "error": "no_answer"}
+
+    # OpenDeX's own phone app. None of these goes through the shared read: the version is asked again right after an
+    # installation, and an answer that is two seconds old would still name the old one.
+
+    async def companion_state(self) -> dict[str, Any] | None:
+        """How the phone app is installed and what an installation needs to know (space, lock screen, Android version). None:
+        no answer, or a daemon jar that does not know the app."""
+        if not self.supports("companion_state"):
+            return None
+        resp = await self._send_rpc_full("companion_state", "companion_state", timeout=4.0)
+        return _payload(resp) if resp and resp.get("ok") else None
+
+    async def companion_call(self, method: str, data: dict[str, Any]) -> dict[str, Any]:
+        """One call through the phone app's door: {ok, code?, data?}. Quiet, because ``data`` may hold a key or the user's words.
+        ``timeout`` of a ``reply`` means that nobody knows whether it was sent."""
+        if not self.supports("companion_call"):
+            return {"ok": False, "code": "daemon_not_supported"}
+        packed = base64.b64encode(json.dumps(data, ensure_ascii=False).encode()).decode()
+        if not _COMPANION_METHOD_RE.fullmatch(method) or not _B64_LONG_RE.fullmatch(packed):
+            return {"ok": False, "code": "bad_args"}
+        # Longer than the daemon waits for the app: the innermost clock runs out first and says what happened.
+        resp = await self._send_rpc_full(
+            f"companion_call {method} {packed}", "companion_call", timeout=7.0 if method == "reply" else 4.0, quiet=True)
+        return _payload(resp) if isinstance(resp, dict) else {"ok": False, "code": "timeout"}
+
+    async def companion_ime(self, on: bool) -> dict[str, Any]:
+        """Makes the app's keyboard the phone's current one, or gives the user's own back: {ok, code?, current}."""
+        if not self.supports("companion_ime"):
+            return {"ok": False, "code": "daemon_not_supported"}
+        resp = await self._send_rpc_full(f"companion_ime {'on' if on else 'off'}", "companion_ime", timeout=4.0)
+        return _payload(resp) if isinstance(resp, dict) else {"ok": False, "code": "timeout"}
 
     async def thermal_state(self) -> dict[str, Any] | None:
         """thermal_update {status, temps} — PowerManager status + the thermal HAL's current temperatures."""

@@ -277,9 +277,9 @@ class Settings(BaseSettings):
     UPDATE_FIRST_DELAY_S: float = 30.0    # the first automatic look after start-up (the boot is never slowed down by it)
     UPDATE_INTERVAL_S: float = 86400.0    # then once a day while the app stays open
 
-    # --- Helper APK (reserved) ---
-    # Reserved: the package name of the optional on-device helper APK (nothing reads it yet).
-    HELPER_APK_PACKAGE: str = "com.opendex.helper"
+    # --- Phone app ---
+    # The package name of OpenDeX's own, optional phone app. A development build of the app is another package.
+    PHONE_APP_PACKAGE: str = "com.opendex.phone"
 
     # --- Flex display (scrcpy v4.x RESIZE_DISPLAY) ---
     # Resize a window's virtual display live (scrcpy v4 RESIZE_DISPLAY) instead of restarting its server, when phone and server support it.
