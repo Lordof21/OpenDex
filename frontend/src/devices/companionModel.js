@@ -127,3 +127,22 @@ export function stepView(status) {
       return { title: t('companion.checking'), buttons: [] };
   }
 }
+
+/** The app's one line in Settings: { words, press?, label? }; `press` is an action of the store. */
+export function stateLine({ state, action, obstacle }) {
+  if (obstacle === 'unsupported' || obstacle === 'package_missing') return { words: why(obstacle) };
+  const act = (words, label, press = 'start') => ({ words, label, press });
+  switch (state) {
+    case 'not_installed': return act(t('companion.card_facts'), t('companion.install'));
+    case 'removed': return act(t('companion.removed'), t('companion.install_again'));
+    case 'old_ok': return act(t('companion.new_ready'), t('companion.update'));
+    case 'old_broken': return act(t('companion.app_old'), t('companion.update'));
+    case 'pc_old': return act(t('companion.pc_old'), t('companion.look'), 'show');
+    case 'foreign': return act(t('companion.foreign'), t('companion.look'), 'show');
+    case 'same':
+    case 'newer_ok':
+      if (action === 'install') return act(t('companion.unpaired'), t('companion.pair'));
+      return { words: state === 'same' ? t('companion.up_to_date') : t('companion.newer') };
+    default: return { words: why('no_device') };
+  }
+}

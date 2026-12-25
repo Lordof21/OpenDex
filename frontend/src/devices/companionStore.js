@@ -9,10 +9,11 @@ import { selectActiveJobs, useTransferStore } from '../files/transferStore.js';
 import { ensureIcon } from '../links/appLinks.js';
 import { useSetupStore } from '../setup/setupModel.js';
 import { useNotificationStore } from '../state/notificationStore.js';
+import { useSystemStore } from '../state/systemStore.js';
 import { openUpdatesApp, useUpdatesStore } from '../updates/updatesStore.js';
 import { useWindowStore } from '../window/windowStore.js';
 import { t } from '../i18n/index.js';
-import { LATER, closeMeans, mustWait, stepView, surfaceFor } from './companionModel.js';
+import { LATER, closeMeans, mustWait, stepView, surfaceFor, why } from './companionModel.js';
 
 const PHONE_APP = 'com.opendex.phone';
 export const TOAST_ID = 'opendex-phone-app';
@@ -29,6 +30,16 @@ async function busyWith() {
     call: useNotificationStore.getState().notifications.some((item) => item.kind === 'call'),
     question: Boolean(document.querySelector('[role="dialog"][aria-modal="true"]')),
   };
+}
+
+/** A request from the settings: what the backend refuses is said in a toast. */
+async function ask(request) {
+  try {
+    return await request();
+  } catch (err) {
+    useSystemStore.getState().pushToast(why(err.code ?? 'not_allowed'), { tone: 'error' });
+    return null;
+  }
 }
 
 export const useCompanionStore = create((set, get) => {
@@ -74,6 +85,13 @@ export const useCompanionStore = create((set, get) => {
     closing = setTimeout(get().close, wait);
   }
 
+  /** The control process starts with Windows from the first paired phone on, until the last one is gone. */
+  function followPairings(before, now) {
+    if (before?.remote !== 'running' || now.remote !== 'running') return;   // a process that is only starting knows no phones yet
+    const some = now.phones.length > 0;
+    if (some !== before.phones.length > 0) invokeShell('set_remote_autostart', { on: some });
+  }
+
   function stopClosing() {
     clearTimeout(closing);
     closingIn = null;
@@ -105,9 +123,11 @@ export const useCompanionStore = create((set, get) => {
     },
 
     onEvent(status) {
-      const known = get().status?.job?.id;
+      const before = get().status;
+      const known = before?.job?.id;
       const { panel, busy } = get();
       set({ status });
+      followPairings(before, status);
       const { job, state } = status;
       if (job?.step !== 'done') stopClosing();
       if (job) {
@@ -137,6 +157,7 @@ export const useCompanionStore = create((set, get) => {
       if (get().busy) return;
       set({ busy: true, problem: null, panel: 'open' });
       try {
+        await invokeShell('ensure_remote');                 // without it there is nobody to pair the phone with
         await api.post('/api/companion/install', { action: get().status.action });
       } catch (err) {
         set({ problem: err.code ?? 'not_allowed' });
@@ -180,5 +201,14 @@ export const useCompanionStore = create((set, get) => {
     opendex() {
       get().close();
       openUpdatesApp();
-    },  };
+    },
+
+    /** Uninstalls the app; its pairing ends with it. */
+    async remove() {
+      const status = await ask(() => api.post('/api/companion/remove'));
+      if (status) get().onEvent(status);
+    },
+
+    allow: (phone, on) => ask(() => api.put('/api/companion/permission', { phone, on })),
+    cut: (phone) => ask(() => api.post('/api/companion/cut', { phone })),  };
 });

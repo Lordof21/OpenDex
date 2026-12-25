@@ -5,6 +5,7 @@ import { Activity, BatteryCharging, ClipboardList, Monitor, Moon, Palette, Scale
 import Button from '../../ui/Button.jsx';
 import { ChoiceGroup, Group, Page, ToggleRow } from '../controls.jsx';
 import CaptureFoldersGroup from '../CaptureFoldersGroup.jsx';
+import PhoneAppGroup from '../PhoneAppGroup.jsx';
 import WindowsGroup from '../WindowsGroup.jsx';
 import { CloseActionGroup, LanguageGroup, ShowHotkeyGroup } from '../ShellGroups.jsx';
 import { AUDIO_ROUTE_ICONS, AUDIO_ROUTE_OPTIONS } from './stream.jsx';
@@ -37,6 +38,7 @@ export function BasicSection({ ctl, onAdvanced }) {
         <ToggleRow item="dimPhone" icon={Monitor} checked={v.dimPhone} onToggle={() => a.toggle('screen_off_while_mirroring', v.dimPhone)} />
       </Group>
       <WindowsGroup values={v} actions={a} only="notifications" />
+      <PhoneAppGroup only="app" />
       <CloseActionGroup />
       <ChoiceGroup item="theme" icon={Palette} options={THEME_OPTIONS} optionIcons={THEME_ICONS} value={v.theme} onChange={a.setTheme} columns={2} />
       <LanguageGroup />

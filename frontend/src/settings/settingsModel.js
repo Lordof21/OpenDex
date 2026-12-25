@@ -245,6 +245,24 @@ export const SETTING_ITEMS = {
     description: t('settings.arayuzun_genel_temasini_secin_acik_ya'),
     keywords: ['tema', t('settings.karanlik'), 'koyu', t('common.acik'), 'dark', 'light', 'gece'],
   },
+  phoneApp: {
+    section: 'phone',
+    title: t('companion.name'),
+    description: t('companion.card_body'),
+    keywords: ['uygulama', 'kumanda', 'kur', 'güncelle', 'kaldır', 'app', 'remote', 'install', 'uninstall', 'pad', 'touchpad'],
+  },
+  phoneControl: {
+    section: 'phone',
+    title: t('companion.allow'),
+    description: t('companion.allow_hint'),
+    keywords: ['kumanda', 'izin', 'fare', 'klavye', 'eşleşme', 'remote', 'control', 'permission', 'mouse', 'keyboard'],
+  },
+  phoneAutostart: {
+    section: 'phone',
+    title: t('companion.autostart'),
+    description: t('companion.autostart_hint'),
+    keywords: ['kumanda', 'windows', 'başlangıç', 'açılış', 'startup', 'autostart', 'remote'],
+  },
   phoneFootprint: {
     section: 'phone',
     title: t('footprint.baslik'),

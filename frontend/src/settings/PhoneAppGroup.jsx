@@ -1,0 +1,98 @@
+// OpenDeX's own phone app in Settings: whether it is there and fits, what each paired phone may do, and how to get rid of it. The
+// basic page shows its first row only (`only="app"`): a state with one button, not a setting.
+import React, { useEffect, useState } from 'react';
+import { MousePointer2, Power, Smartphone } from 'lucide-react';
+import Button from '../ui/Button.jsx';
+import { stateLine } from '../devices/companionModel.js';
+import { useCompanionStore } from '../devices/companionStore.js';
+import { invokeShell } from '../lib/tauriShell.js';
+import { cn } from '../lib/utils.js';
+import { t } from '../i18n/index.js';
+import { Callout, Group, ToggleRow, useSettingsUi } from './controls.jsx';
+
+export default function PhoneAppGroup({ only }) {
+  const status = useCompanionStore((s) => s.status);
+  if (!status?.supported) return null;
+  if (only === 'app') return <Group><AppRow status={status} /></Group>;
+  return (
+    <Group title={t('companion.name')}>
+      <AppRow item="phoneApp" status={status} />
+      {status.phones.map((phone, index) => <PhoneRow key={phone.phone} item={index === 0 ? 'phoneControl' : undefined} phone={phone} />)}
+      {status.phones.length > 0 && <AutostartRow />}
+      {status.installed && <RemoveRow />}
+    </Group>
+  );
+}
+
+function AppRow({ item, status }) {
+  const { flashId } = useSettingsUi();
+  const { start, show } = useCompanionStore.getState();
+  const { words, press, label } = stateLine(status);
+  return (
+    <div data-setting-id={item} className={cn('flex items-center gap-3 px-3.5 py-3 transition-colors', item && flashId === item && 'settings-flash')}>
+      <span className="grid size-8 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground" aria-hidden="true">
+        <Smartphone className="size-4" strokeWidth={1.9} />
+      </span>
+      <p className="min-w-0 flex-1">
+        <span className="block text-[12.5px] font-semibold leading-[17px] text-foreground">
+          {t('companion.name')}{status.installed && ` ${status.installed.version_name}`}
+        </span>
+        <span className="mt-0.5 block text-[11.5px] leading-[16px] text-muted-foreground">{words}</span>
+      </p>
+      {press && <Button size="sm" onClick={press === 'start' ? start : show}>{label}</Button>}
+    </div>
+  );
+}
+
+function PhoneRow({ item, phone }) {
+  const { allow, cut } = useCompanionStore.getState();
+  const line = phone.line === 'usb' ? t('companion.on_usb') : t('companion.on_wifi');
+  return (
+    <div>
+      <ToggleRow
+        item={item}
+        icon={MousePointer2}
+        title={t('companion.allow_phone', { name: phone.name || phone.model })}
+        description={phone.connected ? line : t('companion.not_connected')}
+        checked={phone.control}
+        onToggle={() => allow(phone.phone, !phone.control)}
+      />
+      {phone.connected && (
+        <Button size="xs" variant="outline" className="mb-3 ml-[3.6rem]" onClick={() => cut(phone.phone)}>{t('companion.cut')}</Button>
+      )}
+    </div>
+  );
+}
+
+function AutostartRow() {
+  const [on, setOn] = useState(null);
+  useEffect(() => { invokeShell('remote_autostart').then(setOn); }, []);
+  if (on === null) return null;                          // no desktop shell: nothing could start with Windows
+  const toggle = async () => setOn((await invokeShell('set_remote_autostart', { on: !on })) ?? on);
+  return <ToggleRow item="phoneAutostart" icon={Power} checked={on} onToggle={toggle} />;
+}
+
+function RemoveRow() {
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const remove = async () => {
+    setBusy(true);
+    await useCompanionStore.getState().remove();
+    setBusy(false);
+    setAsking(false);
+  };
+  if (!asking) {
+    return <div className="px-3.5 py-2.5"><Button size="sm" variant="destructive-ghost" onClick={() => setAsking(true)}>{t('companion.remove')}</Button></div>;
+  }
+  return (
+    <div className="p-2">
+      <Callout tone="warn" title={t('companion.remove_ask')}>
+        {t('companion.remove_hint')}
+        <span className="mt-2 flex gap-2">
+          <Button size="sm" variant="destructive" loading={busy} onClick={remove}>{t('companion.remove')}</Button>
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => setAsking(false)}>{t('common.vazgec')}</Button>
+        </span>
+      </Callout>
+    </div>
+  );
+}
