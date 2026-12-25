@@ -1,6 +1,7 @@
 import NativeOpenDex from './native/NativeOpenDex';
 import { parseLink, parseMessage, type LinkInfo, type Outgoing, type Request } from './protocol';
 import { applyCaret, applyLink, applyState } from './state/link';
+import { applyKey, applySources } from './state/media';
 import { applyDigits } from './state/pairing';
 import { useSettings } from './state/settings';
 import { count } from './state/tips';
@@ -25,7 +26,9 @@ export function snapshot(): Snapshot {
 /** Fills the stores and keeps them current until the returned function is called. */
 export function startBridge(): () => void {
   // Listening first and reading second: whatever happens in between is heard twice instead of not at all.
-  const subscriptions = [NativeOpenDex.onLink(onLink), NativeOpenDex.onMessage(onMessage)];
+  const subscriptions = [
+    NativeOpenDex.onLink(onLink), NativeOpenDex.onMessage(onMessage), NativeOpenDex.onVolume(onVolume),
+  ];
   const { link, state } = JSON.parse(NativeOpenDex.snapshot()) as Whole;
   onLink(JSON.stringify(link));
   if (state !== null) onMessage(JSON.stringify({ ...state, t: 'state' }));
@@ -48,6 +51,11 @@ function onMessage(json: string): void {
       applyState(state);
       break;
     }
+    case 'sources': {
+      const { t: _, ...sources } = message;
+      applySources(sources);
+      break;
+    }
     case 'caret':
       applyCaret({ editable: message.editable, password: message.password });
       break;
@@ -55,6 +63,12 @@ function onMessage(json: string): void {
       applyDigits(message.code);
       break;
   }
+}
+
+/** From our own module, after a press of a volume key. */
+function onVolume(json: string): void {
+  const { src, level } = JSON.parse(json) as { src: string; level: number };
+  applyKey(src, level);
 }
 
 /** Sent and forgotten; dropped while the PC is not there. */
@@ -83,6 +97,12 @@ export const openSettings = (page: 'network' | 'general'): void => NativeOpenDex
 /** Something that a finger can feel: `tick` is soft, `start` is clear. Silent when the user has switched it off. */
 export function haptic(kind: 'tick' | 'start'): void {
   if (useSettings.getState().haptics) NativeOpenDex.haptic(kind);
+}
+
+/** What the volume keys turn. Without a source, or with one whose level nobody knows, they are the phone's. */
+export function setVolumeTarget(source: { id: string; level: number | null } | null): void {
+  const known = source !== null && source.level !== null;
+  NativeOpenDex.setVolumeTarget(known ? JSON.stringify({ src: source.id, level: source.level }) : '');
 }
 
 export const copy = (text: string): void => NativeOpenDex.copy(text);

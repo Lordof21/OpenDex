@@ -154,5 +154,7 @@
   "set.copy_how": "Yalnız sayılar ve telefon modeli. Sen yapıştırmadıkça hiçbir yere gitmez",
   "set.copied": "Kopyalandı",
   "set.licences": "Açık kaynak lisansları",
-  "set.version": "Sürüm {{version}}"
+  "set.version": "Sürüm {{version}}",
+  "source.main": "PC sesi",
+  "volume.now": "{{name}} %{{level}}"
 }

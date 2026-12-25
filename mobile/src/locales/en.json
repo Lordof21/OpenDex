@@ -154,5 +154,7 @@
   "set.copy_how": "Only numbers and the phone's model. It goes nowhere unless you paste it",
   "set.copied": "Copied",
   "set.licences": "Open source licences",
-  "set.version": "Version {{version}}"
+  "set.version": "Version {{version}}",
+  "source.main": "PC volume",
+  "volume.now": "{{name}} {{level}}%"
 }

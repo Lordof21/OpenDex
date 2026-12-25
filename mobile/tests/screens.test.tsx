@@ -47,6 +47,7 @@ const mockNative = {
   keyboardHides: () => undefined as void,
   send: jest.fn(),
   copy: jest.fn(),
+  setVolumeTarget: jest.fn(),
   usePc: jest.fn(),
   openSettings: jest.fn(),
   leavePairing: jest.fn(),
@@ -69,6 +70,8 @@ jest.mock('../src/native/NativeOpenDex', () => ({
     snapshot: () => JSON.stringify({ app: { version: 1, sdk: 36, brand: 'POCO', model: 'X7' }, link: null, state: null, motion: { count: 12, p50: 100, p95: 2_500 } }),
     setMode: jest.fn(),
     haptic: jest.fn(),
+    setVolumeTarget: (json: string) => mockNative.setVolumeTarget(json),
+    onVolume: () => ({ remove: jest.fn() }),
     copy: (text: string) => mockNative.copy(text),
     onLink: () => ({ remove: jest.fn() }),
     onMessage: () => ({ remove: jest.fn() }),
@@ -88,6 +91,7 @@ jest.mock('../src/native/KeyInputNativeComponent', () => {
 import App from '../src/App';
 import { TabBar } from '../src/components/TabBar';
 import { applyCaret, useLink } from '../src/state/link';
+import { applyKey, applySources, useMedia } from '../src/state/media';
 import { applyDigits, onPairUrl, stopPairing } from '../src/state/pairing';
 import { setSetting, START, useSettings } from '../src/state/settings';
 import { timesOf, useTips } from '../src/state/tips';
@@ -108,6 +112,7 @@ beforeEach(async () => {
   useLink.setState({ link: 'IDLE', reason: null, line: null, rtt: null, pc: PC, pcs: [KNOWN], state: null, caret: null });
   useTips.setState({ done: ['move', 'scroll', 'keyboard'], shortcut: 'unseen' });
   useSettings.setState(START);
+  useMedia.setState({ items: [], volume: null, video: null, key: null });
   await render(<App />);
 });
 afterEach(() => jest.useRealTimers());
@@ -437,6 +442,37 @@ test('a setting counts at once', async () => {
   await fireEvent.press(screen.getByText('Özeti kopyala'));
   expect(mockNative.copy).toHaveBeenCalledWith(expect.stringContaining('POCO X7, Android API 36'));
   expect(screen.getByText('Kopyalandı')).toBeTruthy();
+});
+
+// --- the volume keys ---
+
+const MAIN_SOUND = {
+  id: 'pc:main', side: 'pc', name: '', level: 40, copy: false, playing: false, video: null, order: 0,
+} as const;
+const hearLevel = (level: number | null) =>
+  act(() => applySources({ items: [{ ...MAIN_SOUND, level }], volume: 'pc:main', video: null }));
+
+test('the volume keys turn the PC while its level is known and it may be controlled', async () => {
+  const target = () => mockNative.setVolumeTarget.mock.lastCall![0];
+  await connect({});
+  expect(target()).toBe('');
+  await hearLevel(40);
+  expect(target()).toBe('{"src":"pc:main","level":40}');
+  await hearLevel(null);
+  expect(target()).toBe('');
+  await hearLevel(40);
+  await connect({}, { ...STATE, control: 'off' });
+  expect(target()).toBe('');
+});
+
+test('a press is shown for a moment, and the level of the PC alone is not', async () => {
+  await connect({});
+  await hearLevel(40);
+  expect(screen.queryByText('PC sesi %40')).toBeNull();
+  await act(() => applyKey('pc:main', 42));
+  expect(screen.getByText('PC sesi %42')).toBeTruthy();
+  await act(() => jest.advanceTimersByTime(1_500));
+  expect(screen.queryByText('PC sesi %42')).toBeNull();
 });
 
 // --- the bar ---

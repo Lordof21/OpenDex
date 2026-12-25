@@ -20,6 +20,7 @@ from opendex_remote.desk import Caret
 from opendex_remote.line_iroh import IrohReader, IrohWriter
 from opendex_remote.announce import Network
 from opendex_remote.backend_client import Backend
+from opendex_remote.sources import NOTHING
 from opendex_remote.store import Phone, Store, new_phone
 from opendex_remote.win_input import Monitor
 
@@ -133,6 +134,22 @@ class FakeDesk:
         return self.has_focus
 
 
+class FakeSources:
+    def __init__(self) -> None:
+        self.message = NOTHING
+        self.runs = False
+        self.wishes: list[tuple[str, int]] = []
+
+    def start(self) -> None:
+        self.runs = True
+
+    def stop(self) -> None:
+        self.runs = False
+
+    def set_volume(self, source: str, level: int) -> None:
+        self.wishes.append((source, level))
+
+
 class FakeTray:
     def __init__(self) -> None:
         self.shown: list[Any] = []
@@ -157,7 +174,7 @@ def closed(_request: httpx.Request) -> httpx.Response:
 
 
 def make_remote(store: Store, win: FakeWin | None = None) -> Remote:
-    remote = Remote(store, win or FakeWin(), FakeDesk(), FakeTray())
+    remote = Remote(store, win or FakeWin(), FakeDesk(), FakeTray(), FakeSources())
     remote.backend = Backend(httpx.MockTransport(closed))
     return remote
 
@@ -292,6 +309,7 @@ class Pc:
         self.remote = make_remote(self.store, self.win)
         self.desk: Any = self.remote.desk
         self.tray: Any = self.remote.tray
+        self.sources: Any = self.remote.sources
 
     async def pair(self, number: str) -> Phone:
         phone = new_phone(number, "phone", "model")

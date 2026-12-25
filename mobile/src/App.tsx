@@ -8,6 +8,7 @@ import { initialWindowMetrics, SafeAreaProvider } from 'react-native-safe-area-c
 import { send, setMode, startBridge } from './bridge';
 import { StatusPill } from './components/StatusPill';
 import { CORNER, TabBar, type TabItem } from './components/TabBar';
+import { VolumeNote, VolumeTarget } from './components/VolumeNote';
 import { initI18n } from './i18n';
 import { PadScreen, type ScreenProps } from './screens/PadScreen';
 import { WelcomeScreen } from './screens/WelcomeScreen';
@@ -88,8 +89,10 @@ function Shell() {
   if (isWelcome) return <WelcomeScreen onLeave={hasNoPc ? undefined : () => setAdding(false)} />;
   return (
     <>
+      <VolumeTarget />
       <View importantForAccessibility={sheet ? 'no-hide-descendants' : 'auto'} style={styles.whole}>
         <Screens tab={tab} />
+        <VolumeNote />
         <StatusPill onPad={tab === 'pad'} onOpen={() => openSheet('status')} onPair={add} />
       </View>
       <StatusSheet open={sheet === 'status'} onClose={closeSheet} onPair={add} onOpen={openSheet} />

@@ -13,6 +13,7 @@ from typing import Any
 from . import __version__
 from .app import Remote
 from .desk import Desk
+from .sources import Sources
 from .store import Store
 from .tray import Tray
 from .win_input import WinInput
@@ -42,7 +43,7 @@ def main(until: Callable[[], Awaitable[object]] | None = None) -> int:
 async def _run(until: Callable[[], Awaitable[object]] | None) -> int:
     store = Store()
     store.load()
-    remote = Remote(store, WinInput(), Desk(), Tray())
+    remote = Remote(store, WinInput(), Desk(), Tray(), Sources())
     try:
         await remote.start()
     except OSError:

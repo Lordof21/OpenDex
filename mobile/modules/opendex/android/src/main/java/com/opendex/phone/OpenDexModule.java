@@ -14,6 +14,7 @@ import androidx.annotation.NonNull;
 import com.facebook.react.bridge.LifecycleEventListener;
 import com.facebook.react.bridge.Promise;
 import com.facebook.react.bridge.ReactApplicationContext;
+import com.opendex.phone.keys.VolumeKeys;
 import com.opendex.phone.link.LinkCore;
 import com.opendex.phone.link.Requests;
 import com.opendex.phone.link.Wire;
@@ -46,11 +47,13 @@ final class OpenDexModule extends NativeOpenDexSpec implements LifecycleEventLis
     private final WindowModes modes = new WindowModes();
     private final LinkCore link;
     private final Haptics haptics;
+    private final VolumeKeys volume;
 
     OpenDexModule(ReactApplicationContext context) {
         super(context);
         link = LinkCore.get(context);
         haptics = new Haptics(context);
+        volume = new VolumeKeys(context, link, this::emitOnVolume);
     }
 
     @Override
@@ -63,6 +66,7 @@ final class OpenDexModule extends NativeOpenDexSpec implements LifecycleEventLis
     @Override
     public void invalidate() {
         link.removeListener(this);
+        ui.post(volume::detach);
         getReactApplicationContext().removeLifecycleEventListener(this);
         super.invalidate();
     }
@@ -197,6 +201,18 @@ final class OpenDexModule extends NativeOpenDexSpec implements LifecycleEventLis
         clipboard.setPrimaryClip(ClipData.newPlainText("OpenDeX", text));
     }
 
+    /** {@code {src, level}} of what the volume keys turn, or nothing. */
+    @Override
+    public void setVolumeTarget(String json) {
+        ui.post(() -> {
+            try {
+                volume.setTarget(json);
+            } catch (JSONException broken) {
+                Log.w(TAG, "a screen named a source that is no JSON");
+            }
+        });
+    }
+
     // --- from the connection, on its thread ---
 
     @Override
@@ -215,6 +231,7 @@ final class OpenDexModule extends NativeOpenDexSpec implements LifecycleEventLis
     public void onHostResume() {
         // A new activity knows nothing of the old one's window.
         modes.show(getReactApplicationContext().getCurrentActivity());
+        volume.attach(getReactApplicationContext().getCurrentActivity());
         link.setForeground(true);
     }
 

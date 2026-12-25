@@ -154,6 +154,10 @@ public final class LinkCore implements PadInput.Out {
         return version;
     }
 
+    public boolean isConnected() {
+        return connected;
+    }
+
     public void addListener(Listener listener) {
         listeners.add(listener);
     }

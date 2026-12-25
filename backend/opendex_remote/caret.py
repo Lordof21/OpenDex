@@ -7,10 +7,11 @@ own description, but only by writing a module of 8,000 lines on the user's PC.
 from __future__ import annotations
 
 import ctypes
-import sys
 from ctypes import POINTER, c_int
 
-sys.coinit_flags = 0   # type: ignore[attr-defined]  # multithreaded, as a client of it should be
+from .com import enter
+
+enter()
 
 from comtypes import (   # noqa: E402  the line above is for this one
     COMMETHOD, GUID, HRESULT, STDMETHOD, COMError, CoCreateInstance, IUnknown,

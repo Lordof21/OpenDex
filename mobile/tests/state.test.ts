@@ -4,7 +4,7 @@ type Listener = (json: string) => void;
 
 const mockNative = {
   text: '',
-  listeners: { link: [] as Listener[], message: [] as Listener[] },
+  listeners: { link: [] as Listener[], message: [] as Listener[], volume: [] as Listener[] },
   sent: [] as [string, string][],
 };
 const mockStored = new Map<string, string>();
@@ -18,7 +18,7 @@ jest.mock('expo-sqlite/kv-store', () => ({
 }));
 
 jest.mock('../src/native/NativeOpenDex', () => {
-  const event = (name: 'link' | 'message') => (listener: Listener) => {
+  const event = (name: 'link' | 'message' | 'volume') => (listener: Listener) => {
     mockNative.listeners[name].push(listener);
     return { remove: () => mockNative.listeners[name].splice(mockNative.listeners[name].indexOf(listener), 1) };
   };
@@ -30,12 +30,14 @@ jest.mock('../src/native/NativeOpenDex', () => {
       setMode: jest.fn(),
       onLink: event('link'),
       onMessage: event('message'),
+      onVolume: event('volume'),
     },
   };
 });
 
 import { send, snapshot, startBridge } from '../src/bridge';
 import { applyLink, canControl, useLink } from '../src/state/link';
+import { useMedia, volumeSource } from '../src/state/media';
 import { hydrateSettings, setSetting, START, useSettings } from '../src/state/settings';
 import { hydrateTab, setTab, useTab } from '../src/state/tab';
 import {
@@ -72,7 +74,7 @@ test('the snapshot fills the stores, events keep them current, stopping stops', 
   hear({ t: 'state', ...STATE, lock: 'locked' });
   expect(useLink.getState().state?.lock).toBe('locked');
   stop();
-  expect(mockNative.listeners).toEqual({ link: [], message: [] });
+  expect(mockNative.listeners).toEqual({ link: [], message: [], volume: [] });
 });
 
 test('before the native side has read its pairings there is nothing to show, and that is no error', () => {
@@ -212,4 +214,18 @@ test('the last screen comes back, unless it is gone', () => {
   expect(useTab.getState().tab).toBe('devret');
   hydrateTab(['pad', 'pc']);
   expect(useTab.getState().tab).toBe('pad');
+});
+
+test('what makes a sound is kept, and a key counts before the PC has said so', () => {
+  const stop = start(LINK, STATE);
+  const item = {
+    id: 'pc:main', side: 'pc', name: '', level: 40, copy: false, playing: false, video: null, order: 0,
+  };
+  hear({ t: 'sources', items: [item], volume: 'pc:main', video: null });
+  expect(volumeSource(useMedia.getState())?.level).toBe(40);
+  mockNative.listeners.volume.forEach((listener) => listener('{"src":"pc:main","level":42}'));
+  expect(volumeSource(useMedia.getState())?.level).toBe(42);
+  hear({ t: 'sources', items: [], volume: null, video: null });
+  expect(volumeSource(useMedia.getState())).toBeNull();
+  stop();
 });

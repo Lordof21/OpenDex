@@ -17,7 +17,8 @@ from typing import Any, NamedTuple
 if sys.platform == "win32":
     import winreg
 
-OPENDEX = "opendex.exe"
+from .programs import OPENDEX
+
 MOST_KNOWN = 32
 CARET_S = 0.25
 

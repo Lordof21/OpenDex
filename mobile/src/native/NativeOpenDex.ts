@@ -23,9 +23,13 @@ export interface Spec extends TurboModule {
   /** `tick` or `start`. */
   haptic(kind: string): void;
   copy(text: string): void;
+  /** `{src, level}` of what the volume keys turn, or an empty text: then they are the phone's. */
+  setVolumeTarget(json: string): void;
 
   readonly onLink: CodegenTypes.EventEmitter<string>;
   readonly onMessage: CodegenTypes.EventEmitter<string>;
+  /** `{src, level}` after a press of a volume key. */
+  readonly onVolume: CodegenTypes.EventEmitter<string>;
 }
 
 export default TurboModuleRegistry.getEnforcing<Spec>('OpenDex');

@@ -21,6 +21,7 @@ from .tray import Shown
 
 if TYPE_CHECKING:
     from .desk import Desk
+    from .sources import Sources
     from .store import Phone, Store
     from .tray import Tray
     from .win_input import WinInput
@@ -46,10 +47,13 @@ def bundled_version() -> int:
 
 
 class Remote:
-    def __init__(self, store: Store, win: WinInput, desk: Desk, tray: Tray) -> None:
+    def __init__(
+        self, store: Store, win: WinInput, desk: Desk, tray: Tray, sources: Sources,
+    ) -> None:
         self.store = store
         self.win = win
         self.desk = desk
+        self.sources = sources
         self.backend = Backend()
         self.input = InputThread(win)
         self.tray = tray
@@ -109,6 +113,8 @@ class Remote:
         if before is not None:
             before.close("replaced")
         self.backend.watch()
+        if not self._sessions:
+            self.sources.start()
         session = self._sessions[phone.id] = Session(self, channel, phone, hello)
         task = asyncio.current_task()
         assert task is not None
@@ -123,6 +129,7 @@ class Remote:
                 del self._sessions[phone.id]
                 self.changed()
                 if not self._sessions:
+                    self.sources.stop()
                     await self.backend.rest()
 
     # --- what OpenDeX's backend may do ---

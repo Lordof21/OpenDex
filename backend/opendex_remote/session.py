@@ -11,6 +11,7 @@ from . import protocol
 from .keyboard import Keyboard
 from .pointer import ZOOM, Pointer
 from .protocol import Beat, Motion, Problem
+from .sources import NOTHING
 
 if TYPE_CHECKING:
     from .app import Remote
@@ -27,7 +28,7 @@ MOST_MESSAGES, MOST_REQUESTS = 1_000, 200      # in one second
 # They act on the PC, so they pass both gates: the phone's permission and an open lock.
 GATED = frozenset(("press", "end", "swipe", "switcher", "launcher", "key", "text"))
 # These start something that does no harm behind a lock.
-FORBIDDEN = GATED | {"opendex.start", "update.ask"}
+FORBIDDEN = GATED | {"volume", "opendex.start", "update.ask"}
 
 # What Windows' own touchpads do. The desktops move with the fingers, so the next one is on the right.
 SWIPES = {
@@ -60,6 +61,8 @@ class Session:
         self._channel = channel
         self._pointer = Pointer(remote.win, remote.input, remote.desk.looks_around, remote.tray.halo)
         self._keyboard = Keyboard(remote.win, remote.input)
+        self._sources = NOTHING                # the list that the phone has
+        self._volumes = -1                     # the number of its last wish
         self._state = self._collect()
         self._clock = asyncio.get_running_loop().time
         self._heard = self._clock()
@@ -77,6 +80,7 @@ class Session:
             "launcher": self._on_launcher,
             "key": self._on_key,
             "text": self._on_text,
+            "volume": self._on_volume,
         }
         # What has a `rid`, and so gets an answer: it may take a while, and the pointer must not wait.
         self._works: dict[str, Work] = {
@@ -245,6 +249,11 @@ class Session:
     def _on_text(self, message: dict[str, Any]) -> None:
         self._keyboard.text(message["del"], message["ins"])
 
+    def _on_volume(self, message: dict[str, Any]) -> None:
+        if message["n"] > self._volumes:
+            self._volumes = message["n"]
+            self._remote.sources.set_volume(message["src"], message["level"])
+
     async def _start_opendex(self, _message: dict[str, Any]) -> None:
         self._remote.open_opendex()
 
@@ -289,8 +298,16 @@ class Session:
                 if not self._open():
                     self._let_go()
                     self._keyboard.drop()
+            self._tell_sources()
             pause = min(LOOK_S, lost_at - now) if self._holding else LOOK_S
             await asyncio.sleep(max(pause, 0.001))
+
+    def _tell_sources(self) -> None:
+        """Names of programs are for a phone that may control this PC."""
+        sources = self._remote.sources.message if self._state["control"] == "on" else NOTHING
+        if sources is not self._sources:
+            self._sources = sources
+            self._channel.tell("sources", **sources)
 
     def _let_go(self) -> None:
         self._holding.clear()
