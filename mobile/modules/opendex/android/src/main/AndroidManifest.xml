@@ -9,5 +9,12 @@
         <meta-data
             android:name="opendex.protocol"
             android:value="1" />
+
+        <!-- For the PC's adb shell only: DUMP is a permission that no installed app can get, and the class checks again. -->
+        <provider
+            android:name="com.opendex.phone.door.ShellDoor"
+            android:authorities="${applicationId}.door"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
     </application>
 </manifest>

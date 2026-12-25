@@ -1,0 +1,110 @@
+import type { LinkInfo, PcState } from '../src/protocol';
+
+type Listener = (json: string) => void;
+
+const mockNative = {
+  text: '',
+  listeners: { link: [] as Listener[], message: [] as Listener[] },
+  sent: [] as [string, string][],
+};
+
+jest.mock('../src/native/NativeOpenDex', () => {
+  const event = (name: 'link' | 'message') => (listener: Listener) => {
+    mockNative.listeners[name].push(listener);
+    return { remove: () => mockNative.listeners[name].splice(mockNative.listeners[name].indexOf(listener), 1) };
+  };
+  return {
+    __esModule: true,
+    default: {
+      snapshot: () => mockNative.text,
+      send: (type: string, json: string) => mockNative.sent.push([type, json]),
+      setMode: jest.fn(),
+      onLink: event('link'),
+      onMessage: event('message'),
+    },
+  };
+});
+
+import { send, snapshot, startBridge } from '../src/bridge';
+import { applyLink, canControl, useLink } from '../src/state/link';
+
+const STATE: PcState = {
+  lock: 'open', front: 'normal', control: 'on', opendex: 'running', own_window: false,
+  scroll_natural: true, app: 'ok', bundled: 1, can_sleep: true, wired: true,
+};
+const LINK: LinkInfo = {
+  link: 'CONNECTED', reason: null, line: 'usb', rtt: 3,
+  pc: { id: '0123456789abcdef', name: 'Desk', version: '0.9.5', endpoint: '' },
+  pcs: [{ id: '0123456789abcdef', name: 'Desk', wired: true, valid: true }],
+};
+const SCREEN = {
+  screen: { xdpi: 400, ydpi: 402 }, app: { version: 1, sdk: 36, brand: 'x' }, motion: { count: 0, p50: 0, p95: 0 },
+};
+
+const start = (link: LinkInfo | null, state: PcState | null) => {
+  mockNative.text = JSON.stringify({ link, state, ...SCREEN });
+  return startBridge();
+};
+const hear = (message: object) => mockNative.listeners.message.forEach((listener) => listener(JSON.stringify(message)));
+
+beforeEach(() => {
+  mockNative.sent.length = 0;
+  useLink.setState({ ...LINK, link: 'IDLE', pc: null, pcs: [], state: null });
+});
+
+test('the snapshot fills the stores, events keep them current, stopping stops', () => {
+  const stop = start(LINK, STATE);
+  expect(useLink.getState()).toMatchObject({ ...LINK, state: STATE });
+  hear({ t: 'state', ...STATE, lock: 'locked' });
+  expect(useLink.getState().state?.lock).toBe('locked');
+  stop();
+  expect(mockNative.listeners).toEqual({ link: [], message: [] });
+});
+
+test('before the native side has read its pairings there is nothing to show, and that is no error', () => {
+  start(null, null)();
+  expect(useLink.getState().state).toBeNull();
+});
+
+test('ready brings the first state', () => {
+  const stop = start(LINK, null);
+  hear({ t: 'ready', state: STATE, pc_name: 'Desk', pc_version: '0.9.5', endpoint: '' });
+  expect(useLink.getState().state).toEqual(STATE);
+  stop();
+});
+
+test('a broken or unknown message changes nothing', () => {
+  const stop = start(LINK, STATE);
+  hear({ t: 'state', lock: 'ajar' });
+  hear({ t: 'from the future' });
+  mockNative.listeners.message.forEach((listener) => listener('{'));
+  mockNative.listeners.link.forEach((listener) => listener('{}'));
+  expect(useLink.getState()).toMatchObject({ ...LINK, state: STATE });
+  stop();
+});
+
+test('control needs the line, the permission and an open PC', () => {
+  const at = (link: Partial<LinkInfo>, state: Partial<PcState> | null) =>
+    canControl({ ...LINK, ...link, state: state && { ...STATE, ...state } });
+  expect(at({}, {})).toBe(true);
+  expect(at({ link: 'GRACE' }, {})).toBe(false);
+  expect(at({}, null)).toBe(false);
+  expect(at({}, { control: 'off' })).toBe(false);
+  expect(at({}, { lock: 'locked' })).toBe(false);
+  expect(at({}, { lock: 'secure' })).toBe(false);
+});
+
+test('what one PC said is not shown for another', () => {
+  start(LINK, STATE)();
+  applyLink({ ...LINK, link: 'GRACE' });
+  expect(useLink.getState().state).toEqual(STATE);
+  applyLink({ ...LINK, pc: { id: 'fedcba9876543210', name: 'Other', version: '', endpoint: '' } });
+  expect(useLink.getState().state).toBeNull();
+});
+
+test('a message goes out by name, its fields as JSON', () => {
+  send({ t: 'key', key: 'pageup', mods: [] });
+  expect(mockNative.sent).toEqual([['key', '{"key":"pageup","mods":[]}']]);
+  mockNative.text = JSON.stringify({ link: null, state: null, ...SCREEN });
+  expect(snapshot().screen.xdpi).toBe(400);
+});
