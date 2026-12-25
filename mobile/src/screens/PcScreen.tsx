@@ -1,9 +1,11 @@
 import More from 'lucide-react-native/icons/ellipsis-vertical';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import Monitor from 'lucide-react-native/icons/monitor';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  Image, PixelRatio, Pressable, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View,
-  type ViewInstance,
+  Image, PixelRatio, Pressable, RefreshControl, ScrollView, StyleSheet, View,
+  type ViewInstance, type ViewStyle,
 } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { send } from '../bridge';
 import { useWork } from '../components/actions';
@@ -12,28 +14,30 @@ import { Poster } from '../components/Poster';
 import { PILL } from '../components/StatusPill';
 import { CORNER } from '../components/TabBar';
 import { t } from '../i18n';
-import { inside } from '../lib/fit';
+import { around } from '../lib/fit';
+import { useWindowSize } from '../lib/window';
 import type { PcWindow } from '../protocol';
 import { canControl, useLink } from '../state/link';
 import { pickWindow, usePcStore } from '../state/pc';
+import { useTab } from '../state/tab';
 import { isLooking, showView, useView } from '../state/view';
-import { size, useTheme } from '../theme';
-import { Button } from '../ui/Button';
+import { colors, pill, settle, size, useTheme } from '../theme';
 import { Txt } from '../ui/Txt';
 import { LiveScreen } from './LiveScreen';
 import type { ScreenProps } from './PadScreen';
 
-const LEAST = 156;                 // dp of a card: two of them on every phone that stands
-const GAP = size.space[2];
 const SIDE = size.space[3];
-const SHAPE = 16 / 10;
+const GAP = size.space[2];
+const THUMB = { width: 104, height: 65 };
+const BADGE = 24;                  // the app's icon on the corner of its picture
+const STILL_MS = 450;
 const MOST_PIXELS = 480;           // what the PC agrees to
 
 /** The windows of the PC, and over them the one that the user has opened. */
 export function PcScreen({ isActive, reserved }: ScreenProps) {
   const isLive = useView(isLooking);
   const { top, bottom, left, right } = useSafeAreaInsets();
-  const { width, height } = useWindowDimensions();
+  const { width, height } = useWindowSize();
   const area = { x: left, y: top, width: width - left - right, height: height - top - bottom };
   return (
     <View style={styles.screen}>
@@ -50,21 +54,31 @@ export function PcScreen({ isActive, reserved }: ScreenProps) {
 function WindowList({ isActive }: { isActive: boolean }) {
   const theme = useTheme();
   const { top, bottom } = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowSize();
   const refused = useView((view) => view.refused);
   const { said, fail } = useWork();
   const windows = usePcStore((pc) => pc.windows);
   const isThere = useLink(canControl);
   const [isAsking, setAsking] = useState(false);
 
-  const columns = Math.max(2, Math.floor((width - 2 * SIDE + GAP) / (LEAST + GAP)));
-  const card = Math.floor((width - 2 * SIDE - GAP * (columns - 1)) / columns);
-  const pixels = Math.min(MOST_PIXELS, PixelRatio.getPixelSizeForLayoutSize(card));
+  // Beside each other on a phone that lies, or the screen of the PC alone would fill the glass.
+  const isWide = width > height;
+  const hero = isWide ? Math.round((width - 2 * SIDE - GAP) * 0.46) : width - 2 * SIDE;
+  const pixels = Math.min(MOST_PIXELS, PixelRatio.getPixelSizeForLayoutSize(hero));
 
   const refresh = useCallback(() => send({ t: 'win.list', thumbs: true, w: pixels }), [pixels]);
-  const mayAsk = isThere && isActive;
+  // The bar has been opened: this is where the finger is about to go, and then the list is there already.
+  const isNext = useTab((tabs) => tabs.isBarOpen);
+  const mayAsk = isThere && (isActive || isNext);
   useEffect(() => {
-    if (mayAsk) refresh();
+    if (!mayAsk) return undefined;
+    // Pictures that arrive while the bar opens or the screens slide would hold them up. Without a list there is no time to lose.
+    if (usePcStore.getState().windows === null) {
+      refresh();
+      return undefined;
+    }
+    const timer = setTimeout(refresh, STILL_MS);
+    return () => clearTimeout(timer);
   }, [mayAsk, refresh]);
   useEffect(() => setAsking(false), [windows, isThere]);
   useEffect(() => {
@@ -77,7 +91,6 @@ function WindowList({ isActive }: { isActive: boolean }) {
   };
   return (
     <ScrollView
-      style={{ backgroundColor: theme.background }}
       contentContainerStyle={{ padding: SIDE, paddingTop: top + PILL, paddingBottom: bottom + CORNER + size.space[4] }}
       refreshControl={<RefreshControl refreshing={isAsking} enabled={isThere} onRefresh={pull} progressViewOffset={top + PILL}
         colors={[theme.text]} progressBackgroundColor={theme.card} />}
@@ -85,62 +98,132 @@ function WindowList({ isActive }: { isActive: boolean }) {
       onAccessibilityAction={refresh}
     >
       {said && <Txt role="second" tone="muted" accessibilityLiveRegion="polite" style={styles.said}>{said}</Txt>}
-      <View pointerEvents={isThere ? 'auto' : 'none'} style={[styles.grid, !isThere && styles.old]}>
-        {windows?.map((window) => <WindowCard key={window.id} window={window} width={card} />)}
+      <View pointerEvents={isThere ? 'auto' : 'none'} style={[isWide && styles.beside, !isThere && styles.old]}>
+        {windows?.filter(isWhole).map((window) => <WholeScreen key={window.id} window={window} width={hero} />)}
+        <View style={styles.list}>
+          {windows?.filter((window) => !isWhole(window)).map((window) => <WindowRow key={window.id} window={window} />)}
+        </View>
       </View>
       {windows?.length === 1 && <Txt role="second" tone="muted" style={styles.none}>{t('pc.none')}</Txt>}
     </ScrollView>
   );
 }
 
-function WindowCard({ window, width }: { window: PcWindow; width: number }) {
-  const theme = useTheme();
+const isWhole = ({ id }: PcWindow) => id === 'screen';
+
+/** Its last picture, and the way from there into the live one. */
+function useOpen(window: PcWindow) {
   const picture = usePcStore((pc) => pc.pictures[`win:${window.id}`]);
-  const isScreen = window.id === 'screen';
-  const name = isScreen ? t('pc.screen') : window.app;
-  const menu = isScreen ? undefined : () => pickWindow(window.id);
   const box = useRef<ViewInstance>(null);
   const [ratio, setRatio] = useState<number | null>(null);
-
   const open = () => {
     if (!picture || !ratio || !box.current) return showView(window, null);
-    box.current.measureInWindow((x, y, wide, high) => {
-      showView(window, { path: picture, from: inside(ratio, { x, y, width: wide, height: high }) });
+    box.current.measureInWindow((x, y, width, height) => {
+      showView(window, { path: picture, from: around(ratio, { x, y, width, height }) });
     });
   };
+  return { picture, box, ratio, setRatio, open };
+}
+
+/** As large as the glass allows and in its own shape: this is what one comes here for. */
+function WholeScreen({ window, width }: { window: PcWindow; width: number }) {
+  const theme = useTheme();
+  const { picture, box, ratio, setRatio, open } = useOpen(window);
   return (
-    <View style={[styles.card, { width, backgroundColor: theme.card }]}>
-      <Pressable accessibilityRole="button" accessibilityLabel={isScreen ? name : `${window.title}, ${name}`}
-        onPress={open} onLongPress={menu}
-        style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}>
-        <View ref={box} style={[styles.picture, { backgroundColor: theme.secondary }]}>
-          {picture
-            ? <Image source={{ uri: `file://${picture}` }} resizeMode="contain" style={styles.whole}
-                onLoad={({ nativeEvent: { source } }) => setRatio(source.width / source.height)} />
-            : !isScreen && <AppIcon slot={`icon:${window.id}`} name={name} />}
+    <Press label={t('pc.screen')} onPress={open}>
+      <View ref={box} style={[styles.hero, { width, aspectRatio: ratio ?? 16 / 9, backgroundColor: theme.secondary }]}>
+        {picture && <Still path={picture} onRatio={setRatio} />}
+        <View style={styles.name}>
+          <Monitor size={16} color={colors.pad.text} />
+          <Txt role="second" onPad>{t('pc.screen')}</Txt>
         </View>
-      </Pressable>
-      <View style={styles.words}>
-        <View style={styles.names}>
-          <Txt role="second" numberOfLines={1}>{isScreen ? name : window.title}</Txt>
-          {!isScreen && <Txt role="small" tone="muted" numberOfLines={1}>{name}</Txt>}
+      </View>
+    </Press>
+  );
+}
+
+/** The title has the whole width: it is what tells two windows of one program apart. */
+function WindowRow({ window }: { window: PcWindow }) {
+  const theme = useTheme();
+  const { picture, box, setRatio, open } = useOpen(window);
+  const { id, title, app } = window;
+  const icon = usePcStore((pc) => pc.pictures[`icon:${id}`]);
+  const menu = () => pickWindow(id);
+  return (
+    <View style={styles.row}>
+      <Press label={`${title}, ${app}`} onPress={open} onLongPress={menu} style={styles.fill}>
+        <View>
+          <View ref={box} style={[styles.thumb, { backgroundColor: theme.secondary }]}>
+            {picture ? <Still path={picture} onRatio={setRatio} /> : <AppIcon slot={`icon:${id}`} name={app} />}
+          </View>
+          {picture && icon && (
+            <View style={[styles.badge, { backgroundColor: theme.background }]}>
+              <AppIcon slot={`icon:${id}`} name={app} wide={BADGE - 6} />
+            </View>
+          )}
+        </View>
+        <View style={styles.words}>
+          <Txt numberOfLines={1}>{title}</Txt>
+          <Txt role="second" tone="muted" numberOfLines={1}>{app}</Txt>
           {window.protected && <Txt role="small" tone="muted">{t('pc.protected')}</Txt>}
         </View>
-        {menu && <Button small kind="ghost" icon={More} label="" says={t('pc.more', { name })} onPress={menu} />}
-      </View>
+      </Press>
+      <Pressable accessibilityRole="button" accessibilityLabel={t('pc.more', { name: app })} onPress={menu} style={styles.more}>
+        <More size={20} color={theme.muted} />
+      </Pressable>
     </View>
   );
+}
+
+type PressProps = { label: string; onPress: () => void; onLongPress?: () => void; style?: ViewStyle; children: ReactNode };
+
+/** Gives way under the finger. */
+function Press({ label, style, children, ...on }: PressProps) {
+  const down = useSharedValue(0);
+  const give = useAnimatedStyle(() => ({ transform: [{ scale: 1 - 0.03 * down.value }] }));
+  const move = (to: number) => () => {
+    down.value = withSpring(to, settle(pill.front));
+  };
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} {...on} onPressIn={move(1)} onPressOut={move(0)}
+      style={style && styles.grow}>
+      <Animated.View style={[style, give]}>{children}</Animated.View>
+    </Pressable>
+  );
+}
+
+/** The last picture stays until the next one can be drawn: a list that is looked at again does not flicker. */
+function Still({ path, onRatio }: { path: string; onRatio: (ratio: number) => void }) {
+  const [shown, setShown] = useState<string | null>(null);
+  return (shown === null || shown === path ? [path] : [shown, path]).map((one) => (
+    <Image key={one} testID="still" source={{ uri: `file://${one}` }} resizeMode="cover" fadeDuration={0} style={StyleSheet.absoluteFill}
+      onLoad={one !== path ? undefined : ({ nativeEvent: { source } }) => {
+        setShown(one);
+        onRatio(source.width / source.height);
+      }} />
+  ));
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   said: { marginBottom: size.space[2], textAlign: 'center' },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP },
+  beside: { flexDirection: 'row', gap: GAP, alignItems: 'flex-start' },
+  list: { flexGrow: 1, flexShrink: 1, flexBasis: 'auto', marginTop: size.space[1] },
   old: { opacity: 0.45 },
-  card: { borderRadius: size.card, overflow: 'hidden' },
-  picture: { aspectRatio: SHAPE, alignItems: 'center', justifyContent: 'center' },
-  whole: { width: '100%', height: '100%' },
-  words: { flexDirection: 'row', alignItems: 'center', paddingLeft: size.space[2], minHeight: size.row },
-  names: { flex: 1, paddingVertical: size.space[1] },
+  hero: { borderRadius: size.card, overflow: 'hidden' },
+  name: {
+    position: 'absolute', left: size.space[1], bottom: size.space[1], height: 32, flexDirection: 'row', alignItems: 'center',
+    gap: size.space[1], paddingHorizontal: size.space[2], borderRadius: 16, backgroundColor: '#000000b3',
+  },
+  row: { flexDirection: 'row', alignItems: 'center' },
+  grow: { flex: 1 },
+  fill: { flexDirection: 'row', alignItems: 'center', gap: GAP, paddingVertical: size.space[1] },
+  thumb: { ...THUMB, borderRadius: size.inner, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  badge: {
+    position: 'absolute', right: -6, bottom: -6, width: BADGE, height: BADGE, borderRadius: 8, alignItems: 'center',
+    justifyContent: 'center',
+  },
+  words: { flex: 1 },
+  more: { width: size.row, height: size.row, marginRight: -size.space[2], alignItems: 'center', justifyContent: 'center' },
   none: { marginTop: size.space[3], textAlign: 'center' },
 });

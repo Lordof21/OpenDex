@@ -16,12 +16,13 @@ import { applyViewClosed, applyViewOpened, closeView } from './state/view';
 export type Snapshot = {
   /** The panel's real pixels per inch, for lengths in millimetres. */
   screen: { xdpi: number; ydpi: number };
-  app: { version: number; sdk: number; brand: string; model: string };
+  /** `off_home`: OpenDeX could be put on the home screen and is not there. */
+  app: { version: number; sdk: number; brand: string; model: string; off_home: boolean };
   /** Packets of motion since the app started, and how many microseconds the last ones waited. */
   motion: { count: number; p50: number; p95: number };
 };
 
-type Whole = Snapshot & { link: unknown; state: unknown; pictures: Record<string, string>; locked: boolean };
+type Whole = Snapshot & { link: unknown; state: unknown; sources?: object | null; sources_age?: number; pictures: Record<string, string>; locked: boolean };
 
 /** What the native side knows by itself. The text comes from our own module, so its shape is taken for granted. */
 export function snapshot(): Snapshot {
@@ -32,15 +33,16 @@ export function snapshot(): Snapshot {
 export function startBridge(): () => void {
   // Listening first and reading second: whatever happens in between is heard twice instead of not at all.
   const subscriptions = [
-    NativeOpenDex.onLink(onLink), NativeOpenDex.onMessage(onMessage), NativeOpenDex.onVolume(onVolume),
+    NativeOpenDex.onLink(onLink), NativeOpenDex.onMessage((json) => onMessage(json)), NativeOpenDex.onVolume(onVolume),
     NativeOpenDex.onFiles(applyFiles),
   ];
   NativeOpenDex.outbox('list', '');
-  const { link, state, pictures, locked } = JSON.parse(NativeOpenDex.snapshot()) as Whole;
+  const { link, state, sources, sources_age: age = 0, pictures, locked } = JSON.parse(NativeOpenDex.snapshot()) as Whole;
   applyLock(locked);
   applyPictures(pictures);
   onLink(JSON.stringify(link));
   if (state !== null) onMessage(JSON.stringify({ ...state, t: 'state' }));
+  if (sources) onMessage(JSON.stringify(sources), age);
   return () => subscriptions.forEach((subscription) => subscription.remove());
 }
 
@@ -54,7 +56,8 @@ function onLink(json: string): void {
   applyLink(info);
 }
 
-function onMessage(json: string): void {
+/** `age`: how many milliseconds ago it came. */
+function onMessage(json: string, age = 0): void {
   const message = parseMessage(json);
   switch (message?.t) {
     case 'ready':
@@ -67,7 +70,7 @@ function onMessage(json: string): void {
     }
     case 'sources': {
       const { t: _, ...sources } = message;
-      applySources(sources);
+      applySources(sources, age);
       break;
     }
     case 'windows':
@@ -97,13 +100,17 @@ function onMessage(json: string): void {
       applyLock(message.locked);
       break;
     case 'arrived':
-      // The first file from the PC is the moment at which a notice makes sense. Android asks only once.
-      void PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS!);
+      askForNotices();   // unanswered so far: Android itself stops asking after two refusals
       break;
     case 'digits':
       applyDigits(message.code);
       break;
   }
+}
+
+/** For the notice about the running session, and the one about a file that has come. */
+export function askForNotices(): void {
+  void PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS!);
 }
 
 /** From our own module, after a press of a volume key. */
@@ -141,6 +148,9 @@ export const leavePairing = (): void => NativeOpenDex.leavePairing();
 /** A page of Android's own settings. */
 export const openSettings = (page: 'network' | 'general'): void => NativeOpenDex.openSettings(page);
 
+/** This app's language in Android's own settings; null for the phone's. From Android 13 on. */
+export const setAndroidLanguage = (language: string | null): void => NativeOpenDex.setLanguage(language ?? '');
+
 /** Something that a finger can feel: `tick` is soft, `start` is clear. Silent when the user has switched it off. */
 export function haptic(kind: 'tick' | 'start'): void {
   if (useSettings.getState().haptics) NativeOpenDex.haptic(kind);
@@ -160,6 +170,8 @@ export const copy = (text: string): void => NativeOpenDex.copy(text);
 type Mode = {
   /** Without the system's bars. */
   immersive: boolean;
+  /** The first swipe from the side goes back, although the bars are hidden. */
+  back: boolean;
   /** The screen stays on; ten minutes after the last touch it may go off after all. */
   awake: boolean;
   /** Nothing there is to be read, so without a touch the light goes down. */
@@ -175,3 +187,6 @@ export function setMode(mode: Partial<Mode>): void {
 
 /** Android's own question whether the tile may join the quick settings. */
 export const addTile = (): void => NativeOpenDex.addTile();
+
+/** The launcher's question whether OpenDeX may be put on the home screen. */
+export const addShortcut = (): void => NativeOpenDex.addShortcut();

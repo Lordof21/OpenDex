@@ -13,11 +13,12 @@ type Tips = {
   done: readonly Tip[];
   /** A shortcut of the phone took a gesture away: not seen, seen just now, or already dealt with. */
   shortcut: 'unseen' | 'seen' | 'told';
-  /** Whether Android has put its question about the tile. */
+  /** Whether Android has put its question about the tile, and the one about notices. */
   hasAskedTile: boolean;
+  hasAskedNotices: boolean;
 };
 
-const START: Tips = { done: [], shortcut: 'unseen', hasAskedTile: false };
+const START: Tips = { done: [], shortcut: 'unseen', hasAskedTile: false, hasAskedNotices: false };
 const KEY = 'tips.v1';
 const COUNTS = 'counts.v1';
 
@@ -37,11 +38,12 @@ function stored(key: string): Record<string, unknown> {
 }
 
 export function hydrateTips(): void {
-  const { done, shortcut, hasAskedTile } = stored(KEY);
+  const { done, shortcut, hasAskedTile, hasAskedNotices } = stored(KEY);
   useTips.setState({
     done: TIPS.filter((tip) => Array.isArray(done) && done.includes(tip)),
     shortcut: shortcut === 'told' ? 'told' : 'unseen',
     hasAskedTile: hasAskedTile === true,
+    hasAskedNotices: hasAskedNotices === true,
   });
   counts.clear();
   for (const [name, times] of Object.entries(stored(COUNTS))) {
@@ -59,6 +61,13 @@ export function noteOpened(): void {
   count('opened');
   began = Date.now();
   hasMoved = false;
+}
+
+/** Once, when a PC is there for the first time: the notice about the session is of use from then on. */
+export function askNoticesOnce(ask: () => void): void {
+  if (useTips.getState().hasAskedNotices) return;
+  change({ hasAskedNotices: true });
+  ask();
 }
 
 /** Once, and not before the second opening: who comes back may like a shorter way. */

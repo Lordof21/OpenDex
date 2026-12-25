@@ -14,9 +14,9 @@ import { hasNews, lookedAtFiles, useFiles, type Sent } from '../state/files';
 import { useLink } from '../state/link';
 import { usePcStore } from '../state/pc';
 import { endTips, hasEnded, useTips } from '../state/tips';
-import { size, useTheme } from '../theme';
+import { size } from '../theme';
 import { Button } from '../ui/Button';
-import { Card, Heading, Row } from '../ui/parts';
+import { Card, Group, Heading, Row } from '../ui/parts';
 import { Txt } from '../ui/Txt';
 import type { ScreenProps } from './PadScreen';
 
@@ -24,7 +24,6 @@ const MOST_FILES = 10;
 
 /** Apps that go from the PC to the phone and back, and what was shared with the PC. */
 export function DevretScreen({ isActive }: ScreenProps) {
-  const theme = useTheme();
   const { top, bottom } = useSafeAreaInsets();
   const mayAsk = useLink(({ link, state }) => link === 'CONNECTED' && state?.control === 'on') && isActive;
   useEffect(() => {
@@ -32,7 +31,6 @@ export function DevretScreen({ isActive }: ScreenProps) {
   }, [mayAsk]);
   return (
     <ScrollView
-      style={{ backgroundColor: theme.background }}
       contentContainerStyle={[styles.page, { paddingTop: top + PILL, paddingBottom: bottom + CORNER + size.space[4] }]}
     >
       <Apps />
@@ -64,9 +62,9 @@ function Apps() {
       )}
       {front && <TakeAndGo app={front} canMove={canMove} />}
       {here.length > 0 && <Heading>{t('devret.on_pc')}</Heading>}
-      {here.map((app) => <AppRow key={app.id} app={app} canMove={canMove} />)}
+      {here.length > 0 && <Group>{here.map((app) => <AppRow key={app.id} app={app} canMove={canMove} />)}</Group>}
       {there.length > 0 && <Heading>{t('devret.on_phone')}</Heading>}
-      {there.map((app) => <AppRow key={app.id} app={app} canMove={canMove} />)}
+      {there.length > 0 && <Group>{there.map((app) => <AppRow key={app.id} app={app} canMove={canMove} />)}</Group>}
     </>
   );
 }
@@ -132,8 +130,10 @@ function Files({ isActive }: { isActive: boolean }) {
   return (
     <>
       <Heading>{t('files.title')}</Heading>
-      {items.length === 0 && <Txt role="second" tone="muted">{t('files.none')}</Txt>}
-      {items.slice(0, MOST_FILES).map((item) => <FileRow key={item.id} item={item} />)}
+      <Card>
+        {items.length === 0 ? <Txt role="second" tone="muted">{t('files.none')}</Txt>
+          : items.slice(0, MOST_FILES).map((item) => <FileRow key={item.id} item={item} />)}
+      </Card>
     </>
   );
 }
@@ -185,5 +185,5 @@ function SlideTip() {
 }
 
 const styles = StyleSheet.create({
-  page: { paddingHorizontal: size.space[3], gap: size.space[1] },
+  page: { paddingHorizontal: size.space[3], gap: size.space[2] },
 });

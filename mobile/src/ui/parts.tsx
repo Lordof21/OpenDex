@@ -1,3 +1,4 @@
+import Next from 'lucide-react-native/icons/chevron-right';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View, type AccessibilityActionEvent, type GestureResponderEvent } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
@@ -16,17 +17,22 @@ type RowProps = {
   onPress?: () => void;
   /** In a list of which one is in use. */
   isChosen?: boolean;
+  /** Leads to another page. */
+  opens?: boolean;
 };
 
-export function Row({ title, under, icon: Sign, lead, children, onPress, isChosen }: RowProps) {
+export function Row({ title, under, icon: Sign, lead, children, onPress, isChosen, opens }: RowProps) {
   const theme = useTheme();
   const words = (
     <>
-      {lead ?? (Sign && <Sign size={20} color={theme.muted} />)}
+      {lead ?? (Sign && (
+        <View style={[styles.tile, { backgroundColor: theme.secondary }]}><Sign size={20} color={theme.text} /></View>
+      ))}
       <View style={styles.text}>
         <Txt style={isChosen && styles.chosen}>{title}</Txt>
         {under && <Txt role="second" tone="muted">{under}</Txt>}
       </View>
+      {opens && <Next size={20} color={theme.muted} />}
     </>
   );
   return (
@@ -43,7 +49,13 @@ export function Row({ title, under, icon: Sign, lead, children, onPress, isChose
   );
 }
 
-/** Above the rows that belong together. */
+/** Rows that belong together, on one ground. */
+export function Group({ children }: { children: ReactNode }) {
+  const theme = useTheme();
+  return <View style={[styles.group, { backgroundColor: theme.group }]}>{children}</View>;
+}
+
+/** Above a group. */
 export function Heading({ children }: { children: string }) {
   return <Txt role="second" tone="muted" accessibilityRole="header" style={styles.heading}>{children}</Txt>;
 }
@@ -51,7 +63,7 @@ export function Heading({ children }: { children: string }) {
 /** One thing to read or to do, set off from what is around it. */
 export function Card({ children }: { children: ReactNode }) {
   const theme = useTheme();
-  return <View style={[styles.card, { backgroundColor: theme.card }]}>{children}</View>;
+  return <View style={[styles.card, { backgroundColor: theme.group }]}>{children}</View>;
 }
 
 type ToggleProps = { title: string; under?: string; on: boolean; disabled?: boolean; onChange: (on: boolean) => void };
@@ -138,7 +150,7 @@ type SliderProps = {
 };
 
 const STEPS = 20;   // for a screen reader
-const THUMB = 24;
+const THUMB = 28;
 
 /** For factors: half and double are equally far from 1. */
 export function Slider({ label, value, range: [low, high], format, onChange, onPad }: SliderProps) {
@@ -183,10 +195,12 @@ export function Slider({ label, value, range: [low, high], format, onChange, onP
         onResponderTerminate={() => setHeld(null)}
       >
         {/* The children take no touches: `locationX` has to be the track's. */}
-        <View pointerEvents="none" style={[styles.line, { backgroundColor: theme.line }]} />
+        <View pointerEvents="none" style={[styles.line, { backgroundColor: theme.secondary }]} />
+        <View pointerEvents="none"
+          style={[styles.line, styles.filled, { backgroundColor: theme.text, width: THUMB / 2 + share * Math.max(0, width - THUMB) }]} />
         <View
           pointerEvents="none"
-          style={[styles.thumb, { backgroundColor: theme.text, left: share * Math.max(0, width - THUMB) }]}
+          style={[styles.thumb, held !== null && styles.held, { backgroundColor: theme.onText, borderColor: theme.text, left: share * Math.max(0, width - THUMB) }]}
         />
       </View>
     </View>
@@ -198,29 +212,33 @@ const KNOB_WAY = 20;
 
 const styles = StyleSheet.create({
   off: { opacity: 0.4 },
-  toggle: { minHeight: size.row, flexDirection: 'row', alignItems: 'center', gap: size.space[2] },
+  toggle: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: size.space[2], paddingVertical: size.space[1] },
   beside: { flex: 1 },
   rail: { width: KNOB + KNOB_WAY + 6, height: KNOB + 6, borderRadius: size.row, padding: 3 },
   knob: { width: KNOB, height: KNOB, borderRadius: KNOB / 2 },
   segment: { gap: size.space[1], paddingVertical: size.space[1] },
-  options: { flexDirection: 'row', borderRadius: size.inner },
+  options: { flexDirection: 'row', borderRadius: size.row, overflow: 'hidden' },
   option: { flex: 1, minHeight: size.row, justifyContent: 'center', padding: size.space[0] },
-  pill: { position: 'absolute', top: 0, bottom: 0, left: 0, borderRadius: size.inner, transformOrigin: 'left' },
+  pill: { position: 'absolute', top: 0, bottom: 0, left: 0, borderRadius: size.row, transformOrigin: 'left' },
   centre: { textAlign: 'center' },
   row: {
-    minHeight: size.row, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end',
+    minHeight: 56, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end',
     gap: size.space[1],
   },
   press: {
     minHeight: size.row, flexGrow: 1, flexShrink: 1, flexBasis: 200, flexDirection: 'row', alignItems: 'center',
     gap: size.space[2],
   },
-  text: { flexShrink: 1 },
+  text: { flex: 1 },
+  tile: { width: 36, height: 36, borderRadius: size.inner, alignItems: 'center', justifyContent: 'center' },
+  group: { borderRadius: 20, paddingHorizontal: size.space[2], paddingVertical: size.space[1] },
   chosen: { fontWeight: '700' },
-  heading: { marginTop: size.space[2] },
-  card: { borderRadius: size.card, padding: size.space[3], gap: size.space[1] },
+  heading: { marginTop: size.space[1], paddingHorizontal: size.space[2] },
+  card: { borderRadius: 20, padding: size.space[3], gap: size.space[1] },
   words: { flexDirection: 'row', justifyContent: 'space-between' },
   track: { height: size.row, justifyContent: 'center' },
-  line: { height: 4, borderRadius: 2 },
-  thumb: { position: 'absolute', width: THUMB, height: THUMB, borderRadius: THUMB / 2 },
+  line: { height: 10, borderRadius: 5 },
+  filled: { position: 'absolute', left: 0 },
+  thumb: { position: 'absolute', width: THUMB, height: THUMB, borderRadius: THUMB / 2, borderWidth: 3 },
+  held: { transform: [{ scale: 1.15 }] },
 });

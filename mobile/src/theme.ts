@@ -1,8 +1,12 @@
+import { createContext, useContext } from 'react';
 import { useColorScheme } from 'react-native';
 
 export type Palette = Readonly<{
   background: string;
   card: string;
+  /** A sheet, and what belongs together on it or on a page. */
+  sheet: string;
+  group: string;
   /** Text and the primary button's fill. */
   text: string;
   /** Text on the primary button. */
@@ -19,6 +23,8 @@ export type Palette = Readonly<{
 const light: Palette = {
   background: '#efefed',
   card: '#fcfcfc',
+  sheet: '#efefed',
+  group: '#fcfcfc',
   text: '#121212',
   onText: '#f6f6f4',
   secondary: '#e4e4e1',
@@ -32,6 +38,8 @@ const light: Palette = {
 const dark: Palette = {
   background: '#0e0e0e',
   card: '#191919',
+  sheet: '#131313',
+  group: '#1f1f1f',
   text: '#ededeb',
   onText: '#111111',
   secondary: '#2a2a2a',
@@ -45,9 +53,13 @@ const dark: Palette = {
 /** The desktop's mono palette (`palette-mono` in frontend/src/index.css). On the pad, black pixels stay off. */
 export const colors = { light, dark, pad: { ...dark, background: '#000000' } } as const;
 
-export function useTheme(onPad = false): Palette {
+/** What lies over the pad or a live picture is dark like those, whatever the phone is set to. */
+export const OnPad = createContext(false);
+
+export function useTheme(onPad?: boolean): Palette {
   const scheme = useColorScheme();
-  if (onPad) return colors.pad;
+  const isOver = useContext(OnPad);
+  if (onPad ?? isOver) return colors.pad;
   return scheme === 'dark' ? colors.dark : colors.light;
 }
 
@@ -67,8 +79,11 @@ export const font = {
 /** C71: the desktop's spring, and the seconds in which the front and back edge of a sliding pill settle. */
 export const spring = { stiffness: 420, damping: 32, mass: 0.9 } as const;
 export const pill = { front: 0.24, back: 0.38 } as const;
-/** For `withSpring`: at rest after this long, without going past the end. */
-export const settle = (seconds: number) => ({ duration: seconds * 1_000, dampingRatio: 1 });
+/** For `withSpring`: at rest after this long, without going past the end. Also for gestures, which run on the UI thread. */
+export const settle = (seconds: number) => {
+  'worklet';
+  return { duration: seconds * 1_000, dampingRatio: 1 };
+};
 
 const MM_PER_INCH = 25.4;
 

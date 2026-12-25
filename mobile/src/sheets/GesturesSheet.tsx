@@ -6,7 +6,7 @@ import { BAR_GESTURES, PAD_GESTURES, QUICK_GESTURES, VIEW_GESTURES, type Gesture
 import { timesOf } from '../state/tips';
 import { size, useTheme } from '../theme';
 import { FingerDemo } from '../ui/FingerDemo';
-import { Heading } from '../ui/parts';
+import { Group, Heading } from '../ui/parts';
 import { Sheet } from '../ui/Sheet';
 import { Txt } from '../ui/Txt';
 
@@ -14,13 +14,13 @@ import { Txt } from '../ui/Txt';
 export function GesturesSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
     <Sheet open={open} onClose={onClose} title={t('sheet.gestures')}>
-      {PAD_GESTURES.map((gesture) => <GestureRow key={gesture.name} gesture={gesture} />)}
+      <Group>{PAD_GESTURES.map((gesture) => <GestureRow key={gesture.name} gesture={gesture} />)}</Group>
       <Heading>{t('pad.adjust')}</Heading>
-      {QUICK_GESTURES.map((gesture) => <GestureRow key={gesture.name} gesture={gesture} />)}
+      <Group>{QUICK_GESTURES.map((gesture) => <GestureRow key={gesture.name} gesture={gesture} />)}</Group>
       <Heading>{t('gestures.view')}</Heading>
-      {VIEW_GESTURES.map((gesture) => <GestureRow key={gesture.name} gesture={gesture} />)}
+      <Group>{VIEW_GESTURES.map((gesture) => <GestureRow key={gesture.name} gesture={gesture} />)}</Group>
       <Heading>{t('gestures.bar')}</Heading>
-      {BAR_GESTURES.map((gesture) => <GestureRow key={gesture.name} gesture={gesture} />)}
+      <Group>{BAR_GESTURES.map((gesture) => <GestureRow key={gesture.name} gesture={gesture} />)}</Group>
     </Sheet>
   );
 }

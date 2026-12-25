@@ -7,7 +7,7 @@ import Plus from 'lucide-react-native/icons/plus';
 import Sliders from 'lucide-react-native/icons/sliders-horizontal';
 import Wifi from 'lucide-react-native/icons/wifi';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { forgetPc, request, usePc } from '../bridge';
 import { useAction } from '../components/actions';
 import { t, type Key } from '../i18n';
@@ -15,8 +15,9 @@ import { reasonText } from '../lib/statusModel';
 import { reasonOf, type LinkInfo } from '../protocol';
 import { useLink } from '../state/link';
 import { useStatus } from '../state/status';
+import { size, useTheme } from '../theme';
 import { Button, type Icon } from '../ui/Button';
-import { Heading, Row } from '../ui/parts';
+import { Group, Heading, Row } from '../ui/parts';
 import { Sheet } from '../ui/Sheet';
 import { Txt } from '../ui/Txt';
 
@@ -30,14 +31,44 @@ type Props = {
 /** What the pill has no room for: the whole sentence, the line, and the paired PCs. */
 export function StatusSheet({ open, onClose, onPair, onOpen }: Props) {
   return (
-    <Sheet open={open} onClose={onClose} title={t('sheet.title')}>
+    <Sheet open={open} onClose={onClose} title={t('sheet.title')} head={<Head />}>
       <Now onPair={onPair} />
-      <LineRow />
-      <PowerRows />
-      <Row icon={Hand} title={t('sheet.gestures')} onPress={() => onOpen('gestures')} />
-      <Row icon={Sliders} title={t('sheet.settings')} onPress={() => onOpen('settings')} />
+      <View style={styles.tiles}>
+        <Power />
+        <Tile icon={Hand} label={t('sheet.gestures')} onPress={() => onOpen('gestures')} />
+        <Tile icon={Sliders} label={t('sheet.settings')} onPress={() => onOpen('settings')} />
+      </View>
       <Computers onPair={onPair} />
     </Sheet>
+  );
+}
+
+/** Which PC, whether it is there and over which line: what one opens this for, so it is the largest. */
+function Head() {
+  const theme = useTheme();
+  const { status: { text, tone } } = useStatus();
+  const line = useLink((link) => link.line);
+  const rtt = useLink((link) => link.rtt);
+  const colour = { ok: theme.connected, busy: theme.muted, warn: theme.warning, error: theme.error, off: theme.muted }[tone];
+  const way = line && [t(line === 'usb' ? 'sheet.usb' : 'sheet.wifi'), rtt !== null && t('sheet.delay', { ms: rtt })]
+    .filter(Boolean).join(' · ');
+  const Way = line === 'usb' ? Cable : Wifi;
+  return (
+    <View style={styles.head}>
+      <View style={[styles.pc, { backgroundColor: theme.group }]}>
+        <Monitor size={28} color={theme.text} />
+        <View style={[styles.dot, { backgroundColor: colour, borderColor: theme.sheet }]} />
+      </View>
+      <View style={styles.words}>
+        <Txt role="title" accessibilityRole="header" accessibilityLiveRegion="polite" numberOfLines={2}>{text}</Txt>
+        {way && (
+          <View style={styles.way}>
+            <Way size={16} color={theme.muted} />
+            <Txt role="second" tone="muted">{way}</Txt>
+          </View>
+        )}
+      </View>
+    </View>
   );
 }
 
@@ -45,52 +76,57 @@ function Now({ onPair }: { onPair: () => void }) {
   const { status } = useStatus();
   // What "explain" would open is on the screen already.
   const { run, busy, said } = useAction({ onExplain: () => undefined, onPair });
-  const { text, detail, action, hasUpdate } = status;
+  const { detail, action, hasUpdate } = status;
+  const words = said ?? detail;
+  const canAct = action !== null && action.name !== 'explain';
   return (
     <>
-      <View accessibilityLiveRegion="polite">
-        <Txt>{text}</Txt>
-        {(said ?? detail) && <Txt role="second" tone="muted">{said ?? detail}</Txt>}
-      </View>
-      {action && action.name !== 'explain' && (
-        <Button kind="primary" label={action.label} busy={busy} onPress={() => run(action.name)} />
-      )}
+      {words && <Txt tone="muted" accessibilityLiveRegion="polite" style={styles.detail}>{words}</Txt>}
+      {canAct && <Button kind="primary" label={action.label} busy={busy} onPress={() => run(action.name)} />}
       {hasUpdate && (
-        <Row title={t('sheet.update_ready')}>
-          <Button small label={t('action.update')} busy={busy} onPress={() => run('update')} />
-        </Row>
+        <Group>
+          <Row title={t('sheet.update_ready')}>
+            <Button small label={t('action.update')} busy={busy} onPress={() => run('update')} />
+          </Row>
+        </Group>
       )}
     </>
   );
 }
 
-function LineRow() {
-  const line = useLink((link) => link.line);
-  const rtt = useLink((link) => link.rtt);
-  if (line === null) return null;
+type TileProps = { icon: Icon; label: string; under?: string | null; onPress: () => void; isOn?: boolean };
+
+function Tile({ icon: Sign, label, under, onPress, isOn }: TileProps) {
+  const theme = useTheme();
+  const colour = isOn ? theme.onText : theme.text;
   return (
-    <Row icon={line === 'usb' ? Cable : Wifi} title={t(line === 'usb' ? 'sheet.usb' : 'sheet.wifi')}
-      under={rtt === null ? undefined : t('sheet.delay', { ms: rtt })} />
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
+      style={({ pressed }) => [
+        styles.tile, { backgroundColor: isOn ? theme.text : theme.group }, pressed && styles.pressed]}>
+      <Sign size={24} color={colour} />
+      <Txt role="second" numberOfLines={2} style={[styles.name, { color: colour }]}>{label}</Txt>
+      {under && <Txt role="small" tone="muted" numberOfLines={3} accessibilityLiveRegion="polite" style={styles.name}>{under}</Txt>}
+    </Pressable>
   );
 }
 
 type Act = 'lock' | 'sleep';
 
-function PowerRows() {
+function Power() {
   const may = useLink((link) => link.link === 'CONNECTED' && link.state?.control === 'on');
   const isOpen = useLink((link) => link.state?.lock === 'open');
   const canSleep = useLink((link) => link.state?.can_sleep === true);
   if (!may) return null;
   return (
     <>
-      {isOpen && <PowerRow act="lock" title="sheet.lock" icon={Lock} />}
-      {canSleep && <PowerRow act="sleep" title="sheet.sleep" icon={Moon} />}
+      {isOpen && <PowerTile act="lock" title="sheet.lock" icon={Lock} />}
+      {canSleep && <PowerTile act="sleep" title="sheet.sleep" icon={Moon} />}
     </>
   );
 }
 
-/** The PC counts, so it goes on with the phone in a pocket. Meanwhile the row holds the way back. */
-function PowerRow({ act, title, icon }: { act: Act; title: Key; icon: Icon }) {
+/** The PC counts, so it goes on with the phone in a pocket. Meanwhile the tile is the way back. */
+function PowerTile({ act, title, icon }: { act: Act; title: Key; icon: Icon }) {
   const left = useLink((link) => (link.countdown?.act === act ? link.countdown.left : null));
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -102,12 +138,8 @@ function PowerRow({ act, title, icon }: { act: Act; title: Key; icon: Icon }) {
       setProblem(reasonText(reasonOf(error)));
     }
   };
-  if (left === null) return <Row icon={icon} title={t(title)} under={problem ?? undefined} onPress={() => ask(act)} />;
-  return (
-    <Row icon={icon} title={t(title)} under={problem ?? undefined}>
-      <Button small label={t('action.cancel_in', { left })} onPress={() => ask('cancel')} />
-    </Row>
-  );
+  if (left === null) return <Tile icon={icon} label={t(title)} under={problem} onPress={() => ask(act)} />;
+  return <Tile icon={icon} label={t('action.cancel_in', { left })} isOn onPress={() => ask('cancel')} />;
 }
 
 function Computers({ onPair }: { onPair: () => void }) {
@@ -116,8 +148,10 @@ function Computers({ onPair }: { onPair: () => void }) {
   return (
     <>
       <Heading>{t('sheet.computers')}</Heading>
-      {pcs.map((pc) => <Computer key={pc.id} pc={pc} isCurrent={pc.id === current} />)}
-      <Row icon={Plus} title={t('sheet.add')} onPress={onPair} />
+      <Group>
+        {pcs.map((pc) => <Computer key={pc.id} pc={pc} isCurrent={pc.id === current} />)}
+        <Row icon={Plus} title={t('sheet.add')} onPress={onPair} />
+      </Group>
     </>
   );
 }
@@ -152,3 +186,18 @@ function Computer({ pc, isCurrent }: { pc: LinkInfo['pcs'][number]; isCurrent: b
     </Row>
   );
 }
+
+const styles = StyleSheet.create({
+  head: { flexDirection: 'row', alignItems: 'center', gap: size.space[2], paddingVertical: size.space[0] },
+  pc: { width: 56, height: 56, borderRadius: size.card, alignItems: 'center', justifyContent: 'center' },
+  dot: { position: 'absolute', right: -3, bottom: -3, width: 16, height: 16, borderRadius: 8, borderWidth: 3 },
+  words: { flex: 1 },
+  way: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  detail: { paddingHorizontal: size.space[1] },
+  tiles: { flexDirection: 'row', gap: size.space[1] },
+  tile: {
+    flex: 1, minHeight: 92, justifyContent: 'space-between', gap: size.space[1], padding: size.space[2], borderRadius: 20,
+  },
+  pressed: { opacity: 0.7, transform: [{ scale: 0.97 }] },
+  name: { fontWeight: '600' },
+});

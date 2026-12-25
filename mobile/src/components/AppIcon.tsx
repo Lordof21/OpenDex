@@ -7,24 +7,25 @@ type Props = {
   /** The name under which the PC sends the picture. */
   slot: string;
   name: string;
+  /** In dp. */
+  wide?: number;
+  onPad?: boolean;
 };
 
 /** The icon of an app or of a window, and its first letter until the picture is there. */
-export function AppIcon({ slot, name }: Props) {
-  const theme = useTheme();
+export function AppIcon({ slot, name, wide = 40, onPad }: Props) {
+  const theme = useTheme(onPad);
+  const shape = { width: wide, height: wide, borderRadius: wide / 4 };
   const path = usePcStore((pc) => pc.pictures[slot]);
-  if (path) return <Image source={{ uri: `file://${path}` }} style={styles.icon} />;
+  if (path) return <Image source={{ uri: `file://${path}` }} style={shape} />;
   return (
     <View importantForAccessibility="no-hide-descendants"
-      style={[styles.icon, styles.letter, { backgroundColor: theme.secondary }]}>
-      <Txt tone="muted">{[...name][0]?.toUpperCase()}</Txt>
+      style={[shape, styles.letter, { backgroundColor: theme.secondary }]}>
+      <Txt role={wide < 40 ? 'small' : 'body'} tone="muted" onPad={onPad}>{[...name][0]?.toUpperCase()}</Txt>
     </View>
   );
 }
 
-const ICON = 40;
-
 const styles = StyleSheet.create({
-  icon: { width: ICON, height: ICON, borderRadius: ICON / 4 },
   letter: { alignItems: 'center', justifyContent: 'center' },
 });
