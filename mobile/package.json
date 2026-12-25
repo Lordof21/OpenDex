@@ -40,6 +40,11 @@
   },
   "jest": {
     "preset": "jest-expo",
-    "roots": ["<rootDir>/tests"]
+    "resolver": "react-native-reanimated/jest/resolver.js",
+    "roots": ["<rootDir>/tests"],
+    "setupFiles": ["react-native-gesture-handler/jestSetup"],
+    "moduleNameMapper": {
+      "^lucide-react-native/icons/(.*)$": "<rootDir>/node_modules/lucide-react-native/dist/cjs/icons/$1.js"
+    }
   }
 }

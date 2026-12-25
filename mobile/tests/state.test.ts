@@ -7,6 +7,15 @@ const mockNative = {
   listeners: { link: [] as Listener[], message: [] as Listener[] },
   sent: [] as [string, string][],
 };
+const mockStored = new Map<string, string>();
+
+jest.mock('expo-sqlite/kv-store', () => ({
+  __esModule: true,
+  default: {
+    getItemSync: (key: string) => mockStored.get(key) ?? null,
+    setItemSync: (key: string, value: string) => mockStored.set(key, value),
+  },
+}));
 
 jest.mock('../src/native/NativeOpenDex', () => {
   const event = (name: 'link' | 'message') => (listener: Listener) => {
@@ -27,6 +36,7 @@ jest.mock('../src/native/NativeOpenDex', () => {
 
 import { send, snapshot, startBridge } from '../src/bridge';
 import { applyLink, canControl, useLink } from '../src/state/link';
+import { hydrateSettings, setSetting, useSettings } from '../src/state/settings';
 
 const STATE: PcState = {
   lock: 'open', front: 'normal', control: 'on', opendex: 'running', own_window: false,
@@ -107,4 +117,30 @@ test('a message goes out by name, its fields as JSON', () => {
   expect(mockNative.sent).toEqual([['key', '{"key":"pageup","mods":[]}']]);
   mockNative.text = JSON.stringify({ link: null, state: null, ...SCREEN });
   expect(snapshot().screen.xdpi).toBe(400);
+});
+
+describe('settings', () => {
+  const hydrated = (stored?: string) => {
+    mockStored.clear();
+    if (stored !== undefined) mockStored.set('settings.v1', stored);
+    hydrateSettings();
+    return useSettings.getState();
+  };
+
+  test.each([undefined, '', '{', 'null', '[]', '7'])('begin anew without a usable record: %p', (stored) => {
+    expect(hydrated(stored)).toEqual({ pointerSpeed: 1, scrollSpeed: 1, scrollNatural: null });
+  });
+
+  test('a value outside its limits is brought back, one of another type is dropped', () => {
+    expect(hydrated('{"pointerSpeed":99,"scrollSpeed":"fast","scrollNatural":1,"color":"red"}'))
+      .toEqual({ pointerSpeed: 2.5, scrollSpeed: 1, scrollNatural: null });
+  });
+
+  test('what is set is there after a restart', () => {
+    hydrated();
+    setSetting('scrollNatural', false);
+    setSetting('scrollSpeed', 0.5);
+    const restarted = hydrated(mockStored.get('settings.v1'));
+    expect(restarted).toEqual({ pointerSpeed: 1, scrollSpeed: 0.5, scrollNatural: false });
+  });
 });

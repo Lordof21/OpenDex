@@ -1,13 +1,17 @@
 import { useEffect } from 'react';
-import { StyleSheet, View } from 'react-native';
-import { startBridge } from './bridge';
-import { colors } from './theme';
+import { initialWindowMetrics, SafeAreaProvider } from 'react-native-safe-area-context';
+import { setMode, startBridge } from './bridge';
+import { PadScreen } from './screens/PadScreen';
+import { hydrateSettings } from './state/settings';
+
+hydrateSettings();
 
 export default function App() {
   useEffect(startBridge, []);
-  return <View style={styles.root} />;
+  useEffect(() => setMode({ immersive: true, awake: true }), []);
+  return (
+    <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+      <PadScreen />
+    </SafeAreaProvider>
+  );
 }
-
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.pad.background },
-});
