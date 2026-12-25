@@ -5,6 +5,7 @@ import android.media.AudioManager;
 import android.os.SystemClock;
 import android.view.KeyEvent;
 import com.opendex.phone.link.LinkCore;
+import com.opendex.phone.link.VolumeMessage;
 import com.opendex.phone.link.Wire;
 import java.util.function.Consumer;
 import org.json.JSONException;
@@ -18,8 +19,6 @@ public final class VolumeKeys {
     private static final int STEP = 2;
     /** A level that comes from the PC right after a press was on its way before it. */
     private static final long OWN_MS = 500;
-
-    private static int count;
 
     private final LinkCore link;
     private final AudioManager audio;
@@ -63,13 +62,8 @@ public final class VolumeKeys {
         boolean isDown = event.getAction() == KeyEvent.ACTION_DOWN;
         if (isDown) level = Math.max(0, Math.min(100, level + way));
         pressed = SystemClock.uptimeMillis();
-        link.send(message(source, level, !isDown));
+        link.send(VolumeMessage.of(source, level, !isDown));
         changed.accept(Wire.message("volume", "src", source, "level", level).toString());
         return true;
-    }
-
-    /** One count for the whole app: the PC drops what is older than the last one. */
-    public static JSONObject message(String source, int level, boolean isFinal) {
-        return Wire.message("volume", "src", source, "level", level, "final", isFinal, "n", ++count);
     }
 }

@@ -49,6 +49,29 @@ export const PAD_GESTURES: readonly Gesture[] = [
   { name: 'gesture.tap4', does: 'gesture.tap4_does', seen: ['tap4'], demo: tap(...FOUR) },
 ];
 
+/** While quick adjust is open. */
+export const QUICK_GESTURES: readonly Gesture[] = [
+  { name: 'gesture.adjust_volume', does: 'gesture.adjust_volume_does', seen: ['adjust_volume'], demo: slide(0, -24, ...TWO) },
+  { name: 'gesture.adjust_video', does: 'gesture.adjust_video_does', seen: ['adjust_video'], demo: slide(24, 0, ...TWO) },
+  {
+    name: 'gesture.adjust_stage', does: 'gesture.adjust_stage_does', seen: ['adjust_stage'],
+    demo: { fingers: [[[14, 78], [58, 34]], [[38, 74], [82, 30]]] },
+  },
+  {
+    name: 'gesture.adjust_edge', does: 'gesture.adjust_edge_does', seen: ['adjust_edge'],
+    demo: { fingers: [[[24, 54], [70, 54]], [[48, 50], [94, 50]]] },
+  },
+  {
+    name: 'gesture.adjust_cancel', does: 'gesture.adjust_cancel_does', seen: ['adjust_cancel'],
+    demo: { fingers: [[[20, 40], [40, 92]], [[44, 36], [64, 88]]] },
+  },
+  {
+    name: 'gesture.adjust_source', does: 'gesture.adjust_source_does', seen: ['adjust_source'],
+    demo: { fingers: [[[90, 14], [90, 44]]] },
+  },
+  { name: 'gesture.adjust_tap', does: 'gesture.adjust_tap_does', seen: ['adjust_tap'], demo: tap(ONE) },
+];
+
 export const BAR_GESTURES: readonly Gesture[] = [
   { name: 'gesture.bar_slide', does: 'gesture.bar_slide_does', seen: ['tab_slide'], demo: slide(26, 0, ONE) },
   { name: 'gesture.bar_up', does: 'gesture.bar_up_does', seen: ['tab_kept'], demo: slide(0, -22, ONE) },

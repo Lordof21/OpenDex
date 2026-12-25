@@ -70,7 +70,7 @@ export function useWork() {
       setBusy(false);
     }
   };
-  return { run, busy, said };
+  return { run, busy, said, fail: (reason: Reason) => setSaid(reasonText(reason)) };
 }
 
 /** For the pill and the sheet. */

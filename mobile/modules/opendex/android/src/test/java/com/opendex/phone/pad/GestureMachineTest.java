@@ -32,7 +32,7 @@ public class GestureMachineTest {
     }
 
     private void settings(String strip, String threeTap, boolean tapDrag, boolean dragLock) {
-        machine.configure(new Config(70, 150, new Button[] {KEYBOARD}, strip, threeTap, tapDrag, dragLock));
+        machine.configure(new Config(70, 150, new Button[] {KEYBOARD}, strip, threeTap, tapDrag, dragLock, null));
     }
 
     // --- one finger ---

@@ -3,16 +3,24 @@ import { StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { setVolumeTarget } from '../bridge';
-import { t } from '../i18n';
+import { t, type Key } from '../i18n';
 import type { Source } from '../protocol';
 import { useLink } from '../state/link';
-import { useMedia, volumeSource } from '../state/media';
+import { shownKind, useMedia, volumeSource } from '../state/media';
 import { size, useTheme } from '../theme';
 import { Txt } from '../ui/Txt';
 
 const SHOWN_MS = 1_500;
 
-export const nameOf = (source: Source): string => (source.id === 'pc:main' ? t('source.main') : source.name);
+/** The PC and the phone as a whole come without a name. */
+const NAMES: Readonly<Record<string, Key>> = {
+  'pc:main': 'source.main', 'phone:media': 'source.phone', 'phone:all': 'source.phone_here',
+};
+
+export function nameOf({ id, name }: Source): string {
+  const known = NAMES[id];
+  return known ? t(known) : name;
+}
 
 /** Tells the native side what the volume keys turn. Draws nothing. */
 export function VolumeTarget() {
@@ -33,6 +41,7 @@ export function VolumeNote() {
   const { top } = useSafeAreaInsets();
   const key = useMedia((media) => media.key);
   const source = useMedia((media) => media.items.find((item) => item.id === key?.src));
+  const isAdjusting = useMedia((media) => shownKind(media) === 'volume');   // and then its readout says the same
   const [isShown, setShown] = useState(false);
   useEffect(() => {
     if (key === null) return undefined;
@@ -40,7 +49,7 @@ export function VolumeNote() {
     const timer = setTimeout(() => setShown(false), SHOWN_MS);
     return () => clearTimeout(timer);
   }, [key]);
-  if (!isShown || !key || !source) return null;
+  if (!isShown || !key || !source || isAdjusting) return null;
   return (
     <Animated.View entering={FadeIn.duration(120)} exiting={FadeOut} pointerEvents="none"
       style={[styles.note, { top: top + 56, backgroundColor: theme.card }]}>

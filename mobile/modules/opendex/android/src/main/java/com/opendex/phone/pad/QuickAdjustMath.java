@@ -35,11 +35,6 @@ final class QuickAdjustMath {
     static final int SIDE = 2;                 // one line on a phone that lies on its side, 4 to 12
     static final int LOW = 3;                  // 38 to 62, below the way out
 
-    // Where the way out is
-    static final int NOWHERE = 0;
-    static final int BOTTOM = 1;
-    static final int TOP = 2;
-
     // The stages
     static final int FINE = 0;
     static final int NORMAL = 1;
@@ -86,6 +81,7 @@ final class QuickAdjustMath {
     private static final double SOURCE_MM = 6;
     private static final double SOURCE_BACK_MM = 2;
 
+    private static final double NOWHERE = -1;
     private static final long NEVER = -1;
 
     /** In percent, milliseconds of the video or steps: what it is now, and by how much it has changed. */
@@ -95,7 +91,8 @@ final class QuickAdjustMath {
     /** -1 or 1 while a finger that rests at this border winds on, else 0. */
     int edge;
     int placement;
-    int out;
+    /** How far down the middle of the way out is; it is always in the middle of the width. -1 without one. */
+    double out;
     boolean isOut;                             // a finger is on the way out: lifting it there changes nothing
     int source;
 
@@ -115,7 +112,6 @@ final class QuickAdjustMath {
     private double stageUp;
     private double stageDown;
     private double outX;
-    private double outY;
     private boolean leftArmed;
     private boolean rightArmed;
     private int side;                          // the border where a finger rests, before and while it winds
@@ -125,6 +121,10 @@ final class QuickAdjustMath {
 
     QuickAdjustMath(Consumer<String> feel) {
         this.feel = feel;
+    }
+
+    Kind kind() {
+        return target.kind();
     }
 
     /** What one swipe of 60 mm is worth in a stage, in seconds, for the slowest or the fastest finger. */
@@ -163,7 +163,6 @@ final class QuickAdjustMath {
 
         placement = !surface.upright() ? SIDE : startY >= FULL_FROM ? FULL : LINE;
         if (target.kind() != Kind.VOLUME) placeOut();
-        if (out == TOP && placement == FULL) placement = LOW;
         stageUp = boundary(startY);
         stageDown = boundary(surface.height() - startY);
         leftArmed = Math.min(x1, x2) > EDGE_MM;
@@ -172,19 +171,17 @@ final class QuickAdjustMath {
     }
 
     private void placeOut() {
-        out = BOTTOM;
         outX = surface.width() / 2;
-        outY = surface.floor() - OUT_SEEN / 2;
-        if (distanceToOut(startX, startY) < OUT_NEAR_MM) {
-            out = TOP;
-            outY = surface.upright() ? OUT_TOP : OUT_TOP_SIDE;
-        }
+        out = surface.floor() - OUT_SEEN / 2;
+        if (distanceToOut(startX, startY) >= OUT_NEAR_MM) return;
+        out = surface.upright() ? OUT_TOP : OUT_TOP_SIDE;
+        if (placement == FULL) placement = LOW;
     }
 
     private double distanceToOut(double x, double y) {
         double height = surface.upright() ? OUT_HEIGHT : OUT_HEIGHT_SIDE;
         return Math.hypot(
-            Math.max(0, Math.abs(x - outX) - OUT_WIDTH / 2), Math.max(0, Math.abs(y - outY) - height / 2));
+            Math.max(0, Math.abs(x - outX) - OUT_WIDTH / 2), Math.max(0, Math.abs(y - out) - height / 2));
     }
 
     /** How far away from its first line a finger changes the stage, where the glass has room for it. */

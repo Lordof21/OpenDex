@@ -15,7 +15,7 @@ public final class ViewEvents {
 
     /** {@code event}: the property's name with {@code top} in place of {@code on}. */
     public static void emit(View view, String event) {
-        send(view, event, null);
+        emit(view, event, (WritableMap) null);
     }
 
     /** With one field. {@code value} is text or a truth value. */
@@ -23,10 +23,11 @@ public final class ViewEvents {
         WritableMap data = Arguments.createMap();
         if (value instanceof Boolean truth) data.putBoolean(field, truth);
         else data.putString(field, (String) value);
-        send(view, event, data);
+        emit(view, event, data);
     }
 
-    private static void send(View view, String event, @Nullable WritableMap data) {
+    /** {@code data}: its fields, or null without any. */
+    public static void emit(View view, String event, @Nullable WritableMap data) {
         EventDispatcher dispatcher =
             UIManagerHelper.getEventDispatcherForReactTag(UIManagerHelper.getReactContext(view), view.getId());
         if (dispatcher == null) return;   // the screen is already going away

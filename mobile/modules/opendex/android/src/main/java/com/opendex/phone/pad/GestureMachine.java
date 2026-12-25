@@ -1,5 +1,7 @@
 package com.opendex.phone.pad;
 
+import androidx.annotation.Nullable;
+
 /**
  * Turns fingers into meaning. Lengths are millimetres, times are milliseconds of the samples themselves; no Android
  * class and no clock, so GestureMachineTest can play every situation. After a down, an up or a whole sample the caller
@@ -9,7 +11,8 @@ package com.opendex.phone.pad;
  */
 final class GestureMachine {
     enum State {
-        IDLE, ONE, MOVE, TAP_HELD, DRAG_READY, DRAG, DRAG_LIFTED, TWO, SCROLL, PINCH, THREE, SWITCH, FOUR, DEAD
+        IDLE, ONE, MOVE, TAP_HELD, DRAG_READY, DRAG, DRAG_LIFTED, TWO, SCROLL, PINCH, THREE, SWITCH, FOUR, ADJUST, SOURCE,
+        DEAD
     }
 
     /** What the fingers mean. Called on the thread that brings the samples. */
@@ -44,6 +47,28 @@ final class GestureMachine {
         void gesture(String name);
     }
 
+    /** Quick adjust, while it is open: two fingers belong to it, and one that lands beside its readout. */
+    interface Adjust {
+        boolean isSourceArea(double x, double y);
+
+        void one(double y);
+
+        void oneMoved(double y);
+
+        void two(double x1, double y1, double x2, double y2, long time);
+
+        void twoMoved(double x1, double y1, double x2, double y2, long time);
+
+        /** The first of its fingers is up. */
+        void lifted(long time);
+
+        void dropped();
+
+        long nextDeadline();
+
+        void tick(long time);
+    }
+
     /** An area in which a resting finger is a button. */
     record Button(String id, double x, double y, double w, double h) {
         boolean holds(double px, double py) {
@@ -53,7 +78,7 @@ final class GestureMachine {
 
     record Config(
         double width, double height, Button[] buttons,
-        String sideStrip, String threeTap, boolean tapDrag, boolean dragLock) {}
+        String sideStrip, String threeTap, boolean tapDrag, boolean dragLock, @Nullable Adjust adjust) {}
 
     static final long TAP_MS = 240;
     static final double TAP_MM = 2;
@@ -77,7 +102,7 @@ final class GestureMachine {
     private static final long NEVER = -1;
 
     private final Sink sink;
-    private Config config = new Config(0, 0, new Button[0], "off", "none", true, false);
+    private Config config = new Config(0, 0, new Button[0], "off", "none", true, false, null);
 
     private State state = State.IDLE;
     private long deadline = NEVER;
@@ -110,6 +135,8 @@ final class GestureMachine {
     private double centreY;
     private double span;
     private long last;                         // time of the last sample
+    private int first;                         // the two fingers of ADJUST
+    private int other;
 
     GestureMachine(Sink sink) {
         this.sink = sink;
@@ -151,11 +178,11 @@ final class GestureMachine {
         switch (state) {
             case IDLE -> begin(x, y, time);
             case TAP_HELD -> {
-                if (buttonAt(x, y) == null) {
+                if (buttonAt(x, y) == null && !isSourceArea(x, y)) {
                     enter(State.DRAG_READY, time + TAP_MS);
                     since = time;
                     travel = 0;
-                } else {   // a tap, and then quickly the keyboard button: not a double click
+                } else {   // a tap, and then quickly a button: not a double click
                     release();
                     begin(x, y, time);
                 }
@@ -166,14 +193,10 @@ final class GestureMachine {
                 since = time;
                 travel = pushX = pushY = 0;
             }
-            case ONE, MOVE -> {
-                sink.end();
-                enter(State.TWO, NEVER);
-            }
+            case ONE, MOVE -> second(time);
             case TWO, SCROLL -> {
                 if (counted() == 2) {   // until now one finger scrolled, in the strip
-                    sink.end();
-                    enter(State.TWO, NEVER);
+                    second(time);
                 } else if (counted() == 3 && time - joined <= JOIN_MS) {
                     sink.end();
                     enter(State.THREE, NEVER);
@@ -195,7 +218,23 @@ final class GestureMachine {
         anchor(time);
     }
 
+    private void second(long time) {
+        sink.end();
+        if (config.adjust() == null) {
+            enter(State.TWO, NEVER);
+            return;
+        }
+        enter(State.ADJUST, NEVER);
+        findTwo();
+        config.adjust().two(xs[first], ys[first], xs[other], ys[other], time);
+    }
+
     private void begin(double x, double y, long time) {
+        if (buttonAt(x, y) == null && isSourceArea(x, y)) {
+            enter(State.SOURCE, NEVER);
+            config.adjust().one(y);
+            return;
+        }
         enter(State.ONE, NEVER);
         since = time;
         travel = 0;
@@ -259,6 +298,11 @@ final class GestureMachine {
             case SCROLL -> {
                 if (dx != 0 || dy != 0) sink.scroll(dx, dy);
             }
+            case ADJUST -> {
+                findTwo();
+                config.adjust().twoMoved(xs[first], ys[first], xs[other], ys[other], time);
+            }
+            case SOURCE -> config.adjust().oneMoved(centreY);
             case PINCH -> {
                 if (span != spread && spread >= 1 && span >= 1) sink.pinch(span / spread);
             }
@@ -363,6 +407,10 @@ final class GestureMachine {
                 finish();
             }
             case SCROLL, PINCH -> finish();
+            case ADJUST, SOURCE -> {
+                config.adjust().lifted(time);
+                finish();
+            }
             case SWITCH -> {
                 sink.switcher("end", 0);
                 finish();
@@ -424,10 +472,14 @@ final class GestureMachine {
 
     /** When {@link #tick} has something to do, or -1. */
     long nextDeadline() {
-        return deadline;
+        return state == State.ADJUST ? config.adjust().nextDeadline() : deadline;
     }
 
     void tick(long time) {
+        if (state == State.ADJUST) {
+            config.adjust().tick(time);
+            return;
+        }
         if (deadline == NEVER || time < deadline) return;
         switch (state) {
             case TAP_HELD, DRAG_LIFTED -> release();
@@ -482,6 +534,7 @@ final class GestureMachine {
 
     private void abandon(State next) {
         if (state == State.SWITCH) sink.switcher("cancel", 0);
+        if (state == State.ADJUST) config.adjust().dropped();
         release();
         enter(next, NEVER);
     }
@@ -546,16 +599,16 @@ final class GestureMachine {
         double x = 0;
         double y = 0;
         int n = 0;
-        int first = -1;
+        int one = -1;
         double spread = 0;
         for (int i = 0; i < count; i++) {
             if (!counts[i]) continue;
             x += xs[i];
             y += ys[i];
             if (n++ == 0) {
-                first = i;
+                one = i;
             } else if (n == 2) {
-                spread = Math.hypot(xs[i] - xs[first], ys[i] - ys[first]);
+                spread = Math.hypot(xs[i] - xs[one], ys[i] - ys[one]);
             }
         }
         if (n == 0) return;
@@ -570,6 +623,20 @@ final class GestureMachine {
             if (counts[i]) n++;
         }
         return n;
+    }
+
+    /** The two that count, by their places in the arrays. */
+    private void findTwo() {
+        first = other = -1;
+        for (int i = 0; i < count; i++) {
+            if (!counts[i]) continue;
+            if (first < 0) first = i;
+            else if (other < 0) other = i;
+        }
+    }
+
+    private boolean isSourceArea(double x, double y) {
+        return config.adjust() != null && config.adjust().isSourceArea(x, y);
     }
 
     private int indexOf(int id) {

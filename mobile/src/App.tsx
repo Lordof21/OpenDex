@@ -7,6 +7,7 @@ import { KeyboardController, KeyboardProvider } from 'react-native-keyboard-cont
 import Animated, { useAnimatedStyle, useSharedValue, type SharedValue } from 'react-native-reanimated';
 import { initialWindowMetrics, SafeAreaProvider } from 'react-native-safe-area-context';
 import { addTile, send, setMode, startBridge } from './bridge';
+import { SourceSheet } from './components/SourceSheet';
 import { StatusPill } from './components/StatusPill';
 import { CORNER, TabBar, type TabItem } from './components/TabBar';
 import { VolumeNote, VolumeTarget } from './components/VolumeNote';
@@ -19,6 +20,7 @@ import { SettingsSheet } from './sheets/SettingsSheet';
 import { StatusSheet } from './sheets/StatusSheet';
 import { hasNews, hydrateFiles, useFiles } from './state/files';
 import { canControl, useLink } from './state/link';
+import { useMedia } from './state/media';
 import { onPairUrl, usePairing } from './state/pairing';
 import { hydrateSettings, useSettings } from './state/settings';
 import { hydrateTab, onPadUrl, setTab, shownTab, useBack, useTab, type Tab } from './state/tab';
@@ -81,6 +83,8 @@ function Shell() {
   const isPairing = usePairing((pairing) => pairing.now.step !== 'none');
   const [isAdding, setAdding] = useState(false);
   const [sheet, setSheet] = useState<SheetName | null>(null);
+  const isAdjusting = useMedia((media) => media.quick !== null);
+  const isPicking = useMedia((media) => media.isListOpen);
   const tab = useTab(shownTab);
   const isReady = useLink(canControl);
   const isWelcome = hasNoPc || isPairing || isAdding;
@@ -110,14 +114,16 @@ function Shell() {
   return (
     <>
       <VolumeTarget />
-      <View importantForAccessibility={sheet ? 'no-hide-descendants' : 'auto'} style={styles.whole}>
-        <Screens tab={tab} isCovered={sheet !== null} />
+      <View importantForAccessibility={sheet || isPicking ? 'no-hide-descendants' : 'auto'} style={styles.whole}>
+        <Screens tab={tab} isCovered={sheet !== null || isPicking} />
         <VolumeNote />
-        <StatusPill onPad={tab === 'pad'} onOpen={() => openSheet('status')} onPair={add} />
+        {/* Its place is the readout's on a phone that lies on its side, and that closes when the line is lost. */}
+        {!isAdjusting && <StatusPill onPad={tab === 'pad'} onOpen={() => openSheet('status')} onPair={add} />}
       </View>
       <StatusSheet open={sheet === 'status'} onClose={closeSheet} onPair={add} onOpen={openSheet} />
       <SettingsSheet open={sheet === 'settings'} onClose={closeSheet} />
       <GesturesSheet open={sheet === 'gestures'} onClose={closeSheet} />
+      <SourceSheet />
     </>
   );
 }

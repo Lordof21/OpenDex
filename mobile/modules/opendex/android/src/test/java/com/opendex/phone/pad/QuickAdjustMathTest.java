@@ -301,7 +301,7 @@ public class QuickAdjustMathTest {
     @Test
     public void liftingOnTheWayOutChangesNothing() {
         land(video(5 * MINUTE, 10 * MINUTE), UPRIGHT, 20, 90);
-        assertEquals(QuickAdjustMath.BOTTOM, math.out);
+        assertEquals(UPRIGHT.floor() - 4, math.out, 0);
         go(14, 0, SLOW);
         assertEquals("cancel_in", go(0, 45, FAST));
         assertTrue(math.isOut);
@@ -314,7 +314,7 @@ public class QuickAdjustMathTest {
     @Test
     public void whoBeginsBesideItFindsItAbove() {
         land(video(5 * MINUTE, 10 * MINUTE), UPRIGHT, 34, 125);
-        assertEquals(QuickAdjustMath.TOP, math.out);
+        assertEquals(28, math.out, 0);
         assertEquals(QuickAdjustMath.LOW, math.placement);
         go(6, 0, SLOW);
         assertEquals("cancel_in", go(0, -95, FAST));
@@ -323,7 +323,7 @@ public class QuickAdjustMathTest {
     @Test
     public void aLevelNeedsNoWayOut() {
         land(volume(40), UPRIGHT, 34, 90);
-        assertEquals(QuickAdjustMath.NOWHERE, math.out);
+        assertEquals(-1, math.out, 0);
         assertEquals("", go(0, 50, FAST));
     }
 

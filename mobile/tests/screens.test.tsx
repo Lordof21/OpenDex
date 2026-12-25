@@ -3,7 +3,7 @@ import { Dimensions, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { fireGestureHandler, getByGestureTestId } from 'react-native-gesture-handler/jest-utils';
 import { useSharedValue } from 'react-native-reanimated';
-import type { DevretItem, LinkInfo, PcState } from '../src/protocol';
+import type { DevretItem, LinkInfo, PcState, Source } from '../src/protocol';
 
 const mockStored = new Map<string, string>();
 jest.mock('expo-sqlite/kv-store', () => ({
@@ -29,6 +29,17 @@ jest.mock('react-native-keyboard-controller', () => {
         return { remove: () => { mockNative.keyboardHides = () => undefined; } };
       },
     },
+  };
+});
+jest.mock('react-native-worklets', () => jest.requireActual('react-native-worklets/lib/module/mock'));
+/** The worklets run here, so what the pad says reaches them like any other event. */
+jest.mock('react-native-reanimated', () => {
+  const real = jest.requireActual('react-native-reanimated');
+  return {
+    ...real,
+    __esModule: true,
+    default: real.default,
+    useEvent: (handler: (event: object) => void) => (event: { nativeEvent: object }) => handler(event.nativeEvent),
   };
 });
 /** Whoever asked last is asked first, until one says that it has done something. */
@@ -70,7 +81,7 @@ jest.mock('../src/native/NativeOpenDex', () => ({
     request: (type: string, json: string) => mockNative.request(type, json),
     forgetPc: (id: string) => mockNative.forgetPc(id),
     pairFromLink: (url: string) => mockNative.pairFromLink(url),
-    snapshot: () => JSON.stringify({ app: { version: 1, sdk: 36, brand: 'POCO', model: 'X7' }, link: null, state: null, pictures: {}, locked: false, motion: { count: 12, p50: 100, p95: 2_500 } }),
+    snapshot: () => JSON.stringify({ screen: { xdpi: 400, ydpi: 400 }, app: { version: 1, sdk: 36, brand: 'POCO', model: 'X7' }, link: null, state: null, pictures: {}, locked: false, motion: { count: 12, p50: 100, p95: 2_500 } }),
     setMode: (json: string) => mockNative.setMode(JSON.parse(json)),
     addTile: () => mockNative.addTile(),
     haptic: jest.fn(),
@@ -97,7 +108,7 @@ jest.mock('../src/native/KeyInputNativeComponent', () => {
 import App from '../src/App';
 import { TabBar } from '../src/components/TabBar';
 import { applyCaret, applyPower, useLink } from '../src/state/link';
-import { applyKey, applySources, useMedia } from '../src/state/media';
+import { applyKey, applySources, closeQuick, openQuick, setQuick, useMedia } from '../src/state/media';
 import { applyDigits, onPairUrl, stopPairing } from '../src/state/pairing';
 import { useFiles, type Sent } from '../src/state/files';
 import { usePcStore } from '../src/state/pc';
@@ -119,9 +130,10 @@ beforeEach(async () => {
   mockStored.clear();
   jest.clearAllMocks();
   useLink.setState({ link: 'IDLE', reason: null, line: null, rtt: null, pc: PC, pcs: [KNOWN], state: null, caret: null, countdown: null });
-  useTips.setState({ done: ['move', 'scroll', 'keyboard', 'tab_slide'], shortcut: 'unseen', hasAskedTile: true });
+  useTips.setState({ done: ['move', 'scroll', 'keyboard', 'adjust', 'tab_slide'], shortcut: 'unseen', hasAskedTile: true });
   useSettings.setState(START);
-  useMedia.setState({ items: [], volume: null, video: null, key: null });
+  closeQuick();
+  useMedia.setState({ items: [], volume: null, video: null, key: null, before: null, waiting: null });
   usePcStore.setState({ devret: null, pictures: {} });
   useFiles.setState({ items: [], seen: 0 });
   setTab('pad');
@@ -316,7 +328,7 @@ test('a tip ends with the gesture that it teaches', async () => {
   expect(screen.getByText(/Sayfayı kaydırmak/)).toBeTruthy();
   await press('Geç');
   expect(screen.queryByText(/Sayfayı kaydırmak/)).toBeNull();
-  expect(JSON.parse(mockStored.get('tips.v1')!).done).toEqual(['move', 'scroll', 'keyboard']);
+  expect(JSON.parse(mockStored.get('tips.v1')!).done).toEqual(['move', 'scroll', 'keyboard', 'adjust']);
 });
 
 test('a shortcut of the phone that takes gestures is said once', async () => {
@@ -515,6 +527,140 @@ test('a press is shown for a moment, and the level of the PC alone is not', asyn
   expect(screen.getByText('PC sesi %42')).toBeTruthy();
   await act(() => jest.advanceTimersByTime(1_500));
   expect(screen.queryByText('PC sesi %42')).toBeNull();
+});
+
+// --- quick adjust ---
+
+const place = (more: object = {}) =>
+  ({ pos: 60_000, len: 600_000, at: 0, now: 0, seekable: true, arrows: false, live: false, ...more });
+const CHROME: Source = {
+  id: 'pc:app:chrome', side: 'pc', name: 'Chrome', level: 70, copy: false, playing: false, video: place(), order: 2,
+};
+const RADIO: Source = {
+  id: 'phone:app:radio', side: 'phone', name: 'Radyo', level: 30, copy: true, playing: false,
+  video: place({ pos: null, len: null, seekable: false, live: true }), order: 1,
+};
+const hearSources = (...items: Source[]) => act(() => applySources({
+  items: [MAIN_SOUND, ...items], volume: 'pc:main', video: items.find((item) => item.video?.seekable)?.id ?? null }));
+const target = () => {
+  const text: string = screen.getByTestId('pad', { includeHiddenElements: true }).props.adjust;
+  return text === '' ? null : JSON.parse(text);
+};
+const fingers = (phase: string, more: object = {}) => fireEvent(screen.getByTestId('pad'), 'adjust', {
+  nativeEvent: { phase, kind: '', value: 0, delta: 0, tier: 1, edge: 0, placement: 0, out: -1, source: 0, ...more } });
+const seconds = (count: number) => act(() => jest.advanceTimersByTime(count * 1_000));
+
+async function adjust(...items: Source[]) {
+  await connect({});
+  await hearSources(...items);
+  await fireEvent(screen.getByTestId('pad'), 'padButton', { nativeEvent: { id: 'adjust' } });
+}
+
+test('the button opens it with the volume of the PC, and Done closes it', async () => {
+  await adjust();
+  expect(target()).toMatchObject({ kind: 'volume', src: 'pc:main', level: 40, source: 0, count: 1 });
+  expect(screen.getByText('PC sesi')).toBeTruthy();
+  expect(screen.queryByRole('radio', { name: 'Video' })).toBeNull();
+  await press('Bitti');
+  expect(target()).toBeNull();
+  expect(timesOf('adjust_unused')).toBe(1);
+});
+
+test('it closes 8 seconds after the last touch, and not while a finger or the list needs it', async () => {
+  await adjust(CHROME);
+  await seconds(7.9);
+  await fingers('start');
+  await seconds(30);
+  expect(target()).not.toBeNull();
+  await fingers('nothing');
+  await seconds(7.9);
+  await fireEvent.press(screen.getByRole('button', { name: 'PC sesi' }));
+  await seconds(30);
+  expect(target()).not.toBeNull();
+  await press('Kapat');
+  await seconds(7.9);
+  expect(target()).not.toBeNull();
+  await seconds(0.1);
+  expect(target()).toBeNull();
+});
+
+test('a tap closes it once something was adjusted', async () => {
+  await adjust();
+  const tap = () => fireEvent(screen.getByTestId('pad'), 'padGesture', { nativeEvent: { name: 'tap' } });
+  await tap();
+  expect(target()).not.toBeNull();
+  await fingers('start');
+  await fingers('end', { value: 52 });
+  expect(target()).toMatchObject({ level: 52 });
+  await tap();
+  expect(target()).toBeNull();
+});
+
+test('a level that nobody knows is said and not adjusted', async () => {
+  await adjust();
+  await hearLevel(null);
+  expect(screen.getByText('Ses bilinmiyor')).toBeTruthy();
+  expect(target()).not.toHaveProperty('level');
+});
+
+test('a video goes where the fingers left it, and back when the PC could not', async () => {
+  await adjust(CHROME);
+  await fireEvent.press(screen.getByRole('radio', { name: 'Video' }));
+  expect(target()).toMatchObject({ kind: 'video', src: CHROME.id, pos: 60_000, len: 600_000, playing: false });
+  expect(screen.getByText('1:00')).toBeTruthy();
+  await fingers('start');
+  expect(screen.getByText('İptal')).toBeTruthy();
+  await fingers('end', { value: 200_000, delta: 140_000 });
+  expect(screen.getByText('3:20')).toBeTruthy();
+  await fireEvent(screen.getByTestId('pad'), 'padNotice', { nativeEvent: { code: 'seek_failed' } });
+  expect(screen.getByText('Sarılamadı')).toBeTruthy();
+  expect(screen.getByText('1:00')).toBeTruthy();
+});
+
+test('a live one cannot be wound, and one that takes steps tells no place', async () => {
+  await adjust(RADIO);
+  await act(() => setQuick('video'));
+  await hearSources({ ...CHROME, video: null }, RADIO);
+  await act(() => useMedia.setState({ picked: { volume: null, video: RADIO.id } }));
+  expect(screen.getByText('Canlı')).toBeTruthy();
+  expect(screen.getByText("Radyo, PC'deki sesi")).toBeTruthy();
+  expect(target()).not.toHaveProperty('pos');
+  expect(screen.getByRole('button', { name: '10 saniye geri' }).props.accessibilityState.disabled).toBe(true);
+  await hearSources(RADIO, { ...CHROME, video: place({ pos: null, len: null, seekable: false, arrows: true }) });
+  await act(() => useMedia.setState({ picked: { volume: null, video: CHROME.id } }));
+  expect(target()).toMatchObject({ kind: 'arrows', src: CHROME.id });
+});
+
+test('the three buttons are for the video also while the volume is chosen', async () => {
+  await adjust(CHROME);
+  await press('10 saniye ileri');
+  expect(mockNative.request).toHaveBeenLastCalledWith(
+    'media', JSON.stringify({ src: CHROME.id, act: 'jump', by: 10_000 }));
+  await press('Oynat');
+  expect(mockNative.request).toHaveBeenLastCalledWith('media', JSON.stringify({ src: CHROME.id, act: 'toggle' }));
+});
+
+test('another source is picked with a finger or from the list, and the volume keys follow', async () => {
+  await adjust(CHROME, RADIO);
+  expect(target()).toMatchObject({ source: 0, count: 3 });
+  await fingers('source', { source: 1 });
+  expect(target()).toMatchObject({ src: CHROME.id, level: 70, source: 1 });
+  expect(mockNative.setVolumeTarget).toHaveBeenLastCalledWith(JSON.stringify({ src: CHROME.id, level: 70 }));
+  await press('Chrome');
+  await fireEvent.press(screen.getByRole('radio', { name: /Radyo/ }));
+  expect(target()).toMatchObject({ src: RADIO.id, level: 30, source: 2 });
+  await press('Bitti');
+  expect(mockNative.setVolumeTarget).toHaveBeenLastCalledWith(JSON.stringify({ src: 'pc:main', level: 40 }));
+});
+
+test('it closes when the PC cannot be controlled any more, and with back', async () => {
+  await adjust();
+  await connect({ link: 'GRACE' });
+  await connect({});
+  expect(target()).toBeNull();
+  await act(() => openQuick());
+  await back();
+  expect(target()).toBeNull();
 });
 
 // --- apps between the PC and the phone ---

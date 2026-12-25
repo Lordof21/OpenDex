@@ -1,4 +1,5 @@
 import Keyboard from 'lucide-react-native/icons/keyboard';
+import Sliders from 'lucide-react-native/icons/sliders-horizontal';
 import ArrowDown from 'lucide-react-native/icons/chevron-down';
 import ArrowLeft from 'lucide-react-native/icons/chevron-left';
 import ArrowRight from 'lucide-react-native/icons/chevron-right';
@@ -22,9 +23,12 @@ const DRIFT_MS = 60_000;
 type PadButton = { id: string; name: Key; icon: Icon };
 type Area = { id: string; x: number; y: number; w: number; h: number };
 
-const BUTTONS: readonly PadButton[] = [{ id: 'keyboard', name: 'pad.keyboard', icon: Keyboard }];
+/** From the corner upwards. */
+const BUTTONS: readonly PadButton[] = [
+  { id: 'keyboard', name: 'pad.keyboard', icon: Keyboard }, { id: 'adjust', name: 'pad.adjust', icon: Sliders },
+];
 
-const TIPS: Record<PadTip, Key> = { move: 'tip.move', scroll: 'tip.scroll', keyboard: 'tip.keyboard' };
+const TIPS: Record<PadTip, Key> = { move: 'tip.move', scroll: 'tip.scroll', keyboard: 'tip.keyboard', adjust: 'tip.adjust' };
 
 const SCROLLS: readonly { key: KeyName; name: Key; icon: Icon }[] = [
   { key: 'pageup', name: 'pad.scroll_up', icon: ArrowUp }, { key: 'pagedown', name: 'pad.scroll_down', icon: ArrowDown },
@@ -45,7 +49,10 @@ export function useButtonAreas({ mirrored, reserved }: { mirrored: boolean; rese
     const lowest = height - Math.max(bottom, size.space[2]) - size.space[1] - reserved - BUTTON + dy;
     const areas: Area[] = BUTTONS.map(({ id }, index) => (
       { id, x, y: lowest - index * (BUTTON + size.space[2]), w: BUTTON, h: BUTTON }));
-    return { areas, text: JSON.stringify(areas) };
+    const { y } = areas.at(-1)!;
+    /** Of the uppermost one, from the bottom: what opens there grows upwards. */
+    const corner = { bottom: height - y - BUTTON, side: size.space[3] };
+    return { areas, corner, text: JSON.stringify(areas) };
   }, [mirrored, reserved, width, height, bottom, dx, dy]);
 }
 
@@ -64,17 +71,19 @@ type Props = {
   areas: readonly Area[];
   /** A screen reader takes the fingers, so what the pad would feel has to be real buttons. */
   isSpoken: boolean;
+  /** Quick adjust is open: its pill stands where its button was, and its readout where the tips are. */
+  isAdjusting: boolean;
   onButton: (id: string) => void;
 };
 
 /** The few things that lie on the pad. */
-export function PadChrome({ areas, isSpoken, onButton }: Props) {
+export function PadChrome({ areas, isSpoken, isAdjusting, onButton }: Props) {
   return (
     <>
-      <TipLine />
+      {!isAdjusting && <TipLine />}
       {BUTTONS.map(({ id, name, icon }, index) => {
         const area = areas[index];
-        return area && <Round key={id} name={name} icon={icon} x={area.x} y={area.y}
+        return area && !(isAdjusting && id === 'adjust') && <Round key={id} name={name} icon={icon} x={area.x} y={area.y}
           onPress={isSpoken ? () => onButton(id) : undefined} />;
       })}
       {isSpoken && (

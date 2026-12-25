@@ -10,6 +10,8 @@ type Kind = 'primary' | 'secondary' | 'outline' | 'ghost' | 'destructive';
 
 type Props = {
   label: string;
+  /** For a screen reader, where the label is only a sign. */
+  says?: string;
   onPress: () => void;
   /** At most one `primary` on a screen. */
   kind?: Kind;
@@ -32,12 +34,12 @@ const look = (kind: Kind, theme: Palette) => {
 };
 
 /** While it is busy it cannot be pressed, and it keeps its width: the words only become invisible. */
-export function Button({ label, onPress, kind = 'secondary', small, icon: Sign, busy = false, disabled = false, onPad }: Props) {
+export function Button({ label, says = label, onPress, kind = 'secondary', small, icon: Sign, busy = false, disabled = false, onPad }: Props) {
   const { fill, words, line } = look(kind, useTheme(onPad));
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={says}
       accessibilityState={{ busy, disabled: busy || disabled }}
       disabled={busy || disabled}
       hitSlop={small ? (size.row - SMALL) / 2 : 0}
@@ -47,7 +49,7 @@ export function Button({ label, onPress, kind = 'secondary', small, icon: Sign, 
     >
       <View style={[styles.words, busy && styles.hidden]}>
         {Sign && <Sign size={18} color={words} />}
-        <Txt role="second" onPad={onPad} style={[styles.label, { color: words }]}>{label}</Txt>
+        {label !== '' && <Txt role="second" onPad={onPad} style={[styles.label, { color: words }]}>{label}</Txt>}
       </View>
       {busy && <ActivityIndicator style={StyleSheet.absoluteFill} color={words} />}
     </Pressable>

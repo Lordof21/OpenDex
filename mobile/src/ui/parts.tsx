@@ -14,15 +14,17 @@ type RowProps = {
   /** At the end of the row, or below it when the letters are large. */
   children?: ReactNode;
   onPress?: () => void;
+  /** In a list of which one is in use. */
+  isChosen?: boolean;
 };
 
-export function Row({ title, under, icon: Sign, lead, children, onPress }: RowProps) {
+export function Row({ title, under, icon: Sign, lead, children, onPress, isChosen }: RowProps) {
   const theme = useTheme();
   const words = (
     <>
       {lead ?? (Sign && <Sign size={20} color={theme.muted} />)}
       <View style={styles.text}>
-        <Txt>{title}</Txt>
+        <Txt style={isChosen && styles.chosen}>{title}</Txt>
         {under && <Txt role="second" tone="muted">{under}</Txt>}
       </View>
     </>
@@ -30,7 +32,8 @@ export function Row({ title, under, icon: Sign, lead, children, onPress }: RowPr
   return (
     <View style={styles.row}>
       {onPress ? (
-        <Pressable accessibilityRole="button" onPress={onPress}
+        <Pressable accessibilityRole={isChosen === undefined ? 'button' : 'radio'} onPress={onPress}
+          accessibilityState={isChosen === undefined ? undefined : { checked: isChosen }}
           style={({ pressed }) => [styles.press, { opacity: pressed ? 0.6 : 1 }]}>
           {words}
         </Pressable>
@@ -211,6 +214,7 @@ const styles = StyleSheet.create({
     gap: size.space[2],
   },
   text: { flexShrink: 1 },
+  chosen: { fontWeight: '700' },
   heading: { marginTop: size.space[2] },
   card: { borderRadius: size.card, padding: size.space[3], gap: size.space[1] },
   words: { flexDirection: 'row', justifyContent: 'space-between' },

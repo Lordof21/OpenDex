@@ -4,6 +4,26 @@ type PadButton = Readonly<{ id: string }>;
 type PadGesture = Readonly<{ name: string }>;
 type PadNotice = Readonly<{ code: string }>;
 type PadAccess = Readonly<{ on: boolean }>;
+/** Quick adjust, see QuickAdjustMath.java. Lengths in millimetres from the top. */
+export type Adjusted = Readonly<{
+  /** `start`, `move`, `cancel_in`, `cancel_out`, `source`, `refused`, and at the end `end` or `nothing`. */
+  phase: string;
+  /** `volume`, `video` or `arrows`. */
+  kind: string;
+  /** Percent, milliseconds of the video or steps. */
+  value: CodegenTypes.Double;
+  delta: CodegenTypes.Double;
+  /** 0 fine, 1 normal, 2 coarse. */
+  tier: CodegenTypes.Int32;
+  /** -1 or 1 while a finger that rests at this border winds on. */
+  edge: CodegenTypes.Int32;
+  /** Where the readout is: 0 full, 1 one line, 2 one line on a phone that lies on its side, 3 low. */
+  placement: CodegenTypes.Int32;
+  /** The middle of the way out, -1 without one. */
+  out: CodegenTypes.Double;
+  /** Its place in the list. */
+  source: CodegenTypes.Int32;
+}>;
 
 export interface NativeProps extends ViewProps {
   enabled?: CodegenTypes.WithDefault<boolean, false>;
@@ -19,11 +39,14 @@ export interface NativeProps extends ViewProps {
   threeTap?: CodegenTypes.WithDefault<'middle' | 'none' | 'search', 'middle'>;
   /** JSON list of `{id, x, y, w, h}` in dp: the areas where a still finger is a button. */
   buttons?: string;
+  /** JSON of what two fingers adjust, empty while quick adjust is closed. QuickAdjust.java reads it. */
+  adjust?: string;
 
   onPadButton?: CodegenTypes.DirectEventHandler<PadButton>;
   onPadGesture?: CodegenTypes.DirectEventHandler<PadGesture>;
   onPadNotice?: CodegenTypes.DirectEventHandler<PadNotice>;
   onPadAccess?: CodegenTypes.DirectEventHandler<PadAccess>;
+  onAdjust?: CodegenTypes.DirectEventHandler<Adjusted>;
 }
 
 export default codegenNativeComponent<NativeProps>('OpenDexPad') as HostComponent<NativeProps>;

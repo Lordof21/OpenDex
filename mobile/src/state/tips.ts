@@ -2,7 +2,7 @@ import Storage from 'expo-sqlite/kv-store';
 import { create } from 'zustand';
 
 /** On the pad, in the order in which they are shown, one at a time. Each ends when the user does what it says. */
-const ORDER = ['move', 'scroll', 'keyboard'] as const;
+const ORDER = ['move', 'scroll', 'keyboard', 'adjust'] as const;
 export type PadTip = (typeof ORDER)[number];
 
 /** And one for a screen that comes later. */

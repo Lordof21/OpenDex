@@ -1,4 +1,4 @@
-import type { LinkInfo, PcState } from '../src/protocol';
+import type { LinkInfo, PcState, Source } from '../src/protocol';
 
 type Listener = (json: string) => void;
 
@@ -41,7 +41,11 @@ jest.mock('../src/native/NativeOpenDex', () => {
 import { send, snapshot, startBridge } from '../src/bridge';
 import { hasNews, hydrateFiles, lookedAtFiles, useFiles, type Sent } from '../src/state/files';
 import { applyLink, canControl, useLink } from '../src/state/link';
-import { useMedia, volumeSource } from '../src/state/media';
+import { clock, signed } from '../src/lib/format';
+import {
+  adjusted, applySources, chosen, closeQuick, hold, listOf, livePosition, openQuick, pick, setQuick, shownKind, takeBack,
+  useMedia, volumeSource,
+} from '../src/state/media';
 import { usePcStore } from '../src/state/pc';
 import { hydrateSettings, setSetting, START, useSettings } from '../src/state/settings';
 import { hydrateTab, onPadUrl, setTab, shownTab, useTab } from '../src/state/tab';
@@ -259,6 +263,8 @@ describe('tips and counts', () => {
     expect(now()).toBe('keyboard');
     hydrateTips();
     expect(now()).toBe('keyboard');
+    noteGesture('keyboard');
+    expect(now()).toBe('adjust');
     endTips();
     expect(now()).toBeNull();
   });
@@ -340,4 +346,108 @@ test('what makes a sound is kept, and a key counts before the PC has said so', (
   hear({ t: 'sources', items: [], volume: null, video: null });
   expect(volumeSource(useMedia.getState())).toBeNull();
   stop();
+});
+
+describe('quick adjust', () => {
+  const video = (more: object = {}) =>
+    ({ pos: 10_000, len: 60_000, at: 0, now: 0, seekable: true, arrows: false, live: false, ...more });
+  const source = (id: string, more: Partial<Source> = {}): Source =>
+    ({ id, side: 'pc', name: id, level: 50, copy: false, playing: false, video: null, order: 0, ...more });
+  const say = (items: Source[], wound: string | null = null) => applySources({ items, volume: 'pc:main', video: wound });
+  const ids = (kind: 'volume' | 'video') => listOf(kind)(useMedia.getState()).map(({ id }) => id);
+  const state = () => useMedia.getState();
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    mockStored.clear();
+    closeQuick();
+  });
+  afterEach(() => jest.useRealTimers());
+
+  test('volumes: the whole, who plays, the others; an app that is heard on the phone has none', () => {
+    say([
+      source('quiet'), source('loud', { playing: true }), source('phone:app:x', { level: null, playing: true }),
+      source('phone:media', { level: null }), source('pc:main'),
+    ]);
+    expect(ids('volume')).toEqual(['pc:main', 'phone:media', 'loud', 'quiet']);
+  });
+
+  test('videos: who plays, then who rests, the last one first', () => {
+    say([
+      source('a', { video: video(), order: 1 }), source('b', { video: video(), order: 3 }), source('c'),
+      source('d', { video: video(), order: 2, playing: true }), source('e', { video: video(), order: 4, playing: true }),
+    ]);
+    expect(ids('video')).toEqual(['e', 'd', 'b', 'a']);
+  });
+
+  test('while it is open whoever begins comes last and is not chosen', () => {
+    say([source('pc:main'), source('a', { video: video(), playing: true, order: 1 })], 'a');
+    openQuick();
+    setQuick('video');
+    say([source('pc:main'), source('b', { video: video(), playing: true, order: 2 }), source('a', { video: video(), order: 1 })], 'b');
+    expect(ids('video')).toEqual(['a', 'b']);
+    expect(chosen('video')(state())?.id).toBe('a');
+    closeQuick();
+    expect(chosen('video')(state())?.id).toBe('b');
+  });
+
+  test('a source that has gone gives way to what the PC means, and the last video to the volume', () => {
+    say([source('pc:main'), source('a', { video: video() })], 'a');
+    openQuick();
+    setQuick('video');
+    pick('volume', 'a');
+    say([source('pc:main')]);
+    expect(volumeSource(state())?.id).toBe('pc:main');
+    expect(shownKind(state())).toBe('volume');
+  });
+
+  test('it opens with what was turned last time', () => {
+    say([source('a', { video: video() })], 'a');
+    setQuick('video');
+    closeQuick();
+    openQuick();
+    expect(shownKind(state())).toBe('video');
+  });
+
+  test('under the fingers nothing changes, and the last word counts when they lift', () => {
+    say([source('pc:main', { level: 40 })]);
+    hold(true);
+    say([source('pc:main', { level: 10 })]);
+    say([source('pc:main', { level: 20 })]);
+    expect(volumeSource(state())?.level).toBe(40);
+    hold(false);
+    expect(volumeSource(state())?.level).toBe(20);
+    adjusted('volume', 'pc:main', 61.6);
+    expect(volumeSource(state())?.level).toBe(62);
+  });
+
+  test('a place goes on by itself, without comparing two clocks', () => {
+    say([source('a', { playing: true, video: video({ at: 5_000_000, now: 5_002_000 }) })], 'a');
+    const item = () => chosen('video')(state())!;
+    expect(livePosition(item())).toBe(12_000);
+    jest.advanceTimersByTime(3_000);
+    expect(livePosition(item())).toBeCloseTo(15_000, 0);
+    jest.advanceTimersByTime(90_000);
+    expect(livePosition(item())).toBe(60_000);
+    say([source('a', { video: video({ at: 0, now: 9_000 }) })], 'a');
+    expect(livePosition(item())).toBe(10_000);
+  });
+
+  test('a new place counts until the PC says otherwise', () => {
+    say([source('a', { video: video() })], 'a');
+    const now = () => livePosition(chosen('video')(state())!);
+    adjusted('video', 'a', 30_000);
+    expect(now()).toBe(30_000);
+    takeBack();
+    expect(now()).toBe(10_000);
+    adjusted('video', 'a', 30_000);
+    say([source('a', { video: video({ pos: 31_000 }) })], 'a');
+    takeBack();
+    expect(now()).toBe(31_000);
+  });
+});
+
+test('times are short, and an amount says which way', () => {
+  expect([0, 9_999, 2_530_000, 3_723_000, -5].map(clock)).toEqual(['0:00', '0:09', '42:10', '1:02:03', '0:00']);
+  expect([84_000, -40_900, 999, -999].map(signed)).toEqual(['+1:24', '-0:40', '0:00', '0:00']);
 });

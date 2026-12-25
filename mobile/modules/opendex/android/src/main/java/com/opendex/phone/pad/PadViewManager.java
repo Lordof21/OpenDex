@@ -100,4 +100,9 @@ public final class PadViewManager extends SimpleViewManager<PadView> implements 
     public void setButtons(PadView view, @Nullable String value) {
         view.input.settings.buttons = value == null ? "" : value;
     }
+
+    @Override
+    public void setAdjust(PadView view, @Nullable String value) {
+        view.input.settings.adjust = value == null ? "" : value;
+    }
 }

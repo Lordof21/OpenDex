@@ -11,10 +11,13 @@ import android.view.accessibility.AccessibilityManager;
 import android.view.accessibility.AccessibilityManager.TouchExplorationStateChangeListener;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction;
+import com.facebook.react.bridge.Arguments;
+import com.facebook.react.bridge.WritableMap;
 import com.facebook.react.uimanager.events.NativeGestureUtil;
 import com.opendex.phone.link.Wire;
 import com.opendex.phone.system.ViewEvents;
 import java.util.List;
+import java.util.Locale;
 import org.json.JSONArray;
 
 /** The touch surface. It draws nothing: its background is React Native's. */
@@ -70,6 +73,21 @@ public final class PadView extends View implements PadInput.Screen {
     @Override
     public void padNotice(String code) {
         ViewEvents.emit(this, "topPadNotice", "code", code);
+    }
+
+    @Override
+    public void padAdjust(String phase, QuickAdjustMath now) {
+        WritableMap data = Arguments.createMap();
+        data.putString("phase", phase);
+        data.putString("kind", now.kind().name().toLowerCase(Locale.ROOT));
+        data.putDouble("value", now.value);
+        data.putDouble("delta", now.delta);
+        data.putInt("tier", now.stage);
+        data.putInt("edge", now.edge);
+        data.putInt("placement", now.placement);
+        data.putDouble("out", now.out);
+        data.putInt("source", now.source);
+        ViewEvents.emit(this, "topAdjust", data);
     }
 
     @Override

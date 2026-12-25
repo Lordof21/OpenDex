@@ -2,7 +2,7 @@ import Check from 'lucide-react-native/icons/check';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { t } from '../i18n';
-import { BAR_GESTURES, PAD_GESTURES, type Gesture } from '../lib/gestures';
+import { BAR_GESTURES, PAD_GESTURES, QUICK_GESTURES, type Gesture } from '../lib/gestures';
 import { timesOf } from '../state/tips';
 import { size, useTheme } from '../theme';
 import { FingerDemo } from '../ui/FingerDemo';
@@ -15,6 +15,8 @@ export function GesturesSheet({ open, onClose }: { open: boolean; onClose: () =>
   return (
     <Sheet open={open} onClose={onClose} title={t('sheet.gestures')}>
       {PAD_GESTURES.map((gesture) => <GestureRow key={gesture.name} gesture={gesture} />)}
+      <Heading>{t('pad.adjust')}</Heading>
+      {QUICK_GESTURES.map((gesture) => <GestureRow key={gesture.name} gesture={gesture} />)}
       <Heading>{t('gestures.bar')}</Heading>
       {BAR_GESTURES.map((gesture) => <GestureRow key={gesture.name} gesture={gesture} />)}
     </Sheet>

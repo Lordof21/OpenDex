@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { setMode } from '../bridge';
 import { KeyboardPanel, useKeyboard } from '../components/KeyboardPanel';
 import { PadChrome, useButtonAreas } from '../components/PadChrome';
+import { QuickAdjust, useQuickAdjust } from '../components/QuickAdjust';
 import PadView from '../native/PadViewNativeComponent';
+import { reasonOf } from '../protocol';
 import { canControl, useLink } from '../state/link';
 import { usePadProps } from '../state/settings';
 import { currentTip, noteGesture, noteShortcut, useTips } from '../state/tips';
@@ -13,6 +16,8 @@ import { colors } from '../theme';
 const TrialBar = __DEV__
   ? (require('../trial/TrialBar') as typeof import('../trial/TrialBar')).TrialBar
   : () => null;
+
+const AnimatedPad = Animated.createAnimatedComponent(PadView);
 
 export type ScreenProps = {
   /** The other screens stay in memory and do nothing. */
@@ -28,34 +33,47 @@ export function PadScreen({ isActive, isCovered, reserved }: ScreenProps) {
   const enabled = useLink(canControl) && isActive;
   const pad = usePadProps();
   const keyboard = useKeyboard(isActive);
-  const { areas, text } = useButtonAreas({ mirrored: pad.sideStrip === 'left', reserved });
+  const mirrored = pad.sideStrip === 'left';
+  const { areas, corner, text } = useButtonAreas({ mirrored, reserved });
   const [isSpoken, setSpoken] = useState(false);
+  const quick = useQuickAdjust({ isUsable: enabled && !keyboard.panel.open, isSpoken });
+  const isAdjusting = quick.kind !== null;
   const hasTip = useTips((tips) => currentTip(tips) !== null);
   // The phone's keyboard is another window, so nobody would hear of the fingers there.
-  useIdle(enabled && !isCovered && !isSpoken && !hasTip && !keyboard.panel.open);
+  useIdle(enabled && !isCovered && !isSpoken && !hasTip && !keyboard.panel.open && !isAdjusting);
 
   const onGesture = (name: string) => {
     noteGesture(name);
     keyboard.noteGesture(name);
+    quick.noteGesture(name);
   };
   const onButton = (id: string) => {
-    if (id !== 'keyboard') return;
-    noteGesture('keyboard');
-    keyboard.show();
+    noteGesture(id);
+    if (id === 'keyboard') keyboard.show();
+    else quick.open();
+  };
+  const onNotice = (code: string) => {
+    if (code === 'gesture_taken') noteShortcut();
+    else quick.refuse(reasonOf({ code }));
   };
   return (
     <View style={styles.screen}>
-      <PadView
+      <AnimatedPad
         {...pad}
         enabled={enabled}
         buttons={text}
+        adjust={quick.adjust}
+        onAdjust={quick.onAdjust}
         onPadButton={(event) => onButton(event.nativeEvent.id)}
         onPadGesture={(event) => onGesture(event.nativeEvent.name)}
-        onPadNotice={noteShortcut}
+        onPadNotice={(event) => onNotice(event.nativeEvent.code)}
         onPadAccess={(event) => setSpoken(event.nativeEvent.on)}
         style={StyleSheet.absoluteFill}
       />
-      {enabled && !keyboard.panel.open && <PadChrome areas={areas} isSpoken={isSpoken} onButton={onButton} />}
+      {enabled && !keyboard.panel.open && (
+        <PadChrome areas={areas} isSpoken={isSpoken} isAdjusting={isAdjusting} onButton={onButton} />
+      )}
+      <QuickAdjust quick={quick} corner={corner} mirrored={mirrored} />
       <TrialBar />
       <KeyboardPanel {...keyboard.panel} />
     </View>

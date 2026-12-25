@@ -6,6 +6,7 @@ import android.os.SystemClock;
 import android.util.DisplayMetrics;
 import android.util.Log;
 import android.view.MotionEvent;
+import com.opendex.phone.link.Requests;
 import com.opendex.phone.link.Wire;
 import com.opendex.phone.pad.GestureMachine.Button;
 import com.opendex.phone.pad.GestureMachine.State;
@@ -18,13 +19,16 @@ import org.json.JSONObject;
  * keeps the running totals and tells the PC. Runs on the UI thread only; JavaScript is not on this way. After the
  * first finger has landed, a sample creates no object.
  */
-public final class PadInput implements GestureMachine.Sink {
+public final class PadInput implements GestureMachine.Sink, QuickAdjust.Out {
     /** Where a gesture goes. Neither method may wait. */
     public interface Out {
         /** The way since the gesture began, in thousandths of a millimetre; for a zoom, millionths of its logarithm. */
         void sendMotion(int mode, int gesture, long seq, long time, int x, int y);
 
         void send(JSONObject message);
+
+        /** {@code answer} is called on a thread of the line. */
+        void request(JSONObject message, Requests.Answer answer);
 
         /** While something is held on the PC it must hear from the phone, or it lets go. */
         void holdBeat(boolean on);
@@ -37,6 +41,9 @@ public final class PadInput implements GestureMachine.Sink {
         void padGesture(String name);
 
         void padNotice(String code);
+
+        /** Quick adjust, see {@link QuickAdjust.Out#told}. The numbers are only right during the call. */
+        void padAdjust(String phase, QuickAdjustMath now);
     }
 
     /** The view's properties. A gesture keeps the values that it began with, see {@link #settingsChanged}. */
@@ -54,6 +61,8 @@ public final class PadInput implements GestureMachine.Sink {
         String threeTap = "middle";
         /** JSON list of {@code {id, x, y, w, h}} in dp. */
         String buttons = "";
+        /** What two fingers adjust, see {@link QuickAdjust#setTarget}. */
+        String adjust = "";
     }
 
     private static final String TAG = "OpenDeXPad";
@@ -73,6 +82,7 @@ public final class PadInput implements GestureMachine.Sink {
     private final Screen screen;
     private final Haptics haptics;
     private final GestureMachine machine = new GestureMachine(this);
+    private final QuickAdjust quick = new QuickAdjust(this, this::haptic);
     private final Ballistics ballistics = new Ballistics();
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable tick = this::tick;
@@ -84,6 +94,7 @@ public final class PadInput implements GestureMachine.Sink {
     private int width;
     private int height;
     private Button[] buttons = {};
+    private String target = "";                // of `quick`
     private boolean stale = true;              // settings or size changed since the last gesture began
 
     // What the running gesture took from the settings
@@ -126,7 +137,17 @@ public final class PadInput implements GestureMachine.Sink {
     public void settingsChanged() {
         stale = true;
         buttons = parseButtons(settings.buttons);
+        if (!target.equals(settings.adjust)) aim();
         if (!settings.enabled) cancel();
+    }
+
+    private void aim() {
+        target = settings.adjust;
+        try {
+            quick.setTarget(target, SystemClock.uptimeMillis(), pixelsPerDp * mmPerPixelY);
+        } catch (JSONException broken) {
+            Log.w(TAG, "what to adjust is not readable, the old one stays");
+        }
     }
 
     public void resized(int width, int height) {
@@ -179,8 +200,10 @@ public final class PadInput implements GestureMachine.Sink {
         ballistics.reset();
         if (!stale || machine.state() != State.IDLE) return;
         stale = false;
-        machine.configure(new GestureMachine.Config(width * mmPerPixelX, height * mmPerPixelY, buttons,
-            settings.sideStrip, settings.threeTap, settings.tapDrag, settings.dragLock));
+        double wide = width * mmPerPixelX;
+        double high = height * mmPerPixelY;
+        machine.configure(new GestureMachine.Config(wide, high, buttons, settings.sideStrip, settings.threeTap,
+            settings.tapDrag, settings.dragLock, quick.forGesture(wide, high)));
         ballistics.pointerSpeed = settings.pointerSpeed;
         ballistics.linear = settings.linear;
         pointerMode = settings.gameMode ? RAW : POINTER;
@@ -233,7 +256,7 @@ public final class PadInput implements GestureMachine.Sink {
             out.sendMotion(mode, gesture, seq++, sampled, (int) Math.round(totalX), (int) Math.round(totalY));
         }
         long next = machine.nextDeadline();
-        if (next != -1 && machine.state() != State.DRAG) next += LATE_MS;
+        if (next != -1 && machine.state() != State.DRAG && machine.state() != State.ADJUST) next += LATE_MS;
         if (next == ticksAt) return;
         if (ticksAt != -1) handler.removeCallbacks(tick);
         if (next != -1) handler.postAtTime(tick, next);
@@ -370,6 +393,25 @@ public final class PadInput implements GestureMachine.Sink {
     @Override
     public void gesture(String name) {
         screen.padGesture(name);
+    }
+
+    // --- quick adjust ---
+
+    @Override
+    public void send(JSONObject message) {
+        out.send(message);
+    }
+
+    @Override
+    public void ask(JSONObject message) {
+        out.request(message, result -> {
+            if (!result.optBoolean("ok")) handler.post(() -> screen.padNotice(result.optString("code", "timeout")));
+        });
+    }
+
+    @Override
+    public void told(String phase, QuickAdjustMath now) {
+        screen.padAdjust(phase, now);
     }
 
     // --- buttons ---
