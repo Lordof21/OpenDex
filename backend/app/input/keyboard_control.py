@@ -9,8 +9,8 @@ Two paths, chosen per character by :func:`classify_char`:
     focused app or the IME *read* the clipboard; a shell-context reader silently
     gets an empty string, so a "backup" would overwrite the user's clipboard with
     nothing (worse than doing nothing). Writing still works; only reading is
-    restricted. Faz 2 removes clipboard use entirely via the helper
-    IME's commitText().
+    restricted. :class:`SpecialTyper` needs no clipboard, but it needs OpenDeX's
+    phone app.
 
 Shortcut layering: window-manager shortcuts (Alt+Tab, Ctrl+W) NEVER
 reach this module — the frontend's windowStore consumes them. Only in-app
@@ -21,8 +21,15 @@ from __future__ import annotations
 import asyncio
 import logging
 import struct
+from collections.abc import Awaitable, Callable
 from enum import IntEnum
-from typing import Literal, Protocol
+from itertools import groupby
+from typing import TYPE_CHECKING, Literal, Protocol
+
+from app.events import spawn_background
+
+if TYPE_CHECKING:
+    from app.device.device_daemon_client import DeviceDaemonClient
 
 log = logging.getLogger(__name__)
 
@@ -176,3 +183,112 @@ async def inject_shortcut(
         for mod in reversed(held):
             meta &= ~_MODIFIER_META[mod]
             await inject_keycode(control, _MODIFIER_KEYCODES[mod], KeyAction.UP, meta)
+
+
+class SpecialTyper:
+    """Letters that have no keycode, written straight into the text field by the keyboard of OpenDeX's phone app.
+
+    That keyboard stands in for the user's own one, so it is in use only while such letters come: the first one still goes
+    through the clipboard while the keyboard is being opened, and a minute after the last one it is given back.
+
+    Keycodes and letters reach the phone by two different ways. Whoever sends a key therefore holds :attr:`order`."""
+
+    LONGEST = 100               # the app takes 200 UTF-16 units, and a character may be two
+    IDLE_S = 60.0
+    AGAIN_S = 30.0              # after the phone refused the keyboard
+    SETTLE_S = 0.15             # a paste is still on its way when the clipboard message has been sent
+
+    def __init__(
+        self, daemon: Callable[[], DeviceDaemonClient | None], wanted: Callable[[], Awaitable[bool]], pasting: Callable[[], None],
+    ) -> None:
+        self.order = asyncio.Lock()
+        self.window_id: str | None = None      # where the letters go, while the keyboard is in use
+        self._daemon, self._wanted, self._pasting = daemon, wanted, pasting
+        self._needed = self._open = False      # what is asked of the phone; what it has confirmed
+        self._switching = asyncio.Lock()
+        self._opening: asyncio.Task[None] | None = None
+        self._idle: asyncio.TimerHandle | None = None
+        self._not_before = self._pasted_at = float("-inf")
+
+    async def write(self, control: ControlWriter, text: str, *, window_id: str, package: str) -> None:
+        """Types ``text`` into the app ``package``. The caller holds :attr:`order`."""
+        for special, run in groupby(text, lambda char: classify_char(char) == "special"):
+            part = "".join(run)
+            if special:
+                await self._letters(control, part, window_id, package)
+            else:
+                await inject_text(control, part)
+
+    async def _letters(self, control: ControlWriter, text: str, window_id: str, package: str) -> None:
+        daemon = self._daemon()
+        if daemon is None or not await self._wanted():
+            await self._paste(control, text)
+            return
+        self._keep(window_id)
+        for start in range(0, len(text), self.LONGEST):
+            part = text[start:start + self.LONGEST]
+            if not self._open:
+                self._ask_for_keyboard()
+                await self._paste(control, part)
+                continue
+            await asyncio.sleep(self._pasted_at + self.SETTLE_S - asyncio.get_running_loop().time())
+            answer = await daemon.companion_call("type", {"text": part, "package": package})
+            if answer.get("ok"):
+                continue
+            code = answer.get("code")
+            log.debug("[Keyboard:DIRECT] %d characters not written: %s", len(part), code)
+            if code == "timeout":
+                # They may have arrived all the same. Pasting them too would write them twice.
+                self._let_go()
+                continue
+            if code == "not_active":
+                self._open = False             # the user took their own keyboard back; asked for again with the next letter
+            await self._paste(control, part)
+
+    async def _paste(self, control: ControlWriter, text: str) -> None:
+        self._pasting()
+        for char in text:
+            await inject_special_char(control, char)
+        self._pasted_at = asyncio.get_running_loop().time()
+
+    def _keep(self, window_id: str) -> None:
+        self.window_id = window_id
+        if self._idle is not None:
+            self._idle.cancel()
+        self._idle = asyncio.get_running_loop().call_later(self.IDLE_S, self._let_go)
+
+    def _ask_for_keyboard(self) -> None:
+        self._needed = True
+        if asyncio.get_running_loop().time() >= self._not_before and (self._opening is None or self._opening.done()):
+            self._opening = spawn_background(self._switch(True), "phone-keyboard-on")
+
+    async def _switch(self, on: bool) -> None:
+        async with self._switching:
+            daemon = self._daemon()
+            # Without a daemon there is nothing to give back: it does that itself when this PC is gone.
+            if on is not self._needed or daemon is None:
+                return
+            answer = await daemon.companion_ime(on)
+            if answer.get("ok"):
+                self._open = on and self._needed
+                return
+            log.warning("[Keyboard:DIRECT] the phone's keyboard was not switched %s: %s", "on" if on else "off", answer.get("code"))
+            if on:
+                self._not_before = asyncio.get_running_loop().time() + self.AGAIN_S
+
+    def _let_go(self) -> asyncio.Task[None] | None:
+        if self._idle is not None:
+            self._idle.cancel()
+        was_needed, self._needed, self._open = self._needed, False, False
+        self._idle = self.window_id = None
+        return spawn_background(self._switch(False), "phone-keyboard-off") if was_needed else None
+
+    async def release(self) -> None:
+        """Gives the user's keyboard back: the window is closed, the phone is let go, or nobody types."""
+        task = self._let_go()
+        if task is not None:
+            await task
+
+    async def left_over(self) -> None:
+        """The phone still uses the app's keyboard. Unless letters are being typed now, an earlier run left it there."""
+        await self._switch(False)

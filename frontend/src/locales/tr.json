@@ -3306,6 +3306,8 @@
   "companion.replies_hint": "Telefon uygulaması yalnız cevap verdiğin bildirimi açar, hiçbirini saklamaz",
   "companion.over_lock": "Telefon kilitliyken Pad açılabilsin",
   "companion.over_lock_hint": "Telefonu eline alan herkes, kilidi açmadan bu PC'yi kullanabilir",
+  "companion.typing": "Türkçe harfleri doğrudan yaz",
+  "companion.typing_hint": "ç, ğ, ı, ö, ş ve ü telefonun panosundan geçmez. PC'den yazarken telefonun klavyesi kapanır, son harften 60 saniye sonra geri gelir.",
   "reply.reply": "Yanıtla",
   "reply.write": "Yanıt yaz",
   "reply.write_to": "Yanıt yaz: {{name}}",

@@ -17,6 +17,9 @@
     <string name="opendex_files">Files from the PC</string>
     <string name="opendex_arrived">From the PC</string>
     <string name="opendex_cancel">Cancel</string>
+    <string name="opendex_keyboard">OpenDeX, typing from the PC</string>
+    <string name="opendex_keyboard_on">Typing from OpenDeX</string>
+    <string name="opendex_keyboard_back">Back to my keyboard</string>
     <plurals name="opendex_count">
         <item quantity="one">%1$d file</item>
         <item quantity="other">%1$d files</item>

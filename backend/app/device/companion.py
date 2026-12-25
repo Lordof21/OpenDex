@@ -202,6 +202,15 @@ class Companion:
         if self.supported:
             self._remote.watch(self._remote_status_changed)
 
+    @property
+    def installed(self) -> bool:
+        return bool(self._facts and self._facts["installed"])
+
+    @property
+    def keyboard_in_use(self) -> bool:
+        """At the last look, the phone wrote with the app's keyboard instead of the user's own."""
+        return bool(self._facts and self._facts.get("ime_current"))
+
     async def stop(self) -> None:
         self._follow_remote.cancel()
         if self._job is not None:
@@ -626,7 +635,7 @@ class Companion:
 
     async def file_left(self, serial: str, path: str) -> None:
         """A file that nobody has taken lies in the phone's Download folder. The app says so there; without the app nobody does."""
-        if not (self._facts and self._facts["installed"]):
+        if not self.installed:
             return
         uri = await media_uri(self._adb, serial, path)
         if uri is not None:

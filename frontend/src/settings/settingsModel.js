@@ -269,6 +269,12 @@ export const SETTING_ITEMS = {
     description: t('companion.over_lock_hint'),
     keywords: ['kilit', 'kilitli', 'kilit ekranı', 'touchpad', 'pad', 'lock screen', 'locked'],
   },
+  phoneTyping: {
+    section: 'phone',
+    title: t('companion.typing'),
+    description: t('companion.typing_hint'),
+    keywords: ['türkçe', 'harf', 'klavye', 'yazma', 'pano', 'ğ', 'ş', 'ı', 'keyboard', 'letters', 'typing', 'clipboard'],
+  },
   phoneAutostart: {
     section: 'phone',
     title: t('companion.autostart'),

@@ -131,44 +131,32 @@ async def input_key(body: KeyRequest, ctx: AppContextDep):
     # say something too.
     log.debug("⌨️ [Keyboard:API 📥] win=%s (%s) kind=%s", body.window_id, session.state.package, body.kind)
     try:
-        if body.kind == "keycode":
-            if not body.key:
-                raise HTTPException(status_code=422, detail="key gerekli.")
-            keycode = keyboard_control.keycode_for(body.key)
-            if keycode is None:
-                raise HTTPException(status_code=422, detail="Bu tuş için keycode yok.")
-            await keyboard_control.inject_key_press(control, keycode)
-        elif body.kind == "char":
-            if not body.char:
-                raise HTTPException(status_code=422, detail="char gerekli.")
-            if keyboard_control.classify_char(body.char) == "ascii":
-                keycode = keyboard_control.keycode_for(body.char)
-                assert keycode is not None
-                meta = (
-                    keyboard_control.MetaState.SHIFT_ON
-                    if body.char.isalpha() and body.char.isupper()
-                    else keyboard_control.MetaState.NONE
-                )
-                await keyboard_control.inject_key_press(control, keycode, meta)
-            else:
-                ctx.clipboard.typed()
-                await keyboard_control.inject_special_char(control, body.char)
-        elif body.kind == "text":
-            if body.text is None:
-                raise HTTPException(status_code=422, detail="text gerekli.")
-            if any(keyboard_control.classify_char(c) == "special" for c in body.text):
-                ctx.clipboard.typed()
-            await keyboard_control.inject_text(control, body.text)
-        elif body.kind == "shortcut":
-            if not body.key:
-                raise HTTPException(status_code=422, detail="key gerekli.")
-            modifiers, key = [m.lower() for m in body.modifiers], body.key.lower()
-            if modifiers == ["ctrl"] and key == "v":
-                await ctx.clipboard.paste(control)
-            else:
-                if "ctrl" in modifiers and key in ("c", "x"):
-                    ctx.clipboard.copying()
-                await keyboard_control.inject_shortcut(control, body.modifiers, body.key)
+        async with ctx.typer.order:
+            if body.kind == "keycode":
+                if not body.key:
+                    raise HTTPException(status_code=422, detail="key gerekli.")
+                keycode = keyboard_control.keycode_for(body.key)
+                if keycode is None:
+                    raise HTTPException(status_code=422, detail="Bu tuş için keycode yok.")
+                await keyboard_control.inject_key_press(control, keycode)
+            elif body.kind == "char":
+                if not body.char:
+                    raise HTTPException(status_code=422, detail="char gerekli.")
+                await ctx.typer.write(control, body.char, window_id=body.window_id, package=pkg)
+            elif body.kind == "text":
+                if body.text is None:
+                    raise HTTPException(status_code=422, detail="text gerekli.")
+                await ctx.typer.write(control, body.text, window_id=body.window_id, package=pkg)
+            elif body.kind == "shortcut":
+                if not body.key:
+                    raise HTTPException(status_code=422, detail="key gerekli.")
+                modifiers, key = [m.lower() for m in body.modifiers], body.key.lower()
+                if modifiers == ["ctrl"] and key == "v":
+                    await ctx.clipboard.paste(control)
+                else:
+                    if "ctrl" in modifiers and key in ("c", "x"):
+                        ctx.clipboard.copying()
+                    await keyboard_control.inject_shortcut(control, body.modifiers, body.key)
         log.debug("✅ [Keyboard:SUCCESS] Key injected successfully into %s", session.state.package)
     except Exception as exc:
         log.error("❌ [Keyboard:FAILED] Injection error for %s: %s", session.state.package, type(exc).__name__)

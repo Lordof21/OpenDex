@@ -16,6 +16,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import com.opendex.phone.files.Arrivals;
 import com.opendex.phone.files.FileSender;
+import com.opendex.phone.keys.OpenDexKeyboard;
 import com.opendex.phone.link.LinkCore;
 import com.opendex.phone.link.PairStore.Pair;
 import com.opendex.phone.link.Wire;
@@ -37,6 +38,7 @@ public final class ShellDoor extends ContentProvider {
     private static final int SHELL_UID = 2000;
     private static final int LARGEST = 64 * 1024;
     private static final int LONGEST_REPLY = 4_000;
+    private static final int LONGEST_TYPED = 200;
     private static final Pattern HEX_16 = Pattern.compile("[0-9a-f]{16}");
     private static final Pattern HEX_32 = Pattern.compile("[0-9a-f]{32}");
 
@@ -61,6 +63,7 @@ public final class ShellDoor extends ContentProvider {
                 case "setting" -> setting(given);
                 case "arrived" -> arrived(given);
                 case "reply" -> reply(given);
+                case "type" -> type(given);
                 default -> throw new Problem("bad_message");
             };
             answer.put("ok", true);
@@ -134,6 +137,15 @@ public final class ShellDoor extends ContentProvider {
         }
         String code = ReplyListener.reply(
             context(), given.getString("key"), given.optString("chat_id"), given.optString("chat"), text, number);
+        if (code != null) throw new Problem(code);
+        return new JSONObject();
+    }
+
+    /** {@code text, package} in: letters from the PC's keyboard, for the field that the user is in. */
+    private static JSONObject type(JSONObject given) throws JSONException, Problem {
+        String text = given.getString("text");
+        if (text.isEmpty() || text.length() > LONGEST_TYPED) throw new Problem("bad_message");
+        String code = OpenDexKeyboard.type(text, given.getString("package"));
         if (code != null) throw new Problem(code);
         return new JSONObject();
     }

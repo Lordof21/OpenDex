@@ -302,6 +302,7 @@ class SessionMixin:
             return
         log.info("unbinding device: %s (disconnect_adb=%s, reason=%s)", serial, disconnect_adb, reason)
         # Handed back while the daemon still runs (it is how the flag is set); on a dead link the next bind restores it.
+        await self._step("typer.release", self.typer.release(), 1.5)
         await self._step("multi_audio_focus.release", self.multi_audio_focus.release(serial), 3.5)
         await self._step("freeform_caption.release", self.freeform_caption.release(serial))
         self.serial = None

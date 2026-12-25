@@ -10,6 +10,7 @@ from app.api.v1.endpoints.input import KeyRequest, input_key
 from app.input.keyboard_control import (
     KeyAction,
     MetaState,
+    SpecialTyper,
     classify_char,
     inject_special_char,
     inject_shortcut,
@@ -112,7 +113,8 @@ async def test_nothing_typed_reaches_the_log(caplog):
     """Passwords are typed through /api/input/key and INFO goes to the log file."""
     session = MagicMock(control=AsyncMock())
     session.state.package = "com.example"
-    ctx = MagicMock(clipboard=AsyncMock(typed=MagicMock(), copying=MagicMock()))
+    clipboard = AsyncMock(typed=MagicMock(), copying=MagicMock())
+    ctx = MagicMock(clipboard=clipboard, typer=SpecialTyper(lambda: None, AsyncMock(), clipboard.typed))
     ctx.window_manager.get_session.return_value = session
     caplog.set_level(logging.DEBUG, logger="app")
     for body in (

@@ -3306,6 +3306,8 @@
   "companion.replies_hint": "The phone app opens only the notification you reply to and keeps none",
   "companion.over_lock": "Open the touchpad on a locked phone",
   "companion.over_lock_hint": "Anyone who picks up the phone can use this PC without unlocking it",
+  "companion.typing": "Type Turkish letters directly",
+  "companion.typing_hint": "ç, ğ, ı, ö, ş and ü no longer pass through the phone's clipboard. While you type on the PC the phone's own keyboard is off, and 60 seconds after the last letter it is back.",
   "reply.reply": "Reply",
   "reply.write": "Write a reply",
   "reply.write_to": "Reply to {{name}}",

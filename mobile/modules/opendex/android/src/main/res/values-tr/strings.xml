@@ -16,6 +16,9 @@
     <string name="opendex_files">PC\'den gelen dosyalar</string>
     <string name="opendex_arrived">PC\'den geldi</string>
     <string name="opendex_cancel">İptal</string>
+    <string name="opendex_keyboard">OpenDeX, PC\'den yazma</string>
+    <string name="opendex_keyboard_on">OpenDeX\'ten yazılıyor</string>
+    <string name="opendex_keyboard_back">Klavyeme dön</string>
     <plurals name="opendex_count">
         <item quantity="one">%1$d dosya</item>
         <item quantity="other">%1$d dosya</item>

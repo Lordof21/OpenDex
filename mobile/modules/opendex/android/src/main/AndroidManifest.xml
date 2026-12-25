@@ -34,6 +34,20 @@
             </intent-filter>
         </service>
 
+        <!-- Writes the letters that a key press cannot carry. The PC's daemon switches it on for the time of typing only. -->
+        <service
+            android:name="com.opendex.phone.keys.OpenDexKeyboard"
+            android:exported="true"
+            android:label="@string/opendex_keyboard"
+            android:permission="android.permission.BIND_INPUT_METHOD">
+            <intent-filter>
+                <action android:name="android.view.InputMethod" />
+            </intent-filter>
+            <meta-data
+                android:name="android.view.im"
+                android:resource="@xml/opendex_keyboard" />
+        </service>
+
         <service
             android:name="com.opendex.phone.system.PadTileService"
             android:exported="true"

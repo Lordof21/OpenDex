@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@color/opendex_card"
+    android:fitsSystemWindows="true"
+    android:gravity="center_vertical"
+    android:orientation="horizontal">
+
+    <TextView
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="16dp"
+        android:layout_weight="1"
+        android:text="@string/opendex_keyboard_on"
+        android:textColor="@color/opendex_muted"
+        android:textSize="15sp" />
+
+    <Button
+        android:id="@+id/opendex_keyboard_back"
+        style="@android:style/Widget.Material.Button.Borderless"
+        android:layout_width="wrap_content"
+        android:layout_height="56dp"
+        android:text="@string/opendex_keyboard_back"
+        android:textAllCaps="false"
+        android:textColor="@color/opendex_text" />
+</LinearLayout>

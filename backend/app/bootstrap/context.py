@@ -30,6 +30,7 @@ from ..device.usb_stability import UsbStabilityGuard
 from ..events import EventBus, spawn_background
 from ..fs.adb_sync import AdbSync
 from ..fs.service import FsService
+from ..input.keyboard_control import SpecialTyper
 from ..schemas import (
     AudioRoute,
     DeviceInfo,
@@ -255,6 +256,13 @@ class AppContext(SessionMixin, TransportMixin):
             return session.state.window_id if session is not None else None
 
         self.clipboard = ClipboardSync(self.clipboard_phone, self.event_bus, _clipboard_mode, window_showing=_window_showing)
+
+        async def _direct_typing() -> bool:
+            return self.companion.installed and (await settings_db.get_project_settings()).phone_direct_typing
+
+        # Letters without a keycode: by the phone app's keyboard when the user chose that, else by the phone's clipboard.
+        self.typer = SpecialTyper(lambda: daemon_registry.live("companion_ime"), _direct_typing, self.clipboard.typed)
+        self.window_manager.subscribe_sessions(self._on_windows_changed)
         # The page a window's app shows, asked only when a menu or a click needs it (windows/page_links.py).
         self.page_links = PageLinkReader(
             lambda: self.daemon_client, devtools_url=lambda package: devtools_page_url(self.adb, self.serial, package))
@@ -419,6 +427,12 @@ class AppContext(SessionMixin, TransportMixin):
     async def _on_daemon_there(self, **_payload) -> None:
         if self.serial:
             await self.companion.check()
+            if self.companion.keyboard_in_use:
+                await self.typer.left_over()
+
+    def _on_windows_changed(self) -> None:
+        if self.typer.window_id is not None and self.window_manager.get_session(self.typer.window_id) is None:
+            spawn_background(self.typer.release(), "phone-keyboard-off")
 
     def device_state_changed(self) -> None:
         """Publishes device_state() once the current burst of changes is over (a cable re-seat is several pushes)."""
@@ -568,6 +582,7 @@ class AppContext(SessionMixin, TransportMixin):
 
         # The phone daemon is left running on purpose: the next start reuses it, and it exits by itself after 5 idle minutes.
         await self._step("window_manager.close_all", self.window_manager.close_all(), 2.5)
+        await self._step("typer.release", self.typer.release(), 1.5)
         await self._step("multi_audio_focus.release", self.multi_audio_focus.release(self.serial), 3.5)
         await self._step("phone_awake.release", self.phone_awake.release(self.serial), 1.5)
         await self._step("freeform_caption.release", self.freeform_caption.release(self.serial), 1.5)

@@ -77,16 +77,19 @@ describe('the app in Settings', () => {
     expect(screen.queryByRole('button', { name: 'Bağlantıyı kes' })).toBeNull();
   });
 
-  it('opens over the lock screen only when that was chosen', async () => {
+  it.each([
+    ['opens over the lock screen', /kilitliyken/, 'phone_over_lock'],
+    ['writes Turkish letters by itself', /Türkçe harfleri/, 'phone_direct_typing'],
+  ])('%s only when that was chosen', async (_what, name, field) => {
     render(<PhoneAppGroup />);
     await tell(EMPTY);
-    expect(screen.queryByRole('button', { name: /kilitliyken/ })).toBeNull();
+    expect(screen.queryByRole('button', { name })).toBeNull();
     await tell(SAME);
-    const row = screen.getByRole('button', { name: /kilitliyken/ });
+    const row = screen.getByRole('button', { name });
     expect(row).toHaveAttribute('aria-pressed', 'false');
     put.mockImplementation(async (_path, body) => body);
-    await press(/kilitliyken/);
-    expect(put).toHaveBeenCalledWith('/api/settings', expect.objectContaining({ phone_over_lock: true }));
+    await press(name);
+    expect(put).toHaveBeenCalledWith('/api/settings', expect.objectContaining({ [field]: true }));
     expect(row).toHaveAttribute('aria-pressed', 'true');
   });
 

@@ -154,6 +154,8 @@ final class Companion {
             Log.warn("Companion", "the door failed: " + broken.getCause().getClass().getSimpleName());
             res = failed("door_error");
         }
+        // One line for each letter would tell when something was typed, and how much of it.
+        if (method.equals("type") && res.optBoolean("ok")) return res;
         Log.info("Companion", method + " (" + input.length() + " fields): " + (res.optBoolean("ok") ? "ok" : res.optString("code")));
         return res;
     }
