@@ -115,6 +115,7 @@ public final class LinkCore implements PadInput.Out {
 
     // Read by any thread
     private volatile boolean connected;
+    private volatile boolean front;
     private volatile String linkJson = "";
     private volatile String stateJson = "null";
 
@@ -158,6 +159,20 @@ public final class LinkCore implements PadInput.Out {
         return connected;
     }
 
+    /** The name of the PC that is there now, or null. */
+    @Nullable
+    public String connectedPc() {
+        try {
+            return connected ? new JSONObject(linkJson).getJSONObject("pc").getString("name") : null;
+        } catch (JSONException between) {   // it is just coming or going
+            return null;
+        }
+    }
+
+    public boolean isInFront() {
+        return front;
+    }
+
     public void addListener(Listener listener) {
         listeners.add(listener);
     }
@@ -166,9 +181,10 @@ public final class LinkCore implements PadInput.Out {
         listeners.remove(listener);
     }
 
-    public void setForeground(boolean front) {
+    public void setForeground(boolean isFront) {
+        front = isFront;
         link.removeCallbacks(leave);
-        if (front) link.post(() -> on(Event.FOREGROUND, null));
+        if (isFront) link.post(() -> on(Event.FOREGROUND, null));
         else link.postDelayed(leave, LEAVE_MS);
     }
 

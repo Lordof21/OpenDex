@@ -1,7 +1,7 @@
 // OpenDeX's own phone app in Settings: whether it is there and fits, what each paired phone may do, and how to get rid of it. The
 // basic page shows its first row only (`only="app"`): a state with one button, not a setting.
 import React, { useEffect, useState } from 'react';
-import { MessageSquareReply, MousePointer2, Power, Smartphone } from 'lucide-react';
+import { LockOpen, MessageSquareReply, MousePointer2, Power, Smartphone } from 'lucide-react';
 import Button from '../ui/Button.jsx';
 import { stateLine } from '../devices/companionModel.js';
 import { useCompanionStore } from '../devices/companionStore.js';
@@ -10,6 +10,7 @@ import { invokeShell } from '../lib/tauriShell.js';
 import { cn } from '../lib/utils.js';
 import { t } from '../i18n/index.js';
 import { Callout, Group, ToggleRow, useSettingsUi } from './controls.jsx';
+import { updateSettings, useLiveSettings } from './liveSettings.js';
 
 export default function PhoneAppGroup({ only }) {
   const status = useCompanionStore((s) => s.status);
@@ -20,6 +21,7 @@ export default function PhoneAppGroup({ only }) {
       <AppRow item="phoneApp" status={status} />
       {status.phones.map((phone, index) => <PhoneRow key={phone.phone} item={index === 0 ? 'phoneControl' : undefined} phone={phone} />)}
       {status.installed && <RepliesRow on={status.reply_access} />}
+      {status.installed && <OverLockRow />}
       {status.phones.length > 0 && <AutostartRow />}
       <QrRow />
       {status.installed && <RemoveRow />}
@@ -69,6 +71,12 @@ function PhoneRow({ item, phone }) {
 
 function RepliesRow({ on }) {
   return <ToggleRow item="phoneReplies" icon={MessageSquareReply} checked={on} onToggle={() => useCompanionStore.getState().allowReplies(!on)} />;
+}
+
+function OverLockRow() {
+  const on = useLiveSettings()?.phone_over_lock === true;
+  const toggle = () => { updateSettings({ phone_over_lock: !on }).catch(() => {}); };    // a failed save takes the switch back
+  return <ToggleRow item="phoneOverLock" icon={LockOpen} checked={on} onToggle={toggle} />;
 }
 
 function AutostartRow() {

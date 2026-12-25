@@ -3301,6 +3301,8 @@
   "companion.access_on_phone": "Telefonda açılan listede OpenDeX'e izin ver, sonra yeniden dene.",
   "companion.replies": "Bildirimlere PC'den cevap ver",
   "companion.replies_hint": "Telefon uygulaması yalnız cevap verdiğin bildirimi açar, hiçbirini saklamaz",
+  "companion.over_lock": "Telefon kilitliyken Pad açılabilsin",
+  "companion.over_lock_hint": "Telefonu eline alan herkes, kilidi açmadan bu PC'yi kullanabilir",
   "reply.reply": "Yanıtla",
   "reply.write": "Yanıt yaz",
   "reply.write_to": "Yanıt yaz: {{name}}",

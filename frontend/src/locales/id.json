@@ -3301,6 +3301,8 @@
   "companion.access_on_phone": "Allow OpenDeX in the list that opened on the phone, then try again.",
   "companion.replies": "Reply to notifications from the PC",
   "companion.replies_hint": "The phone app opens only the notification you reply to and keeps none",
+  "companion.over_lock": "Open the touchpad on a locked phone",
+  "companion.over_lock_hint": "Anyone who picks up the phone can use this PC without unlocking it",
   "reply.reply": "Reply",
   "reply.write": "Write a reply",
   "reply.write_to": "Reply to {{name}}",

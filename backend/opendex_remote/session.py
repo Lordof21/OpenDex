@@ -28,7 +28,7 @@ MOST_MESSAGES, MOST_REQUESTS = 1_000, 200      # in one second
 # They act on the PC, so they pass both gates: the phone's permission and an open lock.
 GATED = frozenset(("press", "end", "swipe", "switcher", "launcher", "key", "text"))
 # These start something that does no harm behind a lock.
-FORBIDDEN = GATED | {"volume", "opendex.start", "update.ask"}
+FORBIDDEN = GATED | {"volume", "power", "opendex.start", "update.ask"}
 
 # What Windows' own touchpads do. The desktops move with the fingers, so the next one is on the right.
 SWIPES = {
@@ -84,6 +84,7 @@ class Session:
         }
         # What has a `rid`, and so gets an answer: it may take a while, and the pointer must not wait.
         self._works: dict[str, Work] = {
+            "power": self._on_power,
             "opendex.start": self._start_opendex,
             "update.ask": self._ask_update,
         }
@@ -254,6 +255,12 @@ class Session:
             self._volumes = message["n"]
             self._remote.sources.set_volume(message["src"], message["level"])
 
+    async def _on_power(self, message: dict[str, Any]) -> None:
+        if message["act"] == "cancel":
+            self._remote.power.cancel()
+        else:
+            self._remote.power.request(message["act"])
+
     async def _start_opendex(self, _message: dict[str, Any]) -> None:
         self._remote.open_opendex()
 
@@ -301,6 +308,10 @@ class Session:
             self._tell_sources()
             pause = min(LOOK_S, lost_at - now) if self._holding else LOOK_S
             await asyncio.sleep(max(pause, 0.001))
+
+    def tell_power(self, act: str, left: int) -> None:
+        if not self._closed:
+            self._channel.tell("power.count", act=act, left=left)
 
     def _tell_sources(self) -> None:
         """Names of programs are for a phone that may control this PC."""

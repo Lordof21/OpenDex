@@ -119,6 +119,7 @@ class Phone:
         self.allows, self.starts = True, 1    # whether adb may give notification access, and at which time that starts the app's part
         self.given = 0
         self.pair_answer = None
+        self.over_lock = None              # what the app was told
         self.on_open = lambda: None
 
     # adb
@@ -170,6 +171,8 @@ class Phone:
             return {"ok": True, "data": {"phone": PHONE, "model": "M", "version": self.app[0]}}
         if method == "unpair":
             self.stored = None
+        if method == "setting":
+            self.over_lock = data["lock_screen"]
         return {"ok": True, "data": self.door if method == "state" else {}}
 
     # the sync service
@@ -635,6 +638,18 @@ async def test_the_line_is_laid_when_the_phone_is_on_a_cable_and_paired(pc, phon
     phone.current = lambda: [DeviceInfo(serial="192.168.1.5:5555", state=DeviceState.DEVICE, android_id="a1")]
     await pc.companion.on_line("a1")
     assert phone.reversed == [], "never for a wireless serial"
+
+
+async def test_the_app_hears_whether_it_may_open_over_the_lock_screen(pc, phone):
+    phone.app = (20, 5, OURS)
+    await pc.companion.tell_over_lock()
+    assert phone.over_lock is None, "an app that is paired with nobody is asked nothing"
+    await pc.run("install")
+    assert phone.over_lock is False
+    settings = await settings_db.get_project_settings()
+    await settings_db.save_project_settings(settings.model_copy(update={"phone_over_lock": True}))
+    await pc.find_again()
+    assert phone.over_lock is True
 
 
 # ---------------------------------------------------------------- answering notifications

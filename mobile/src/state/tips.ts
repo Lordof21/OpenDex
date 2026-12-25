@@ -9,9 +9,11 @@ type Tips = {
   done: readonly Tip[];
   /** A shortcut of the phone took a gesture away: not seen, seen just now, or already dealt with. */
   shortcut: 'unseen' | 'seen' | 'told';
+  /** Whether Android has put its question about the tile. */
+  hasAskedTile: boolean;
 };
 
-const START: Tips = { done: [], shortcut: 'unseen' };
+const START: Tips = { done: [], shortcut: 'unseen', hasAskedTile: false };
 const KEY = 'tips.v1';
 const COUNTS = 'counts.v1';
 
@@ -19,7 +21,7 @@ export const useTips = create<Tips>(() => START);
 
 /** How often what was done, for the marks in the list of gestures and the summary. Never leaves the phone by itself. */
 const counts = new Map<string, number>();
-const began = Date.now();
+let began = 0;
 let hasMoved = false;
 
 function stored(key: string): Record<string, unknown> {
@@ -31,10 +33,11 @@ function stored(key: string): Record<string, unknown> {
 }
 
 export function hydrateTips(): void {
-  const { done, shortcut } = stored(KEY);
+  const { done, shortcut, hasAskedTile } = stored(KEY);
   useTips.setState({
     done: ORDER.filter((tip) => Array.isArray(done) && done.includes(tip)),
     shortcut: shortcut === 'told' ? 'told' : 'unseen',
+    hasAskedTile: hasAskedTile === true,
   });
   counts.clear();
   for (const [name, times] of Object.entries(stored(COUNTS))) {
@@ -45,6 +48,20 @@ export function hydrateTips(): void {
 function change(next: Partial<Tips>): void {
   useTips.setState(next);
   Storage.setItemSync(KEY, JSON.stringify(useTips.getState()));
+}
+
+/** The app has come to the front. From here on the time to the first movement runs. */
+export function noteOpened(): void {
+  count('opened');
+  began = Date.now();
+  hasMoved = false;
+}
+
+/** Once, and not before the second opening: who comes back may like a shorter way. */
+export function askTileOnce(ask: () => void): void {
+  if (useTips.getState().hasAskedTile || timesOf('opened') < 2) return;
+  change({ hasAskedTile: true });
+  ask();
 }
 
 /** Every finished gesture of the pad comes by, so it costs next to nothing: the counts are written when the app rests. */

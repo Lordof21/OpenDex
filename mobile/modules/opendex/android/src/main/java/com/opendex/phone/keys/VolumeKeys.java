@@ -1,16 +1,11 @@
 package com.opendex.phone.keys;
 
-import android.app.Activity;
 import android.content.Context;
 import android.media.AudioManager;
 import android.os.SystemClock;
 import android.view.KeyEvent;
-import android.view.Window;
-import androidx.annotation.Nullable;
 import com.opendex.phone.link.LinkCore;
 import com.opendex.phone.link.Wire;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Proxy;
 import java.util.function.Consumer;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -29,9 +24,6 @@ public final class VolumeKeys {
     private final LinkCore link;
     private final AudioManager audio;
     private final Consumer<String> changed;
-    @Nullable private Window window;
-    @Nullable private Window.Callback before;
-    @Nullable private Window.Callback ours;
 
     private String source = "";
     private int level;
@@ -43,37 +35,6 @@ public final class VolumeKeys {
         this.changed = changed;
         audio = context.getSystemService(AudioManager.class);
     }
-
-    // --- the window ---
-
-    /** Looks at the keys of this activity's window before the activity does. Everything else goes on as before. */
-    public void attach(@Nullable Activity activity) {
-        if (activity == null || window == activity.getWindow()) return;
-        detach();
-        Window found = activity.getWindow();
-        Window.Callback next = found.getCallback();
-        window = found;
-        before = next;
-        ours = (Window.Callback) Proxy.newProxyInstance(
-            Window.Callback.class.getClassLoader(), new Class<?>[] {Window.Callback.class}, (proxy, method, args) -> {
-                if (method.getName().equals("dispatchKeyEvent") && onKey((KeyEvent) args[0])) return true;
-                try {
-                    return method.invoke(next, args);
-                } catch (InvocationTargetException inside) {
-                    throw inside.getCause();
-                }
-            });
-        found.setCallback(ours);
-    }
-
-    public void detach() {
-        // Someone may have wrapped it once more. Then our wrapper stays and passes everything on.
-        if (window != null && window.getCallback() == ours) window.setCallback(before);
-        window = null;
-        before = ours = null;
-    }
-
-    // --- what they turn ---
 
     /** {@code {src, level}}, or an empty text for none. */
     public void setTarget(String json) throws JSONException {
@@ -88,7 +49,8 @@ public final class VolumeKeys {
         if (!isOurs) level = target.getInt("level");
     }
 
-    private boolean onKey(KeyEvent event) {
+    /** Whether the key is ours; otherwise the phone does with it what it always does. */
+    public boolean onKey(KeyEvent event) {
         int way = switch (event.getKeyCode()) {
             case KeyEvent.KEYCODE_VOLUME_UP -> STEP;
             case KeyEvent.KEYCODE_VOLUME_DOWN -> -STEP;

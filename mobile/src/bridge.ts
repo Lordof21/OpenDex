@@ -1,9 +1,10 @@
 import NativeOpenDex from './native/NativeOpenDex';
 import { parseLink, parseMessage, type LinkInfo, type Outgoing, type Request } from './protocol';
-import { applyCaret, applyLink, applyState } from './state/link';
+import { applyCaret, applyLink, applyPower, applyState } from './state/link';
 import { applyKey, applySources } from './state/media';
 import { applyDigits } from './state/pairing';
 import { useSettings } from './state/settings';
+import { applyLock } from './state/tab';
 import { count } from './state/tips';
 
 /** The only TypeScript file that touches the native module. Nothing here writes a message into a log. */
@@ -16,7 +17,7 @@ export type Snapshot = {
   motion: { count: number; p50: number; p95: number };
 };
 
-type Whole = Snapshot & { link: unknown; state: unknown };
+type Whole = Snapshot & { link: unknown; state: unknown; locked: boolean };
 
 /** What the native side knows by itself. The text comes from our own module, so its shape is taken for granted. */
 export function snapshot(): Snapshot {
@@ -29,7 +30,8 @@ export function startBridge(): () => void {
   const subscriptions = [
     NativeOpenDex.onLink(onLink), NativeOpenDex.onMessage(onMessage), NativeOpenDex.onVolume(onVolume),
   ];
-  const { link, state } = JSON.parse(NativeOpenDex.snapshot()) as Whole;
+  const { link, state, locked } = JSON.parse(NativeOpenDex.snapshot()) as Whole;
+  applyLock(locked);
   onLink(JSON.stringify(link));
   if (state !== null) onMessage(JSON.stringify({ ...state, t: 'state' }));
   return () => subscriptions.forEach((subscription) => subscription.remove());
@@ -58,6 +60,12 @@ function onMessage(json: string): void {
     }
     case 'caret':
       applyCaret({ editable: message.editable, password: message.password });
+      break;
+    case 'power.count':
+      applyPower(message.act, message.left);
+      break;
+    case 'phone':
+      applyLock(message.locked);
       break;
     case 'digits':
       applyDigits(message.code);
@@ -107,7 +115,21 @@ export function setVolumeTarget(source: { id: string; level: number | null } | n
 
 export const copy = (text: string): void => NativeOpenDex.copy(text);
 
-/** How the window behaves: without the system's bars, and with a screen that stays on. */
-export function setMode(mode: { immersive: boolean; awake: boolean }): void {
+type Mode = {
+  /** Without the system's bars. */
+  immersive: boolean;
+  /** The screen stays on; ten minutes after the last touch it may go off after all. */
+  awake: boolean;
+  /** Nothing there is to be read, so without a touch the light goes down. */
+  idle: boolean;
+  /** Held against the phone's own rotation until the user has turned it that way. */
+  orientation: 'auto' | 'landscape' | 'portrait';
+};
+
+/** How the window behaves; what is not named stays as it is. */
+export function setMode(mode: Partial<Mode>): void {
   NativeOpenDex.setMode(JSON.stringify(mode));
 }
+
+/** Android's own question whether the tile may join the quick settings. */
+export const addTile = (): void => NativeOpenDex.addTile();

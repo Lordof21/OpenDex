@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What Android shows without starting the app. Everything else is in src/locales/. -->
+<resources>
+    <string name="opendex_tile">OpenDeX Pad</string>
+    <string name="opendex_tile_nobody">Not connected</string>
+</resources>

@@ -19,7 +19,10 @@ export interface Spec extends TurboModule {
   leavePairing(): void;
   /** `network` or `general`: a page of Android's own settings. */
   openSettings(page: string): void;
+  /** `{immersive, awake, idle, orientation}`; what is missing stays as it is. */
   setMode(json: string): void;
+  /** Android asks the user whether the tile may be added to the quick settings. */
+  addTile(): void;
   /** `tick` or `start`. */
   haptic(kind: string): void;
   copy(text: string): void;

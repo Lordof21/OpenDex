@@ -7,7 +7,20 @@ export type Tab = 'pad' | 'pc' | 'devret';
 
 const KEY = 'tab.v1';
 
-export const useTab = create<{ tab: Tab }>(() => ({ tab: 'pad' }));
+type Tabs = {
+  tab: Tab;
+  /** The app lies over the phone's lock screen. */
+  isLocked: boolean;
+};
+
+export const useTab = create<Tabs>(() => ({ tab: 'pad', isLocked: false }));
+
+/** Whoever holds a locked phone gets the pad and nothing else. */
+export const shownTab = ({ tab, isLocked }: Tabs): Tab => (isLocked ? 'pad' : tab);
+
+export function applyLock(isLocked: boolean): void {
+  useTab.setState({ isLocked });
+}
 
 /** The one that was in front last time, if this version still has it. */
 export function hydrateTab(tabs: readonly Tab[]): void {
@@ -20,6 +33,11 @@ export function setTab(tab: Tab): void {
   Storage.setItemSync(KEY, tab);
 }
 
+/** The tile in Android's quick settings opens the app with this link. */
+export function onPadUrl(url: string | null | undefined): void {
+  if (url === 'opendex://pad') setTab('pad');
+}
+
 /**
  * Android's back leads to the pad, and there it does nothing: a finger that comes in from the side of a touchpad must
  * not close it. What lies on top (a sheet, a picture) has asked later, so it is asked first.
@@ -27,7 +45,7 @@ export function setTab(tab: Tab): void {
 export function useBack(): void {
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (useTab.getState().tab !== 'pad') setTab('pad');
+      if (shownTab(useTab.getState()) !== 'pad') setTab('pad');
       return true;
     });
     return () => subscription.remove();

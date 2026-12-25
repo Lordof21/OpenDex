@@ -1,20 +1,22 @@
 import Cable from 'lucide-react-native/icons/cable';
 import Hand from 'lucide-react-native/icons/hand';
+import Lock from 'lucide-react-native/icons/lock';
 import Monitor from 'lucide-react-native/icons/monitor';
+import Moon from 'lucide-react-native/icons/moon';
 import Plus from 'lucide-react-native/icons/plus';
 import Sliders from 'lucide-react-native/icons/sliders-horizontal';
 import Wifi from 'lucide-react-native/icons/wifi';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { forgetPc, usePc } from '../bridge';
+import { forgetPc, request, usePc } from '../bridge';
 import { useAction } from '../components/actions';
-import { t } from '../i18n';
+import { t, type Key } from '../i18n';
 import { reasonText } from '../lib/statusModel';
 import { reasonOf, type LinkInfo } from '../protocol';
 import { useLink } from '../state/link';
 import { useStatus } from '../state/status';
 import { size } from '../theme';
-import { Button } from '../ui/Button';
+import { Button, type Icon } from '../ui/Button';
 import { Row } from '../ui/parts';
 import { Sheet } from '../ui/Sheet';
 import { Txt } from '../ui/Txt';
@@ -32,6 +34,7 @@ export function StatusSheet({ open, onClose, onPair, onOpen }: Props) {
     <Sheet open={open} onClose={onClose} title={t('sheet.title')}>
       <Now onPair={onPair} />
       <LineRow />
+      <PowerRows />
       <Row icon={Hand} title={t('sheet.gestures')} onPress={() => onOpen('gestures')} />
       <Row icon={Sliders} title={t('sheet.settings')} onPress={() => onOpen('settings')} />
       <Computers onPair={onPair} />
@@ -69,6 +72,42 @@ function LineRow() {
   return (
     <Row icon={line === 'usb' ? Cable : Wifi} title={t(line === 'usb' ? 'sheet.usb' : 'sheet.wifi')}
       under={rtt === null ? undefined : t('sheet.delay', { ms: rtt })} />
+  );
+}
+
+type Act = 'lock' | 'sleep';
+
+function PowerRows() {
+  const may = useLink((link) => link.link === 'CONNECTED' && link.state?.control === 'on');
+  const isOpen = useLink((link) => link.state?.lock === 'open');
+  const canSleep = useLink((link) => link.state?.can_sleep === true);
+  if (!may) return null;
+  return (
+    <>
+      {isOpen && <PowerRow act="lock" title="sheet.lock" icon={Lock} />}
+      {canSleep && <PowerRow act="sleep" title="sheet.sleep" icon={Moon} />}
+    </>
+  );
+}
+
+/** The PC counts, so it goes on with the phone in a pocket. Meanwhile the row holds the way back. */
+function PowerRow({ act, title, icon }: { act: Act; title: Key; icon: Icon }) {
+  const left = useLink((link) => (link.countdown?.act === act ? link.countdown.left : null));
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const ask = async (what: Act | 'cancel') => {
+    setProblem(null);
+    try {
+      await request({ t: 'power', act: what });
+    } catch (error) {
+      setProblem(reasonText(reasonOf(error)));
+    }
+  };
+  if (left === null) return <Row icon={icon} title={t(title)} under={problem ?? undefined} onPress={() => ask(act)} />;
+  return (
+    <Row icon={icon} title={t(title)} under={problem ?? undefined}>
+      <Button small label={t('action.cancel_in', { left })} onPress={() => ask('cancel')} />
+    </Row>
   );
 }
 

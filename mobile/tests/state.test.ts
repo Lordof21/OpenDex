@@ -26,6 +26,7 @@ jest.mock('../src/native/NativeOpenDex', () => {
     __esModule: true,
     default: {
       snapshot: () => mockNative.text,
+      addTile: jest.fn(),
       send: (type: string, json: string) => mockNative.sent.push([type, json]),
       setMode: jest.fn(),
       onLink: event('link'),
@@ -39,9 +40,9 @@ import { send, snapshot, startBridge } from '../src/bridge';
 import { applyLink, canControl, useLink } from '../src/state/link';
 import { useMedia, volumeSource } from '../src/state/media';
 import { hydrateSettings, setSetting, START, useSettings } from '../src/state/settings';
-import { hydrateTab, setTab, useTab } from '../src/state/tab';
+import { hydrateTab, onPadUrl, setTab, shownTab, useTab } from '../src/state/tab';
 import {
-  currentTip, hydrateTips, noteGesture, saveCounts, skipTips, summaryText, timesOf, useTips,
+  askTileOnce, currentTip, hydrateTips, noteGesture, noteOpened, saveCounts, skipTips, summaryText, timesOf, useTips,
 } from '../src/state/tips';
 
 const STATE: PcState = {
@@ -54,6 +55,7 @@ const LINK: LinkInfo = {
   pcs: [{ id: '0123456789abcdef', name: 'Desk', wired: true, valid: true }],
 };
 const SCREEN = {
+  locked: false,
   screen: { xdpi: 400, ydpi: 402 }, app: { version: 1, sdk: 36, brand: 'x', model: 'y' }, motion: { count: 0, p50: 0, p95: 0 },
 };
 
@@ -116,6 +118,57 @@ test('what one PC said is not shown for another', () => {
   expect(useLink.getState().state).toEqual(STATE);
   applyLink({ ...LINK, pc: { id: 'fedcba9876543210', name: 'Other', version: '', endpoint: '' } });
   expect(useLink.getState().state).toBeNull();
+});
+
+test('the countdown ends with its last second, with a cancel and with the line', () => {
+  const stop = start(LINK, STATE);
+  const left = () => useLink.getState().countdown?.left;
+  hear({ t: 'power.count', act: 'lock', left: 5 });
+  expect(useLink.getState().countdown).toEqual({ act: 'lock', left: 5 });
+  hear({ t: 'power.count', act: 'lock', left: 0 });
+  expect(left()).toBeUndefined();
+  hear({ t: 'power.count', act: 'sleep', left: 3 });
+  hear({ t: 'power.count', act: 'sleep', left: -1 });
+  expect(left()).toBeUndefined();
+  hear({ t: 'power.count', act: 'sleep', left: 2 });
+  applyLink({ ...LINK, link: 'GRACE' });
+  expect(left()).toBeUndefined();
+  stop();
+});
+
+test('over the lock screen there is only the pad', () => {
+  const stop = start(LINK, STATE);
+  useTab.setState({ tab: 'devret' });
+  hear({ t: 'phone', locked: true });
+  expect(shownTab(useTab.getState())).toBe('pad');
+  hear({ t: 'phone', locked: false });
+  expect(shownTab(useTab.getState())).toBe('devret');
+  stop();
+});
+
+test('the tile leads to the pad, another link does not', () => {
+  useTab.setState({ tab: 'devret' });
+  onPadUrl('opendex://pair?d=abc');
+  onPadUrl(null);
+  expect(useTab.getState().tab).toBe('devret');
+  onPadUrl('opendex://pad');
+  expect(useTab.getState().tab).toBe('pad');
+});
+
+test('the tile is offered once, from the second opening on', () => {
+  mockStored.clear();
+  hydrateTips();
+  const ask = jest.fn();
+  noteOpened();
+  askTileOnce(ask);
+  expect(ask).not.toHaveBeenCalled();
+  noteOpened();
+  askTileOnce(ask);
+  askTileOnce(ask);
+  expect(ask).toHaveBeenCalledTimes(1);
+  hydrateTips();
+  askTileOnce(ask);
+  expect(ask).toHaveBeenCalledTimes(1);
 });
 
 test('a message goes out by name, its fields as JSON', () => {

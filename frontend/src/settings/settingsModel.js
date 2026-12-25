@@ -263,6 +263,12 @@ export const SETTING_ITEMS = {
     description: t('companion.replies_hint'),
     keywords: ['bildirim', 'cevap', 'yanıt', 'mesaj', 'notification', 'reply', 'answer', 'message'],
   },
+  phoneOverLock: {
+    section: 'phone',
+    title: t('companion.over_lock'),
+    description: t('companion.over_lock_hint'),
+    keywords: ['kilit', 'kilitli', 'kilit ekranı', 'touchpad', 'pad', 'lock screen', 'locked'],
+  },
   phoneAutostart: {
     section: 'phone',
     title: t('companion.autostart'),

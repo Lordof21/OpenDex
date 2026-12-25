@@ -7,6 +7,7 @@ import logging
 from fastapi import APIRouter
 
 from app.api.deps import AppContextDep, no_device
+from app.events import spawn_background
 from app.schemas import AppLayoutEntry, ProjectSettings
 from app.storage import settings_db
 
@@ -49,6 +50,9 @@ async def put_settings(body: ProjectSettings, ctx: AppContextDep):
     await settings_db.save_project_settings(body)
     if (body.update_check_enabled, body.update_channel) != (previous.update_check_enabled, previous.update_channel):
         ctx.updates.settings_changed()      # the update schedule looks at its switches again now
+
+    if body.phone_over_lock != previous.phone_over_lock:
+        spawn_background(ctx.companion.tell_over_lock(), "companion-over-lock")     # the door opens the app, which takes a moment
 
     serial = ctx.serial or (await ctx.ensure_device())
     if body.enable_audio and body.audio_output_mode in ("pc", "both"):

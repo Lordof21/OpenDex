@@ -5,7 +5,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardController, KeyboardProvider } from 'react-native-keyboard-controller';
 import Animated, { useAnimatedStyle, useSharedValue, type SharedValue } from 'react-native-reanimated';
 import { initialWindowMetrics, SafeAreaProvider } from 'react-native-safe-area-context';
-import { send, setMode, startBridge } from './bridge';
+import { addTile, send, setMode, startBridge } from './bridge';
 import { StatusPill } from './components/StatusPill';
 import { CORNER, TabBar, type TabItem } from './components/TabBar';
 import { VolumeNote, VolumeTarget } from './components/VolumeNote';
@@ -15,16 +15,16 @@ import { WelcomeScreen } from './screens/WelcomeScreen';
 import { GesturesSheet } from './sheets/GesturesSheet';
 import { SettingsSheet } from './sheets/SettingsSheet';
 import { StatusSheet } from './sheets/StatusSheet';
-import { useLink } from './state/link';
+import { canControl, useLink } from './state/link';
 import { onPairUrl, usePairing } from './state/pairing';
 import { hydrateSettings, useSettings } from './state/settings';
-import { hydrateTab, setTab, useBack, useTab, type Tab } from './state/tab';
-import { count, hydrateTips, saveCounts } from './state/tips';
+import { hydrateTab, onPadUrl, setTab, shownTab, useBack, useTab, type Tab } from './state/tab';
+import { askTileOnce, hydrateTips, noteOpened, saveCounts } from './state/tips';
 
 initI18n();
 hydrateSettings();
 hydrateTips();
-count('opened');
+noteOpened();
 
 type Screen = TabItem<Tab> & { Screen: ComponentType<ScreenProps> };
 
@@ -35,13 +35,21 @@ hydrateTab(SCREENS.map(({ tab }) => tab));
 /** How far the screens follow a bubble that slides along the bar, in dp: the next one looks in from the side. */
 const PEEK = 24;
 
+function onUrl(url: string | null | undefined): void {
+  onPadUrl(url);
+  void onPairUrl(url);
+}
+
 export default function App() {
   useEffect(startBridge, []);
   useEffect(() => {
-    void Linking.getInitialURL().then(onPairUrl);
-    const links = Linking.addEventListener('url', ({ url }) => void onPairUrl(url));
+    void Linking.getInitialURL().then(onUrl);
+    const links = Linking.addEventListener('url', ({ url }) => onUrl(url));
+    let wasAway = false;
     const states = AppState.addEventListener('change', (state) => {
       if (state !== 'active') saveCounts();
+      else if (wasAway) noteOpened();
+      wasAway = state !== 'active';
     });
     return () => {
       links.remove();
@@ -66,7 +74,8 @@ function Shell() {
   const isPairing = usePairing((pairing) => pairing.now.step !== 'none');
   const [isAdding, setAdding] = useState(false);
   const [sheet, setSheet] = useState<SheetName | null>(null);
-  const tab = useTab((state) => state.tab);
+  const tab = useTab(shownTab);
+  const isReady = useLink(canControl);
   const isWelcome = hasNoPc || isPairing || isAdding;
   const isOnPad = tab === 'pad' && !isWelcome;
 
@@ -76,6 +85,10 @@ function Shell() {
   useEffect(() => {
     if (isPairing) setAdding(false);
   }, [isPairing]);
+
+  useEffect(() => {
+    if (isOnPad && isReady) askTileOnce(addTile);
+  }, [isOnPad, isReady]);
 
   const openSheet = (name: SheetName) => {
     void KeyboardController.dismiss();   // it would lie over the sheet
@@ -91,7 +104,7 @@ function Shell() {
     <>
       <VolumeTarget />
       <View importantForAccessibility={sheet ? 'no-hide-descendants' : 'auto'} style={styles.whole}>
-        <Screens tab={tab} />
+        <Screens tab={tab} isCovered={sheet !== null} />
         <VolumeNote />
         <StatusPill onPad={tab === 'pad'} onOpen={() => openSheet('status')} onPair={add} />
       </View>
@@ -111,17 +124,17 @@ function useSurface(name: Tab | 'none') {
 }
 
 /** All of them stay in memory side by side, and one is in front. */
-function Screens({ tab }: { tab: Tab }) {
+function Screens({ tab, isCovered }: { tab: Tab; isCovered: boolean }) {
   useBack();
   const slide = useSharedValue(0);
   const mirrored = useSettings((settings) => settings.sideStrip === 'left');
   const active = SCREENS.findIndex((screen) => screen.tab === tab);
-  const hasBar = SCREENS.length > 1;
+  const hasBar = useTab((state) => !state.isLocked) && SCREENS.length > 1;
   return (
     <View style={styles.stage}>
       {SCREENS.map(({ tab: name, Screen }, index) => (
         <Side key={name} away={index - active} slide={slide}>
-          <Screen isActive={index === active} reserved={hasBar && name === 'pad' ? CORNER : 0} />
+          <Screen isActive={index === active} isCovered={isCovered} reserved={hasBar && name === 'pad' ? CORNER : 0} />
         </Side>
       ))}
       {hasBar && (

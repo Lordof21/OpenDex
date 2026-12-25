@@ -200,13 +200,6 @@ def test_what_was_dropped_is_not_typed_later(hands: Hands) -> None:
 
 # --- over the connection ---
 
-@pytest.fixture
-async def phone(pc: Pc) -> PhoneEnd:
-    end = pc.phone(await pc.pair("1" * 16))
-    await end.connect()
-    return end
-
-
 async def test_five_hundred_letters_arrive_as_they_were_written(pc: Pc, phone: PhoneEnd) -> None:
     """As a phone's keyboard does it: letter by letter, and at the end of a word a correction."""
     words = ["teşekkür", "ederim", "yarın", "görüşürüz", "Şimdi", "ışığı", "kapatıyorum"] * 9

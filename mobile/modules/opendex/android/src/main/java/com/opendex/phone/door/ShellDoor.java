@@ -19,6 +19,7 @@ import com.opendex.phone.link.PairStore.Pair;
 import com.opendex.phone.link.Wire;
 import com.opendex.phone.link.Wire.Problem;
 import com.opendex.phone.reply.ReplyListener;
+import com.opendex.phone.system.WindowModes;
 import java.io.IOException;
 import java.util.regex.Pattern;
 import org.json.JSONArray;
@@ -55,6 +56,7 @@ public final class ShellDoor extends ContentProvider {
                 case "pair" -> pair(link, given);
                 case "unpair" -> unpair(link, given);
                 case "state" -> state(link);
+                case "setting" -> setting(given);
                 case "reply" -> reply(given);
                 default -> throw new Problem("bad_message");
             };
@@ -101,7 +103,14 @@ public final class ShellDoor extends ContentProvider {
     private JSONObject state(LinkCore link) throws JSONException, IOException {
         JSONArray pcs = new JSONArray();
         for (Pair pair : link.pairs()) pcs.put(new JSONObject().put("pc", pair.pc()).put("valid", pair.valid()));
-        return about(link).put("pairs", pcs).put("reply_ready", ReplyListener.ready(context()));
+        return about(link).put("pairs", pcs).put("front", link.isInFront())
+            .put("reply_ready", ReplyListener.ready(context()));
+    }
+
+    /** {@code lock_screen}: whether the pad may open over it. Chosen on the PC, because the choice is about the PC. */
+    private JSONObject setting(JSONObject given) throws JSONException {
+        WindowModes.allowOverLock(context(), given.getBoolean("lock_screen"));
+        return new JSONObject();
     }
 
     /**

@@ -1,5 +1,6 @@
 package com.opendex.phone;
 
+import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -10,7 +11,9 @@ import android.os.Looper;
 import android.provider.Settings;
 import android.util.DisplayMetrics;
 import android.util.Log;
+import android.view.Window;
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import com.facebook.react.bridge.LifecycleEventListener;
 import com.facebook.react.bridge.Promise;
 import com.facebook.react.bridge.ReactApplicationContext;
@@ -21,7 +24,9 @@ import com.opendex.phone.link.Wire;
 import com.opendex.phone.pad.Haptics;
 import com.opendex.phone.pad.PadInput;
 import com.opendex.phone.spec.NativeOpenDexSpec;
+import com.opendex.phone.system.PadTileService;
 import com.opendex.phone.system.WindowModes;
+import com.opendex.phone.system.WindowTap;
 import java.io.IOException;
 import java.util.Set;
 import org.json.JSONException;
@@ -44,15 +49,18 @@ final class OpenDexModule extends NativeOpenDexSpec implements LifecycleEventLis
         "update.ask");
 
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private final WindowModes modes = new WindowModes();
+    private final WindowModes modes;
     private final LinkCore link;
     private final Haptics haptics;
     private final VolumeKeys volume;
+    @Nullable private WindowTap tap;
 
     OpenDexModule(ReactApplicationContext context) {
         super(context);
         link = LinkCore.get(context);
         haptics = new Haptics(context);
+        modes = new WindowModes(
+            context, locked -> onMessage(Wire.message("phone", "locked", locked).toString()));
         volume = new VolumeKeys(context, link, this::emitOnVolume);
     }
 
@@ -66,20 +74,24 @@ final class OpenDexModule extends NativeOpenDexSpec implements LifecycleEventLis
     @Override
     public void invalidate() {
         link.removeListener(this);
-        ui.post(volume::detach);
+        ui.post(() -> {
+            modes.pause();
+            listen(null);
+        });
         getReactApplicationContext().removeLifecycleEventListener(this);
         super.invalidate();
     }
 
     // --- from JavaScript ---
 
-    /** {@code {link, state, motion, screen, app}}. Blocks JavaScript, so it only copies what is in memory. */
+    /** {@code {link, state, motion, locked, screen, app}}. Blocks JavaScript, so it only copies what is in memory. */
     @NonNull
     @Override
     public String snapshot() {
         DisplayMetrics metrics = getReactApplicationContext().getResources().getDisplayMetrics();
         try {
             return link.snapshot()
+                .put("locked", modes.isLocked())
                 .put("screen", new JSONObject()
                     .put("xdpi", PadInput.dpi(metrics.xdpi, metrics.densityDpi))
                     .put("ydpi", PadInput.dpi(metrics.ydpi, metrics.densityDpi)))
@@ -183,11 +195,16 @@ final class OpenDexModule extends NativeOpenDexSpec implements LifecycleEventLis
     public void setMode(String json) {
         ui.post(() -> {
             try {
-                modes.apply(json, getReactApplicationContext().getCurrentActivity());
+                modes.apply(json);
             } catch (JSONException broken) {
                 Log.w(TAG, "a screen asked for a mode that is no JSON");
             }
         });
+    }
+
+    @Override
+    public void addTile() {
+        ui.post(() -> PadTileService.offer(getReactApplicationContext()));
     }
 
     @Override
@@ -229,17 +246,29 @@ final class OpenDexModule extends NativeOpenDexSpec implements LifecycleEventLis
 
     @Override
     public void onHostResume() {
-        // A new activity knows nothing of the old one's window.
-        modes.show(getReactApplicationContext().getCurrentActivity());
-        volume.attach(getReactApplicationContext().getCurrentActivity());
+        Activity activity = getReactApplicationContext().getCurrentActivity();
+        if (activity != null) {
+            listen(activity.getWindow());
+            modes.resume(activity);
+        }
         link.setForeground(true);
     }
 
     @Override
     public void onHostPause() {
+        modes.pause();
         link.setForeground(false);
     }
 
     @Override
     public void onHostDestroy() {}
+
+    /** Keys and touches of the window that is in front; a new activity brings a new one. */
+    private void listen(@Nullable Window window) {
+        if (tap != null) {
+            if (tap.isOn(window)) return;
+            tap.remove();
+        }
+        tap = window == null ? null : new WindowTap(window, volume::onKey, modes::touched);
+    }
 }

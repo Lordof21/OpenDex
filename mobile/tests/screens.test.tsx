@@ -47,6 +47,8 @@ const mockNative = {
   keyboardHides: () => undefined as void,
   send: jest.fn(),
   copy: jest.fn(),
+  addTile: jest.fn(),
+  setMode: jest.fn(),
   setVolumeTarget: jest.fn(),
   usePc: jest.fn(),
   openSettings: jest.fn(),
@@ -67,8 +69,9 @@ jest.mock('../src/native/NativeOpenDex', () => ({
     request: (type: string, json: string) => mockNative.request(type, json),
     forgetPc: (id: string) => mockNative.forgetPc(id),
     pairFromLink: (url: string) => mockNative.pairFromLink(url),
-    snapshot: () => JSON.stringify({ app: { version: 1, sdk: 36, brand: 'POCO', model: 'X7' }, link: null, state: null, motion: { count: 12, p50: 100, p95: 2_500 } }),
-    setMode: jest.fn(),
+    snapshot: () => JSON.stringify({ app: { version: 1, sdk: 36, brand: 'POCO', model: 'X7' }, link: null, state: null, locked: false, motion: { count: 12, p50: 100, p95: 2_500 } }),
+    setMode: (json: string) => mockNative.setMode(JSON.parse(json)),
+    addTile: () => mockNative.addTile(),
     haptic: jest.fn(),
     setVolumeTarget: (json: string) => mockNative.setVolumeTarget(json),
     onVolume: () => ({ remove: jest.fn() }),
@@ -90,7 +93,7 @@ jest.mock('../src/native/KeyInputNativeComponent', () => {
 
 import App from '../src/App';
 import { TabBar } from '../src/components/TabBar';
-import { applyCaret, useLink } from '../src/state/link';
+import { applyCaret, applyPower, useLink } from '../src/state/link';
 import { applyKey, applySources, useMedia } from '../src/state/media';
 import { applyDigits, onPairUrl, stopPairing } from '../src/state/pairing';
 import { setSetting, START, useSettings } from '../src/state/settings';
@@ -109,8 +112,8 @@ beforeEach(async () => {
   jest.useFakeTimers({ doNotFake: ['queueMicrotask'] });      // worklets reach React by it
   mockStored.clear();
   jest.clearAllMocks();
-  useLink.setState({ link: 'IDLE', reason: null, line: null, rtt: null, pc: PC, pcs: [KNOWN], state: null, caret: null });
-  useTips.setState({ done: ['move', 'scroll', 'keyboard'], shortcut: 'unseen' });
+  useLink.setState({ link: 'IDLE', reason: null, line: null, rtt: null, pc: PC, pcs: [KNOWN], state: null, caret: null, countdown: null });
+  useTips.setState({ done: ['move', 'scroll', 'keyboard'], shortcut: 'unseen', hasAskedTile: true });
   useSettings.setState(START);
   useMedia.setState({ items: [], volume: null, video: null, key: null });
   await render(<App />);
@@ -209,6 +212,36 @@ test('the sheet explains, and names the line and the delay', async () => {
   expect(screen.getByText('Gecikme 7 ms')).toBeTruthy();
   await press('Kapat');
   expect(screen.queryByText('Yerel ağ')).toBeNull();
+});
+
+test('a countdown turns the row into the way back', async () => {
+  await connect({}, { ...STATE, can_sleep: true });
+  await fireEvent.press(screen.getByText('Desk'));
+  await press("PC'yi kilitle");
+  expect(mockNative.request).toHaveBeenLastCalledWith('power', '{"act":"lock"}');
+  await act(() => applyPower('lock', 4));
+  await press('Vazgeç (4)');
+  expect(mockNative.request).toHaveBeenLastCalledWith('power', '{"act":"cancel"}');
+  expect(screen.getByRole('button', { name: "PC'yi uyut" })).toBeTruthy();
+  await act(() => applyPower('lock', -1));
+  await connect({}, { ...STATE, lock: 'locked', can_sleep: false });
+  expect(screen.queryByText("PC'yi kilitle")).toBeNull();
+  expect(screen.queryByText("PC'yi uyut")).toBeNull();
+});
+
+test('the light goes down only while there is nothing to read', async () => {
+  const idle = () => mockNative.setMode.mock.calls.map(([mode]) => mode.idle).filter((is) => is !== undefined).at(-1);
+  await act(() => useTips.setState({ done: [] }));
+  await connect({});
+  expect(idle()).toBeUndefined();
+  await act(() => useTips.setState({ done: ['move', 'scroll', 'keyboard', 'adjust'] }));
+  expect(idle()).toBe(true);
+  await fireEvent.press(screen.getByText('Desk'));
+  expect(idle()).toBe(false);
+  await press('Kapat');
+  expect(idle()).toBe(true);
+  await connect({ link: 'GRACE' });
+  expect(idle()).toBe(false);
 });
 
 test('another PC is chosen with a touch, and forgotten only after a question', async () => {

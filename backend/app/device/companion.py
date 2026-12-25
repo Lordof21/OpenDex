@@ -283,6 +283,7 @@ class Companion:
             return
         await self.on_line(android_id)
         await self._resume(serial, android_id)
+        await self.tell_over_lock()
 
     async def on_line(self, android_id: str) -> None:
         """The phone is on a cable (again): its ports lead here. The session may well be a wireless one."""
@@ -547,6 +548,7 @@ class Companion:
                 raise
         self._remote.look_again()
         await self.on_line(job.android_id)
+        await self.tell_over_lock()
 
     async def _remote_is_there(self) -> None:
         """The shell starts the control process when an installation begins; it may still be on its way."""
@@ -607,6 +609,13 @@ class Companion:
         await settings_db.delete_companion_answers(android_id)
         self._job = None
         return await self.check()
+
+    async def tell_over_lock(self) -> None:
+        """Whether its touchpad may open over the lock screen. The app keeps the answer, so another phone and a new installation hear it too."""
+        _, android_id = self._phone()
+        if android_id in self._remote.paired():
+            settings = await settings_db.get_project_settings()
+            await self._ask_app("setting", lock_screen=settings.phone_over_lock)
 
     async def set_reply_access(self, on: bool) -> Literal["done", "open_on_phone"]:
         """Gives the app access to notifications, or takes it back. A phone that refuses this over adb shows its own page for it."""

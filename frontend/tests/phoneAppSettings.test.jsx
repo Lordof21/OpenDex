@@ -77,6 +77,19 @@ describe('the app in Settings', () => {
     expect(screen.queryByRole('button', { name: 'Bağlantıyı kes' })).toBeNull();
   });
 
+  it('opens over the lock screen only when that was chosen', async () => {
+    render(<PhoneAppGroup />);
+    await tell(EMPTY);
+    expect(screen.queryByRole('button', { name: /kilitliyken/ })).toBeNull();
+    await tell(SAME);
+    const row = screen.getByRole('button', { name: /kilitliyken/ });
+    expect(row).toHaveAttribute('aria-pressed', 'false');
+    put.mockImplementation(async (_path, body) => body);
+    await press(/kilitliyken/);
+    expect(put).toHaveBeenCalledWith('/api/settings', expect.objectContaining({ phone_over_lock: true }));
+    expect(row).toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('is removed after one question', async () => {
     render(<PhoneAppGroup />);
     await tell(SAME);

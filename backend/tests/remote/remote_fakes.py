@@ -150,6 +150,24 @@ class FakeSources:
         self.wishes.append((source, level))
 
 
+class FakeSwitch:
+    """The PC that is locked and sent to sleep."""
+
+    def __init__(self) -> None:
+        self.done: list[str] = []
+
+    def can_sleep(self) -> bool:
+        return True
+
+    def lock(self) -> bool:
+        self.done.append("lock")
+        return True
+
+    def sleep(self) -> bool:
+        self.done.append("sleep")
+        return True
+
+
 class FakeTray:
     def __init__(self) -> None:
         self.shown: list[Any] = []
@@ -173,8 +191,11 @@ def closed(_request: httpx.Request) -> httpx.Response:
     raise httpx.ConnectError("nobody listens")
 
 
-def make_remote(store: Store, win: FakeWin | None = None) -> Remote:
-    remote = Remote(store, win or FakeWin(), FakeDesk(), FakeTray(), FakeSources())
+def make_remote(
+    store: Store, win: FakeWin | None = None, switch: FakeSwitch | None = None,
+) -> Remote:
+    remote = Remote(store, win or FakeWin(), FakeDesk(), FakeTray(), FakeSources(),
+                    switch or FakeSwitch())
     remote.backend = Backend(httpx.MockTransport(closed))
     return remote
 
@@ -306,7 +327,8 @@ class Pc:
         self.port = 0
 
     def start_over(self) -> None:
-        self.remote = make_remote(self.store, self.win)
+        self.switch = FakeSwitch()
+        self.remote = make_remote(self.store, self.win, self.switch)
         self.desk: Any = self.remote.desk
         self.tray: Any = self.remote.tray
         self.sources: Any = self.remote.sources

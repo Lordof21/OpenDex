@@ -155,6 +155,8 @@ const SAID = {
   image: { slot: text(64), path: text(1_000) },
   /** Not from the PC either: what both screens show while a phone is paired by QR code. */
   digits: { code: id(/^[0-9]{4}$/) },
+  /** Nor this: whether the app lies over the phone's lock screen. */
+  phone: { locked: flag },
 } as const;
 
 type Said = { [K in keyof typeof SAID]: { t: K } & Clean<(typeof SAID)[K]> };

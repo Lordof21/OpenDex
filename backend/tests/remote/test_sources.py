@@ -167,13 +167,6 @@ def test_a_phone_that_goes_at_once_leaves_no_list(speakers: Speakers) -> None:
 
 # --- over the connection ---
 
-@pytest.fixture
-async def phone(pc: Pc) -> PhoneEnd:
-    end = pc.phone(await pc.pair("1" * 16))
-    await end.connect()
-    return end
-
-
 async def test_a_phone_hears_the_list_only_while_it_may_control(pc: Pc, phone: PhoneEnd) -> None:
     assert pc.sources.runs
     pc.sources.message = build(40, [])

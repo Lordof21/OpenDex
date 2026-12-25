@@ -14,6 +14,7 @@ from .backend_client import Backend, start_opendex
 from .line_iroh import IrohLine
 from .line_tcp import Channel, TcpLine
 from .pointer import InputThread
+from .power import Power
 from .protocol import Problem
 from .qr import QrPairing
 from .session import Session
@@ -21,6 +22,7 @@ from .tray import Shown
 
 if TYPE_CHECKING:
     from .desk import Desk
+    from .power import Switch
     from .sources import Sources
     from .store import Phone, Store
     from .tray import Tray
@@ -48,7 +50,7 @@ def bundled_version() -> int:
 
 class Remote:
     def __init__(
-        self, store: Store, win: WinInput, desk: Desk, tray: Tray, sources: Sources,
+        self, store: Store, win: WinInput, desk: Desk, tray: Tray, sources: Sources, switch: Switch,
     ) -> None:
         self.store = store
         self.win = win
@@ -57,6 +59,7 @@ class Remote:
         self.backend = Backend()
         self.input = InputThread(win)
         self.tray = tray
+        self.power = Power(switch, self._tell_power)
         self._cable = TcpLine(self)
         self._wireless = IrohLine(self)
         self._nearby = Neighbourhood(self._network_changed)
@@ -90,6 +93,7 @@ class Remote:
     async def stop(self) -> None:
         """A button that a phone holds is released whatever happens; the rest has two seconds."""
         self._cable.stop()
+        self.power.stop()
         for session in self._sessions.values():
             session.close("shutdown")
         if self._running:
@@ -219,6 +223,11 @@ class Remote:
 
     # --- what the phones are told ---
 
+    def _tell_power(self, act: str, left: int) -> None:
+        """To all of them: any one may call it off."""
+        for session in self._sessions.values():
+            session.tell_power(act, left)
+
     def introduction(self, key: bytes) -> dict[str, Any]:
         """What a phone stores when it is paired. The only text that ever holds a key."""
         about = self.about()
@@ -248,5 +257,5 @@ class Remote:
             "front": "admin" if is_open and self.desk.front_is_higher() else "normal",
             "opendex": self.backend.state, "own_window": self.desk.over_opendex(),
             "scroll_natural": self.desk.scrolls_naturally(),
-            "bundled": self.bundled, "can_sleep": False, "wired": self._nearby.network.wired,
+            "bundled": self.bundled, "can_sleep": self.power.can_sleep, "wired": self._nearby.network.wired,
         }

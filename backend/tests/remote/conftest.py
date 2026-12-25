@@ -5,7 +5,7 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 
 import pytest
-from remote_fakes import Pc, stay_here, tcp_port
+from remote_fakes import Pc, PhoneEnd, stay_here, tcp_port
 
 
 @pytest.fixture
@@ -16,3 +16,11 @@ async def pc(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[P
     pc.port = tcp_port(pc.remote)
     yield pc
     await pc.remote.stop()
+
+
+@pytest.fixture
+async def phone(pc: Pc) -> PhoneEnd:
+    """A paired phone that is connected."""
+    end = pc.phone(await pc.pair("1" * 16))
+    await end.connect()
+    return end
