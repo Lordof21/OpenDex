@@ -101,7 +101,8 @@ public class OpenDexDaemon {
         return t;
     });
     private static final Set<String> POOLED_COMMANDS = new HashSet<>(Arrays.asList(
-            "notifications_list", "notif_invoke", "event_log", "load_sample", "proc_scan", "dump", "thermal_get"));
+            "notifications_list", "notif_invoke", "event_log", "load_sample", "proc_scan", "dump", "thermal_get",
+            "companion_state", "companion_call", "companion_ime"));
 
     /**
      * Secret the backend started this daemon with (OPENDEX_DAEMON_TOKEN). Present: every client must pass the
@@ -149,18 +150,22 @@ public class OpenDexDaemon {
             // which apps stand behind the phone's own app lock (HyperOS)
             "app_lock_get",
             // a background task opened fullscreen through a real transition: drops the freeform scale it was drawn with
-            "open_task"
+            "open_task",
+            // OpenDeX's own phone app: how it is installed, its door, its keyboard
+            "companion_state", "companion_call", "companion_ime"
     );
 
     // =========================================================================
     // 3. Connection Handling
     // =========================================================================
 
-    /** Nobody can control the phone any more: hand app audio back to it soon, and light a panel we blanked. */
+    /** Nobody can control the phone any more: hand app audio and the user's keyboard back to it soon, and light a panel we blanked. */
     private static void onLastClientGone() {
         try {
             scheduler.schedule(() -> {
-                if (activeClients.isEmpty()) AudioRouter.stopAll();
+                if (!activeClients.isEmpty()) return;
+                AudioRouter.stopAll();
+                Companion.releaseIme();
             }, AUDIO_RELEASE_GRACE_MS, TimeUnit.MILLISECONDS);
         } catch (RejectedExecutionException ignored) {
             // shutting down — the shutdown hook releases the policies

@@ -101,6 +101,7 @@ public final class PureClassesSelfTest {
                 ptsClock();
                 probeTone();
                 multiFocusFacts();
+                companionFacts();
                 System.out.println("ALL OK (" + checks + " checks)");
         }
     }
@@ -349,6 +350,31 @@ public final class PureClassesSelfTest {
         eq(null, MultiFocusFacts.parseEnabled("nothing about it here"), "a dump without the line is unknown");
         eq(null, MultiFocusFacts.parseEnabled(""), "empty dump");
         eq(null, MultiFocusFacts.parseEnabled(null), "no dump");
+    }
+
+    // ------------------------------------------------------------------ CompanionFacts (what the phone's settings say about our app)
+
+    private static void companionFacts() throws Exception {
+        String ours = "com.opendex.phone";
+        // The keyboards of a real phone: a subtype behind a name, short and long class names.
+        String keyboards = "com.google.android.inputmethod.latin/com.android.inputmethod.latin.LatinIME;-921088104"
+                + ":com.opendex.phone/.keys.OpenDexKeyboard";
+        isTrue(CompanionFacts.names(keyboards, ours), "our keyboard is in the list");
+        eq("com.google.android.inputmethod.latin/com.android.inputmethod.latin.LatinIME",
+                CompanionFacts.another(keyboards, ours), "the other keyboard, without its subtype");
+        isTrue(!CompanionFacts.names("com.opendex.phone.dev/.keys.OpenDexKeyboard", ours), "the development build is another app");
+        eq("com.opendex.phone.dev/.K", CompanionFacts.another("com.opendex.phone/.K:com.opendex.phone.dev/.K", ours), "and another keyboard");
+        eq(null, CompanionFacts.another("com.opendex.phone/.keys.OpenDexKeyboard", ours), "only ours");
+        for (String none : new String[] {null, "", ":", "com.opendex.phone"}) {
+            isTrue(!CompanionFacts.names(none, ours), "nothing is named in " + none);
+            eq(null, CompanionFacts.another(none, ours), "nor anything else in " + none);
+        }
+
+        byte[] a = {1, 2, 3}, b = {4, 5};
+        eq("039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81", CompanionFacts.fingerprint(Arrays.asList(a)), "SHA-256 in hex");
+        eq(CompanionFacts.fingerprint(Arrays.asList(a, b)), CompanionFacts.fingerprint(Arrays.asList(b, a)), "the order of two signers is no matter");
+        isTrue(!CompanionFacts.fingerprint(Arrays.asList(a, b)).equals(CompanionFacts.fingerprint(Arrays.asList(a))), "two signers are not one");
+        eq("", CompanionFacts.fingerprint(new ArrayList<byte[]>()), "no signer");
     }
 
     private static void probeTone() {

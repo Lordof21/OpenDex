@@ -62,6 +62,18 @@ final class CommandRouter {
         }
     }
 
+    /** companion_call <method> <base64 JSON>: work for OpenDeX's phone app (see Companion). */
+    private static JSONObject companionCall(String[] parts) {
+        if (parts.length < 3) return Json.obj("type", "companion_call_result", "ok", false, "code", "missing_args");
+        JSONObject input;
+        try {
+            input = new JSONObject(new String(java.util.Base64.getDecoder().decode(parts[2]), StandardCharsets.UTF_8));
+        } catch (Exception broken) {   // its text would repeat the input
+            return Json.obj("type", "companion_call_result", "ok", false, "code", "bad_args");
+        }
+        return Companion.call(parts[1], input);
+    }
+
     // =========================================================================
     // 6. Command Dispatch Engine
     // =========================================================================
@@ -362,6 +374,14 @@ final class CommandRouter {
                     int taskId = parts.length > 1 ? Integer.parseInt(parts[1]) : -1;
                     boolean ok = restartTaskTopActivity(taskId);
                     return res.put("type", "restart_task_activity_result").put("ok", ok).put("task_id", taskId);
+                }
+                case "companion_state": return Companion.state();
+                case "companion_call": return companionCall(parts);
+                case "companion_ime": {
+                    // companion_ime <on|off>
+                    String verb = parts.length > 1 ? parts[1] : "";
+                    if (!verb.equals("on") && !verb.equals("off")) return Json.obj("type", "companion_ime_result", "ok", false, "code", "missing_args");
+                    return Companion.ime(verb.equals("on"));
                 }
                 case "status": return res.put("type", "status_result").put("ok", true)
                         .put("uptime_ms", System.currentTimeMillis() - START_TIME_MS)
