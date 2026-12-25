@@ -4,7 +4,7 @@ import { t } from '../i18n';
 import { clock } from '../lib/format';
 import { chosen, listOf, livePosition, pick, showList, shownKind, useMedia, type Item, type Kind } from '../state/media';
 import { useTheme } from '../theme';
-import { Row } from '../ui/parts';
+import { Group, Row } from '../ui/parts';
 import { Sheet } from '../ui/Sheet';
 import { nameOf } from './VolumeNote';
 
@@ -16,7 +16,7 @@ export function SourceSheet() {
   const isOpen = useMedia((media) => media.isListOpen);
   return (
     <Sheet open={isOpen} onClose={close} title={t(kind === 'volume' ? 'quick.volume' : 'quick.video')}>
-      <Sources kind={kind} />
+      <Group><Sources kind={kind} /></Group>
     </Sheet>
   );
 }

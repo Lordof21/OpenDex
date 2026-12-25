@@ -75,12 +75,13 @@ export const QUICK_GESTURES: readonly Gesture[] = [
   },
   {
     name: 'gesture.adjust_source', does: 'gesture.adjust_source_does', seen: ['adjust_source'],
-    demo: { fingers: [[[90, 14], [90, 44]]] },
+    demo: { fingers: [[[70, 14], [70, 44]]] },
   },
-  { name: 'gesture.adjust_tap', does: 'gesture.adjust_tap_does', seen: ['adjust_tap'], demo: tap(ONE) },
+  { name: 'gesture.adjust_tap', does: 'gesture.adjust_tap_does', seen: ['adjust_tap', 'adjust_back'], demo: tap(ONE) },
 ];
 
 export const BAR_GESTURES: readonly Gesture[] = [
   { name: 'gesture.bar_slide', does: 'gesture.bar_slide_does', seen: ['tab_slide'], demo: slide(26, 0, ONE) },
+  { name: 'gesture.bar_hold', does: 'gesture.bar_hold_does', seen: ['tab_peek'], demo: slide(0, -22, ONE) },
   { name: 'gesture.bar_up', does: 'gesture.bar_up_does', seen: ['tab_kept'], demo: slide(0, -22, ONE) },
 ];

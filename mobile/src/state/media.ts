@@ -35,12 +35,12 @@ const KEY = 'quick.v1';
 
 export const useMedia = create<Media>(() => START);
 
-export function applySources(sources: Said): void {
+export function applySources(sources: Said, age = 0): void {
   if (useMedia.getState().isHeld) {
     useMedia.setState({ waiting: sources });
     return;
   }
-  const got = performance.now();
+  const got = performance.now() - age;
   useMedia.setState({ ...sources, items: sources.items.map((item) => ({ ...item, got })), waiting: null, before: null });
 }
 

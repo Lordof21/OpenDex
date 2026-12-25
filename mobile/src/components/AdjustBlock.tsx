@@ -1,7 +1,5 @@
-import Down from 'lucide-react-native/icons/chevron-down';
-import Up from 'lucide-react-native/icons/chevron-up';
 import { useEffect, useMemo, useState } from 'react';
-import { PixelRatio, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
+import { PixelRatio, StyleSheet, TextInput, View } from 'react-native';
 import Animated, {
   FadeIn, FadeOut, useAnimatedReaction, useAnimatedStyle, useDerivedValue, useSharedValue, withDelay, withSequence,
   withTiming, type SharedValue,
@@ -9,7 +7,8 @@ import Animated, {
 import { snapshot } from '../bridge';
 import { t } from '../i18n';
 import { clock, signed } from '../lib/format';
-import { livePosition, showList, type Item, type Kind } from '../state/media';
+import { useWindowSize } from '../lib/window';
+import { livePosition, type Item, type Kind } from '../state/media';
 import { colors, font, mm, size } from '../theme';
 import { Txt } from '../ui/Txt';
 import { nameOf } from './VolumeNote';
@@ -22,7 +21,7 @@ export type Readout = Readonly<Record<'value' | 'delta' | 'tier' | 'placement' |
 /** By `placement`, in millimetres: QuickAdjustMath.java keeps the hand away from exactly there. */
 const PLACES = [{ top: 22, height: 24 }, { top: 12, height: 8 }, { top: 4, height: 8 }, { top: 38, height: 24 }] as const;
 const SIDE_MM = 4;
-const SOURCE_MM = 14;            // the right end belongs to the finger that goes through the sources
+const TIERS_MM = 14;
 const OUT_MM = { width: 20, height: 8 } as const;
 const NAMED_MS = 1_000;
 
@@ -35,69 +34,30 @@ export function useMillimetres() {
   }, []);
 }
 
-type Props = {
-  kind: Kind;
-  source: Item | null;
-  /** Than this one source. */
-  hasMore: boolean;
-  isSliding: boolean;
-  /** Counts up whenever the fingers began where the hand would cover it. */
-  refused: number;
-  said: string | null;
-  readout: Readout;
-};
-
 /** Above the fingers, wherever they are: what is adjusted, how it stands and by how much it changes. */
-export function AdjustBlock({ kind, source, hasMore, isSliding, refused, said, readout }: Props) {
-  const { width, height } = useWindowDimensions();
+export function AdjustBlock({ kind, source, readout }: { kind: Kind; source: Item; readout: Readout }) {
   const { across, down } = useMillimetres();
-  const idle = height >= width ? 0 : 2;
   const places = useMemo(() => PLACES.map((place) => ({ top: down(place.top), height: down(place.height) })), [down]);
-  const place = useAnimatedStyle(() => places[isSliding ? readout.placement.value : idle] ?? places[idle]!);
-
-  const light = useSharedValue(1);
-  useEffect(() => {
-    if (refused > 0) light.value = withSequence(withTiming(0.3, { duration: 90 }), withTiming(1, { duration: 300 }));
-  }, [refused, light]);
-  const flash = useAnimatedStyle(() => ({ opacity: light.value }));
-
-  const isVideo = kind === 'video';
+  const place = useAnimatedStyle(() => places[readout.placement.value] ?? places[0]!);
   return (
-    <Animated.View entering={FadeIn.duration(150)} exiting={FadeOut.duration(150)} pointerEvents="box-none"
-      style={[styles.block, { left: across(SIDE_MM), right: across(SIDE_MM) }, place, flash]}>
-      <View pointerEvents="box-none" style={styles.words}>
-        <SourceName source={source} hasMore={hasMore} />
-        {source && (isSliding ? <Moving kind={kind} source={source} readout={readout} /> : <Resting kind={kind} source={source} />)}
-        {said !== null && <Txt onPad role="second" tone="warning" accessibilityLiveRegion="polite">{said}</Txt>}
+    <Animated.View testID="readout" entering={FadeIn.duration(120)} exiting={FadeOut.duration(120)} pointerEvents="none"
+      style={[styles.block, { left: across(SIDE_MM), right: across(SIDE_MM) }, place]}>
+      <View style={styles.words}>
+        <Txt onPad role="second" tone="muted" numberOfLines={1}>
+          {source.copy ? t('quick.copy', { name: source.name }) : nameOf(source)}
+        </Txt>
+        <Moving kind={kind} source={source} readout={readout} />
       </View>
-      <View pointerEvents="none" style={[styles.end, { width: across(SOURCE_MM) }]}>
-        {isSliding && isVideo && !source?.video?.arrows ? <Tiers tier={readout.tier} /> : hasMore && !isSliding && (
-          <>
-            <Up size={22} color={colors.pad.muted} />
-            <Down size={22} color={colors.pad.muted} />
-          </>
-        )}
-      </View>
-      {source && <Bar kind={kind} source={source} isSliding={isSliding} value={readout.value} />}
+      {kind === 'video' && !source.video?.arrows && (
+        <View style={[styles.end, { width: across(TIERS_MM) }]}><Tiers tier={readout.tier} /></View>
+      )}
+      <Bar kind={kind} source={source} value={readout.value} />
     </Animated.View>
   );
 }
 
-function SourceName({ source, hasMore }: { source: Item | null; hasMore: boolean }) {
-  if (source === null) return <Txt onPad role="second" tone="muted">{t('quick.nothing')}</Txt>;
-  const name = source.copy ? t('quick.copy', { name: nameOf(source) }) : nameOf(source);
-  const words = <Txt onPad role="second" tone="muted" numberOfLines={1}>{name}</Txt>;
-  if (!hasMore) return words;
-  return (
-    <Pressable accessibilityRole="button" accessibilityHint={t('quick.sources')} hitSlop={size.space[2]}
-      onPress={() => showList(true)}>
-      {words}
-    </Pressable>
-  );
-}
-
 /** With no finger on the glass. */
-function Resting({ kind, source }: { kind: Kind; source: Item }) {
+export function Resting({ kind, source }: { kind: Kind; source: Item }) {
   const { level, video, playing } = source;
   useSecond(kind === 'video' && playing);
   if (kind === 'volume') {
@@ -160,12 +120,15 @@ function Live({ text, style }: { text: SharedValue<string>; style: object }) {
   );
 }
 
-function Bar({ kind, source, isSliding, value }: { kind: Kind; source: Item; isSliding: boolean; value: SharedValue<number> }) {
+/** `value` while the fingers move it; without one it stands where the source is. */
+export function Bar({ kind, source, value }: { kind: Kind; source: Item; value?: SharedValue<number> }) {
   const most = kind === 'volume' ? 100 : source.video?.len ?? 0;
   const now = (kind === 'volume' ? source.level : livePosition(source)) ?? 0;
-  const style = useAnimatedStyle(() => ({
-    width: `${most > 0 ? Math.min(100, ((isSliding ? value.value : now) / most) * 100) : 0}%`,
-  }));
+  // Drawn whole and pushed out to the left: a width would lay the screen out anew in every frame.
+  const style = useAnimatedStyle(() => {
+    const share = most > 0 ? Math.min(1, (value ? value.value : now) / most) : 0;
+    return { transform: [{ translateX: `${(share - 1) * 100}%` }] };
+  }, [most, now]);
   if (most === 0) return null;
   return <View pointerEvents="none" style={styles.rail}><Animated.View style={[styles.fill, style]} /></View>;
 }
@@ -222,8 +185,8 @@ const styles = StyleSheet.create({
   way: { ...font.mono, color: colors.pad.muted },
   live: { padding: 0, color: colors.pad.text, includeFontPadding: false },
   end: { alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', gap: size.space[0] },
-  rail: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 3, backgroundColor: colors.pad.line },
-  fill: { height: 3, backgroundColor: colors.pad.text },
+  rail: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 4, overflow: 'hidden', backgroundColor: colors.pad.line },
+  fill: { height: 4, backgroundColor: colors.pad.text },
   tier: { position: 'absolute', top: size.space[0], left: -size.row, right: 0 },
   tierName: { ...font.small, textAlign: 'right', paddingRight: size.space[1] },
   line: { height: 3, borderRadius: 2, backgroundColor: colors.pad.text },

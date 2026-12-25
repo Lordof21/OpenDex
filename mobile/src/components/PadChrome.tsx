@@ -4,12 +4,15 @@ import ArrowDown from 'lucide-react-native/icons/chevron-down';
 import ArrowLeft from 'lucide-react-native/icons/chevron-left';
 import ArrowRight from 'lucide-react-native/icons/chevron-right';
 import ArrowUp from 'lucide-react-native/icons/chevron-up';
-import { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
-import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import Animated, {
+  FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { send } from '../bridge';
 import { t, type Key } from '../i18n';
+import { useWindowSize } from '../lib/window';
 import type { KeyName } from '../protocol';
 import { currentTip, endTips, useTips, type PadTip } from '../state/tips';
 import { colors, size } from '../theme';
@@ -41,7 +44,7 @@ const SCROLLS: readonly { key: KeyName; name: Key; icon: Icon }[] = [
  * the pointer.
  */
 export function useButtonAreas({ mirrored, reserved }: { mirrored: boolean; reserved: number }) {
-  const { width, height } = useWindowDimensions();
+  const { width, height } = useWindowSize();
   const { bottom } = useSafeAreaInsets();
   const { x: dx, y: dy } = useDrift();
   return useMemo(() => {
@@ -83,8 +86,11 @@ export function PadChrome({ areas, isSpoken, isAdjusting, onButton }: Props) {
       {!isAdjusting && <TipLine />}
       {BUTTONS.map(({ id, name, icon }, index) => {
         const area = areas[index];
-        return area && !(isAdjusting && id === 'adjust') && <Round key={id} name={name} icon={icon} x={area.x} y={area.y}
-          onPress={isSpoken ? () => onButton(id) : undefined} />;
+        return area && (
+          <Swap key={id} isAway={isAdjusting && id === 'adjust'} x={area.x} y={area.y}>
+            <Round name={name} icon={icon} onPress={isSpoken ? () => onButton(id) : undefined} />
+          </Swap>
+        );
       })}
       {isSpoken && (
         <View style={styles.scrolls}>
@@ -94,6 +100,22 @@ export function PadChrome({ areas, isSpoken, isAdjusting, onButton }: Props) {
         </View>
       )}
     </>
+  );
+}
+
+/** Shrinks into its corner while something else grows out of it, and comes back when that is done. */
+function Swap({ isAway, x, y, children }: { isAway: boolean; x: number; y: number; children: ReactNode }) {
+  const here = useSharedValue(isAway ? 0 : 1);
+  useEffect(() => {
+    here.value = isAway ? withTiming(0, { duration: 140 }) : withDelay(90, withSpring(1, { duration: 360, dampingRatio: 0.75 }));
+  }, [isAway, here]);
+  const style = useAnimatedStyle(() => (
+    { opacity: Math.min(1, Math.max(0, here.value)), transform: [{ scale: 0.6 + 0.4 * here.value }] }));
+  return (
+    <Animated.View pointerEvents={isAway ? 'none' : 'box-none'} importantForAccessibility={isAway ? 'no-hide-descendants' : 'auto'}
+      style={[{ position: 'absolute', left: x, top: y }, style]}>
+      {children}
+    </Animated.View>
   );
 }
 

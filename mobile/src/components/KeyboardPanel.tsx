@@ -4,7 +4,8 @@ import ArrowRight from 'lucide-react-native/icons/arrow-right';
 import ArrowUp from 'lucide-react-native/icons/arrow-up';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { KeyboardEvents, KeyboardStickyView } from 'react-native-keyboard-controller';
+import { KeyboardEvents, KeyboardStickyView, useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
+import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { send } from '../bridge';
 import { t, type Key as Text } from '../i18n';
 import KeyInput from '../native/KeyInputNativeComponent';
@@ -17,6 +18,7 @@ import { Txt } from '../ui/Txt';
 /** Who has just closed the keyboard does not want it back with the next click. */
 const STAY_CLOSED_MS = 10_000;
 const FADE_MS = 5_000;
+const PANEL = 96;
 
 type Props = {
   open: boolean;
@@ -73,6 +75,10 @@ export function KeyboardPanel({ open, onClose, password, moved }: Props) {
     // `onClose` is another function each time and always does the same.
   }, [open]);
 
+  // It goes down with the keyboard, and all the way: otherwise it would stand there alone until that is gone.
+  const { progress } = useReanimatedKeyboardAnimation();
+  const along = useAnimatedStyle(() => ({ transform: [{ translateY: PANEL * (1 - progress.value) }] }));
+
   const release = () => setMods(onlyLocked);
   const sendKey = (key: KeyName) => {
     send({ t: 'key', key, mods: MODIFIERS.filter((mod) => mods[mod]) });
@@ -96,10 +102,12 @@ export function KeyboardPanel({ open, onClose, password, moved }: Props) {
         style={styles.unseen}
       />
       {open && (
-        <KeyboardStickyView style={[styles.panel, { backgroundColor: theme.card }]}>
+        <KeyboardStickyView style={styles.panel}>
+          <Animated.View style={[styles.rows, { backgroundColor: theme.card }, along]}>
           <Preview text={typed} />
           <ModRow mods={mods} onMod={(mod) => setMods((now) => ({ ...now, [mod]: NEXT[now[mod] ?? 'off'] }))}
             onKey={sendKey} />
+          </Animated.View>
         </KeyboardStickyView>
       )}
     </>
@@ -183,8 +191,9 @@ function Cap({ label, icon: Sign, how, onPress }: CapProps) {
 
 const styles = StyleSheet.create({
   unseen: { position: 'absolute', width: 1, height: 1, opacity: 0 },
-  panel: {
-    position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: size.space[1],
+  panel: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+  rows: {
+    paddingTop: size.space[1],
     borderTopLeftRadius: size.inner, borderTopRightRadius: size.inner,
   },
   preview: { paddingHorizontal: size.space[3] },

@@ -17,9 +17,11 @@ const NAMES: Readonly<Record<string, Key>> = {
   'pc:main': 'source.main', 'phone:media': 'source.phone', 'phone:all': 'source.phone_here',
 };
 
-export function nameOf({ id, name }: Source): string {
+/** Chrome and YouTube are on the PC too, so an app of the phone says where it runs. Only the phone's own sound has no level. */
+export function nameOf({ id, name, level }: Source): string {
   const known = NAMES[id];
-  return known ? t(known) : name;
+  if (known) return t(known);
+  return id.startsWith('phone:app:') ? `${name} (${level === null ? t('quick.phone') : 'OpenDeX'})` : name;
 }
 
 /** Tells the native side what the volume keys turn. Draws nothing. */

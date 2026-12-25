@@ -14,11 +14,12 @@ import Phone from 'lucide-react-native/icons/smartphone';
 import Recents from 'lucide-react-native/icons/square-stack';
 import Close from 'lucide-react-native/icons/x';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { haptic, send, setMode } from '../bridge';
 import { t, type Key } from '../i18n';
 import type { Place } from '../lib/fit';
+import { useWindowSize } from '../lib/window';
 import type { PcWindow, StripAct } from '../protocol';
 import { setViewMode, useView } from '../state/view';
 import { colors, size } from '../theme';
@@ -69,7 +70,7 @@ export function ContextStrip({ area, corner, mirrored, onAdjust }: Props) {
   const window = useView((view) => view.window);
   const { mobile, input } = useView((view) => view.mode);
   const { isHidden, show, touch, release } = useHide();
-  const { width, height } = useWindowDimensions();
+  const { width, height } = useWindowSize();
   const isUpright = height > width;
 
   const edge = mirrored ? 'left' : 'right';
