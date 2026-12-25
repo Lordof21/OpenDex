@@ -14,9 +14,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from remote_fakes import FakeWin, PhoneEnd
+from remote_fakes import FakeWin, PhoneEnd, stay_here, tcp_port
 
-from opendex_remote import app, protocol, session, store
+from opendex_remote import app, session, store
 from opendex_remote.app import Remote
 from opendex_remote.trial import latency
 from opendex_remote.trial.latency import Ping, Recorder, Stop
@@ -173,7 +173,7 @@ def test_record_and_compare(
     """The measured process against a phone that answers its pongs and moves its finger."""
     monkeypatch.setattr(session, "Pointer", session.Pointer)   # put back afterwards
     monkeypatch.setattr(app, "Session", app.Session)
-    monkeypatch.setattr(protocol, "TCP_PORTS", (0,))
+    stay_here(monkeypatch)
     monkeypatch.setattr(latency, "MINUTE_S", 1)
     monkeypatch.setattr(latency, "RECORDS", tmp_path / "records")
 
@@ -196,7 +196,7 @@ def test_record_and_compare(
         await pairs.add(paired)
         remote = Remote(pairs, FakeWin())
         await remote.start()
-        port = remote._line._servers[0].sockets[0].getsockname()[1]
+        port = tcp_port(remote)
         phone = PhoneEnd(port, paired.id, paired.key)
         await phone.connect()
         moving = asyncio.create_task(move(phone))

@@ -14,7 +14,7 @@ import re
 import secrets
 import struct
 from collections.abc import Callable
-from typing import Any, NamedTuple, cast
+from typing import Any, NamedTuple, Protocol, cast
 
 PROTO = 1
 PROTO_MIN = 1
@@ -88,8 +88,14 @@ _FROM_PHONE = {
 }
 
 
+class Reader(Protocol):
+    """All that is needed of asyncio.StreamReader."""
+
+    async def readexactly(self, size: int, /) -> bytes: ...
+
+
 async def read_frame(
-    reader: asyncio.StreamReader, channel: str | None = None
+    reader: Reader, channel: str | None = None
 ) -> tuple[int, bytes] | None:
     """The next frame, or None once the stream has ended. `channel` stays None until the handshake
     is over: until then only a short JSON message is accepted. The length is judged before a single
@@ -393,6 +399,8 @@ _ASKED: dict[str, dict[str, Field]] = {
         "model": Field(_text(0, 60)),
         "control": Field(_flag),
     },
+    "pair.qr": _RID,
+    "pair.qr_answer": {**_RID, "accept": Field(_flag)},
     "unpair": {**_RID, **_PHONE},
     "permission": {**_RID, **_PHONE, "on": Field(_flag)},
     "cut": {**_RID, **_PHONE, "reason": Field(_one("cut", "replaced"))},

@@ -14,6 +14,9 @@ export interface Spec extends TurboModule {
   disconnect(): void;
   wake(): Promise<void>;
   forgetPc(id: string): Promise<void>;
+  /** `url`: what the QR code on the PC says. A message `digits` follows, and it resolves once the person there has agreed. */
+  pairFromLink(url: string): Promise<void>;
+  leavePairing(): void;
   setMode(json: string): void;
 
   readonly onLink: CodegenTypes.EventEmitter<string>;

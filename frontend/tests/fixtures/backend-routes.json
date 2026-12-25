@@ -75,6 +75,8 @@
   "POST /api/companion/cancel",
   "POST /api/companion/cut",
   "POST /api/companion/install",
+  "POST /api/companion/qr",
+  "POST /api/companion/qr/answer",
   "POST /api/companion/remove",
   "POST /api/companion/update-asked",
   "POST /api/device/auto-connect/pause",

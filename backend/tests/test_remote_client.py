@@ -10,7 +10,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent / "remote"))
 
-from remote_fakes import Pc  # noqa: E402
+from remote_fakes import Pc, stay_here, tcp_port  # noqa: E402
 
 from app.device import remote_client  # noqa: E402
 from app.device.remote_client import RemoteClient, RemoteError  # noqa: E402
@@ -34,10 +34,10 @@ async def pc(tmp_path, monkeypatch):
     (tmp_path / "api-token").write_text(TOKEN)
     monkeypatch.setattr(remote_client, "RETRY_S", (0.02,))
     other = await asyncio.start_server(_nobody, "127.0.0.1", 0)
-    monkeypatch.setattr(protocol, "TCP_PORTS", (0,))
+    stay_here(monkeypatch)
     pc = Pc(tmp_path)
     await pc.remote.start()
-    pc.port = pc.remote._line._servers[0].sockets[0].getsockname()[1]
+    pc.port = tcp_port(pc.remote)
     monkeypatch.setattr(protocol, "TCP_PORTS", (other.sockets[0].getsockname()[1], pc.port))
     monkeypatch.setattr(store, "PATH", tmp_path / "pairs.json")
     yield pc
@@ -126,3 +126,21 @@ async def test_only_the_names_of_paired_phones_are_read(pc, client, tmp_path):
     assert json.loads((tmp_path / "pairs.json").read_text())["phones"][0]["link_key"]
     (tmp_path / "pairs.json").write_text("{broken")
     assert client.paired() == frozenset()
+
+
+async def test_the_first_phone_can_come_by_qr(pc, client):
+    """It is not in the file of the paired phones yet, and the status that names it arrives all the same."""
+    seen = []
+    client.watch(lambda: seen.append((client.status or {}).get("pairing")))
+    code = await client.pair_by_qr()
+    assert code["seconds"] == 120
+    phone = await pc.stranger(PHONE, b"\2" * 32)
+    pairing = asyncio.create_task(phone.pair(code["url"]))
+    await _until(lambda: any(seen))
+    await client.call("pair.qr_answer", accept=True)
+    digits, answer = await pairing
+    assert seen[-1] is None or seen[-1] == {"code": digits, "model": "Phone X"}
+    assert answer["ok"]
+    await _until(lambda: client.status["phones"] and client.status["pairing"] is None)
+    with pytest.raises(RemoteError, match="pair_closed"):
+        await client.call("pair.qr_answer", accept=True)

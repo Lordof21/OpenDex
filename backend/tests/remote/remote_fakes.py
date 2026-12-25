@@ -2,17 +2,38 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import json
 import struct
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+from unittest.mock import AsyncMock, Mock
 
-from opendex_remote import protocol
+import iroh
+import pytest
+
+from opendex_remote import announce, protocol, qr
 from opendex_remote.app import Remote
+from opendex_remote.line_iroh import IrohReader, IrohWriter
+from opendex_remote.announce import Network
 from opendex_remote.store import Phone, Store, new_phone
 from opendex_remote.win_input import Monitor
 
+HERE = Network(("127.0.0.1",), ("02:11:22:33:44:55",), "127.255.255.255", True)
 ONE_MONITOR = (Monitor(0, 0, 1920, 1080, 1.0),)
+
+
+def stay_here(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Free ports, because tests run side by side, and nothing is announced in a real network."""
+    monkeypatch.setattr(protocol, "TCP_PORTS", (0,))
+    monkeypatch.setattr(protocol, "UDP_PORT", 0)
+    monkeypatch.setattr(announce, "look", lambda: HERE)
+    monkeypatch.setattr(announce, "AsyncZeroconf", Mock(return_value=AsyncMock()))
+
+
+def tcp_port(remote: Remote) -> int:
+    return int(remote._cable._servers[0].sockets[0].getsockname()[1])
 
 
 class FakeWin:
@@ -125,6 +146,60 @@ class PhoneEnd:
         return True
 
 
+class WifiEnd(PhoneEnd):
+    """The same phone on the wireless line. `secret` is its iroh identity."""
+
+    def __init__(self, pc: str, port: int, phone: str, secret: bytes) -> None:
+        super().__init__(port, phone, b"")
+        self.id = endpoint_of(secret)
+        self._pc = pc
+        self._secret = secret
+
+    async def dial(self) -> WifiEnd:
+        builder = iroh.EndpointBuilder()
+        builder.apply_minimal()
+        builder.relay_mode(iroh.RelayMode.disabled())
+        builder.secret_key(self._secret)
+        self.home = await builder.bind()
+        pc = iroh.EndpointId.from_bytes(bytes.fromhex(self._pc))
+        there = iroh.EndpointAddr(pc, None, [f"127.0.0.1:{self.port}"])
+        self.connection = await self.home.connect(there, protocol.ALPN.encode())
+        stream = await self.connection.open_bi()
+        self.reader = IrohReader(stream.recv())
+        self.writer = IrohWriter(stream.send(), self.reader)
+        return self
+
+    async def connect(self, **changes: Any) -> dict[str, Any] | None:
+        await self.dial()
+        self.tell("hello", **{
+            "proto": 1, "proto_min": 1, "app": 1, "phone": self.phone, "ch": "control",
+            "nonce": protocol.nonce(), **changes,
+        })
+        challenge = await self.hear()
+        if challenge is None or challenge["t"] != "challenge":
+            return challenge
+        assert challenge["proof"] == ""
+        self.tell("auth", proof="")
+        return await self.hear()
+
+    async def pair(self, url: str, **changes: Any) -> tuple[str, dict[str, Any] | None]:
+        """What a phone does with a QR code: its four digits and the PC's answer to them."""
+        text = url.removeprefix("opendex://pair?d=")
+        code = bytes.fromhex(json.loads(base64.urlsafe_b64decode(text + "=="))["code"])
+        answer = await self.connect(**{
+            "ch": "pair", "endpoint": self.id, "model": "Phone X",
+            "code_proof": qr.proof(code, self.id, self._pc), **changes,
+        })
+        return qr.digits(code, self.id, self._pc), answer
+
+    def wave(self, kind: int, body: bytes) -> None:
+        self.connection.send_datagram(bytes([kind]) + body)
+
+
+def endpoint_of(secret: bytes) -> str:
+    return iroh.SecretKey.from_bytes(secret).public().to_bytes().hex()
+
+
 class Pc:
     """The whole process on a port of its own."""
 
@@ -141,6 +216,18 @@ class Pc:
 
     def phone(self, phone: Phone, **changes: Any) -> PhoneEnd:
         return PhoneEnd(self.port, phone.id, changes.pop("key", phone.key), **changes)
+
+    async def wifi(self, number: str = "1" * 16, secret: bytes = b"\1" * 32) -> WifiEnd:
+        """A paired phone that comes over the wireless line."""
+        phone = new_phone(number, "phone", "model")
+        phone.endpoint = endpoint_of(secret)
+        await self.store.add(phone)
+        return await self.stranger(phone.id, secret)
+
+    async def stranger(self, phone: str, secret: bytes) -> WifiEnd:
+        await self.remote.open_wireless()
+        about = self.remote.about()
+        return WifiEnd(about["endpoint"], int(about["addrs"][0].partition(":")[2]), phone, secret)
 
     async def until(self, true: Callable[[], bool]) -> None:
         async with asyncio.timeout(5):

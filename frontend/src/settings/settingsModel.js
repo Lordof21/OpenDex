@@ -263,6 +263,12 @@ export const SETTING_ITEMS = {
     description: t('companion.autostart_hint'),
     keywords: ['kumanda', 'windows', 'başlangıç', 'açılış', 'startup', 'autostart', 'remote'],
   },
+  phoneQr: {
+    section: 'phone',
+    title: t('companion.qr_title'),
+    description: t('companion.qr_scan'),
+    keywords: ['qr', 'karekod', 'eşle', 'kablosuz', 'telefon ekle', 'pair', 'wireless'],
+  },
   phoneFootprint: {
     section: 'phone',
     title: t('footprint.baslik'),

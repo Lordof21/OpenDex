@@ -15,11 +15,10 @@ import android.util.Base64;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import com.opendex.phone.link.LinkCore;
-import com.opendex.phone.link.PairStore;
 import com.opendex.phone.link.PairStore.Pair;
 import com.opendex.phone.link.Wire;
+import com.opendex.phone.link.Wire.Problem;
 import java.io.IOException;
-import java.util.List;
 import java.util.regex.Pattern;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -34,17 +33,6 @@ public final class ShellDoor extends ContentProvider {
     private static final int SHELL_UID = 2000;
     private static final int LARGEST = 64 * 1024;
     private static final Pattern HEX_16 = Pattern.compile("[0-9a-f]{16}");
-    private static final Pattern HEX_64 = Pattern.compile("[0-9a-f]{64}");
-
-    /** The input is not what the method expects; the answer never repeats it. */
-    private static final class Refused extends Exception {
-        final String code;
-
-        Refused(String code) {
-            super(code);
-            this.code = code;
-        }
-    }
 
     @Override
     public boolean onCreate() {
@@ -64,10 +52,10 @@ public final class ShellDoor extends ContentProvider {
                 case "pair" -> pair(link, given);
                 case "unpair" -> unpair(link, given);
                 case "state" -> state(link);
-                default -> throw new Refused("bad_message");
+                default -> throw new Problem("bad_message");
             };
             answer.put("ok", true);
-        } catch (Refused refused) {
+        } catch (Problem refused) {   // the answer never repeats the input
             answer = failed(refused.code);
         } catch (JSONException broken) {
             answer = failed("bad_message");
@@ -79,38 +67,28 @@ public final class ShellDoor extends ContentProvider {
         return result;
     }
 
-    private static JSONObject read(@Nullable Bundle extras) throws JSONException, Refused {
+    private static JSONObject read(@Nullable Bundle extras) throws JSONException, Problem {
         String text = extras == null ? null : extras.getString("json");
         if (text == null) return new JSONObject();
-        if (text.length() > LARGEST) throw new Refused("bad_message");
+        if (text.length() > LARGEST) throw new Problem("bad_message");
         try {
             return new JSONObject(new String(Base64.decode(text, Base64.DEFAULT), UTF_8));
         } catch (IllegalArgumentException noBase64) {
-            throw new Refused("bad_message");
+            throw new Problem("bad_message");
         }
     }
 
-    /** {@code pc, name, link_key, endpoint, addrs, mac, broadcast} in; this phone's number and version out. */
-    private JSONObject pair(LinkCore link, JSONObject given) throws JSONException, IOException, Refused {
-        String pc = given.getString("pc");
-        String name = given.getString("name");
-        String key = given.getString("link_key");
-        String endpoint = given.optString("endpoint");
-        if (!HEX_16.matcher(pc).matches() || !HEX_64.matcher(key).matches() || name.length() > 60
-                || !endpoint.isEmpty() && !HEX_64.matcher(endpoint).matches()) {
-            throw new Refused("bad_message");
-        }
-        link.pair(new Pair(pc, name, PairStore.bytes(key), endpoint,
-            PairStore.texts(given.optJSONArray("addrs"), List.of()),
-            PairStore.texts(given.optJSONArray("mac"), List.of()),
-            given.optString("broadcast"), false, System.currentTimeMillis(), true));
-        return about(link).put("model", Build.MODEL);
+    /** {@code pc, name, link_key, endpoint, addrs, mac, broadcast} in; who this phone is out. */
+    private JSONObject pair(LinkCore link, JSONObject given) throws JSONException, IOException {
+        JSONObject answer = about(link).put("model", Build.MODEL).put("endpoint", link.endpoint());
+        link.pair(Pair.of(given));
+        return answer;
     }
 
     /** Forgets the PC {@code pc}; without one, all of them: the app is about to be uninstalled. */
-    private static JSONObject unpair(LinkCore link, JSONObject given) throws IOException, Refused {
+    private static JSONObject unpair(LinkCore link, JSONObject given) throws IOException {
         String pc = given.optString("pc");
-        if (!pc.isEmpty() && !HEX_16.matcher(pc).matches()) throw new Refused("bad_message");
+        if (!pc.isEmpty() && !HEX_16.matcher(pc).matches()) throw new Problem("bad_message");
         link.forget(pc);
         return new JSONObject();
     }

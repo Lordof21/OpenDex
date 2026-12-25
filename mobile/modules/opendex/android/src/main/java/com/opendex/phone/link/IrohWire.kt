@@ -1,0 +1,209 @@
+package com.opendex.phone.link
+
+import android.content.Context
+import android.os.Looper
+import android.util.Log
+import computer.iroh.Connection
+import computer.iroh.Endpoint
+import computer.iroh.EndpointAddr
+import computer.iroh.EndpointBuilder
+import computer.iroh.EndpointId
+import computer.iroh.IrohAndroid
+import computer.iroh.IrohErrorKind
+import computer.iroh.IrohException
+import computer.iroh.KeyExchange
+import computer.iroh.RelayMode
+import computer.iroh.SecretKey
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+
+/**
+ * iroh's suspending calls as ordinary methods that wait: this phone's end of the wireless line, without any decision
+ * in it. Everything fails with a [Wire.Problem]; iroh's own texts may hold addresses and stay in here.
+ */
+class IrohWire private constructor(private val endpoint: Endpoint) {
+    private val closed = AtomicBoolean()
+    private val peers = SupervisorJob()   // the connections that still say goodbye
+
+    /** Waits at most [ms]. [id] is the PC's 32 bytes; an address is `ip:port`. */
+    @Throws(Wire.Problem::class)
+    fun connect(id: ByteArray, addresses: List<String>, ms: Int): Peer = waiting(ms) {
+        EndpointId.fromBytes(id).use { pc ->
+            EndpointAddr(pc, null, addresses).use { Peer(endpoint.connect(it, Wire.ALPN.toByteArray()), peers) }
+        }
+    }
+
+    /** Another network, or the same one with another address: the connections find their way anew. */
+    fun networkChanged() {
+        aside.launch { quietly { endpoint.networkChange() } }
+    }
+
+    /** Returns at once; the connections end first. */
+    fun close() {
+        if (!closed.compareAndSet(false, true)) return
+        aside.launch {
+            peers.children.toList().joinAll()
+            quietly { withTimeoutOrNull(FAREWELL) { endpoint.shutdown() } }
+            endpoint.destroy()             // `Endpoint.close` is this too, and would drop the last words
+        }
+    }
+
+    /** A connection whose PC iroh has proven to be the one that was asked for. */
+    class Peer internal constructor(private val connection: Connection, wire: Job) {
+        private val life = SupervisorJob()
+        private val goodbye = Job(wire)
+        private val closed = AtomicBoolean()
+        private val streams = CopyOnWriteArrayList<Bi>()
+
+        /** The PC notices the stream only with the first bytes that are written to it. */
+        @Throws(Wire.Problem::class)
+        fun open(): Bi = waiting(OPEN_MS, life) { Bi(connection.openBi(), life) }.also(streams::add)
+
+        /** Never waits. A packet that does not fit now is dropped: the next one says it all again. */
+        fun send(packet: ByteArray, length: Int) {
+            try {
+                val fits = connection.datagramSendBufferSpace() >= length.toULong()
+                if (fits) connection.sendDatagram(packet.copyOf(length))
+            } catch (dropped: IrohException) {
+                dropped.destroy()          // the reader of the control stream notices that the line is gone
+            } catch (gone: IllegalStateException) {
+                Log.i(TAG, "a packet after the end")
+            }
+        }
+
+        /** Returns at once. What has been written still arrives, or half a second passes. */
+        fun close() {
+            if (!closed.compareAndSet(false, true)) return
+            life.cancel()
+            aside.launch {
+                withTimeoutOrNull(FAREWELL) { streams.forEach { it.farewell() } }
+                quietly { connection.close(0, ByteArray(0)) }
+                streams.forEach(Bi::destroy)
+                connection.destroy()
+                goodbye.complete()
+            }
+        }
+    }
+
+    /** One stream in both directions. Reading and writing may happen on two threads. */
+    class Bi internal constructor(stream: computer.iroh.BiStream, peer: Job) {
+        private val life = Job(peer)
+        private val recv = stream.recv()
+        private val send = stream.send().also { stream.destroy() }
+
+        /** The next bytes, at most [most]; none at the end of the stream. With 0 as [ms] for as long as it takes. */
+        @Throws(Wire.Problem::class)
+        fun read(most: Int, ms: Int): ByteArray = waiting(ms, life) { recv.read(most.toUInt()) }
+
+        @Throws(Wire.Problem::class)
+        fun write(bytes: ByteArray) = waiting(WRITE_MS, life) { send.writeAll(bytes) }
+
+        /** Returns at once, and whoever still reads gets a [Wire.Problem]. */
+        fun close() {
+            if (life.isCancelled) return
+            life.cancel()
+            aside.launch { quietly { send.finish() } }
+        }
+
+        /** Until the PC has everything that was written. */
+        internal suspend fun farewell() = quietly {
+            quietly { send.finish() }      // or it is finished already
+            send.stopped()
+        }
+
+        internal fun destroy() {
+            recv.destroy()
+            send.destroy()
+        }
+    }
+
+    companion object {
+        private const val TAG = "OpenDeXIroh"
+        private const val OPEN_MS = 1_000
+        private const val WRITE_MS = 1_000
+        private val FAREWELL = 500.milliseconds
+        private val aside = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        private var installed = false
+
+        /** [secret] is this phone's identity, 32 bytes. Loads the library when it is the first call. */
+        @JvmStatic
+        @Throws(Wire.Problem::class)
+        fun bind(app: Context, secret: ByteArray): IrohWire = waiting(0) {
+            install(app)
+            EndpointBuilder().use { builder ->
+                builder.applyMinimal()
+                RelayMode.disabled().use(builder::relayMode)
+                // iroh would otherwise be content with a key exchange that a quantum computer breaks later.
+                builder.keyExchange(KeyExchange.REQUIRE_POST_QUANTUM)
+                builder.secretKey(secret)
+                IrohWire(builder.bind())
+            }
+        }
+
+        /** The 32 bytes by which the PC knows whoever holds [secret]. */
+        @JvmStatic
+        @Throws(Wire.Problem::class)
+        fun idOf(app: Context, secret: ByteArray): ByteArray = waiting(0) {
+            install(app)
+            SecretKey.fromBytes(secret).use { key -> key.public().use { it.toBytes() } }
+        }
+
+        @Synchronized
+        private fun install(app: Context) {
+            if (!installed) IrohAndroid.installAndroidContext(app)
+            installed = true
+        }
+
+        /** [ms] 0 waits as long as [life] lasts. */
+        private fun <T> waiting(ms: Int, life: Job? = null, work: suspend () -> T): T {
+            check(!Looper.getMainLooper().isCurrentThread) { "this waits for the network" }
+            try {
+                return runBlocking(life ?: Job()) { if (ms == 0) work() else withTimeout(ms.toLong()) { work() } }
+            } catch (failed: IrohException) {
+                throw failed.use { Wire.Problem(codeOf(it.kind())) }
+            } catch (late: TimeoutCancellationException) {
+                throw Wire.Problem("timeout")
+            } catch (closed: CancellationException) {
+                throw Wire.Problem("lost")
+            } catch (destroyed: IllegalStateException) {   // closed between two calls
+                throw Wire.Problem("lost")
+            } catch (stopped: InterruptedException) {
+                Thread.currentThread().interrupt()
+                throw Wire.Problem("lost")
+            }
+        }
+
+        private fun codeOf(kind: IrohErrorKind): String = when (kind) {
+            IrohErrorKind.CONNECT, IrohErrorKind.TIMEOUT -> "timeout"
+            IrohErrorKind.BIND -> "no_network"
+            IrohErrorKind.INVALID_INPUT, IrohErrorKind.KEY_PARSING -> "bad_message"
+            else -> "lost"
+        }
+
+        /** For an end that has nobody to tell. */
+        private suspend fun quietly(work: suspend () -> Unit) {
+            try {
+                work()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (alreadyOver: IrohException) {
+                alreadyOver.destroy()
+            } catch (destroyed: IllegalStateException) {
+                Log.i(TAG, "closed twice")
+            }
+        }
+    }
+}

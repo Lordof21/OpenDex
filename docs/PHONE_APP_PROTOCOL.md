@@ -272,7 +272,7 @@ For a phone without adb. The code never travels.
 1. The QR code holds `opendex://pair?d=` and base64url JSON: `v` 1, `pc`, `name`, `endpoint`, `addrs` (up to 4), `code` (32 hex).
 2. The phone connects over iroh and sends `hello` with `ch: pair`. `code_proof` is the HMAC of `pair|<phone endpoint>|<PC endpoint>`.
 3. Both screens show the same four digits: the first 4 bytes of the HMAC of `check|<phone endpoint>|<PC endpoint>`, read as u32, modulo 10,000, with leading zeros.
-4. The person at the PC accepts. The PC answers with a `result` whose `data` holds `link_key`, the name and the ports. The line is already encrypted.
+4. The person at the PC accepts. The PC answers with a `result` without `rid`, whose `data` is that of [`pair.begin`](#the-backends-questions). The line is already encrypted.
 5. Refused, too late or used a second time: `refused` with `pair_closed`. A wrong proof cancels the code at once.
 
 The key of both HMACs is the 16 raw bytes of `code`. A code lives 120 seconds, and only the newest one is valid.
@@ -284,10 +284,12 @@ may change freely and is not in the examples. After `ready`, which has no fields
 
 | Name | Fields | `data` of the answer |
 |---|---|---|
-| `status` | — | `pc`, `version`, `proto`, `proto_min`, `phones` ([below](#a-phone-in-status)) |
+| `status` | — | `pc`, `version`, `proto`, `proto_min`, `phones` ([below](#a-phone-in-status)), `pairing`: `code` (the four digits) and `model` of a phone that has read the QR code, otherwise `null` |
 | `watch` | — | The same. From then on a `status` with these fields follows every change |
 | `pair.begin` | `android_id` 1 to 64 characters · `name` up to 60 | `pc`, `name`, `link_key`, `endpoint`, `addrs`, `mac`, `broadcast`: what the phone has to store. No other answer holds a key |
 | `pair.finish` | `android_id` · `phone` · `endpoint` 64 hex or empty · `model` up to 60 · `control` bool | On the same connection, within 60 seconds; otherwise `pair_closed` |
+| `pair.qr` | — | `url` for the picture and `seconds`, how long it is valid. A code that is still open ends here. Without a network `no_network` |
+| `pair.qr_answer` | `accept` bool | Pairs the waiting phone; `false` ends the code too. When no phone is waiting any more, `accept` gets `pair_closed` |
 | `unpair` | `phone` | After the last one the process ends |
 | `permission` | `phone` · `on` bool | |
 | `cut` | `phone` · `reason`: `cut`, `replaced` | |

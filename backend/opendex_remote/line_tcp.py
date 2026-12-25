@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import TYPE_CHECKING, Any, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple, Protocol
 
 from . import protocol
 from .local_api import HostChannel, host_key
@@ -22,12 +22,21 @@ WRONG_PROOF_S = 0.5
 FAREWELL_S = 1.0
 
 
+class Writer(Protocol):
+    """All that is needed of asyncio.StreamWriter."""
+
+    def write(self, data: bytes, /) -> None: ...
+    def write_eof(self) -> None: ...
+    def close(self) -> None: ...
+
+
 class Channel:
     """One connection of a phone. `kind` is None until the handshake is over."""
 
-    def __init__(
-        self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter, port: int
-    ) -> None:
+    line = "usb"
+    endpoint: str | None = None                # the caller, where the line itself has proven it
+
+    def __init__(self, reader: protocol.Reader, writer: Writer, port: int) -> None:
         self._reader = reader
         self._writer = writer
         self.port = port
@@ -116,7 +125,7 @@ class TcpLine:
 
 
 class Caller(NamedTuple):
-    """`phone` is None for OpenDeX's backend."""
+    """`phone` is None for OpenDeX's backend, and for a phone that wants to be paired."""
 
     phone: Phone | None
     hello: dict[str, Any]
@@ -127,11 +136,15 @@ async def greet(channel: Channel, remote: Remote) -> Caller:
     turned away gets a `refused` where the protocol allows one, and here a Problem is raised."""
     hello = await _expect(channel, "hello")
     kind = hello["ch"]
-    if kind == "host":
-        phone, key = None, host_key() if hello["phone"] == protocol.HOST else None
+    phone, key = None, None
+    if kind == "host" and channel.endpoint is None:
+        key = host_key() if hello["phone"] == protocol.HOST else None
     elif kind == "control":
         phone = remote.store.find(hello["phone"])
-        key = phone.key if phone else None
+        if phone and channel.endpoint in (None, phone.endpoint):
+            key = phone.key
+    elif kind == "pair" and channel.endpoint is not None:
+        key = b""                              # there is none yet, and here nobody asks for one
     else:
         raise Problem("bad_message")
     if key is None:
@@ -139,12 +152,16 @@ async def greet(channel: Channel, remote: Remote) -> Caller:
     if phone and remote.is_full(phone):
         raise _refuse(channel, "busy")
     ours, theirs = protocol.nonce(), hello["nonce"]
+    proven = channel.endpoint is not None      # then both proofs are empty
+    proof = "" if proven else protocol.proof("pc", key, theirs, ours, channel.port, kind)
     channel.tell(
         "challenge", proto=protocol.PROTO, proto_min=protocol.PROTO_MIN, pc=remote.store.pc,
-        nonce=ours, proof=protocol.proof("pc", key, theirs, ours, channel.port, kind),
+        nonce=ours, proof=proof,
     )
     auth = await _expect(channel, "auth")
-    if not protocol.verify(auth["proof"], "phone", key, ours, theirs, channel.port, kind):
+    if not proven and not protocol.verify(
+        auth["proof"], "phone", key, ours, theirs, channel.port, kind
+    ):
         raise Problem("bad_proof")
     code = may_talk(hello)
     if code is not None:

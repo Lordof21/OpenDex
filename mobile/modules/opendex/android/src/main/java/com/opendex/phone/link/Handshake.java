@@ -30,20 +30,20 @@ final class Handshake {
     record Caller(String phone, int app, @Nullable byte[] key) {}
 
     /**
-     * Opens {@code channel} and returns the PC's {@code ready}. {@code id} is the view number of a video channel or the
-     * file number of a file channel, otherwise null. {@code port} is the PC's port. The caller has set a read timeout.
+     * Opens {@code channel} and returns the PC's {@code ready}, or for {@code pair} its {@code result}. {@code more} is
+     * what {@code hello} says beyond that channel's name, or null. {@code port} is the PC's port. The caller has set a
+     * read timeout.
      * A refusal, a wrong proof and a line that ends are a {@link Problem}; after {@code proto_app_old} the streams stay
      * usable for one {@code update.ask}.
      */
     static JSONObject run(
-            InputStream in, OutputStream out, Caller caller, int port, String channel, @Nullable Object id)
+            InputStream in, OutputStream out, Caller caller, int port, String channel, @Nullable JSONObject more)
             throws IOException {
         try {
             String ours = nonce();
-            JSONObject hello = new JSONObject()
+            JSONObject hello = (more == null ? new JSONObject() : more)
                 .put("t", "hello").put("proto", Wire.PROTO).put("proto_min", Wire.PROTO_MIN)
                 .put("app", caller.app()).put("phone", caller.phone()).put("ch", channel).put("nonce", ours);
-            if (id != null) hello.put(channel.equals("video") ? "view" : "file", id);
             Wire.writeJson(out, hello);
 
             JSONObject challenge = expect(in, "challenge");
@@ -53,7 +53,7 @@ final class Handshake {
 
             String own = caller.key() == null ? "" : proof("phone", caller.key(), theirs, ours, port, channel);
             Wire.writeJson(out, new JSONObject().put("t", "auth").put("proof", own));
-            return expect(in, "ready");
+            return expect(in, channel.equals("pair") ? "result" : "ready");
         } catch (JSONException broken) {
             throw new Problem("bad_frame");
         }
@@ -74,11 +74,14 @@ final class Handshake {
 
     /** What the side called {@code role} answers: {@code theirs} is the other side's nonce, {@code ours} its own. */
     static String proof(String role, byte[] key, String theirs, String ours, int port, String channel) {
+        return hex(hmac(key, role + "|" + theirs + "|" + ours + "|" + port + "|" + channel));
+    }
+
+    static byte[] hmac(byte[] key, String text) {
         try {
             Mac mac = Mac.getInstance("HmacSHA256");
             mac.init(new SecretKeySpec(key, "HmacSHA256"));
-            String text = role + "|" + theirs + "|" + ours + "|" + port + "|" + channel;
-            return hex(mac.doFinal(text.getBytes(UTF_8)));
+            return mac.doFinal(text.getBytes(UTF_8));
         } catch (GeneralSecurityException impossible) {   // every Android has HmacSHA256
             throw new IllegalStateException(impossible);
         }
@@ -101,5 +104,12 @@ final class Handshake {
             text.append(Character.forDigit(b >> 4 & 15, 16)).append(Character.forDigit(b & 15, 16));
         }
         return text.toString();
+    }
+
+    /** Lower-case hex digits to bytes; the caller has checked them. */
+    static byte[] bytes(String hex) {
+        byte[] bytes = new byte[hex.length() / 2];
+        for (int i = 0; i < bytes.length; i++) bytes[i] = (byte) Integer.parseInt(hex, 2 * i, 2 * i + 2, 16);
+        return bytes;
     }
 }

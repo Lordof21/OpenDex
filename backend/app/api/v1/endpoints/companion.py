@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from app.api.deps import ApiProblem, AppContextDep
 from app.device.companion import NotNow
 from app.device.remote_client import RemoteError
-from app.schemas.companion import CompanionAction, CompanionAnswer, CompanionJob, CompanionStatus, PhoneNumber
+from app.schemas.companion import CompanionAction, CompanionAnswer, CompanionJob, CompanionStatus, PhoneNumber, QrCode
 
 router = APIRouter(prefix="/companion", tags=["companion"])
 
@@ -20,6 +20,8 @@ _WORDS = {
     "need_adb": "Güncellemek için telefonu USB ile bağlayın.",
     "remote_off": "Kumanda süreci çalışmıyor.",
     "unknown_phone": "Bu telefon eşleşmiş değil.",
+    "no_network": "Bilgisayar bir ağa bağlı değil.",
+    "pair_closed": "Eşleme süresi doldu.",
 }
 
 
@@ -38,6 +40,10 @@ class InstallRequest(BaseModel):
 
 class AnswerRequest(BaseModel):
     answer: CompanionAnswer
+
+
+class QrAnswerRequest(BaseModel):
+    accept: bool
 
 
 class PhoneRequest(BaseModel):
@@ -79,6 +85,20 @@ async def remove(ctx: AppContextDep):
 async def answer(ctx: AppContextDep, body: AnswerRequest):
     with _answered():
         return await ctx.companion.answer(body.answer)
+
+
+@router.post("/qr", response_model=QrCode)
+async def pair_by_qr(ctx: AppContextDep):
+    """A new QR code for a phone without adb. The phone that reads it shows up as `pairing` in the status."""
+    with _answered():
+        return await ctx.remote_client.pair_by_qr()
+
+
+@router.post("/qr/answer", status_code=204)
+async def answer_qr(ctx: AppContextDep, body: QrAnswerRequest) -> None:
+    """Pairs the waiting phone, or ends the code and turns the phone away."""
+    with _answered():
+        await ctx.remote_client.call("pair.qr_answer", accept=body.accept)
 
 
 @router.put("/permission", status_code=204)

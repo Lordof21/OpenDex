@@ -3272,5 +3272,15 @@
   "companion.unpaired": "Uygulama bu PC ile eşleşmemiş",
   "companion.pair": "Eşle",
   "companion.up_to_date": "Güncel",
-  "companion.newer": "Telefondaki sürüm daha yeni"
+  "companion.newer": "Telefondaki sürüm daha yeni",
+  "companion.qr_title": "Telefon uygulamasını QR ile ekle",
+  "companion.qr_scan": "Telefonun kamerasıyla okut. Telefon ve bilgisayar aynı ağda olmalı.",
+  "companion.qr_alt": "Eşleme için QR kodu",
+  "companion.qr_compare": "Telefonda aynı sayı yazıyorsa onayla.",
+  "companion.qr_accept": "Onayla",
+  "companion.qr_refuse": "Reddet",
+  "companion.qr_again": "Yeni kod",
+  "companion.qr_over": "Bu kodun süresi doldu.",
+  "companion.qr_not_adb": "Bu kod yalnız uygulama içindir. Telefonun ekranını buraya getirmek için:",
+  "companion.why_no_network": "Bilgisayar bir ağa bağlı değil."
 }

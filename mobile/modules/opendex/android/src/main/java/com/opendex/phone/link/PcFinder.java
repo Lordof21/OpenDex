@@ -3,6 +3,8 @@ package com.opendex.phone.link;
 import android.content.Context;
 import android.net.ConnectivityManager;
 import android.net.Network;
+import android.net.nsd.NsdManager;
+import android.net.nsd.NsdServiceInfo;
 import android.os.Handler;
 import android.util.Log;
 import androidx.annotation.NonNull;
@@ -20,28 +22,57 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
-/** The networks around this phone: tells when they change, says why a PC may not answer, and wakes one that sleeps. */
+/**
+ * The networks around this phone: tells when they change, finds the PCs that announce themselves there, says why one
+ * may not answer, and wakes one that sleeps.
+ */
 final class PcFinder {
     private static final String TAG = "OpenDeXFinder";
+    private static final int MOST = 8;         // more addresses than a PC has network cards
     private static final int WAKE_PORT = 9;
     private static final int WAKE_TIMES = 3;   // nothing answers a wake-up packet, and any of them may get lost
 
     private final ConnectivityManager networks;
     private final Handler link;
+    private final NsdManager announcements;
     private final Runnable changed;
+    private final Runnable heard;
+    /** By the name of the announcement; read by the threads that try the lines. */
+    private final Map<String, String> addresses = new ConcurrentHashMap<>();
     @Nullable private Watch watch;
+    @Nullable private Ear ear;
 
-    /** {@code changed} runs on the link thread, like every method here except {@link #wake} and {@link #diagnose}. */
-    PcFinder(Context app, Handler link, Runnable changed) {
+    /**
+     * {@code changed}: another network. {@code heard}: a PC that was not there before. Both run on the link thread,
+     * like every method here except {@link #wake}, {@link #addressesOf} and {@link #diagnose}.
+     */
+    PcFinder(Context app, Handler link, Runnable changed, Runnable heard) {
         networks = app.getSystemService(ConnectivityManager.class);
+        announcements = app.getSystemService(NsdManager.class);
         this.link = link;
         this.changed = changed;
+        this.heard = heard;
     }
 
-    /** Listening costs battery, so it lasts only as long as the PC is being looked for. */
-    void watch(boolean on) {
+    /** Both cost battery, so they last only as long as somebody needs them. */
+    void watch(boolean changes, boolean pcs) {
+        watchNetworks(changes);
+        if (pcs == (ear != null)) return;
+        if (pcs) {
+            ear = new Ear();
+            announcements.discoverServices(Wire.SERVICE, NsdManager.PROTOCOL_DNS_SD, ear);
+        } else {
+            announcements.stopServiceDiscovery(ear);
+            ear = null;
+            addresses.clear();
+        }
+    }
+
+    private void watchNetworks(boolean on) {
         if (on == (watch != null)) return;
         if (on) {
             watch = new Watch(networks.getActiveNetwork());
@@ -73,9 +104,75 @@ final class PcFinder {
         }
     }
 
+    /** Android calls it on threads of its own. */
+    private final class Ear implements NsdManager.DiscoveryListener {
+        @Override
+        @SuppressWarnings("deprecation")   // its successor needs Android 14
+        public void onServiceFound(NsdServiceInfo pc) {
+            // One at a time before Android 14; whoever comes second still has the addresses that the phone was told.
+            announcements.resolveService(pc, new Answer(this));
+        }
+
+        @Override
+        public void onServiceLost(NsdServiceInfo pc) {
+            link.post(() -> addresses.remove(pc.getServiceName()));
+        }
+
+        @Override
+        public void onStartDiscoveryFailed(String service, int error) {
+            Log.w(TAG, "announcements cannot be heard: " + error);
+            link.post(() -> {
+                if (ear == this) ear = null;   // it never started, and must not be stopped
+            });
+        }
+
+        @Override
+        public void onStopDiscoveryFailed(String service, int error) {
+            Log.w(TAG, "announcements are still heard: " + error);
+        }
+
+        @Override
+        public void onDiscoveryStarted(String service) {}
+
+        @Override
+        public void onDiscoveryStopped(String service) {}
+    }
+
+    private final class Answer implements NsdManager.ResolveListener {
+        private final Ear asked;
+
+        Answer(Ear asked) {
+            this.asked = asked;
+        }
+
+        @Override
+        @SuppressWarnings("deprecation")   // its successor needs Android 14
+        public void onServiceResolved(NsdServiceInfo pc) {
+            if (!(pc.getHost() instanceof Inet4Address host)) return;
+            String address = host.getHostAddress() + ":" + pc.getPort();
+            link.post(() -> {
+                if (ear == asked && !address.equals(addresses.put(pc.getServiceName(), address))) heard.run();
+            });
+        }
+
+        @Override
+        public void onResolveFailed(NsdServiceInfo pc, int error) {
+            Log.i(TAG, "an announcement without an address: " + error);
+        }
+    }
+
+    /** Where the PC says it is now, then where it was. */
+    List<String> addressesOf(Pair pair) {
+        Set<String> all = new LinkedHashSet<>();
+        String now = addresses.get(pair.announcedAs());
+        if (now != null) all.add(now);
+        all.addAll(pair.addrs());
+        return all.stream().limit(MOST).toList();
+    }
+
     /** See {@link Nearby#diagnose}. */
-    String diagnose(@Nullable String farewell, Pair pair) {
-        return Nearby.diagnose(farewell, localNetworks(), pair.addrs());
+    String diagnose(@Nullable String farewell, String announcedAs, List<String> addrs) {
+        return Nearby.diagnose(farewell, localNetworks(), addresses.containsKey(announcedAs), addrs);
     }
 
     /**

@@ -3272,5 +3272,15 @@
   "companion.unpaired": "The app is not paired with this PC",
   "companion.pair": "Pair",
   "companion.up_to_date": "Up to date",
-  "companion.newer": "The version on the phone is newer"
+  "companion.newer": "The version on the phone is newer",
+  "companion.qr_title": "Add the phone app by QR code",
+  "companion.qr_scan": "Scan it with the phone's camera. The phone and the computer have to be in the same network.",
+  "companion.qr_alt": "QR code for pairing",
+  "companion.qr_compare": "Accept if the phone shows the same number.",
+  "companion.qr_accept": "Accept",
+  "companion.qr_refuse": "Refuse",
+  "companion.qr_again": "New code",
+  "companion.qr_over": "This code is no longer valid.",
+  "companion.qr_not_adb": "This code is only for the app. To bring the phone's screen here:",
+  "companion.why_no_network": "The computer is not connected to a network."
 }

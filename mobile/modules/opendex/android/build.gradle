@@ -1,4 +1,5 @@
 apply plugin: 'com.android.library'
+apply plugin: 'org.jetbrains.kotlin.android'   // for the one file that calls iroh's suspending functions
 apply plugin: 'com.facebook.react'
 
 def rootNumber = { name, fallback -> rootProject.ext.has(name) ? rootProject.ext.get(name) : fallback }
@@ -10,6 +11,7 @@ android {
 
   defaultConfig {
     minSdk rootNumber('minSdkVersion', 29)
+    consumerProguardFiles 'consumer-rules.pro'
   }
 
   compileOptions {
@@ -27,6 +29,9 @@ android {
 
 dependencies {
   implementation 'com.facebook.react:react-android'
+  // The same release as in backend/opendex_remote/requirements.txt: both ends speak one version of the wire.
+  implementation 'computer.iroh:iroh-android:2.0.0'
+  implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0'   // iroh's own, which it does not pass on
 
   testImplementation 'junit:junit:4.13.2'
   // android.jar holds only stubs of org.json.

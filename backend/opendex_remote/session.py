@@ -41,6 +41,7 @@ class Session:
     ) -> None:
         self.phone = phone
         self.app = hello["app"]
+        self.line = channel.line
         self.proto = hello["proto"]
         self.has_moved = False                 # whether a finger has moved the pointer yet
         self._remote = remote

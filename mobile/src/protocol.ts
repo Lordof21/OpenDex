@@ -153,6 +153,8 @@ const SAID = {
   'power.count': { act: one('lock', 'sleep'), left: number(-1, 2 ** 31 - 1) },
   /** Not from the PC: the native side has stored a picture and names its file. */
   image: { slot: text(64), path: text(1_000) },
+  /** Not from the PC either: what both screens show while a phone is paired by QR code. */
+  digits: { code: id(/^[0-9]{4}$/) },
 } as const;
 
 type Said = { [K in keyof typeof SAID]: { t: K } & Clean<(typeof SAID)[K]> };

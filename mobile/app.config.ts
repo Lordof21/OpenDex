@@ -12,6 +12,8 @@ const gradle: Record<string, string> = {
   'android.compileSdkVersion': '37',
   // The emulator needs x86_64; every phone OpenDeX supports is arm64.
   reactNativeArchitectures: dev ? 'arm64-v8a,x86_64' : 'arm64-v8a',
+  // iroh's jar also brings its library for desktop computers, 65 MB that a phone cannot use.
+  'android.packagingOptions.excludes': '/win32-*/**,/linux-*/**,/darwin-*/**,/com/sun/jna/**',
 };
 
 const config: ExpoConfig = {

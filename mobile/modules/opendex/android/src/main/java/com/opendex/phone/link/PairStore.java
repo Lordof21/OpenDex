@@ -9,6 +9,7 @@ import android.util.AtomicFile;
 import android.util.Log;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import com.opendex.phone.link.Wire.Problem;
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
@@ -17,8 +18,8 @@ import java.security.GeneralSecurityException;
 import java.security.KeyStore;
 import java.security.SecureRandom;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
+import java.util.regex.Pattern;
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
@@ -37,6 +38,33 @@ public final class PairStore {
     public record Pair(
         String pc, String name, byte[] key, String endpoint, List<String> addrs, List<String> macs, String broadcast,
         boolean wired, long seen, boolean valid) {
+
+        private static final Pattern HEX_16 = Pattern.compile("[0-9a-f]{16}");
+        private static final Pattern HEX_64 = Pattern.compile("[0-9a-f]{64}");
+
+        /**
+         * From what the PC says about itself when it pairs, {@code pair.begin} in docs/PHONE_APP_PROTOCOL.md.
+         *
+         * @throws Problem {@code bad_message} when something that a connection needs is missing or misshapen
+         */
+        public static Pair of(JSONObject said) throws Problem {
+            String pc = said.optString("pc");
+            String name = said.optString("name");
+            String key = said.optString("link_key");
+            String endpoint = said.optString("endpoint");
+            if (!HEX_16.matcher(pc).matches() || !HEX_64.matcher(key).matches() || name.length() > 60
+                    || !endpoint.isEmpty() && !HEX_64.matcher(endpoint).matches()) {
+                throw new Problem("bad_message");
+            }
+            return new Pair(pc, name, Handshake.bytes(key), endpoint, Wire.texts(said.optJSONArray("addrs"), List.of()),
+                Wire.texts(said.optJSONArray("mac"), List.of()), said.optString("broadcast"), false,
+                System.currentTimeMillis(), true);
+        }
+
+        /** What the PC is called in the announcement; empty when it has no wireless line. */
+        String announcedAs() {
+            return endpoint.isEmpty() ? "" : endpoint.substring(0, 16);
+        }
 
         Pair seenNow(boolean isValid) {
             long now = System.currentTimeMillis();
@@ -61,6 +89,7 @@ public final class PairStore {
 
     private final AtomicFile file;
     private String phone;
+    private byte[] secret;
     private String current = "";
     private final List<Pair> pairs = new ArrayList<>();
 
@@ -72,6 +101,11 @@ public final class PairStore {
     /** This phone's number, 16 hex digits. Made once. */
     public synchronized String phoneId() {
         return phone;
+    }
+
+    /** This phone's identity on the wireless line, 32 bytes. Made once, and never leaves the phone. */
+    synchronized byte[] secret() {
+        return secret.clone();
     }
 
     public synchronized List<Pair> list() {
@@ -104,8 +138,8 @@ public final class PairStore {
         JSONObject wol = ready.optJSONObject("wol");
         JSONObject state = ready.optJSONObject("state");
         replace(new Pair(pc, ready.optString("pc_name", old.name()), old.key(),
-            ready.optString("endpoint", old.endpoint()), texts(ready.optJSONArray("addrs"), old.addrs()),
-            texts(wol == null ? null : wol.optJSONArray("mac"), old.macs()),
+            ready.optString("endpoint", old.endpoint()), Wire.texts(ready.optJSONArray("addrs"), old.addrs()),
+            Wire.texts(wol == null ? null : wol.optJSONArray("mac"), old.macs()),
             wol == null ? old.broadcast() : wol.optString("broadcast", old.broadcast()),
             state != null && state.optBoolean("wired", old.wired()), 0, true).seenNow(true));
     }
@@ -175,14 +209,15 @@ public final class PairStore {
             for (int i = 0; i < list.length(); i++) pairs.add(read(list.getJSONObject(i)));
             current = all.getString("current");
             phone = all.getString("phone");
+            secret = Handshake.bytes(all.getString("secret"));
         } catch (FileNotFoundException first) {
-            phone = newPhone();
+            newPhone();
         } catch (IOException | GeneralSecurityException | JSONException | RuntimeException broken) {
             // Some phones lose their keystore with a system update, and its errors are not all checked ones.
             Log.w(TAG, "pairings are not readable, starting without: " + broken.getClass().getSimpleName());
             pairs.clear();
             current = "";
-            phone = newPhone();
+            newPhone();
         }
     }
 
@@ -191,8 +226,8 @@ public final class PairStore {
         try {
             JSONArray list = new JSONArray();
             for (Pair pair : pairs) list.put(write(pair));
-            byte[] plain = new JSONObject().put("phone", phone).put("current", current).put("pairs", list)
-                .toString().getBytes(UTF_8);
+            byte[] plain = new JSONObject().put("phone", phone).put("secret", Handshake.hex(secret))
+                .put("current", current).put("pairs", list).toString().getBytes(UTF_8);
             Cipher cipher = Cipher.getInstance(CIPHER);
             cipher.init(Cipher.ENCRYPT_MODE, key());
             byte[] sealed = cipher.doFinal(plain);
@@ -220,10 +255,13 @@ public final class PairStore {
         return generator.generateKey();
     }
 
-    private static String newPhone() {
-        byte[] random = new byte[8];
-        new SecureRandom().nextBytes(random);
-        return Handshake.hex(random);
+    private void newPhone() {
+        SecureRandom random = new SecureRandom();
+        byte[] number = new byte[8];
+        random.nextBytes(number);
+        phone = Handshake.hex(number);
+        secret = new byte[32];
+        random.nextBytes(secret);
     }
 
     private static JSONObject write(Pair pair) throws JSONException {
@@ -234,24 +272,9 @@ public final class PairStore {
     }
 
     private static Pair read(JSONObject one) throws JSONException {
-        return new Pair(one.getString("pc"), one.getString("name"), bytes(one.getString("key")),
-            one.getString("endpoint"), texts(one.getJSONArray("addrs"), List.of()),
-            texts(one.getJSONArray("macs"), List.of()), one.getString("broadcast"),
+        return new Pair(one.getString("pc"), one.getString("name"), Handshake.bytes(one.getString("key")),
+            one.getString("endpoint"), Wire.texts(one.getJSONArray("addrs"), List.of()),
+            Wire.texts(one.getJSONArray("macs"), List.of()), one.getString("broadcast"),
             one.getBoolean("wired"), one.getLong("seen"), one.getBoolean("valid"));
-    }
-
-    /** The texts of {@code list}, or {@code otherwise} when there is no list. */
-    public static List<String> texts(@Nullable JSONArray list, List<String> otherwise) {
-        if (list == null) return otherwise;
-        String[] texts = new String[list.length()];
-        Arrays.setAll(texts, list::optString);
-        return List.of(texts);
-    }
-
-    /** Lower-case hex digits to bytes; the caller has checked them. */
-    public static byte[] bytes(String hex) {
-        byte[] bytes = new byte[hex.length() / 2];
-        for (int i = 0; i < bytes.length; i++) bytes[i] = (byte) Integer.parseInt(hex, 2 * i, 2 * i + 2, 16);
-        return bytes;
     }
 }

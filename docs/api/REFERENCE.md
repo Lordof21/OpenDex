@@ -2,7 +2,7 @@
 
 # API reference
 
-All 171 operations of the public OpenAPI document ([`openapi.json`](openapi.json), OpenAPI 3.1.0), grouped by tag. Conventions that apply to every operation — authentication, the Origin/Host guard, limits, error shapes — are in [API.md](../API.md); the WebSocket channels and the event types are there too.
+All 173 operations of the public OpenAPI document ([`openapi.json`](openapi.json), OpenAPI 3.1.0), grouped by tag. Conventions that apply to every operation — authentication, the Origin/Host guard, limits, error shapes — are in [API.md](../API.md); the WebSocket channels and the event types are there too.
 
 Paths are relative to `http://127.0.0.1:8710/api/v1` (every operation is also served under `/api`, unversioned). **Auth** `token` = needs the API token; **Device** = answers `409` while no phone is bound.
 
@@ -18,7 +18,7 @@ Paths are relative to `http://127.0.0.1:8710/api/v1` (every operation is also se
 | [audio](#audio) | 8 |
 | [clipboard](#clipboard) | 6 |
 | [links](#links) | 5 |
-| [companion](#companion) | 8 |
+| [companion](#companion) | 10 |
 | [input](#input) | 5 |
 | [notifications](#notifications) | 11 |
 | [diagnostics](#diagnostics) | 6 |
@@ -1513,6 +1513,8 @@ OpenDeX's own, optional phone app: whether it is installed and fits, installing 
 | `POST` | `/companion/cancel` | Stops a job that has not begun to install, or puts away one that has ended. | token |  |
 | `POST` | `/companion/remove` | Uninstalls the app and ends its pairing. | token |  |
 | `PUT` | `/companion/answer` | Answer | token |  |
+| `POST` | `/companion/qr` | A new QR code for a phone without adb. The phone that reads it shows up as `pairing` in the status. | token |  |
+| `POST` | `/companion/qr/answer` | Pairs the waiting phone, or ends the code and turns the phone away. | token |  |
 | `PUT` | `/companion/permission` | Whether the phone may act on this PC. Counts at once, also for a button that it holds down. | token |  |
 | `POST` | `/companion/cut` | Ends the phone's connection; it comes back when the user asks for it there. | token |  |
 | `POST` | `/companion/update-asked` | "Update" was pressed on the phone; the remote control process passes it on. `need_adb`: this phone is not c… | token |  |
@@ -1568,6 +1570,28 @@ Answer
 | `answer` | `"card_no"` \| `"later"` \| `"later_broken"` \| `"never"` | yes |  |
 
 **Responses:** `200` Successful Response · `422` Validation Error · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
+
+### `POST /companion/qr`
+
+A new QR code for a phone without adb. The phone that reads it shows up as `pairing` in the status.
+
+*token required*
+
+**Responses:** `200` Successful Response · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
+
+### `POST /companion/qr/answer`
+
+Pairs the waiting phone, or ends the code and turns the phone away.
+
+*token required*
+
+**Request body** (JSON, `QrAnswerRequest`)
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `accept` | boolean | yes |  |
+
+**Responses:** `204` Successful Response · `422` Validation Error · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
 
 ### `PUT /companion/permission`
 

@@ -45,6 +45,7 @@ class Store:
         self._path = path
         self._writing = asyncio.Lock()
         self.pc = secrets.token_hex(8)
+        self.secret = secrets.token_bytes(32)      # this PC's identity on the wireless line
         self.name = platform.node()[:60]
         self._phones: dict[str, Phone] = {}
 
@@ -54,17 +55,23 @@ class Store:
         try:
             stored = json.loads(self._path.read_text("utf-8"))
             phones = [_phone(entry) for entry in stored["phones"]]
-            self.pc = str(stored["pc"])
+            pc, secret = str(stored["pc"]), bytes.fromhex(stored["secret"])
+            if len(secret) != 32:
+                raise ValueError("secret")
         except FileNotFoundError:
             return
         except (ValueError, KeyError, TypeError):
             log.warning("pairs.json is broken and was put aside")
             os.replace(self._path, self._path.with_suffix(".bozuk"))
             return
+        self.pc, self.secret = pc, secret
         self._phones = {phone.id: phone for phone in phones}
 
     def find(self, phone: str) -> Phone | None:
         return self._phones.get(phone)
+
+    def find_by_endpoint(self, endpoint: str) -> Phone | None:
+        return next((phone for phone in self._phones.values() if phone.endpoint == endpoint), None)
 
     def all(self) -> list[Phone]:
         return list(self._phones.values())
@@ -114,7 +121,8 @@ class Store:
             }
             for phone in self._phones.values()
         ]
-        return json.dumps({"pc": self.pc, "phones": phones}, ensure_ascii=False, indent=1)
+        stored = {"pc": self.pc, "secret": self.secret.hex(), "phones": phones}
+        return json.dumps(stored, ensure_ascii=False, indent=1)
 
     def _save(self, text: str) -> None:
         # Written beside and moved over: a PC that loses power keeps one of the two.

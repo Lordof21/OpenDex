@@ -266,6 +266,7 @@ class Companion:
             answers=self._answers,
             reply_access=bool(facts and facts.get("reply_access")),
             phones=[{**phone, "this_device": phone["android_id"] == android_id} for phone in (process or {}).get("phones", [])],
+            pairing=(process or {}).get("pairing"),
             remote="off" if process is None else "running",
         ).model_dump()
 

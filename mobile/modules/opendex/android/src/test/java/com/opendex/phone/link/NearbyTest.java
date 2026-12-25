@@ -17,15 +17,17 @@ public class NearbyTest {
 
     @Test
     public void thePcsOwnWordComesFirst() {
-        assertEquals("pc_asleep", Nearby.diagnose("pc_asleep", List.of(), PC));
+        assertEquals("pc_asleep", Nearby.diagnose("pc_asleep", List.of(), true, PC));
     }
 
     @Test
     public void whyNobodyAnswered() {
-        assertEquals("no_network", Nearby.diagnose(null, List.of(), PC));
-        assertEquals("other_network", Nearby.diagnose(null, List.of(HOTSPOT), PC));
-        assertEquals("no_answer", Nearby.diagnose(null, List.of(HOTSPOT, HOME), PC));
-        assertEquals("a PC that never told its address", "no_answer", Nearby.diagnose(null, List.of(HOME), List.of()));
+        assertEquals("no_network", Nearby.diagnose(null, List.of(), true, PC));
+        assertEquals("other_network", Nearby.diagnose(null, List.of(HOTSPOT), false, PC));
+        assertEquals("no_answer", Nearby.diagnose(null, List.of(HOTSPOT, HOME), false, PC));
+        assertEquals("it is heard, but not reached", "firewall", Nearby.diagnose(null, List.of(HOME), true, PC));
+        assertEquals("a PC that never told its address", "no_answer",
+            Nearby.diagnose(null, List.of(HOME), false, List.of()));
     }
 
     @Test

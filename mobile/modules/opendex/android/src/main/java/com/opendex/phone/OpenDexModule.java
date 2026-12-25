@@ -11,6 +11,7 @@ import com.facebook.react.bridge.Promise;
 import com.facebook.react.bridge.ReactApplicationContext;
 import com.opendex.phone.link.LinkCore;
 import com.opendex.phone.link.Requests;
+import com.opendex.phone.link.Wire;
 import com.opendex.phone.pad.PadInput;
 import com.opendex.phone.spec.NativeOpenDexSpec;
 import com.opendex.phone.system.WindowModes;
@@ -138,6 +139,20 @@ final class OpenDexModule extends NativeOpenDexSpec implements LifecycleEventLis
         } catch (IOException notStored) {
             promise.reject("write_failed", "forgetPc");
         }
+    }
+
+    /** Resolves once the PC has agreed; until then {@code onMessage} brings the {@code digits} to compare. */
+    @Override
+    public void pairFromLink(String url, Promise promise) {
+        link.pairFromLink(url, digits -> onMessage(Wire.message("digits", "code", digits).toString()), code -> {
+            if (code == null) promise.resolve(null);
+            else promise.reject(code, "pairFromLink");
+        });
+    }
+
+    @Override
+    public void leavePairing() {
+        link.leavePairing();
     }
 
     @Override

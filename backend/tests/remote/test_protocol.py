@@ -1,14 +1,12 @@
 """The PC's half of docs/PHONE_APP_PROTOCOL.md, against the examples both phone halves read too."""
 import asyncio
-import hashlib
-import hmac
 import json
 import re
 from pathlib import Path
 
 import pytest
 
-from opendex_remote import protocol
+from opendex_remote import protocol, qr
 from opendex_remote.protocol import Beat, Motion, Problem, Touch
 
 DOCS = Path(__file__).resolve().parents[3] / "docs"
@@ -109,13 +107,9 @@ def test_proofs(example):
 
 def test_the_pairing_example_is_what_the_document_describes():
     pairing = EXAMPLES["pairing"]
-
-    def mac(word: str) -> bytes:
-        text = f"{word}|{pairing['phone']}|{pairing['pc']}"
-        return hmac.digest(bytes.fromhex(pairing["code"]), text.encode(), hashlib.sha256)
-
-    assert mac("pair").hex() == pairing["code_proof"]
-    assert f"{int.from_bytes(mac('check')[:4], 'big') % 10_000:04d}" == pairing["digits"]
+    said = bytes.fromhex(pairing["code"]), pairing["phone"], pairing["pc"]
+    assert qr.proof(*said) == pairing["code_proof"]
+    assert qr.digits(*said) == pairing["digits"]
 
 
 def test_a_nonce_is_32_hex_digits_and_never_the_same():

@@ -216,7 +216,7 @@ async def test_nothing_of_the_backends_stays_after_the_end(pc: Pc, backend: Back
     await backend.data("watch")
     await pc.remote.stop()
     assert await backend.end.is_dropped()
-    assert not pc.remote._line._tasks
+    assert not pc.remote._cable._tasks
 
 
 def test_no_phone_message_is_known_on_the_backends_channel() -> None:

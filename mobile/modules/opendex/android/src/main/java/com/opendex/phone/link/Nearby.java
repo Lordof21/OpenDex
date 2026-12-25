@@ -16,10 +16,15 @@ final class Nearby {
 
     private Nearby() {}
 
-    /** Why nobody answered. {@code farewell} is what the PC itself said when it left, if it has not been back since. */
-    static String diagnose(@Nullable String farewell, List<Net> nets, List<String> pcAddresses) {
+    /**
+     * Why nobody answered. {@code farewell} is what the PC itself said when it left, if it has not been back since.
+     * {@code announced}: it can be heard in this very network, so something on it keeps the phone out.
+     */
+    static String diagnose(
+            @Nullable String farewell, List<Net> nets, boolean announced, List<String> pcAddresses) {
         if (farewell != null) return farewell;
         if (nets.isEmpty()) return "no_network";
+        if (announced) return "firewall";
         boolean known = false;
         for (String text : pcAddresses) {
             byte[] pc = ipv4(text);

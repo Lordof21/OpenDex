@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 
 from . import protocol
 from .protocol import Problem
+from .qr import CODE_S
 from .store import Phone
 
 if TYPE_CHECKING:
@@ -54,6 +55,8 @@ class HostChannel:
             "watch": self._watch,
             "pair.begin": self._begin,
             "pair.finish": self._finish,
+            "pair.qr": self._qr,
+            "pair.qr_answer": self._qr_answer,
             "unpair": self._unpair,
             "permission": self._permission,
             "cut": self._cut,
@@ -109,15 +112,11 @@ class HostChannel:
             self._channel.tell("status", **status)
 
     async def _begin(self, asked: dict[str, Any]) -> dict[str, Any]:
-        """The only answer that ever holds a key."""
+        await self._remote.open_wireless()     # its address is part of the answer
         key = secrets.token_bytes(32)
         ends = time.monotonic() + protocol.PAIRING_S
         self._pairings[asked["android_id"]] = Pairing(key, asked["name"], ends)
-        about = self._remote.about()
-        return {
-            "pc": self._remote.store.pc, "name": about["pc_name"], "link_key": key.hex(),
-            "endpoint": about["endpoint"], "addrs": about["addrs"], **about["wol"],
-        }
+        return self._remote.introduction(key)
 
     async def _finish(self, asked: dict[str, Any]) -> None:
         begun = self._pairings.pop(asked["android_id"], None)
@@ -128,6 +127,18 @@ class HostChannel:
             model=asked["model"], control=asked["control"], added=int(time.time()),
             android_id=asked["android_id"], endpoint=asked["endpoint"],
         ))
+
+    async def _qr(self, _asked: dict[str, Any]) -> dict[str, Any]:
+        await self._remote.open_wireless()
+        if not self._remote.about()["addrs"]:
+            raise Problem("no_network")
+        return {"url": self._remote.qr.open(), "seconds": CODE_S}
+
+    async def _qr_answer(self, asked: dict[str, Any]) -> None:
+        """Also closes the window: with `accept` false nothing is open any more."""
+        if not self._remote.qr.answer(asked["accept"]) and asked["accept"]:
+            raise Problem("pair_closed")
+        self._remote.rest()
 
     async def _unpair(self, asked: dict[str, Any]) -> None:
         await self._remote.unpair(self._phone(asked))

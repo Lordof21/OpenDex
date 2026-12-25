@@ -186,10 +186,10 @@ public class WireTest {
     @Test
     public void aFurtherChannelNamesItsViewOrItsFile() throws Exception {
         Pc video = new Pc(28120);
-        video.greet("video", 9L);
+        video.greet("video", new JSONObject().put("view", 9L));
         assertEquals(9, video.hello.getLong("view"));
         Pc file = new Pc(28120);
-        file.greet("file", "a1b2c3d4e5f60718");
+        file.greet("file", new JSONObject().put("file", "a1b2c3d4e5f60718"));
         assertEquals("a1b2c3d4e5f60718", file.hello.getString("file"));
     }
 
@@ -255,7 +255,7 @@ public class WireTest {
             answer = named("ready").getJSONObject("json");
         }
 
-        JSONObject greet(String channel, Object id) throws Exception {
+        JSONObject greet(String channel, JSONObject more) throws Exception {
             PipedInputStream toPc = new PipedInputStream(8_192);
             PipedInputStream toPhone = new PipedInputStream(8_192);
             OutputStream phone = flushed(new PipedOutputStream(toPc));
@@ -279,7 +279,7 @@ public class WireTest {
             });
             try (phone) {
                 Caller caller = new Caller(PHONE, 7, key);
-                return Handshake.run(toPhone, phone, caller, port == 0 ? 0 : 28120, channel, id);
+                return Handshake.run(toPhone, phone, caller, port == 0 ? 0 : 28120, channel, more);
             } finally {
                 side.get(5, TimeUnit.SECONDS);
             }

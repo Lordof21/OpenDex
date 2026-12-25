@@ -47,6 +47,18 @@ class RemotePhone(BaseModel):
     moved: bool = Field(description="It has moved the pointer since it connected")
 
 
+class PairingPhone(BaseModel):
+    """A phone that has read the QR code and waits for the user here."""
+
+    code: str = Field(pattern=r"^[0-9]{4}$", description="The same four digits stand on the phone")
+    model: str
+
+
+class QrCode(BaseModel):
+    url: str = Field(description="The text of the picture. Only for the screen: whoever reads it may ask to be paired")
+    seconds: int = Field(description="How long it is valid; a newer one ends it at once")
+
+
 class CompanionStatus(BaseModel):
     supported: bool = Field(description="False on a system without the remote control process; then nothing else is filled in")
     state: Literal[
@@ -61,4 +73,5 @@ class CompanionStatus(BaseModel):
     answers: CompanionAnswers = CompanionAnswers()
     reply_access: bool = False
     phones: list[RemotePhone] = []
+    pairing: PairingPhone | None = None
     remote: Literal["running", "off"] = "off"

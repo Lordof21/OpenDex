@@ -11,6 +11,9 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
+import java.util.Arrays;
+import java.util.List;
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -130,6 +133,14 @@ public final class Wire {
         } catch (JSONException impossible) {   // only for a null name or a number that is not finite
             throw new IllegalArgumentException(impossible);
         }
+    }
+
+    /** The texts of {@code list}, or {@code otherwise} when there is no list. */
+    static List<String> texts(@Nullable JSONArray list, List<String> otherwise) {
+        if (list == null) return otherwise;
+        String[] texts = new String[list.length()];
+        Arrays.setAll(texts, list::optString);
+        return List.of(texts);
     }
 
     static void writeJson(OutputStream out, JSONObject message) throws IOException {

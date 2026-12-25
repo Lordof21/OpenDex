@@ -7773,6 +7773,87 @@
         }
       }
     },
+    "/api/v1/companion/qr": {
+      "post": {
+        "tags": [
+          "companion"
+        ],
+        "summary": "Pair By Qr",
+        "description": "A new QR code for a phone without adb. The phone that reads it shows up as `pairing` in the status.",
+        "operationId": "pair_by_qr_api_v1_companion_qr_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QrCode"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForeignOrigin"
+          },
+          "411": {
+            "$ref": "#/components/responses/LengthRequired"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          }
+        }
+      }
+    },
+    "/api/v1/companion/qr/answer": {
+      "post": {
+        "tags": [
+          "companion"
+        ],
+        "summary": "Answer Qr",
+        "description": "Pairs the waiting phone, or ends the code and turns the phone away.",
+        "operationId": "answer_qr_api_v1_companion_qr_answer_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QrAnswerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForeignOrigin"
+          },
+          "411": {
+            "$ref": "#/components/responses/LengthRequired"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          }
+        }
+      }
+    },
     "/api/v1/companion/permission": {
       "put": {
         "tags": [
@@ -8648,6 +8729,16 @@
             "type": "array",
             "title": "Phones",
             "default": []
+          },
+          "pairing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PairingPhone"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "remote": {
             "type": "string",
@@ -10014,6 +10105,27 @@
         ],
         "title": "PairCodeResult"
       },
+      "PairingPhone": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[0-9]{4}$",
+            "title": "Code",
+            "description": "The same four digits stand on the phone"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "model"
+        ],
+        "title": "PairingPhone",
+        "description": "A phone that has read the QR code and waits for the user here."
+      },
       "PauseReply": {
         "properties": {
           "paused": {
@@ -10457,6 +10569,39 @@
         },
         "type": "object",
         "title": "ProjectSettings"
+      },
+      "QrAnswerRequest": {
+        "properties": {
+          "accept": {
+            "type": "boolean",
+            "title": "Accept"
+          }
+        },
+        "type": "object",
+        "required": [
+          "accept"
+        ],
+        "title": "QrAnswerRequest"
+      },
+      "QrCode": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "title": "Url",
+            "description": "The text of the picture. Only for the screen: whoever reads it may ask to be paired"
+          },
+          "seconds": {
+            "type": "integer",
+            "title": "Seconds",
+            "description": "How long it is valid; a newer one ends it at once"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url",
+          "seconds"
+        ],
+        "title": "QrCode"
       },
       "QrPayload": {
         "properties": {

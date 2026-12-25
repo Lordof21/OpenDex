@@ -51,6 +51,8 @@ const WHY = {
   no_device: () => t('companion.why_no_device'),
   not_allowed: () => t('companion.why_not_allowed'),
   remote_off: () => t('companion.why_remote_off'),
+  no_network: () => t('companion.why_no_network'),
+  pair_closed: () => t('companion.qr_over'),
 };
 
 /** A code of the backend in words; a name that OpenDeX does not know (Android's own) gets the general sentence. */

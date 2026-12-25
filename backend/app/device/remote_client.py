@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import time
 from collections.abc import AsyncIterator, Callable
 from typing import Any
 
@@ -21,6 +22,7 @@ log = logging.getLogger(__name__)
 # Windows needs two seconds to say that nobody listens on a port of its own; whoever does listen answers at once.
 PORT_TIMEOUT_S = 0.3
 RETRY_S = (1.0, 2.0, 5.0, 10.0)
+EXPECT_S = 240.0             # a code lives for two minutes, and so does the question that its phone raises
 
 
 class RemoteError(Exception):
@@ -85,6 +87,7 @@ class RemoteClient:
         self._line: RemoteLine | None = None      # the watching one
         self._watching: asyncio.Task | None = None
         self._wake = asyncio.Event()
+        self._expecting = 0.0                      # until when a phone may come by QR (time.monotonic)
         self._on_change: Callable[[], None] = lambda: None
         self.status: dict[str, Any] | None = None  # None: the process is not running, or nobody is paired
 
@@ -96,6 +99,13 @@ class RemoteClient:
 
     def paired(self) -> frozenset[str]:
         return paired_phones()
+
+    async def pair_by_qr(self) -> dict[str, Any]:
+        """`url` and `seconds` of a new QR code. The first phone is not in the file yet, so the status that announces it needs
+        a reason of its own to be followed."""
+        self._expecting = time.monotonic() + EXPECT_S
+        self.look_again()
+        return await self.call("pair.qr")
 
     # --- asking ---
 
@@ -172,7 +182,7 @@ class RemoteClient:
         failures = 0
         while True:
             self._wake.clear()
-            if not self.paired():
+            if not self.paired() and time.monotonic() > self._expecting:
                 await self._wake.wait()
                 continue
             try:

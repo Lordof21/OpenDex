@@ -97,10 +97,10 @@ async def test_a_silent_caller_is_not_waited_for(pc: Pc, monkeypatch: pytest.Mon
 async def test_the_ninth_waiting_connection_is_closed(pc: Pc) -> None:
     paired = await pc.pair(ONE)
     waiting = [await pc.phone(paired).dial() for _ in range(8)]
-    await pc.until(lambda: pc.remote._line._waiting == 8)
+    await pc.until(lambda: pc.remote._cable._waiting == 8)
     assert await pc.phone(paired).connect() is None
     waiting[0].writer.close()
-    await pc.until(lambda: pc.remote._line._waiting == 7)
+    await pc.until(lambda: pc.remote._cable._waiting == 7)
     ready = await pc.phone(paired).connect()
     assert ready is not None and ready["t"] == "ready"
 
@@ -115,7 +115,7 @@ async def test_a_taken_port_is_passed_over(
         monkeypatch.setattr(protocol, "TCP_PORTS", (taken, 0))
         remote = Remote(Store(tmp_path / "pairs.json"), FakeWin())
         await remote.start()
-        assert len(remote._line._servers) == 1
+        assert len(remote._cable._servers) == 1
         await remote.stop()
         monkeypatch.setattr(protocol, "TCP_PORTS", (taken,))
         with pytest.raises(OSError):

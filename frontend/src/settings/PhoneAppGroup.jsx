@@ -5,6 +5,7 @@ import { MousePointer2, Power, Smartphone } from 'lucide-react';
 import Button from '../ui/Button.jsx';
 import { stateLine } from '../devices/companionModel.js';
 import { useCompanionStore } from '../devices/companionStore.js';
+import PhonePairQr from '../devices/PhonePairQr.jsx';
 import { invokeShell } from '../lib/tauriShell.js';
 import { cn } from '../lib/utils.js';
 import { t } from '../i18n/index.js';
@@ -19,6 +20,7 @@ export default function PhoneAppGroup({ only }) {
       <AppRow item="phoneApp" status={status} />
       {status.phones.map((phone, index) => <PhoneRow key={phone.phone} item={index === 0 ? 'phoneControl' : undefined} phone={phone} />)}
       {status.phones.length > 0 && <AutostartRow />}
+      <QrRow />
       {status.installed && <RemoveRow />}
     </Group>
   );
@@ -70,6 +72,19 @@ function AutostartRow() {
   if (on === null) return null;                          // no desktop shell: nothing could start with Windows
   const toggle = async () => setOn((await invokeShell('set_remote_autostart', { on: !on })) ?? on);
   return <ToggleRow item="phoneAutostart" icon={Power} checked={on} onToggle={toggle} />;
+}
+
+/** For a phone that never sees a cable. The code is asked for when it is wanted, and ends when the row closes. */
+function QrRow() {
+  const [open, setOpen] = useState(false);
+  const { flashId } = useSettingsUi();
+  return (
+    <div data-setting-id="phoneQr" className={cn('px-3.5 py-2.5 transition-colors', flashId === 'phoneQr' && 'settings-flash')}>
+      {open
+        ? <PhonePairQr onClose={() => setOpen(false)} />
+        : <Button size="sm" variant="outline" onClick={() => setOpen(true)}>{t('companion.qr_title')}</Button>}
+    </div>
+  );
 }
 
 function RemoveRow() {

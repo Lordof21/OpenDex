@@ -5,6 +5,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import android.content.Context;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager.NameNotFoundException;
+import android.os.Build;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.SystemClock;
@@ -21,6 +22,7 @@ import java.io.IOException;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -54,14 +56,23 @@ public final class LinkCore implements PadInput.Out {
     private static final long PROBE_MS = 500;
     /** Nobody was there. After a refusal the PC is asked again at the slower pace: it was there and said no. */
     private static final Set<String> UNREACHED =
-        Set.of("no_answer", "no_network", "other_network", "pc_asleep", "pc_off");
+        Set.of("no_answer", "no_network", "other_network", "firewall", "pc_asleep", "pc_off");
+    private static final int AIR_MS = 3_000;
+    /** The cable is worth this much waiting when the network was faster. */
+    private static final long CABLE_FIRST_MS = 100;
+    private static final long CABLE_CHECK_MS = 5_000;
+    private static final int CONSENT_MS = 125_000;   // the PC gives up after 120 seconds and says so
+    /** What a line says when nobody on it is the PC. */
+    private static final Set<String> UNSAID = Set.of("lost", "timeout", "no_network", "bad_frame", "bad_proof");
     private static final long SLOW_WRITE_MS = 1_000;
     private static final long CALL_MS = 2_000;
 
     @Nullable private static LinkCore instance;
 
     private final Handler link;
+    private final Context app;
     private final ExecutorService lines = Executors.newSingleThreadExecutor(work -> new Thread(work, "opendex-line"));
+    private final ExecutorService air = Executors.newSingleThreadExecutor(work -> new Thread(work, "opendex-air"));
     private final List<Listener> listeners = new CopyOnWriteArrayList<>();
     private final MotionQueue motions = new MotionQueue();
     private final Requests requests;
@@ -84,12 +95,17 @@ public final class LinkCore implements PadInput.Out {
     private long lastPacket;
     private boolean trying;
     private boolean tryAgain;                  // a full search was asked for while a probe was still running
+    private boolean switching;                 // from the network to the cable, while the connection goes on
+    private boolean lostMeanwhile;
+    @Nullable private IrohWire wire;           // only on the thread `air`
+    @Nullable private Thread pairing;          // the one that a QR code started
     private final byte[] packet = new byte[Wire.PACKET];
 
     private final Runnable leave = () -> hangUp("background");
     private final Runnable graceOver = () -> on(Event.GRACE_OVER, null);
     private final Runnable retry = () -> tryLines(false);
     private final Runnable probe = this::probe;
+    private final Runnable considerCable = this::considerCable;
     private final Runnable ping = this::ping;
     private final Runnable beat = this::beat;
     private final Runnable motion = this::writeMotion;
@@ -109,8 +125,9 @@ public final class LinkCore implements PadInput.Out {
         HandlerThread thread = new HandlerThread("opendex-link", android.os.Process.THREAD_PRIORITY_DISPLAY);
         thread.start();
         link = new Handler(thread.getLooper());
+        this.app = app;
         requests = new Requests(link);
-        finder = new PcFinder(app, link, this::networkChanged);
+        finder = new PcFinder(app, link, this::networkChanged, this::nearer);
         version = versionOf(app);
         link.post(() -> {   // the keystore is slow, and nobody on the UI thread may wait for it
             store = new PairStore(app);
@@ -227,6 +244,78 @@ public final class LinkCore implements PadInput.Out {
             tell();
             return null;
         });
+    }
+
+    /**
+     * Pairs with the PC whose QR code this is. {@code digits} gets what both screens show, and {@code done} null or why
+     * it did not come to a pairing; both on the link thread. A second call ends the first.
+     */
+    public void pairFromLink(String url, Consumer<String> digits, Consumer<String> done) {
+        link.post(() -> {
+            stopPairing();
+            byte[] secret = store.secret();
+            Handshake.Caller caller = new Handshake.Caller(store.phoneId(), version, null);
+            Thread thread = new Thread(() -> {
+                String code = null;
+                try {
+                    pair(askConsent(QrCode.read(url), secret, caller, text -> link.post(() -> digits.accept(text))));
+                } catch (Problem problem) {
+                    code = problem.code;
+                } catch (IOException notStored) {
+                    code = "write_failed";
+                }
+                String result = code;
+                link.post(() -> done.accept(result));
+            }, "opendex-pair");
+            pairing = thread;
+            thread.start();
+        });
+    }
+
+    /** The PC notices it and takes its question away. */
+    public void leavePairing() {
+        link.post(this::stopPairing);
+    }
+
+    private void stopPairing() {
+        if (pairing != null) pairing.interrupt();
+        pairing = null;
+    }
+
+    /** Has an endpoint of its own: a search for another PC may go on beside it. */
+    private Pair askConsent(QrCode qr, byte[] secret, Handshake.Caller caller, Consumer<String> digits)
+            throws IOException {
+        String own = Handshake.hex(IrohWire.idOf(app, secret));
+        IrohWire wire = IrohWire.bind(app, secret);
+        try {
+            Line line;
+            try {
+                line = IrohLine.connect(wire, qr.endpoint(), qr.addrs(), AIR_MS);
+            } catch (Problem nobody) {
+                throw new Problem(finder.diagnose(null, "", qr.addrs()));
+            }
+            try (Line.Streams streams = line.open()) {
+                digits.accept(qr.digits(own));
+                streams.readTimeout(CONSENT_MS);
+                JSONObject more = Wire.message(
+                    "hello", "endpoint", own, "model", Build.MODEL, "code_proof", qr.proof(own));
+                JSONObject result = Handshake.run(streams.in(), streams.out(), caller, 0, "pair", more);
+                JSONObject said = result.optJSONObject("data");
+                if (said == null || !qr.endpoint().equals(said.optString("endpoint"))) throw new Problem("bad_message");
+                return Pair.of(said);
+            } catch (Problem problem) {   // a code that is over gets no answer at all
+                throw UNSAID.contains(problem.code) ? new Problem("pair_closed") : problem;
+            } finally {
+                line.close();
+            }
+        } finally {
+            wire.close();
+        }
+    }
+
+    /** This phone's identity on the wireless line, 64 hex digits. Waits for the link thread. */
+    public String endpoint() throws IOException {
+        return Handshake.hex(IrohWire.idOf(app, call(() -> store.secret())));
     }
 
     /** This phone's number. Waits for the link thread. */
@@ -346,7 +435,8 @@ public final class LinkCore implements PadInput.Out {
         if (probes()) link.postDelayed(probe, PROBE_MS);
         if (!machine.searching()) link.removeCallbacks(retry);
         if (machine.state() != State.GRACE) link.removeCallbacks(graceOver);
-        finder.watch(machine.searching());
+        finder.watch(machine.searching() || overAir(), machine.searching());
+        if (!connected && !machine.searching() && machine.state() != before) air.execute(this::closeAir);
         if (machine.state() != before || !Objects.equals(machine.reason(), why)) tell();
     }
 
@@ -359,8 +449,24 @@ public final class LinkCore implements PadInput.Out {
         return machine.state() == State.WAITING && machine.reason() != null && UNREACHED.contains(machine.reason());
     }
 
+    private boolean overAir() {
+        return line instanceof IrohLine;
+    }
+
     private void networkChanged() {
+        air.execute(() -> {
+            if (wire != null) wire.networkChanged();
+        });
+        nearer();
+    }
+
+    private void nearer() {
         if (unreached()) on(Event.RETRY, null);
+    }
+
+    private void closeAir() {
+        if (wire != null) wire.close();
+        wire = null;
     }
 
     private void probe() {
@@ -371,6 +477,7 @@ public final class LinkCore implements PadInput.Out {
     private void close() {
         connected = false;
         link.removeCallbacks(ping);
+        link.removeCallbacks(considerCable);
         motions.clear();
         requests.lost();
         if (control != null) quietly(control);
@@ -384,7 +491,19 @@ public final class LinkCore implements PadInput.Out {
     // --- finding the PC ---
 
     private record Found(
-        @Nullable Line line, @Nullable Line.Streams streams, @Nullable JSONObject ready, String code) {}
+        @Nullable Line line, @Nullable Line.Streams streams, @Nullable JSONObject ready, String code) {
+
+        static final Found NOBODY = new Found(null, null, null, "no_answer");
+
+        boolean reached() {
+            return line != null && streams != null && ready != null;
+        }
+
+        void drop() {
+            if (streams != null) quietly(streams);
+            if (line != null) line.close();
+        }
+    }
 
     /** A quiet search is one that nobody waits for: that it found nothing is no news. */
     private void tryLines(boolean quiet) {
@@ -396,38 +515,116 @@ public final class LinkCore implements PadInput.Out {
         }
         trying = true;
         String phone = store.phoneId();
-        lines.execute(() -> {
-            Found found = overUsb(new Handshake.Caller(phone, version, pair.key()));
+        byte[] secret = store.secret();
+        // Asking the network costs battery, so while the user reads why there is no PC only the cable is asked.
+        boolean wide = !quiet || machine.state() != State.WAITING;
+        CompletableFuture<Found> cable = CompletableFuture.supplyAsync(
+            () -> overUsb(new Handshake.Caller(phone, version, pair.key())), lines);
+        CompletableFuture<Found> network = !wide ? CompletableFuture.completedFuture(Found.NOBODY)
+            : CompletableFuture.supplyAsync(() -> overAir(pair, secret, phone), air).exceptionally(broken -> {
+                Log.e(TAG, "no wireless line", broken);   // the cable still works
+                return Found.NOBODY;
+            });
+        better(cable, network).thenAccept(found -> {
             // Only for a search that somebody waits for: it lists the phone's networks.
-            String why = found.streams() != null || quiet ? "" : finder.diagnose(farewell, pair);
+            String why = found.reached() || quiet ? "" : finder.diagnose(farewell, pair.announcedAs(), pair.addrs());
             link.post(() -> tried(pair, found, why));
         });
+    }
+
+    /** The cable when both lead to the PC, unless it takes noticeably longer. The other one is closed. */
+    private static CompletableFuture<Found> better(CompletableFuture<Found> cable, CompletableFuture<Found> network) {
+        CompletableFuture<Found> best = new CompletableFuture<>();
+        cable.thenAccept(found -> {
+            if (found.reached() && !best.complete(found)) found.drop();
+        });
+        network.thenAccept(found -> {
+            if (!found.reached()) return;
+            CompletableFuture<Void> patience = new CompletableFuture<Void>()
+                .completeOnTimeout(null, CABLE_FIRST_MS, TimeUnit.MILLISECONDS);
+            CompletableFuture.anyOf(cable, patience).thenRun(() -> {
+                if (cable.getNow(Found.NOBODY).reached() || !best.complete(found)) found.drop();
+            });
+        });
+        // A refusal is news, silence is not.
+        cable.thenAcceptBoth(network, (first, second) -> {
+            if (!first.reached() && !second.reached()) best.complete(first == Found.NOBODY ? second : first);
+        });
+        return best;
+    }
+
+    private Found overAir(Pair pair, byte[] secret, String phone) {
+        List<String> addrs = finder.addressesOf(pair);
+        if (pair.endpoint().isEmpty() || addrs.isEmpty()) return Found.NOBODY;
+        Line line = null;
+        try {
+            if (wire == null) wire = IrohWire.bind(app, secret);
+            line = IrohLine.connect(wire, pair.endpoint(), addrs, AIR_MS);
+            return greet(line, new Handshake.Caller(phone, version, null));
+        } catch (IOException problem) {
+            if (line != null) line.close();
+            return problem instanceof Problem said && !UNSAID.contains(said.code)
+                ? new Found(null, null, null, said.code) : Found.NOBODY;
+        }
     }
 
     /** The first port whose listener proves to hold the key. A refusal counts only when no port does. */
     private static Found overUsb(Handshake.Caller caller) {
         String code = "no_answer";
         for (int port : Wire.TCP_PORTS) {
-            UsbLine line = new UsbLine(port);
-            Line.Streams streams = null;
             try {
-                streams = line.open();
-                streams.readTimeout(Wire.GREETING_MS);
-                JSONObject ready = Handshake.run(streams.in(), streams.out(), caller, port, "control", null);
-                streams.readTimeout(Wire.SILENCE_MS);
-                return new Found(line, streams, ready, "");
+                return greet(new UsbLine(port), caller);
             } catch (Problem problem) {
-                if (streams != null) quietly(streams);
-                switch (problem.code) {
-                    case "bad_proof" -> code = "unknown_phone";   // someone listens there who has no key of ours
-                    case "bad_frame", "lost" -> { }               // or something that is not OpenDeX at all
-                    default -> code = problem.code;
-                }
+                if (problem.code.equals("bad_proof")) code = "unknown_phone";   // someone who has no key of ours
+                else if (!UNSAID.contains(problem.code)) code = problem.code;   // or something that is no OpenDeX
             } catch (IOException closed) {
-                if (streams != null) quietly(streams);
+                // the next port, or nobody
             }
         }
-        return new Found(null, null, null, code);
+        return code.equals("no_answer") ? Found.NOBODY : new Found(null, null, null, code);
+    }
+
+    private static Found greet(Line line, Handshake.Caller caller) throws IOException {
+        Line.Streams streams = line.open();
+        try {
+            streams.readTimeout(Wire.GREETING_MS);
+            JSONObject ready = Handshake.run(streams.in(), streams.out(), caller, line.port(), "control", null);
+            streams.readTimeout(Wire.SILENCE_MS);
+            return new Found(line, streams, ready, "");
+        } catch (IOException problem) {
+            quietly(streams);
+            throw problem;
+        }
+    }
+
+    /**
+     * The network is slower and costs battery, so a cable takes over as soon as it is there. The PC ends the old
+     * connection when the new one stands, and nothing of that is news to the user.
+     */
+    private void considerCable() {
+        link.postDelayed(considerCable, CABLE_CHECK_MS);
+        Pair pair = store.current();
+        boolean busy = held || SystemClock.uptimeMillis() - lastPacket < CABLE_CHECK_MS;
+        if (switching || busy || pair == null) return;
+        switching = true;
+        lostMeanwhile = false;
+        Line.Streams before = control;
+        Handshake.Caller caller = new Handshake.Caller(store.phoneId(), version, pair.key());
+        lines.execute(() -> {
+            Found found = overUsb(caller);
+            link.post(() -> {
+                switching = false;
+                if (control != before) {
+                    found.drop();
+                } else if (found.reached()) {
+                    close();
+                    connect(pair, found);
+                    tell();   // for the screens nothing but the name of the line has changed
+                } else if (lostMeanwhile) {
+                    on(Event.LOST, null);
+                }
+            });
+        });
     }
 
     /** The line that the PC refused still takes this one question (docs/PHONE_APP_PROTOCOL.md, "When a refusal comes"). */
@@ -456,14 +653,14 @@ public final class LinkCore implements PadInput.Out {
         boolean again = tryAgain;
         tryAgain = false;
         if (pair != store.current()) {   // the user paired anew or picked another PC meanwhile
-            if (found.streams() != null) quietly(found.streams());
+            found.drop();
             again = true;
-        } else if (found.streams() != null && found.line() != null && found.ready() != null) {
+        } else if (found.reached()) {
             if (machine.searching()) {
-                connect(pair, found.line(), found.streams(), found.ready());
+                connect(pair, found);
                 return;
             }
-            quietly(found.streams());   // the user left meanwhile
+            found.drop();   // the user left meanwhile
         } else if (!found.code().equals("no_answer")) {
             if (found.code().equals("unknown_phone")) store.invalidate(pair.pc());
             on(Event.REFUSED, found.code());
@@ -473,17 +670,20 @@ public final class LinkCore implements PadInput.Out {
         if (again) tryLines(false);
     }
 
-    private void connect(Pair pair, Line nextLine, Line.Streams streams, JSONObject ready) {
-        line = nextLine;
+    private void connect(Pair pair, Found found) {
+        Line.Streams streams = Objects.requireNonNull(found.streams());
+        JSONObject ready = Objects.requireNonNull(found.ready());
+        line = Objects.requireNonNull(found.line());
         control = streams;
         pcVersion = ready.optString("pc_version");
         farewell = null;
         store.update(pair.pc(), ready);
-        Log.i(TAG, "connected over " + nextLine.name());
+        Log.i(TAG, "connected over " + line.name());
         JSONObject state = ready.optJSONObject("state");
         if (state != null) stateJson = state.toString();
         on(Event.READY, null);
         tellMessage(ready.toString());
+        if (overAir()) link.postDelayed(considerCable, CABLE_CHECK_MS);
         Thread reader = new Thread(() -> read(streams), "opendex-control");
         reader.start();
         ping();
@@ -507,7 +707,9 @@ public final class LinkCore implements PadInput.Out {
             Log.i(TAG, "control ended: " + (ended instanceof Problem problem ? problem.code : "lost"));
         }
         link.post(() -> {
-            if (control == streams) on(Event.LOST, null);
+            if (control != streams) return;
+            if (switching) lostMeanwhile = true;
+            else on(Event.LOST, null);
         });
     }
 
@@ -521,6 +723,7 @@ public final class LinkCore implements PadInput.Out {
             }
             case "result" -> requests.answered(message);
             case "bye" -> {
+                if (switching && message.optString("reason").equals("replaced")) return;   // by this very phone
                 on(Event.BYE, message.optString("reason"));
                 String why = machine.reason();
                 farewell = "pc_asleep".equals(why) || "pc_off".equals(why) ? why : null;
