@@ -4,4 +4,4 @@ It is written here and not only in vendor/opendex-mobile.json, so that a changed
 scripts/build_mobile.py refuses to build with another key. Empty until the maintainer has made the key
 (docs/BUILD_AND_RELEASE.md, "The phone app"); OpenDeX then has no app to offer."""
 
-CERT_SHA256 = ""
+CERT_SHA256 = "2f310655917135460054474d17fef4e05760da613746917eea770dd0a203bb61"

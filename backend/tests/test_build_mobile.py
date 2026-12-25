@@ -55,6 +55,47 @@ def test_only_what_ends_up_in_the_app_counts_as_a_change(mobile, checkout):
     assert mobile.source_hash(checkout) not in (before, changed)
 
 
+def test_the_short_folder_holds_the_sources_and_empties_only_itself(mobile, checkout, tmp_path, monkeypatch):
+    short = tmp_path / "s"
+    monkeypatch.setattr(mobile, "SHORT_DIR", short)
+    assert (mobile.short_copy(checkout) / "src/App.tsx").read_text() == "a\n"
+    (short / "mobile/old.txt").write_text("from the last build")
+    mobile.short_copy(checkout)
+    assert not (short / "mobile/old.txt").exists()
+    (short / mobile.MARK).unlink()
+    with pytest.raises(mobile.BuildError):        # somebody else's folder
+        mobile.short_copy(checkout)
+    assert (short / "mobile/src/App.tsx").is_file()
+
+
+def test_a_development_build_keeps_what_it_made_and_writes_only_changes(mobile, checkout, tmp_path, monkeypatch):
+    monkeypatch.setattr(mobile, "SHORT_DIR", tmp_path / "short")
+    app = mobile.short_copy(checkout, keep=True) / "src/App.tsx"
+    mobile.short_copy(checkout, keep=True)
+    made = tmp_path / "short/mobile/android/made"
+    made.parent.mkdir()
+    made.touch()
+    before = app.stat().st_mtime_ns
+    (checkout / "mobile/src/New.tsx").write_text("n")
+    mobile.short_copy(checkout, keep=True)
+    assert made.exists() and app.stat().st_mtime_ns == before and app.with_name("New.tsx").exists()
+    (checkout / "mobile/src/New.tsx").unlink()
+    mobile.short_copy(checkout, keep=True)
+    assert not app.with_name("New.tsx").exists()
+    mobile.short_copy(checkout)
+    assert not made.exists(), "a release is built from nothing but the sources"
+
+
+def test_without_a_ninja_for_long_paths_the_build_does_not_begin(mobile, tmp_path, monkeypatch):
+    monkeypatch.setattr(mobile.sys, "executable", str(tmp_path / "python.exe"))
+    with pytest.raises(mobile.BuildError, match="ninja"):
+        mobile.long_paths(tmp_path / "s/mobile")
+    (tmp_path / "ninja.exe").touch()
+    (tmp_path / "s").mkdir()
+    script = Path(mobile.long_paths(tmp_path / "s/mobile")[-1]).read_text("utf-8")
+    assert (tmp_path / "ninja.exe").as_posix() in script and script.count("{") == script.count("}")
+
+
 def test_an_app_is_current_only_as_the_very_file_that_was_built(mobile):
     signed = mobile.APK.with_name("signed.apk")
     signed.write_bytes(b"signed")

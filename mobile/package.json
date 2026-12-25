@@ -16,10 +16,11 @@
     "@expo-google-fonts/ibm-plex-mono": "~0.4.2",
     "@expo-google-fonts/manrope": "~0.4.3",
     "expo": "~58.1.5",
+    "expo-camera": "~58.0.15",
     "expo-font": "~58.0.0",
     "expo-localization": "~58.0.0",
     "expo-sqlite": "~58.0.0",
-    "i18next": "^23.16.8",
+    "i18next": "^26.7.2",
     "lucide-react-native": "^1.96.0",
     "react": "19.3.0",
     "react-native": "0.88.2",
@@ -40,11 +41,16 @@
     "jest-expo": "~58.0.0",
     "typescript": "~6.0.3"
   },
+  "reanimated": {
+    "staticFeatureFlags": {
+      "ANDROID_SYNCHRONOUSLY_UPDATE_UI_PROPS": true
+    }
+  },
   "jest": {
     "preset": "jest-expo",
     "resolver": "react-native-reanimated/jest/resolver.js",
     "roots": ["<rootDir>/tests"],
-    "setupFiles": ["react-native-gesture-handler/jestSetup"],
+    "setupFiles": ["react-native-gesture-handler/jestSetup", "<rootDir>/tests/env.js"],
     "moduleNameMapper": {
       "^lucide-react-native/icons/(.*)$": "<rootDir>/node_modules/lucide-react-native/dist/cjs/icons/$1.js"
     }

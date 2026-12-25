@@ -1,7 +1,7 @@
 import { readdirSync } from 'fs';
 import { join } from 'path';
 import type { ExpoConfig } from 'expo/config';
-import { withGradleProperties } from 'expo/config-plugins';
+import { AndroidConfig, withAndroidManifest, withAndroidStyles, withGradleProperties } from 'expo/config-plugins';
 import { version } from './package.json';
 
 const dev = process.env.OPENDEX_VARIANT === 'dev';
@@ -12,8 +12,8 @@ const gradle: Record<string, string> = {
   // 37 would make Android 17 ask for the local network permission on first launch.
   'android.targetSdkVersion': '36',
   'android.compileSdkVersion': '37',
-  // The emulator needs x86_64; every phone OpenDeX supports is arm64.
-  reactNativeArchitectures: dev ? 'arm64-v8a,x86_64' : 'arm64-v8a',
+  // Every phone OpenDeX supports is arm64. An emulator on a PC needs x86_64: OPENDEX_ABIS=arm64-v8a,x86_64.
+  reactNativeArchitectures: process.env.OPENDEX_ABIS ?? 'arm64-v8a',
   // iroh's jar also brings its library for desktop computers, 65 MB that a phone cannot use.
   'android.packagingOptions.excludes': '/win32-*/**,/linux-*/**,/darwin-*/**,/com/sun/jna/**',
 };
@@ -42,27 +42,55 @@ const config: ExpoConfig = {
   orientation: 'default',
   userInterfaceStyle: 'automatic',
   platforms: ['android'],
+  icon: './assets/icon.png',          // drawn by scripts/make_mobile_icon.py
   plugins: [
     ['expo-font', { android: { fonts } }],
+    // Only the QR code on the PC's screen is read: no sound and no recording.
+    ['expo-camera', { microphonePermission: false, recordAudioAndroid: false, barcodeScannerEnabled: true }],
     ['expo-localization', { supportedLocales: { android: languages } }],
   ],
   android: {
     package: dev ? 'com.opendex.phone.dev' : 'com.opendex.phone',
+    adaptiveIcon: {
+      foregroundImage: './assets/icon-front.png', monochromeImage: './assets/icon-front.png', backgroundColor: '#211d19',
+    },
     // Raised by hand, only when mobile/ or docs/PHONE_APP_PROTOCOL.md changed.
-    versionCode: 1,
+    versionCode: 2,
     // Pairing keys must not leave the phone in a backup.
     allowBackup: false,
     // The template asks for these; the app never touches shared storage.
     blockedPermissions: [
       'android.permission.READ_EXTERNAL_STORAGE',
       'android.permission.WRITE_EXTERNAL_STORAGE',
+      'android.permission.RECORD_AUDIO',
       // The development client draws its menu over other apps; a release has nothing to draw.
       ...(dev ? [] : ['android.permission.SYSTEM_ALERT_WINDOW']),
     ],
   },
 };
 
-export default withGradleProperties(config, (native) => {
+/**
+ * The template stretches a placeholder picture over the whole window while the app starts. A plain ground instead: Android 12
+ * and later put the app's own icon in its middle, and the first screen comes in on the same colour.
+ */
+const withPlainStart = (own: ExpoConfig) => withAndroidStyles(own, (native) => {
+  for (const name of ['AppTheme', 'Theme.App.SplashScreen']) {
+    native.modResults = AndroidConfig.Styles.assignStylesValue(native.modResults, {
+      add: true, parent: { name, parent: name === 'AppTheme' ? 'Theme.AppCompat.DayNight.NoActionBar' : 'AppTheme' },
+      name: 'android:windowBackground', value: '@color/opendex_ground',
+    });
+  }
+  return native;
+});
+
+/** The development client's floating button would cover the screens; shaking the phone still opens its menu. */
+const withoutFloatingButton = (own: ExpoConfig) => !dev ? own : withAndroidManifest(own, (native) => {
+  const app = AndroidConfig.Manifest.getMainApplicationOrThrow(native.modResults);
+  AndroidConfig.Manifest.addMetaDataItemToMainApplication(app, 'EXDevMenuShowFloatingActionButton', 'false');
+  return native;
+});
+
+export default withGradleProperties(withoutFloatingButton(withPlainStart(config)), (native) => {
   const kept = native.modResults.filter((line) => line.type !== 'property' || !(line.key in gradle));
   const own = Object.entries(gradle).map(([key, value]) => ({ type: 'property' as const, key, value }));
   native.modResults = [...kept, ...own];

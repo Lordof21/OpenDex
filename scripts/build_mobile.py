@@ -31,6 +31,9 @@ PACKAGE = "com.opendex.phone"
 # What ends up in the app. The tests and the text for contributors do not, so a change there needs no new version.
 SOURCES = ("mobile", "docs/PHONE_APP_PROTOCOL.md", ":!mobile/tests", ":!mobile/*.md")
 WINDOWS = os.name == "nt"
+# Where Windows compiles: a C++ file's path holds the project's folder twice, and Windows' tools stop at 260 characters.
+SHORT_DIR = pathlib.Path(os.environ.get("OPENDEX_MOBILE_BUILD_DIR", r"C:\odx"))
+MARK = ".opendex-mobile-build"            # in a folder that this script has made and may empty
 
 sys.path[:0] = [str(ROOT_DIR / "backend"), str(ROOT_DIR / "scripts")]
 
@@ -50,18 +53,21 @@ def told(*command: str | pathlib.Path) -> str:
 # --- is there anything to do ---
 
 
-def source_hash(root: pathlib.Path = ROOT_DIR) -> str:
-    """Over the names and contents of the sources as they lie there, committed or not; .gitignore keeps out what is generated."""
+def source_files(root: pathlib.Path) -> list[str]:
+    """The sources as they lie there, committed or not; .gitignore keeps out what is generated."""
     names = subprocess.run(
         ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *SOURCES],
         cwd=root, capture_output=True, check=True,
     ).stdout.decode().split("\0")
+    return [name for name in sorted(filter(None, names)) if (root / name).is_file()]     # not one that is deleted, but still in the index
+
+
+def source_hash(root: pathlib.Path = ROOT_DIR) -> str:
+    """Over the names and contents of the sources."""
     digest = hashlib.sha256()
-    for name in sorted(filter(None, names)):
-        path = root / name
-        if path.is_file():               # deleted, and not yet from the index
-            # A checkout on Windows may have other line ends; the app does not.
-            digest.update(name.encode() + b"\0" + path.read_bytes().replace(b"\r\n", b"\n") + b"\0")
+    for name in source_files(root):
+        # A checkout on Windows may have other line ends; the app does not.
+        digest.update(name.encode() + b"\0" + (root / name).read_bytes().replace(b"\r\n", b"\n") + b"\0")
     return digest.hexdigest()
 
 
@@ -107,17 +113,86 @@ def build_tools() -> pathlib.Path:
     raise BuildError("Android SDK bulunamadı (ANDROID_HOME).")
 
 
+def short_copy(root: pathlib.Path = ROOT_DIR, keep: bool = False) -> pathlib.Path:
+    """The sources in a folder with a short name, and nothing else in it. Returns its mobile/. `keep`: what an earlier build made
+    there stays, and only sources that changed are written, so that Gradle builds only what depends on them."""
+    if keep and (SHORT_DIR / MARK).is_file():
+        return _update(root)
+    if SHORT_DIR.exists():
+        if not (SHORT_DIR / MARK).is_file() and any(SHORT_DIR.iterdir()):
+            raise BuildError(f"{SHORT_DIR} başka bir şeye ait. OPENDEX_MOBILE_BUILD_DIR ile kısa, boş bir klasör göster.")
+        shutil.rmtree(SHORT_DIR)
+    SHORT_DIR.mkdir(parents=True)
+    (SHORT_DIR / MARK).touch()
+    for name in source_files(root):
+        target = SHORT_DIR / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(root / name, target)
+    return SHORT_DIR / "mobile"
+
+
+def _update(root: pathlib.Path) -> pathlib.Path:
+    listed = SHORT_DIR / "sources.txt"
+    names = [str(name) for name in source_files(root)]
+    before = listed.read_text("utf-8").splitlines() if listed.is_file() else []
+    for name in set(before) - set(names):
+        (SHORT_DIR / name).unlink(missing_ok=True)
+    for name in names:
+        source, target = root / name, SHORT_DIR / name
+        if target.is_file() and target.read_bytes() == source.read_bytes():
+            continue
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, target)
+    listed.write_text("\n".join(names), "utf-8")
+    return SHORT_DIR / "mobile"
+
+
+def prepared(place: pathlib.Path) -> str:
+    """Changes when the packages or the generated Android project have to be made anew."""
+    seen = hashlib.sha256()
+    for path in [place / "package-lock.json", place / "app.config.ts", *sorted((place / "assets").glob("*")),
+                 *sorted((place / "modules").glob("*/expo-module.config.json"))]:
+        seen.update(path.read_bytes())
+    seen.update(" ".join(sorted(path.name for path in (place / "src" / "locales").glob("*"))).encode())
+    return seen.hexdigest()
+
+
+def long_paths(place: pathlib.Path) -> list[str]:
+    """What Gradle needs so that C++ is built by a ninja that knows long paths. The Android SDK's own (1.10) does not."""
+    ninja = pathlib.Path(sys.executable).with_name("ninja.exe")
+    if not ninja.is_file():
+        raise BuildError(f'ninja yok. Kur: "{sys.executable}" -m pip install "ninja>=1.12"')
+    script = place.parent / "ninja.init.gradle"
+    script.write_text(f"""\
+allprojects {{ project ->
+  ["com.android.application", "com.android.library"].each {{ id ->
+    project.plugins.withId(id) {{
+      project.extensions.getByName("android").defaultConfig.externalNativeBuild.cmake.arguments(
+        "-DCMAKE_MAKE_PROGRAM={ninja.as_posix()}", "-DCMAKE_OBJECT_PATH_MAX=1024")
+    }}
+  }}
+}}
+""", "utf-8")
+    return ["--no-daemon", "--init-script", str(script)]       # one that stays would hold on to the folder
+
+
 def build(dev: bool) -> pathlib.Path:
+    place = short_copy(keep=dev) if WINDOWS else MOBILE_DIR
+    extra = long_paths(place) if WINDOWS else []       # before the slow part
     npm, npx = ("npm.cmd", "npx.cmd") if WINDOWS else ("npm", "npx")
     variant = {"OPENDEX_VARIANT": "dev"} if dev else {}
-    run(npm, "ci")
-    run(npx, "expo", "prebuild", "--platform", "android", "--clean", "--no-install", **variant)
-    project = MOBILE_DIR / "android"
-    pinned = MOBILE_DIR / "gradle" / "verification-metadata.xml"
+    project = place / "android"
+    stamp, wanted = place.parent / "prepared.txt", prepared(place) if WINDOWS and dev else ""
+    if not wanted or not project.is_dir() or not stamp.is_file() or stamp.read_text("utf-8") != wanted:
+        run(npm, "ci", cwd=place)
+        run(npx, "expo", "prebuild", "--platform", "android", "--clean", "--no-install", cwd=place, **variant)
+        if wanted:
+            stamp.write_text(wanted, "utf-8")
+    pinned = place / "gradle" / "verification-metadata.xml"
     if pinned.is_file():                 # the checksums of every library that Gradle fetches
         shutil.copy2(pinned, project / "gradle")
     kind = "debug" if dev else "release"
-    run(project / ("gradlew.bat" if WINDOWS else "gradlew"), f":app:assemble{kind.capitalize()}", cwd=project, **variant)
+    run(project / ("gradlew.bat" if WINDOWS else "gradlew"), *extra, f":app:assemble{kind.capitalize()}", cwd=project, **variant)
     return project / "app" / "build" / "outputs" / "apk" / kind / f"app-{kind}.apk"
 
 

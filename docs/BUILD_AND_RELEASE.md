@@ -82,6 +82,9 @@ python scripts\build_mobile.py --upload   # the .apk into the draft release `mob
 python scripts\build_mobile.py --dev      # a debug build beside the installed app; needs no key
 ```
 
+* **Windows' 260 characters.** The script copies the sources to `C:\odx` (`OPENDEX_MOBILE_BUILD_DIR` names another short, empty folder) and compiles
+  there with a `ninja` that knows long paths: `python -m pip install "ninja>=1.12"`, once, into the Python that runs the script. Windows must allow
+  long paths (`LongPathsEnabled`).
 * **Version.** Raise `versionCode` in `mobile/app.config.ts` whenever `mobile/` or the message format changed (`version` in `mobile/package.json` when
   users should notice). The script compares the sources with the last build and stops when the number was forgotten: OpenDeX offers an update by it.
 * **The key is made once, by the maintainer**, and Android accepts an update only with the same one. Whoever loses it forces every user to remove
