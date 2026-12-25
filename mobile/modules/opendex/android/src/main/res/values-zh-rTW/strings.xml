@@ -24,12 +24,12 @@
     <string name="opendex_keyboard">OpenDeX，從電腦輸入</string>
     <string name="opendex_keyboard_on">正在從 OpenDeX 輸入</string>
     <string name="opendex_keyboard_back">切回我的鍵盤</string>
-    <string name="opendex_session">OpenDeX connection</string>
-    <string name="opendex_session_on">OpenDeX is connected</string>
-    <string name="opendex_disconnect">Disconnect</string>
-    <string name="opendex_disconnecting">Disconnecting…</string>
-    <string name="opendex_line">Encrypted line</string>
-    <string name="opendex_line_on">Encrypted line to your PC is on</string>
+    <string name="opendex_session">OpenDeX 連線</string>
+    <string name="opendex_session_on">OpenDeX 已連線</string>
+    <string name="opendex_disconnect">中斷連線</string>
+    <string name="opendex_disconnecting">正在中斷連線…</string>
+    <string name="opendex_line">加密線路</string>
+    <string name="opendex_line_on">通往電腦的加密線路已開啟</string>
     <plurals name="opendex_count">
         <item quantity="other">%1$d 個檔案</item>
     </plurals>

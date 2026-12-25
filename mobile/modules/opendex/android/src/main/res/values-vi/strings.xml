@@ -24,12 +24,12 @@
     <string name="opendex_keyboard">OpenDeX, gõ từ PC</string>
     <string name="opendex_keyboard_on">Đang gõ từ OpenDeX</string>
     <string name="opendex_keyboard_back">Quay lại bàn phím của tôi</string>
-    <string name="opendex_session">OpenDeX connection</string>
-    <string name="opendex_session_on">OpenDeX is connected</string>
-    <string name="opendex_disconnect">Disconnect</string>
-    <string name="opendex_disconnecting">Disconnecting…</string>
-    <string name="opendex_line">Encrypted line</string>
-    <string name="opendex_line_on">Encrypted line to your PC is on</string>
+    <string name="opendex_session">Kết nối OpenDeX</string>
+    <string name="opendex_session_on">OpenDeX đã kết nối</string>
+    <string name="opendex_disconnect">Ngắt kết nối</string>
+    <string name="opendex_disconnecting">Đang ngắt kết nối…</string>
+    <string name="opendex_line">Đường truyền mã hóa</string>
+    <string name="opendex_line_on">Đường truyền mã hóa tới PC đang bật</string>
     <plurals name="opendex_count">
         <item quantity="other">%1$d tệp</item>
     </plurals>

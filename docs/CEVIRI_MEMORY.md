@@ -50,16 +50,6 @@ Geliştirirken buraya satır ekle; çeviri turundan sonra sil. (`npm run i18n:to
 
 | Anahtar(lar) | Nerede (dosya / ekran) | Not |
 |---|---|---|
-| `devices.status_no_permission`, `devices.hint_no_permission` | Cihaz bağla (`devices/deviceText.js`) | 2026-12-23. Linux'ta adb "no permissions" durumu. Paket adı `android-sdk-platform-tools-common` çevrilmez. |
-| `links.*@other` (4), `presence.lock_desc@other`, `settings.*@other` (3), `wintoast.*@other` (7) | Ayarlar › Güç ve cihaz ve kısayol menüleri | 2026-12-23. macOS ve Linux'ta, aynı adlı "Windows" metninin yerine okunur; çeviride "Windows" geçmemeli. |
-| `overlay.sifreyi_telefonda_gir`, `overlay.telefon_kilitli_baslik`, `overlay.telefon_kilitli_aciklama` | Pencere katmanları (`canvas-overlays/`) | 2026-12-23. Uygulama kilidi ve telefonun ekran kilidi. |
-| `hub.*` (20) | Pencere Hub'ı (`window/titlebar/HubPanel.jsx`) | 2026-12-23. Simgelerin altındaki KISA adlar: en çok ~10 harf, tam ad ipucunda. `hub.ne_*`: ayarın ne işe yaradığı, tek satır (~50 harf). |
-| `capture.canli`, `capture.dondur` | Alan seçimi çubuğu (`window/CaptureLayer.jsx`) | 2026-12-24. Görüntü kipinde donmuş kare ile canlı arasında geçiş; sondaki tuş adı Boşluk. |
-| `pair.*`, `settings.auto_connect*` (56) | Cihaz bağla penceresi (`wireless/QrPairing.jsx`), açılış ekranı, Ayarlar › Güç ve cihaz | 2026-12-24. Telefondaki menü adları (Geliştirici seçenekleri › Kablosuz hata ayıklama) o dilin Android'indeki gibi yazılmalı. |
-| `closing.*`, `shell.*`, `keys.*`, `open.*`, `setup.all_good`, `setup.wireless*`, `setup.first_app`, `settings.language*`, `settings.interface_size*`, `settings.advanced*`, `settings.basic_*` ve tekler (71) | Çarpı sorusu, tepsi menüsü, F1 listesi, ilk bağlantı ekranı, Temel ayarlar | 2026-12-24. `shell.*` sistem menüsünde görünür: kısa. |
-| `notify_apps.*`, `settings.notifications*`, `wintoast.mute_app`, `devices.reason_no_wifi_way`, `devices.error_lost_wifi` (27) | Ayarlar › Bildirimler, Windows bildiriminin "..." menüsü, Cihaz Merkezi | 2026-12-25. `*_short`: satırdaki üçlü düğmede, en çok ~9 harf. |
-| `pad.mirrored`, `pad.mirrored_detail` (2, `--phone`) | Telefon uygulaması, pad ekranı | 2026-12-25. Pad, OpenDeX'in telefon yansıtmasından fareyle sürülünce çıkan kısa not. |
-| `welcome.scan`, `welcome.lead`, `welcome.step1`-`step3`, `welcome.safe`, `welcome.again`, `welcome.asking_how`, `welcome.way`, `welcome.usb_step1`, `welcome.usb_step3`, `welcome.usb_wait`, `language.*`, `scan.*` (19, `--phone`) | Telefon uygulaması, PC ekleme ekranı ve QR okuyucu | 2026-12-25. Tırnak içindeki menü adı masaüstündeki gibi yazılmalı. |
 
 ## Metni değişenler (çeviri eskidi, otomatik bulunamaz)
 
@@ -67,13 +57,6 @@ Var olan anahtarın **Türkçe metni değiştiğinde** ekle; çeviri turunda o a
 
 | Anahtar | Eski → yeni (özet) | Tarih |
 |---|---|---|
-| `settings.ozel_dpi_icerik_yogunlugu`, `settings.ekrandaki_metin_ikon_ve_icerik`, `settings.mantiksal_dp_alan_pazarligi_target_dp`, `settings.android_e_iletilen_mantiksal_calisma`, `settings.fiziksel_1_1_subpixel_esleme_pixel`, `common.varsayilan_flex_dp_kilidi`, `taskbar.flex_dp_kilidi`, `settings.stealth_dp_telefonda_acik_uygulamayi`, `settings.telefona_aktarirken_on_inis`, `taskbar.dinamik_dp_kapali`, `taskbar.dinamik_dp_ac`, `taskbar.dinamik_dp_taslak_sabit`, `window.dinamik_dp`, `state.py_backend_java_build_py_ile`, `taskbar.telefon_yardimcisi_guncel_degil_ikisi` | Ayar adları mekanizma yerine sonucu söylüyor (Dinamik DP → İçeriği sığdır, Flex DP kilidi → yazı boyutu kilidi …); `build.py` metinleri → "OpenDeX'i en son sürüme güncelle" | 2026-12-24 |
-| `setup.title`, `setup.lead` | "Kurulum ve tanı" → "Kuruluma bakış" | 2026-12-24 |
-| Telefon uygulaması (`mobile/src/locales`): `gesture.adjust_volume`, `gesture.adjust_video`, `gesture.adjust_source`, `gesture.adjust_source_does`, `gesture.adjust_tap`, `gesture.adjust_tap_does` | Ses/video ayarı tek parmakla da yapılıyor; ada basılı tutunca kaynaklar listeleniyor; dokunma ya da kenardan kaydırma kapatıyor, artık tıklamıyor | 2026-12-25 |
-| Telefon uygulaması, `values-*/strings.xml`: `opendex_session`, `opendex_session_on`, `opendex_disconnect`, `opendex_disconnecting` | Oturumun canlı bildirimi (18 dilde şimdilik İngilizce) | 2026-12-25 |
-| Telefon uygulaması: `home.*` (3) | Ana ekrana ekle | 2026-12-25 |
-| Telefon uygulaması: `gesture.bar_hold`, `gesture.bar_hold_does` | Sekmeye basılı tutunca içindekilerin listesi | 2026-12-25 |
-| Telefon uygulaması: `welcome.title` | Bağlı değilken açılan ekran yeniden yazıldı ("Telefonunu PC'ne bağla") | 2026-12-25 |
 
 ## Son çeviri turları
 
@@ -91,18 +74,11 @@ Var olan anahtarın **Türkçe metni değiştiğinde** ekle; çeviri turunda o a
 | 2026-12-18 | 34 anahtar × 18 dil (612 metin): Windows bildirimleri (wintoast.*, 17), Windows aramasında telefon uygulamaları (links.search_*), 2,4 GHz hotspot uyarısı (wireless.hotspot_band_*, errors.hotspot_settings_failed), arama hataları (errors.call_*), 120 Hz ekran notu; `i18n:todo` boş | Sonnet 5.5 (elle, dil dil; yer tutucular betikle ve `i18n:apply` ile doğrulandı) |
 | 2026-12-20 | 33 anahtar × 18 dil (594 metin): bağlantıyı PC'de aç (links.*, errors.bad_url…clipboard_no_link), Dinamik DP (taskbar.dinamik_dp_*), pano 3 şık Kapalı/Otomatik/Bağlantı öner (clipboard.off/links*, clipboard.from_phone_app); metni değişen 4 anahtar yeniden çevrildi (wifisafety.risk_body, risk_body_safe, tooltip_5555, clipboard.manual_hint); `i18n:todo` boş; sonradan kullanılmayan 3 anahtar silindi (taskbar.dinamik_dp_acik, clipboard.waiting, clipboard.links_waiting) | Sonnet 5.5 (elle, dil dil; yer tutucular betikle ve `i18n:apply` ile doğrulandı) |
 | 2026-12-20 | 2 anahtar × 18 dil (36 metin): pano satırındaki iki bağlantı düğmesinin ipucu (links.pano_pc_de_ac_ipucu yeni; links.telefonda_ac_ipucu metni değişti: "Panodaki bağlantıyı…" → "Bilgisayar panosundaki bağlantıyı…"); `i18n:todo` boş | Sonnet 5.5 (elle, dil dil; yer tutucu yok) |
+| 2026-12-25 | 131 anahtar × 18 dil masaüstünde (`companion.*`, `reply.*`, `errors.*`'ın yanıt kısmı, `shell.remote_*`), 262 anahtar × 18 dil telefonda (`--phone`), 25 yazı × 18 dil Android'in kendi gösterdikleri (`values-*/strings.xml`) | Opus 5.6 (elle, dil dil; yer tutucular ve sıra betikle denetlendi) |
+| 2026-12-25 | 261 anahtar × 18 dil masaüstünde, 51 anahtar × 18 dil telefonda (metni değişenler dahil), 6 Android yazısı × 18 dil: kurulum ve eşleşme, kapatma/başlatma, bildirim seçimi, şifreli hat, sayı yazarak eşleşme, pad hareketleri, büyütme; bekleyen kalmadı | Opus 5.6 (elle, dil dil; yer tutucular betikle doğrulandı) |
 
 ## Notlar
 
 - Çeviriler yapay zekâ üretimidir, ana dili konuşan biri gözden geçirmedi (RTL diller ertelendi).
 - Yeni anahtar eklerken backend'den dönen metni arayüze **koyma**: backend Türkçe sabit metin döndürürse diğer dillerde Türkçe görünür. Backend `code` döndürsün, arayüz `t()` ile çevirsin (örnek: `POST /api/device/tcpip` → `code: unverified|no_device|failed`, `useDeviceHub.wirelessErrorText`).
 - Düzenleyicilerde JSON dosyaları **CRLF** (Windows). Araçlar satır sonunu korur; elle kaydederken değiştirme.
-| 2026-12-25 | 131 anahtar × 18 dil masaüstünde (`companion.*`, `reply.*`, `errors.*`'ın yanıt kısmı, `shell.remote_*`), 262 anahtar × 18 dil telefonda (`--phone`), 25 yazı × 18 dil Android'in kendi gösterdikleri (`values-*/strings.xml`) | Opus 5.6 (elle, dil dil; yer tutucular ve sıra betikle denetlendi) |
-
-## 2026-12-25: uygulamanın şifreli hattı (24 anahtar, tr+en yazıldı)
-
-`devices.way_title`, `devices.way_app`, `devices.way_app_desc`, `devices.way_paired`, `devices.way_paired_desc`, `devices.way_plain`, `devices.way_plain_desc`, `devices.foot_usb_app`, `devices.toast_on_app`, `devices.busy_switch_app`, `devices.app_failed`, `devices.app_missing`, `devices.app_old`, `devices.app_silent`, `devices.app_open_it`, `devices.app_needs_cable`, `pair.tab_app`, `pair.app_step_cable`, `pair.app_on`, `pair.app_ready`, `pair.app_scan`, `pair.app_scan_help`, `pair.app_added`, `pair.net_hotspot_app`
-
-Telefon (`values-*/strings.xml`): `opendex_line`, `opendex_line_on`
-
-Telefon (`mobile/src/locales`, 18 dilde eski yeri söylüyor): `welcome.step2`, `scan.other`

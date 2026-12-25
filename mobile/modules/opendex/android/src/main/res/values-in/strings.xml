@@ -24,12 +24,12 @@
     <string name="opendex_keyboard">OpenDeX, mengetik dari PC</string>
     <string name="opendex_keyboard_on">Mengetik dari OpenDeX</string>
     <string name="opendex_keyboard_back">Kembali ke keyboard saya</string>
-    <string name="opendex_session">OpenDeX connection</string>
-    <string name="opendex_session_on">OpenDeX is connected</string>
-    <string name="opendex_disconnect">Disconnect</string>
-    <string name="opendex_disconnecting">Disconnecting…</string>
-    <string name="opendex_line">Encrypted line</string>
-    <string name="opendex_line_on">Encrypted line to your PC is on</string>
+    <string name="opendex_session">Sambungan OpenDeX</string>
+    <string name="opendex_session_on">OpenDeX tersambung</string>
+    <string name="opendex_disconnect">Putuskan</string>
+    <string name="opendex_disconnecting">Memutuskan…</string>
+    <string name="opendex_line">Jalur terenkripsi</string>
+    <string name="opendex_line_on">Jalur terenkripsi ke PC Anda aktif</string>
     <plurals name="opendex_count">
         <item quantity="other">%1$d file</item>
     </plurals>

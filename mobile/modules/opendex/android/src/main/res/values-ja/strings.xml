@@ -24,12 +24,12 @@
     <string name="opendex_keyboard">OpenDeX（PC からの入力）</string>
     <string name="opendex_keyboard_on">OpenDeX から入力中</string>
     <string name="opendex_keyboard_back">自分のキーボードに戻す</string>
-    <string name="opendex_session">OpenDeX connection</string>
-    <string name="opendex_session_on">OpenDeX is connected</string>
-    <string name="opendex_disconnect">Disconnect</string>
-    <string name="opendex_disconnecting">Disconnecting…</string>
-    <string name="opendex_line">Encrypted line</string>
-    <string name="opendex_line_on">Encrypted line to your PC is on</string>
+    <string name="opendex_session">OpenDeXの接続</string>
+    <string name="opendex_session_on">OpenDeXに接続中</string>
+    <string name="opendex_disconnect">切断</string>
+    <string name="opendex_disconnecting">切断しています…</string>
+    <string name="opendex_line">暗号化された回線</string>
+    <string name="opendex_line_on">PCへの暗号化された回線が有効です</string>
     <plurals name="opendex_count">
         <item quantity="other">%1$d 個のファイル</item>
     </plurals>
