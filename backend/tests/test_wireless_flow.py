@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from app.api.v1.endpoints import pairing as ep
+from app.bootstrap.transport import TransportSwitchError
 from app.schemas import DeviceInfo, DeviceState, KnownDevice, ProjectSettings
 from app.storage import settings_db
 from app.wireless import auto_connect
@@ -229,6 +230,75 @@ async def test_a_lost_wifi_session_follows_the_phone_to_its_new_port_a_pulled_ca
     h.ctx.session_phase = lambda: "lost"
     await auto.tick()
     assert h.ctx.connect_device.await_count == (1 if moved else 0)
+
+
+def _app_here(ctx, *android_ids):
+    ctx.companion.apps_here = lambda: frozenset(android_ids)
+    ctx.connect_through_app = AsyncMock()
+    return ctx.connect_through_app
+
+
+async def test_a_phone_whose_app_is_here_is_connected_through_it(h):
+    auto = await _auto(h, _known(wireless_debugging_paired=False), live=())
+    through_app = _app_here(h.ctx, "aid-1")
+    await auto.tick()
+    through_app.assert_awaited_once_with("aid-1", by_itself=True)
+
+
+@pytest.mark.parametrize("why", ["paused", "two apps", "no app", "setting off", "phone on the cable", "it announces itself"])
+async def test_nothing_goes_through_the_app_when(h, why):
+    auto = await _auto(h, _known(), live=(PHONE,) if why == "it announces itself" else ())
+    through_app = _app_here(h.ctx, *{"two apps": ("aid-1", "aid-2"), "no app": ()}.get(why, ("aid-1",)))
+    if why == "paused":
+        h.ctx.auto_connect_paused = True
+    if why == "setting off":
+        await settings_db.save_project_settings(ProjectSettings(auto_connect_wireless=False))
+    if why == "phone on the cable":
+        h.listed(SERIAL)
+    await auto.tick()
+    through_app.assert_not_awaited()
+
+
+async def test_a_phone_that_needs_the_cable_is_left_alone_until_its_app_comes_anew(h):
+    auto = await _auto(h, live=())
+    through_app = _app_here(h.ctx, "aid-1")
+    through_app.side_effect = TransportSwitchError("x", code="needs_cable")
+    await auto.tick()
+    await auto.tick()
+    assert through_app.await_count == 1
+    h.ctx.companion.apps_here = frozenset
+    await auto.tick()
+    h.ctx.companion.apps_here = lambda: frozenset({"aid-1"})
+    await auto.tick()
+    assert through_app.await_count == 2
+
+
+@pytest.mark.parametrize(("serial", "android_id", "moved"), [
+    ("192.168.1.9:5555", "aid-1", True), ("127.0.0.1:28130", "aid-1", False), (SERIAL, "aid-1", False), ("192.168.1.9:5555", "aid-2", False)])
+async def test_a_lost_session_goes_on_through_the_app_of_that_phone(h, serial, android_id, moved):
+    auto = await _auto(h, live=())
+    through_app = _app_here(h.ctx, "aid-1")
+    h.ctx.serial, h.ctx.android_id = serial, android_id
+    h.ctx.session_phase = lambda: "lost"
+    await auto.tick()
+    assert through_app.await_count == moved
+
+
+async def test_a_disconnect_pressed_on_the_way_through_the_app_is_honoured(h):
+    await _auto(h, live=())
+    ctx = h.ctx
+
+    async def connect(*_):
+        ctx.auto_connect_paused = True
+        return "127.0.0.1:28130"
+
+    ctx._connect_through_app = connect
+    ctx.companion.close_tunnel = AsyncMock()
+    with pytest.raises(TransportSwitchError):
+        await ctx.connect_through_app("aid-1", by_itself=True)
+    ctx.connect_device.assert_not_awaited()
+    ctx.adb.disconnect.assert_awaited_once_with("127.0.0.1:28130")
+    ctx.companion.close_tunnel.assert_awaited_once_with("aid-1")
 
 
 def test_the_pauses_grow_then_only_a_new_advert_is_tried():

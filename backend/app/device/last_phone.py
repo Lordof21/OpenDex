@@ -41,6 +41,7 @@ def write(folder: Path, known: Iterable[KnownDevice], *, serial: str | None = No
             "android_id": phone.android_id, "serial": serial or "", "name": (phone.alias or phone.model or "").replace("_", " "),
             "ip": phone.last_known_ip or "", "port": phone.last_known_port or 0,
             "wireless": wireless_way(phone) if wireless else "none",
+            "app": wireless,                   # its app coming to this PC is a sign, too (opendex_remote/arrival.py)
         }
         if news != before:
             path.write_text(json.dumps(news), "utf-8")

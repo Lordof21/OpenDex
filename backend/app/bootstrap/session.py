@@ -18,6 +18,8 @@ from ..schemas import (
 from ..storage import settings_db
 from .common import _transport_of
 
+APP_COMES_S = 4.0     # the control process is asked at the start; an app that is on the screen is there by then
+
 log = logging.getLogger("app.main")  # one logger for the whole composition root (logging_config keys on this name)
 
 
@@ -240,12 +242,16 @@ class SessionMixin:
         await asyncio.to_thread(last_phone.write, settings_db.folder(), known, serial=serial, wireless=wireless)
 
     async def _return_over_the_plain_port(self) -> None:
-        """OpenDeX was started because the last phone answered on its password-less port. Tried once, and dropped again unless it is
-        that very phone. The other wireless way back is wireless/auto_connect.py, and a cable needs neither."""
+        """OpenDeX was started because the last phone turned up. Its password-less port is tried once, and dropped again unless it is
+        that very phone; with the phone's app the session then goes on inside the app's encrypted line. An app that is here itself
+        comes first. That and the other wireless way back are wireless/auto_connect.py, and a cable needs neither."""
         phone = last_phone.latest(await settings_db.get_known_devices())
         if phone is None or last_phone.wireless_way(phone) != "plain":
             return
         if not (await settings_db.get_project_settings()).auto_connect_wireless:
+            return
+        has_app = self.companion.can_tunnel(phone.android_id)
+        if has_app and await self.companion.app_comes(phone.android_id, APP_COMES_S):
             return
         assert phone.last_known_ip and phone.last_known_port     # wireless_way
         try:
@@ -253,8 +259,19 @@ class SessionMixin:
             if await self.device_manager.get_android_id(device.serial) != phone.android_id:
                 log.warning("[LastPhone] another device answers at the last phone's address: dropped")
                 await self.adb.disconnect(device.serial)
+                return
+            await self.bind_device(device.serial)
         except Exception as exc:  # noqa: BLE001: then OpenDeX waits as at any other start
             log.info("[LastPhone] not back over Wi-Fi: %s", exc)
+            return
+        if has_app:
+            spawn_background(self._into_the_app(), "into-the-app")
+
+    async def _into_the_app(self) -> None:
+        try:
+            await self.switch_to_app()
+        except Exception as exc:  # noqa: BLE001: the session goes on where it is
+            log.info("[LastPhone] stays on the plain port: %s", exc)
 
     async def _ensure_tools_jar_and_daemon(self, serial: str) -> None:
         """Deploys opendex-tools.jar and (re)starts the daemon client.

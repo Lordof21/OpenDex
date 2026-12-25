@@ -243,6 +243,7 @@ class AppContext(SessionMixin, TransportMixin):
             self.adb, lambda: self.daemon_client, self.remote_client, self.device_manager, self.event_bus,
             AdbSync(port=settings.FS_ADB_PORT), app=settings.PHONE_APP_PACKAGE, phone=lambda: (self.serial, self.android_id),
         )
+        self.companion.on_remote_change = self.auto_wireless.wake   # the phone's app may have come
         self._cables: set[tuple[str, int | None]] = set()
         self._plugged: set[str] = set()                          # ANDROID_IDs on a cable
         self._unplugged_at: dict[str, float] = {}

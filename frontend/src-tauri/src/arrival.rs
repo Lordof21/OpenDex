@@ -1,6 +1,6 @@
 // While OpenDeX waits in the tray (standby.rs), the last phone may turn up. Nothing is asked for at intervals: Windows says when a USB
 // device comes or goes, when a phone with wireless debugging announces itself on the network, when this computer's addresses change and
-// when it wakes. After the last two, one look is taken. A phone that is reached over port 5555 only announces nothing: for it that one
+// when it wakes. After the last two, one look is taken. The remote control process says when the phone's app has come to this PC. A phone that is reached over port 5555 only announces nothing: for it that one
 // look at its last address is all there is, and the settings say so.
 
 use std::time::{Duration, Instant};
@@ -20,6 +20,9 @@ pub struct Phone {
     pub port: u16,
     /// "tls": it announces itself; "plain": its last address may be tried; "none".
     pub wireless: String,
+    pub android_id: String,
+    /// Whether its app coming to this PC counts, too.
+    pub app: bool,
 }
 
 /// For the panel: which phone OpenDeX waits for, and whether it is there.
@@ -97,14 +100,14 @@ mod win {
     use std::time::{Duration, Instant};
 
     use tauri::{AppHandle, Emitter};
-    use windows::core::{w, GUID, PCWSTR};
+    use windows::core::{w, GUID, HSTRING, PCWSTR};
     use windows::Win32::Devices::DeviceAndDriverInstallation::{
         CM_Get_Device_Interface_ListW, CM_Get_Device_Interface_List_SizeW, CM_Register_Notification,
         CM_GET_DEVICE_INTERFACE_LIST_PRESENT, CM_NOTIFY_ACTION, CM_NOTIFY_ACTION_DEVICEINTERFACEARRIVAL,
         CM_NOTIFY_ACTION_DEVICEINTERFACEREMOVAL, CM_NOTIFY_EVENT_DATA, CM_NOTIFY_FILTER, CM_NOTIFY_FILTER_TYPE_DEVICEINTERFACE,
         CR_SUCCESS, HCMNOTIFICATION,
     };
-    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0};
     use windows::Win32::NetworkManagement::Dns::{
         DnsFree, DnsFreeRecordList, DnsServiceBrowse, DnsServiceBrowseCancel, DNS_QUERY_REQUEST_VERSION1, DNS_RECORDW,
         DNS_SERVICE_BROWSE_REQUEST, DNS_SERVICE_BROWSE_REQUEST_0, DNS_SERVICE_CANCEL, DNS_TYPE_PTR,
@@ -112,6 +115,7 @@ mod win {
     use windows::Win32::NetworkManagement::IpHelper::{NotifyUnicastIpAddressChange, MIB_NOTIFICATION_TYPE, MIB_UNICASTIPADDRESS_ROW};
     use windows::Win32::Networking::WinSock::AF_INET;
     use windows::Win32::System::Power::{PowerRegisterSuspendResumeNotification, DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS};
+    use windows::Win32::System::Threading::{CreateEventW, SetEvent, WaitForMultipleObjects, INFINITE};
     use windows::Win32::UI::WindowsAndMessaging::{DEVICE_NOTIFY_CALLBACK, PBT_APMRESUMEAUTOMATIC};
 
     use super::{is_advert_of, is_usb_path_of, last_phone, Phone, Shown, Way};
@@ -133,6 +137,8 @@ mod win {
         End,
         Usb { path: String, here: bool },
         Advert { name: String, here: bool },
+        /// The phone's app is connected to the remote control process.
+        App { android_id: String, here: bool },
         /// The network is another one, or the computer woke.
         Moved,
     }
@@ -179,6 +185,8 @@ mod win {
         phone: Phone,
         usb: Way,
         wifi: Way,
+        by_app: Way,
+        _sign: Option<AppSign>,
         /// Until things have settled nothing is news.
         is_settling: bool,
         due: Option<(Instant, Due)>,
@@ -228,8 +236,9 @@ mod win {
                 return None;
             }
             let phone = last_phone(&app)?;
+            let sign = (phone.app && !phone.android_id.is_empty()).then(|| AppSign::follow(&phone.android_id)).flatten();
             let mut watch = Watch {
-                app, phone, usb: Way::default(), wifi: Way::default(), is_settling: by_user, due: None, answered: false, browse: None,
+                app, phone, usb: Way::default(), wifi: Way::default(), by_app: Way::default(), _sign: sign, is_settling: by_user, due: None, answered: false, browse: None,
             };
             if by_user {
                 watch.usb.note(watch.is_plugged_in());
@@ -255,6 +264,7 @@ mod win {
                     self.answered |= here;
                     (&mut self.wifi, *here)
                 }
+                News::App { android_id, here } if *android_id == self.phone.android_id => (&mut self.by_app, *here),
                 News::Moved if !self.is_settling => {
                     self.due = Some((now + CALM, Due::Look));
                     return false;
@@ -319,12 +329,50 @@ mod win {
         }
 
         fn publish(&self) {
-            let now = Shown { name: self.phone.name.clone(), usb: self.usb.here, wifi: self.wifi.here };
+            let now = Shown { name: self.phone.name.clone(), usb: self.usb.here, wifi: self.wifi.here || self.by_app.here };
             let mut shown = SHOWN.lock().unwrap();
             if shown.as_ref() != Some(&now) {
                 *shown = Some(now.clone());
                 let _ = self.app.emit_to(crate::standby::PANEL, CHANGED, now);
             }
+        }
+    }
+
+    /// The two events of backend/opendex_remote/arrival.py, `here` and `away`: one of them is set once that process runs. Dropped,
+    /// it waits no more.
+    struct AppSign(HANDLE);
+
+    impl AppSign {
+        fn follow(android_id: &str) -> Option<Self> {
+            let event = |kind: &str| unsafe {
+                CreateEventW(None, true, false, &HSTRING::from(format!("Local\\OpenDeX.{kind}.{android_id}")))
+            };
+            let made = unsafe { CreateEventW(None, true, false, None) }.and_then(|stop| Ok((stop, event("here")?, event("away")?)));
+            let (stop, here, away) = made.inspect_err(|err| log::warn!("[arrival] no news of the phone's app: {err}")).ok()?;
+            let handles = [stop, here, away].map(|handle| handle.0 as isize);
+            let android_id = android_id.to_string();
+            std::thread::spawn(move || {
+                let [stop, here, away] = handles.map(|handle| HANDLE(handle as *mut c_void));
+                let mut is_here = false;
+                loop {
+                    let change = if is_here { away } else { here };
+                    if unsafe { WaitForMultipleObjects(&[stop, change], false, INFINITE) }.0 != WAIT_OBJECT_0.0 + 1 {
+                        break;
+                    }
+                    is_here = !is_here;
+                    tell(News::App { android_id: android_id.clone(), here: is_here });
+                }
+                for handle in [stop, here, away] {
+                    let _ = unsafe { CloseHandle(handle) };
+                }
+            });
+            Some(AppSign(stop))
+        }
+    }
+
+    impl Drop for AppSign {
+        fn drop(&mut self) {
+            let _ = unsafe { SetEvent(self.0) };       // the thread closes it afterwards
         }
     }
 
@@ -341,6 +389,31 @@ mod win {
         fn usb_devices_are_listed() {
             let serial = std::env::var("PHONE_SERIAL").expect("PHONE_SERIAL");
             assert!(super::usb_devices().iter().any(|path| super::is_usb_path_of(path, &serial)));
+        }
+
+        /// What backend/opendex_remote/arrival.py does, from the other side.
+        #[test]
+        fn the_phones_app_is_heard_of() {
+            use super::*;
+            let (tell, hear) = channel();
+            NEWS.set(tell).ok().unwrap();
+            let sign = AppSign::follow("test-phone").unwrap();
+            let event = |kind: &str| unsafe {
+                CreateEventW(None, true, false, &HSTRING::from(format!("Local\\OpenDeX.{kind}.test-phone"))).unwrap()
+            };
+            let (is_here, is_away) = (event("here"), event("away"));
+            let next = || match hear.recv_timeout(Duration::from_secs(5)) {
+                Ok(News::App { here, .. }) => here,
+                _ => panic!("nothing was heard"),
+            };
+            unsafe { SetEvent(is_here).unwrap() };
+            assert!(next());
+            unsafe {
+                windows::Win32::System::Threading::ResetEvent(is_here).unwrap();
+                SetEvent(is_away).unwrap();
+            }
+            assert!(!next());
+            drop(sign);
         }
 
         /// The question is accepted and can be taken back.

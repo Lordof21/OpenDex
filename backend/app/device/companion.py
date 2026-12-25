@@ -208,6 +208,7 @@ class Companion:
         self._strangers: tuple[Any, ...] | None = None    # the pairings that this phone's app has been compared with
         self._asleep = False
         self._tunnel_port = 5555               # where the phone's adbd listens, for the app's encrypted line
+        self.on_remote_change: Callable[[], None] = lambda: None
         self._was_running = False              # the control process, at the last news of it
         self._follow_remote = Coalescer(self._on_remote, "companion-remote")
 
@@ -372,6 +373,21 @@ class Companion:
     def can_tunnel(self, android_id: str | None) -> bool:
         return self.supported and android_id is not None and android_id in self._remote.paired()
 
+    def apps_here(self) -> frozenset[str]:
+        """The paired phones whose app is connected to this PC now."""
+        paired = self._remote.paired() if self.supported else frozenset()
+        phones = (self._remote.status or {}).get("phones", [])
+        return frozenset(phone["android_id"] for phone in phones if phone["connected"] and phone["android_id"] in paired)
+
+    async def app_comes(self, android_id: str, timeout_s: float) -> bool:
+        """Is the phone's app here, now or within this time?"""
+        with contextlib.suppress(asyncio.TimeoutError):
+            async with asyncio.timeout(timeout_s):
+                while android_id not in self.apps_here():
+                    self._remote_changed.clear()
+                    await self._remote_changed.wait()
+        return android_id in self.apps_here()
+
     async def open_tunnel(self, android_id: str, adb_port: int, serial: str | None) -> str:
         """The serial under which adb finds this phone behind its app, once the app is there. ``serial``: an adb connection that
         still works, over which the app is started; without one the app has to be on the phone's screen."""
@@ -486,6 +502,7 @@ class Companion:
             self._asleep = asleep
             spawn_background(self._sleeps(asleep), "companion-sleep")
         self._remote_changed.set()
+        self.on_remote_change()
         self._follow_remote()
 
     async def _on_remote(self) -> None:
@@ -615,7 +632,7 @@ class Companion:
                 raise _Stop("version_unchanged")
         if facts is None:
             raise FsError("device_offline")
-        paired = job.android_id in self._remote.paired()
+        paired = job.android_id in self._remote.paired() and not await self._has_forgotten(job.android_id)
         if not paired:
             await self._step(job, "pairing")
             await self._pair(job)
@@ -715,6 +732,16 @@ class Companion:
         return await self._adb.shell(f"pm {command} 2>&1; true", serial=serial, timeout_s=INSTALL_TIMEOUT_S)
 
     # --- pairing ---
+
+    async def _has_forgotten(self, android_id: str) -> bool:
+        """The app is not the one that this PC paired with: its data was cleared on the phone, or another build of it took its place
+        here. It would never connect. False also when the app cannot be asked."""
+        line, state = self._line_of(android_id), await self._ask_app("state")
+        if line is None or not state.get("phone"):
+            return False
+        ours = (self._remote.status or {}).get("pc")
+        pairs = [pair for pair in state.get("pairs", []) if pair["pc"] == ours and pair["valid"]]
+        return state["phone"] != line["phone"] or not pairs
 
     async def _pair(self, job: Job) -> None:
         """The process makes a key, the app stores it over adb, the process stores it. Broken off anywhere, both forget."""

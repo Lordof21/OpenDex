@@ -12,6 +12,7 @@ from typing import Any
 
 from . import __version__
 from .app import Remote
+from .arrival import windows_signs
 from .desk import Desk
 from .explorer import WindowsExplorer
 from .feel import WindowsSense
@@ -54,7 +55,7 @@ async def _run(until: Callable[[], Awaitable[object]] | None) -> int:
     store.load()
     remote = Remote(
         store, WinInput(), Desk(), Tray(), Sources(), WindowsSwitch(), WindowsExplorer(),
-        WindowsShell(), WindowsPlaces(), WindowsSense())
+        WindowsShell(), WindowsPlaces(), WindowsSense(), windows_signs())
     try:
         await remote.start()
     except OSError:

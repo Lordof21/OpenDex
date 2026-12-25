@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 from . import __version__, protocol
 from .announce import Neighbourhood
 from .app_names import AppNames
+from .arrival import Arrivals
 from .backend_client import Backend, start_opendex
 from .devret import Devret
 from .feel import Feel
@@ -71,6 +72,7 @@ class Remote:
     def __init__(
         self, store: Store, win: WinInput, desk: Desk, tray: Tray, sources: Sources, switch: Switch,
         explorer: Explorer, shell: Shell, places: Places, sense: Sense,
+        show_phone: Callable[[str, bool], None] = lambda _android_id, _is_here: None,
     ) -> None:
         self.store = store
         self.win = win
@@ -86,6 +88,7 @@ class Remote:
         self.pad = PadLine(self.backend, desk)
         self.live = Live(win, self.input, desk, self.windows, self.mobile)
         self.tray = tray
+        self.arrivals = Arrivals(show_phone)   # for the shell while OpenDeX is closed
         self.power = Power(switch, self._tell_power)
         self.feel = Feel(sense)
         self.files = Files(explorer, win.allowed, self._has_arrived)
@@ -112,6 +115,7 @@ class Remote:
         self.tray.start(self)
         self.input.start()
         await self._nearby.start()
+        self.changed()
         if self.store.all():
             await self.open_wireless()
 
@@ -129,6 +133,7 @@ class Remote:
         """A button that a phone holds is released whatever happens; the rest has two seconds."""
         self.asleep = True
         self.changed()
+        self.arrivals.stop()
         self._cable.stop()
         self.knocker.stop()
         self.tunnel.stop()
@@ -241,6 +246,7 @@ class Remote:
             Shown(phone.id, phone.name or phone.model, phone.control)
             for phone in self.store.all() if phone.id in self._sessions
         ])
+        self.arrivals.look([(phone.android_id, phone.id in self._sessions) for phone in self.store.all()])
         for watcher in tuple(self.watchers):
             watcher()
 

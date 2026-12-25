@@ -258,12 +258,16 @@ class TransportMixin:
         finally:
             self.transport_switching = False
 
-    async def connect_through_app(self, android_id: str) -> str:
-        """A phone that no adb connection reaches, but whose app is open: adbd still listens since the last session, or it does not."""
+    async def connect_through_app(self, android_id: str, *, by_itself: bool = False) -> str:
+        """A phone that no adb connection reaches, but whose app is open: adbd still listens since the last session, or it does not.
+        ``by_itself``: nobody asked for it (wireless/auto_connect.py), so a "disconnect" pressed meanwhile counts."""
         if self.serial is not None and self.android_id == android_id:
             return await self.switch_to_app()
         try:
             serial = await self._connect_through_app(android_id, PLAIN_PORT, None)
+            if by_itself and self.auto_connect_paused:
+                await self.adb.disconnect(serial)
+                raise TransportSwitchError("Bağlantı bu arada kesildi.", code="cancelled")
             await self.connect_device(serial)
         except BaseException:
             if self.android_id != android_id:

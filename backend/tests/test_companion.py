@@ -232,7 +232,7 @@ class Remote:
 
     @property
     def status(self):
-        return {"phones": [
+        return {"pc": getattr(self, "pc", None), "phones": [
             {"phone": phone, "android_id": android, "name": "M", "model": "M", "control": True, "connected": self.connected,
              "line": "usb" if self.connected else None, "app": 20 if self.connected else None, "proto": 5 if self.connected else None,
              "moved": False} for android, phone in self.pairs.items()]}
@@ -582,6 +582,22 @@ async def test_installed_but_not_connected(pc, phone):
     phone.ran.clear()
     await pc.run("open")
     assert pc.steps[-1] == "done" and not any("pm " in command for command in phone.ran)
+
+
+@pytest.mark.parametrize("state, again", [
+    ({}, False),                                                               # an app that says nothing
+    ({"phone": PHONE, "pairs": [{"pc": "p", "valid": True}]}, False),
+    ({"phone": PHONE, "pairs": [{"pc": "p", "valid": False}]}, True),
+    ({"phone": PHONE, "pairs": []}, True),                                     # its data was cleared
+    ({"phone": "f" * 16, "pairs": [{"pc": "p", "valid": True}]}, True),        # another build of the app was paired since
+])
+async def test_an_app_that_does_not_know_this_pc_any_more_is_paired_anew(pc, phone, state, again):
+    await pc.run("install")
+    phone.door.update(state)
+    pc.remote.pc = "p"
+    pc.told.clear()
+    await pc.run("open")
+    assert ("pairing" in pc.steps) is again and pc.steps[-1] == "done"
 
 
 async def test_removing(pc, phone):
