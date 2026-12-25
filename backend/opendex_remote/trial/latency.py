@@ -2,31 +2,44 @@
 
     python -m opendex_remote.trial.latency pair    once, before the remote control process starts
     python -m opendex_remote.trial.latency keep    leave it running: a cable may be pulled
+    python -m opendex_remote.trial.latency record free    the remote control process, measured
+    python -m opendex_remote.trial.latency compare free locked
 
-OpenDeX itself will do both one day; this file is not packaged.
+OpenDeX itself will do the first two one day; this file is not packaged.
 """
 from __future__ import annotations
 
 import argparse
 import asyncio
 import base64
+import csv
 import json
 import os
 import re
 import socket
+import statistics
 import subprocess
 import sys
 import time
+from collections import deque
 from collections.abc import Iterator
-from typing import Any
+from pathlib import Path
+from typing import Any, NamedTuple
 
-from .. import protocol
+from .. import app, protocol, session
+from ..__main__ import main as run_remote
 from ..__main__ import single_instance
+from ..pointer import POINTER, Pointer
+from ..protocol import Motion
 from ..store import Store, new_phone
 
 ADB_SERVER = ("127.0.0.1", 5037)
 APP = "com.opendex.phone.dev"
 AGAIN_S = 2
+RECORDS = Path(__file__).resolve().parents[3] / "docs" / "research" / "phone-pad-latency"
+COLUMNS = ["minute", "packets", "p50", "p95", "p99", "clock_error"]
+MINUTE_S = 60
+MOST_WORSE_MS = 2.0     # p95 while JavaScript is locked, against p95 while it is free
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
@@ -41,9 +54,15 @@ def main() -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("pair", help="telefonu bu PC ile eşler")
     commands.add_parser("keep", help="kablo her takıldığında hattı yeniden kurar")
+    recording = commands.add_parser("record", help="kumanda sürecini ölçerek çalıştırır")
+    recording.add_argument("name", type=_name)
+    recording.add_argument("--minutes", type=int, default=5)
+    comparing = commands.add_parser("compare", help="iki kaydın farkı")
+    comparing.add_argument("before", type=_name)
+    comparing.add_argument("after", type=_name)
     given = parser.parse_args()
     try:
-        {"pair": pair, "keep": keep}[given.command](given)
+        {"pair": pair, "keep": keep, "record": record, "compare": compare}[given.command](given)
     except Stop as stop:
         print(stop, file=sys.stderr)
         return 1
@@ -124,6 +143,134 @@ def carry(adb: str, serial: str) -> None:
     ]
     if not any(carried):
         raise Stop("adb reverse kurulamadı.")
+
+
+# --- record --------------------------------------------------------------------------------------
+
+class Ping(NamedTuple):
+    """A ping on the phone's clock, its pong on the PC's: milliseconds."""
+
+    left: int
+    heard: int
+    pc: float
+
+
+def clock(pings: list[Ping]) -> tuple[float, float]:
+    """How far the PC's clock is ahead of the phone's, and by how much that may be wrong. Only the
+    fastest round trips count: the slow ones waited somewhere, and nobody knows on which way."""
+    best = sorted(pings[-50:], key=lambda ping: ping.heard - ping.left)[:10]
+    ahead = statistics.median(ping.pc - (ping.left + ping.heard) / 2 for ping in best)
+    return ahead, (best[0].heard - best[0].left) / 2
+
+
+class Recorder:
+    """Sees every ping and every move of the pointer. Neither text nor places are kept."""
+
+    def __init__(self, name: str, minutes: int) -> None:
+        self.is_done = False
+        self._name = name
+        self._minutes = minutes
+        self._pings: list[Ping] = []
+        self._moves: deque[tuple[int, float]] = deque()   # the finger's time, Windows' answer
+        self._asked: tuple[int, float] | None = None      # the last ping, and when it came
+
+    def ping(self, message: dict[str, Any]) -> None:
+        now = _now()
+        if self._asked is not None and "heard" in message:
+            left, came = self._asked
+            self._pings.append(Ping(left, left + (message["heard"] - left) % 2**32, came))
+        self._asked = (message["at"], now) if "at" in message else None
+
+    def moved(self, finger: int) -> None:
+        """On the input thread, after `SendInput` has returned."""
+        self._moves.append((finger, _now()))
+
+    async def until_done(self) -> None:
+        print(f"Parmağını Pad'de {self._minutes} dakika gezdir.")
+        every: list[float] = []
+        rows: list[list[float | str]] = []
+        for minute in range(1, self._minutes + 1):
+            await asyncio.sleep(MINUTE_S)
+            delays, wrong = self.minute()
+            every += delays
+            rows.append([minute, *shares(delays), round(wrong, 2)])
+            print("dakika {}: {} paket, p50 {}, p95 {}, p99 {} ms, saat ±{} ms".format(*rows[-1]))
+        rows.append(["all", *shares(every), max(row[-1] for row in rows)])
+        RECORDS.mkdir(parents=True, exist_ok=True)
+        with (RECORDS / f"{self._name}.csv").open("w", encoding="utf-8", newline="") as file:
+            csv.writer(file).writerows([COLUMNS, *rows])
+        self.is_done = True
+        print(f"Yazıldı: {self._name}.csv")
+
+    def minute(self) -> tuple[list[float], float]:
+        """The delays since the last call, and how wrong they may be."""
+        moves = [self._moves.popleft() for _ in range(len(self._moves))]
+        if len(self._pings) < 10:
+            raise Stop("Telefon bağlı değil ya da uygulaması eski.")
+        ahead, wrong = clock(self._pings)
+        # The finger's time is the low half of a clock, so the difference is one as well.
+        halves = ((done - ahead - finger) % 2**32 for finger, done in moves)
+        return [half - 2**32 if half >= 2**31 else half for half in halves], wrong
+
+
+def shares(delays: list[float]) -> tuple[int, float, float, float]:
+    if len(delays) < 100:
+        raise Stop("Kayıtta yeterli hareket yok.")
+    cuts = statistics.quantiles(delays, n=100, method="inclusive")
+    p50, p95, p99 = (round(cuts[share - 1], 2) for share in (50, 95, 99))
+    return len(delays), p50, p95, p99
+
+
+def record(given: argparse.Namespace) -> None:
+    """The process itself, with two of its parts replaced by ones that look at the clock. It is
+    not a switch of the process, so an installed one can never measure."""
+    recorder = Recorder(given.name, given.minutes)
+
+    class MeasuredPointer(Pointer):
+        def motion(self, packet: Motion) -> None:
+            super().motion(packet)
+            if packet.mode == POINTER:
+                recorder.moved(packet.time)
+
+    class MeasuredSession(session.Session):
+        def _on_ping(self, message: dict[str, Any]) -> None:
+            super()._on_ping(message)
+            recorder.ping(message)
+
+    setattr(session, "Pointer", MeasuredPointer)
+    setattr(app, "Session", MeasuredSession)
+    run_remote(recorder.until_done)
+    if not recorder.is_done:
+        raise Stop("Kayıt başlamadı: kumanda süreci zaten açık ya da portları dolu.")
+
+
+def _now() -> float:
+    return time.perf_counter() * 1_000
+
+
+# --- compare -------------------------------------------------------------------------------------
+
+def compare(given: argparse.Namespace) -> None:
+    before, after = whole(given.before), whole(given.after)
+    for column in COLUMNS[1:]:
+        print(f"{column:12} {before[column]:>10} {after[column]:>10}")
+    worse = float(after["p95"]) - float(before["p95"])
+    verdict = "tuttu" if worse <= MOST_WORSE_MS else "tutmadı"
+    print(f"p95 farkı {worse:+.2f} ms, sınır +{MOST_WORSE_MS} ms: {verdict}")
+
+
+def whole(name: str) -> dict[str, str]:
+    try:
+        with (RECORDS / f"{name}.csv").open(encoding="utf-8", newline="") as file:
+            return next(row for row in csv.DictReader(file) if row["minute"] == "all")
+    except FileNotFoundError:
+        raise Stop(f"{name} adında kayıt yok.") from None
+
+
+def _name(text: str) -> str:
+    if not re.fullmatch(r"[a-z0-9-]{1,40}", text):
+        raise argparse.ArgumentTypeError("yalnız küçük harf, rakam ve tire")
+    return text
 
 
 # --- adb -----------------------------------------------------------------------------------------

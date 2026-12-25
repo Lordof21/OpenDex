@@ -1,18 +1,25 @@
 """The trial's tool against an adb server and an adb program that are not there."""
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
+import random
 import socket
 import subprocess
 import threading
+import time
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
 import pytest
+from remote_fakes import FakeWin, PhoneEnd
 
-from opendex_remote import store
+from opendex_remote import app, protocol, session, store
+from opendex_remote.app import Remote
 from opendex_remote.trial import latency
+from opendex_remote.trial.latency import Ping, Recorder, Stop
 
 
 class Adb:
@@ -116,3 +123,100 @@ def test_no_server_is_never_started(
     assert start(monkeypatch, tmp_path, adb, "pair") == 1
     assert "Expo" in capsys.readouterr().err
     assert adb.runs == []
+
+
+# --- the record ---
+
+def test_the_clock_is_read_from_the_fastest_round_trips() -> None:
+    dice = random.Random(1)
+    pings = []
+    for count in range(60):
+        there, back = (1, 1) if count % 4 == 0 else (dice.randint(2, 60), dice.randint(2, 9))
+        left = 1_000 * count
+        pings.append(Ping(left, left + there + back, left + there + 7_000.0))
+    assert latency.clock(pings) == (7_000, 1)
+
+
+def test_delays_on_a_phone_whose_clock_wraps_around(monkeypatch: pytest.MonkeyPatch) -> None:
+    now = 0.0
+    monkeypatch.setattr(latency, "_now", lambda: now)
+    phone = 2**32 - 8_000    # what the phone's clock says when the PC's says 0
+    recorder = Recorder("x", 1)
+    message: dict[str, Any] = {}
+    for count in range(20):
+        now = count * 1_000.0
+        message["at"] = round(phone + now - 1) % 2**32
+        recorder.ping(message)
+        message = {"heard": round(phone + now + 1) % 2**32}
+        for step in range(10):
+            finger = round(phone + now) % 2**32
+            now += 5
+            recorder.moved(finger)
+            now += 3
+    delays, wrong = recorder.minute()
+    assert wrong == 1
+    assert delays == [5.0] * 200
+    assert recorder.minute()[0] == [], "every move counts once"
+
+
+def test_too_little_to_say_anything() -> None:
+    with pytest.raises(Stop):
+        Recorder("x", 1).minute()
+    with pytest.raises(Stop):
+        latency.shares([1.0] * 99)
+    assert latency.shares([float(value) for value in range(1, 102)]) == (101, 51, 96, 100)
+
+
+def test_record_and_compare(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The measured process against a phone that answers its pongs and moves its finger."""
+    monkeypatch.setattr(session, "Pointer", session.Pointer)   # put back afterwards
+    monkeypatch.setattr(app, "Session", app.Session)
+    monkeypatch.setattr(protocol, "TCP_PORTS", (0,))
+    monkeypatch.setattr(latency, "MINUTE_S", 1)
+    monkeypatch.setattr(latency, "RECORDS", tmp_path / "records")
+
+    def uptime() -> int:
+        return (time.perf_counter_ns() // 1_000_000 + 123_456) % 2**32
+
+    async def move(phone: PhoneEnd) -> None:
+        heard: dict[str, int] = {}
+        for count in range(400):
+            if count % 10 == 0:
+                phone.tell("ping", n=count, at=uptime(), **heard)
+                await phone.hears("pong")
+                heard = {"heard": uptime()}
+            phone.motion(0, 1, count, count * 100, 0, uptime())
+            await asyncio.sleep(0.004)
+
+    async def run(until: Callable[[], Awaitable[object]]) -> None:
+        pairs = store.Store(tmp_path / "pairs.json")
+        paired = store.new_phone("00000000000000aa", "", "")
+        await pairs.add(paired)
+        remote = Remote(pairs, FakeWin())
+        await remote.start()
+        port = remote._line._servers[0].sockets[0].getsockname()[1]
+        phone = PhoneEnd(port, paired.id, paired.key)
+        await phone.connect()
+        moving = asyncio.create_task(move(phone))
+        await until()
+        moving.cancel()
+        await remote.stop()
+
+    monkeypatch.setattr(latency, "run_remote", lambda until: asyncio.run(run(until)))
+    for name in ("free", "locked"):
+        monkeypatch.setattr("sys.argv", ["latency", "record", name, "--minutes", "1"])
+        assert latency.main() == 0, capsys.readouterr()
+    whole = latency.whole("free")
+    assert int(whole["packets"]) >= 100
+    assert -2 <= float(whole["p50"]) <= 20
+    monkeypatch.setattr("sys.argv", ["latency", "compare", "free", "locked"])
+    capsys.readouterr()
+    assert latency.main() == 0
+    assert "p95 farkı" in capsys.readouterr().out
+    monkeypatch.setattr("sys.argv", ["latency", "compare", "free", "other"])
+    assert latency.main() == 1
+    monkeypatch.setattr(latency, "run_remote", lambda until: 0)
+    monkeypatch.setattr("sys.argv", ["latency", "record", "free"])
+    assert latency.main() == 1

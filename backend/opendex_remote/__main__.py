@@ -5,6 +5,7 @@ import asyncio
 import ctypes
 import logging
 import sys
+from collections.abc import Awaitable, Callable
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Any
@@ -20,7 +21,8 @@ LOG_FILE = Path.home() / ".opendex" / "logs" / "remote.log"
 NO_PORT = 3
 
 
-def main() -> int:
+def main(until: Callable[[], Awaitable[object]] | None = None) -> int:
+    """Runs until Ctrl+C, or until what `until` gives is over."""
     if sys.platform != "win32":
         print("The remote control process runs on Windows only.", file=sys.stderr)
         return 1
@@ -29,10 +31,10 @@ def main() -> int:
     if mutex is None:
         return 0
     setup_logging()
-    return asyncio.run(_run())
+    return asyncio.run(_run(until))
 
 
-async def _run() -> int:
+async def _run(until: Callable[[], Awaitable[object]] | None) -> int:
     store = Store()
     store.load()
     remote = Remote(store, WinInput())
@@ -43,7 +45,7 @@ async def _run() -> int:
         return NO_PORT
     log.info("started, version %s", __version__)
     try:
-        await asyncio.Event().wait()   # until Ctrl+C cancels it
+        await (until or asyncio.Event().wait)()
     finally:
         await remote.stop()
     return 0
