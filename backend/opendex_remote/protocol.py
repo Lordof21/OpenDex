@@ -75,6 +75,7 @@ class Problem(Exception):
 # --- frames --------------------------------------------------------------------------------------
 
 _HEAD = struct.Struct(">BI")
+HEAD_SIZE = _HEAD.size
 _SIZES = {
     JSON: (2, JSON_LIMIT),
     MOTION: (20, 20), TOUCH: (16, 80), CURSOR: (10, 10), BEAT: (4, 4),

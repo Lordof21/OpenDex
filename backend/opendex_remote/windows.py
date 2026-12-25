@@ -25,7 +25,8 @@ _BROWSERS = frozenset(("chrome.exe", "msedge.exe", "firefox.exe", "opera.exe", "
 _PROTECTED = ("netflix", "disney+", "prime video", "hbo max", "apple tv", "blutv", "exxen", "gain")
 
 _THICK_FRAME = 0x0004_0000              # the edges can be dragged
-_STYLE, _EX_STYLE, _TOOL_WINDOW = -16, -20, 0x0080
+_STYLE, _EX_STYLE, _TOOL_WINDOW, _TRANSPARENT = -16, -20, 0x0080, 0x0020
+_TOOLTIPS = frozenset(("tooltips_class32", "SysShadow", "MozillaDropShadowWindowClass"))
 _CLOAKED, _FRAME_BOUNDS = 14, 9        # DWMWA_…
 _CLOSE = 0x0010
 _DESKTOP = frozenset(("Progman", "WorkerW"))
@@ -67,8 +68,18 @@ def is_protected(window: Window) -> bool:
         window.file in _BROWSERS and any(name in title for name in _PROTECTED))
 
 
+class Glance(NamedTuple):
+    """The window at this moment."""
+
+    rect: Rect
+    is_minimized: bool
+    has_popup: bool                    # a menu, a list or a question of its program lies over it
+
+
 class Shell(Protocol):
     def all(self) -> list[Window]: ...
+
+    def glance(self, window: Window) -> Glance | None: ...
 
     def still(self, window: Window | None, width: int) -> bytes | None: ...
 
@@ -102,6 +113,14 @@ class Windows:
         if before is None or now is None or before.pid != now.pid:
             raise Problem("window_gone")
         return now
+
+    async def glance(self, window: Window) -> Glance:
+        """Raises `window_gone`."""
+        loop = asyncio.get_running_loop()
+        glance = await loop.run_in_executor(self._asking, self._shell.glance, window)
+        if glance is None:
+            raise Problem("window_gone")
+        return glance
 
     async def still(self, window: Window | None, width: int) -> bytes | None:
         """A JPEG of the window, or of the whole screen."""
@@ -161,6 +180,43 @@ class WindowsShell:
         self._user32.EnumWindows(self._visitor(visit), 0)
         return found
 
+    def glance(self, window: Window) -> Glance | None:
+        pid = wintypes.DWORD()
+        thread = self._user32.GetWindowThreadProcessId(window.handle, ctypes.byref(pid))
+        if not thread:
+            return None
+        rect = self.frame(window.handle)
+        return Glance(rect, bool(self._user32.IsIconic(window.handle)),
+                      self._is_covered(window.handle, thread, rect))
+
+    def _is_covered(self, handle: int, thread: int, rect: Rect) -> bool:
+        """By a window of the same thread: a capture of the window alone would not have it."""
+        found = False
+
+        def visit(other: int, _: int) -> bool:
+            nonlocal found
+            if other == handle:                # what comes now lies below it
+                return False
+            found = self._is_popup(other, thread, rect)
+            return not found
+
+        self._user32.EnumWindows(self._visitor(visit), 0)
+        return found
+
+    def _is_popup(self, other: int, thread: int, rect: Rect) -> bool:
+        user32 = self._user32
+        if user32.GetWindowThreadProcessId(other, None) != thread or (
+            not user32.IsWindowVisible(other) or self._is_cloaked(other)
+        ):
+            return False
+        # For a tooltip or a shadow the picture need not change.
+        lets_through = user32.GetWindowLongW(other, _EX_STYLE) & _TRANSPARENT
+        if lets_through or self._kind(other) in _TOOLTIPS:
+            return False
+        left, top, right, bottom = self.frame(other)
+        return min(right, rect[2]) - max(left, rect[0]) > 1 and (
+            min(bottom, rect[3]) - max(top, rect[1]) > 1)
+
     def close(self, window: Window) -> None:
         self._user32.PostMessageW(window.handle, _CLOSE, 0, 0)
 
@@ -196,12 +252,11 @@ class WindowsShell:
         title = ctypes.create_unicode_buffer(TITLE + 1)
         if not user32.GetWindowTextW(handle, title, len(title)):
             return None
-        kind = ctypes.create_unicode_buffer(64)
-        user32.GetClassNameW(handle, kind, len(kind))
+        kind = self._kind(handle)
         style = user32.GetWindowLongW(handle, _STYLE)
-        if kind.value in _DESKTOP or user32.GetWindowLongW(handle, _EX_STYLE) & _TOOL_WINDOW:
+        if kind in _DESKTOP or user32.GetWindowLongW(handle, _EX_STYLE) & _TOOL_WINDOW:
             return None
-        pid = self._pid(handle, kind.value)
+        pid = self._pid(handle, kind)
         if pid == os.getpid():
             return None
         program = self._program(handle, pid)
@@ -214,6 +269,11 @@ class WindowsShell:
             handle, pid, title.value, (program.name if program else title.value)[:APP], file,
             bool(user32.IsIconic(handle)), affinity.value != 0,
             bool(style & _THICK_FRAME))
+
+    def _kind(self, handle: int) -> str:
+        kind = ctypes.create_unicode_buffer(64)
+        self._user32.GetClassNameW(handle, kind, len(kind))
+        return kind.value
 
     def _is_cloaked(self, handle: int) -> bool:
         """On another virtual desktop, or an app from the Store that Windows has put to sleep."""

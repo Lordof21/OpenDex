@@ -18,20 +18,23 @@ import iroh
 import pytest
 
 from opendex_remote import announce, protocol, qr
-from opendex_remote.app import Remote
-from opendex_remote.desk import Caret
-from opendex_remote.line_iroh import IrohReader, IrohWriter
 from opendex_remote.announce import Network
-from opendex_remote.backend_client import Backend
-from opendex_remote.devret import Devret
+from opendex_remote.app import Remote
 from opendex_remote.app_names import AppNames
-from opendex_remote.sources import Message, Messages
+from opendex_remote.backend_client import Backend
+from opendex_remote.capture import Frame, Opened, Source, Wish
+from opendex_remote.cursor import PointerNow
+from opendex_remote.desk import Caret
+from opendex_remote.devret import Devret
+from opendex_remote.line_iroh import IrohReader, IrohWriter
+from opendex_remote.live import Live
+from opendex_remote.mobile_view import DOWN, Around, Before
 from opendex_remote.phone_media import PhoneMedia, PhoneSound
+from opendex_remote.protocol import Problem, Rect
+from opendex_remote.sources import Message, Messages
 from opendex_remote.store import Phone, Store, new_phone
 from opendex_remote.win_input import Monitor
-from opendex_remote.mobile_view import Around, Before
-from opendex_remote.protocol import Rect
-from opendex_remote.windows import Window
+from opendex_remote.windows import Glance, Window
 
 HERE = Network(("127.0.0.1",), ("02:11:22:33:44:55",), "127.255.255.255", True)
 LATIN = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
@@ -117,12 +120,83 @@ class FakeWin:
         pass
 
 
+class FakeChain:
+    """Capture and encoder: gives the frames that a test puts in."""
+
+    def __init__(self, chains: FakeChains) -> None:
+        self._chains = chains
+        self.source: Source | None = None      # what it was opened for
+        self.wish: Wish | None = None
+        self.said: list[Any] = []
+        self.is_open = False
+        self._frames: asyncio.Queue[Frame | str] = asyncio.Queue()
+
+    async def open(self, source: Source, wish: Wish, family: str = "") -> Opened:
+        self.source, self.wish = source, wish
+        if self._chains.refusal is not None:
+            raise Problem(self._chains.refusal)
+        assert not any(one.is_open for one in self._chains.all), "two encoders"
+        self.is_open = True
+        self.gives(is_key=True)
+        width, height = source.rect[2] - source.rect[0], source.rect[3] - source.rect[1]
+        return Opened("h264", width, height, b"header", family or "mf")
+
+    def gives(self, is_key: bool = False, data: bytes = b"picture") -> None:
+        assert self.source is not None
+        self._frames.put_nowait(Frame(7, is_key, self.source.rect, memoryview(data)))
+
+    def ends(self, code: str) -> None:
+        self._frames.put_nowait(code)
+
+    async def frames(self) -> AsyncIterator[Frame]:
+        while True:
+            frame = await self._frames.get()
+            if isinstance(frame, str):
+                raise Problem(frame)
+            yield frame
+
+    def taken(self) -> None:
+        self.said.append("taken")
+
+    def ask_key(self) -> None:
+        self.said.append("key")
+        self.gives(is_key=True)
+
+    def set_rate(self, bits: int) -> None:
+        self.said.append(bits)
+
+    async def close(self) -> None:
+        self.is_open = False
+        self.ends("view_failed")
+
+
+class FakeChains:
+    def __init__(self) -> None:
+        self.all: list[FakeChain] = []
+        self.refusal: str | None = None
+
+    async def start(self) -> Any:
+        chain = FakeChain(self)
+        self.all.append(chain)
+        return chain
+
+    @property
+    def opened(self) -> list[FakeChain]:
+        return [chain for chain in self.all if chain.source is not None]
+
+    @property
+    def encoders(self) -> int:
+        return sum(chain.is_open for chain in self.all)
+
+
 class FakeDesk:
     def __init__(self) -> None:
         self.locked_by = "locked"
         self.higher = self.over = self.looks = False
         self.natural = True
         self.has_focus: Caret | None = Caret(False, False)
+        self.pointer_now: PointerNow | None = None
+        self.chains = FakeChains()
 
     def lock(self) -> str:
         return self.locked_by
@@ -141,6 +215,9 @@ class FakeDesk:
 
     async def caret(self) -> Caret | None:
         return self.has_focus
+
+    def pointer(self) -> PointerNow | None:
+        return self.pointer_now
 
 
 class FakeSources:
@@ -230,7 +307,9 @@ class FakeExplorer:
 class FakeShell:
     """The windows of the PC, the one in front first."""
 
-    def __init__(self) -> None:
+    def __init__(self, places: FakePlaces) -> None:
+        self.places = places
+        self.has_popup = False
         self.windows: list[Window] = []
         self.black: set[int] = set()           # give no picture
         self.asked: list[tuple[Any, ...]] = []
@@ -238,6 +317,12 @@ class FakeShell:
     def all(self) -> list[Window]:
         self.asked.append(("all",))
         return list(self.windows)
+
+    def glance(self, window: Window) -> Glance | None:
+        rect = self.places.at.get(window.handle)
+        if rect is None:
+            return None
+        return Glance(rect, rect == DOWN, self.has_popup)
 
     def still(self, window: Window | None, width: int) -> bytes | None:
         self.asked.append(("still", window and window.handle, width))
@@ -278,8 +363,8 @@ class FakePlaces:
         self.at[handle] = (to[0], to[1], to[0] + wide, to[1] + high)
         self.moves.append(("put", handle, to))
 
-    def back(self, before: Before) -> None:
-        self.at[before.handle] = before.place
+    def back(self, before: Before, down: bool) -> None:
+        self.at[before.handle] = DOWN if down else before.place
         self.moves.append(("back", before.handle))
 
     def is_there(self, handle: int, _pid: int) -> bool:
@@ -364,9 +449,12 @@ class Desktop:
 def make_remote(
     store: Store, win: FakeWin | None = None, switch: FakeSwitch | None = None,
 ) -> Remote:
+    places = FakePlaces()
     remote = Remote(store, win or FakeWin(), FakeDesk(), FakeTray(), FakeSources(),
-                    switch or FakeSwitch(), FakeExplorer(store._path.parent), FakeShell(),
-                    FakePlaces())
+                    switch or FakeSwitch(), FakeExplorer(store._path.parent), FakeShell(places),
+                    places)
+    remote.live = Live(remote.win, remote.input, remote.desk, remote.windows, remote.mobile,
+                       remote.desk.chains.start)
     remote.mobile._path = store._path.with_name("view.json")
     use_backend(remote, Backend(httpx.MockTransport(closed), no_events))
     return remote
@@ -427,6 +515,10 @@ class PhoneEnd:
                 body = await self.reader.readexactly(size)
         except (asyncio.IncompleteReadError, ConnectionError):
             return None
+        if kind == protocol.CURSOR:
+            return {"t": "cursor", "body": struct.unpack(">IHHBB", body)}
+        if kind in (protocol.VIDEO_CONFIG, protocol.VIDEO_FRAME):
+            return {"t": "video", "kind": kind, "body": body}
         if kind == protocol.IMAGE:
             name = body[1 : 1 + body[0]].decode()
             return {"t": "image", "slot": name, "data": body[2 + body[0] :]}
@@ -438,6 +530,27 @@ class PhoneEnd:
             if message["t"] == name:
                 return message
         raise AssertionError(f"the PC hung up before {name}")
+
+    async def state(self, **fields: Any) -> dict[str, Any]:
+        """The first `state` that says so: others may still be on the way."""
+        while True:
+            state = await self.hears("state")
+            if fields.items() <= state.items():
+                return state
+
+    async def rest(self) -> list[str]:
+        """The names of everything that comes until the PC has nothing more to say to this."""
+        self.tell("ping", n=77)
+        names = []
+        while (message := await self.hear()) and message["t"] != "pong":
+            names.append(message["t"])
+        return names
+
+    async def beside(self, kind: str, **more: Any) -> PhoneEnd:
+        """Another channel of the same phone, ready."""
+        other = PhoneEnd(self.port, self.phone, self.key, self.proven_port)
+        assert (await other.connect(ch=kind, **more) or {})["t"] == "ready"
+        return other
 
     async def is_dropped(self) -> bool:
         while await self.hear():

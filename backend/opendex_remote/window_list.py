@@ -56,6 +56,10 @@ class WindowList:
                 if set(windows) != set(self._told):
                     await self._tell(windows)
 
+    def context(self, window: Window) -> str:
+        """Which buttons help with it."""
+        return "opendex" if window.id in self._apps else context_of(window)
+
     def app(self, number: str) -> str:
         """What OpenDeX calls the window, for `devret.move`."""
         return self._apps.get(number, number)
@@ -67,8 +71,7 @@ class WindowList:
         self._channel.tell("windows", items=[
             _item(SCREEN, "", "", "other"),
             *(
-                _item(window.id, window.title, window.app,
-                      "opendex" if window.id in self._apps else context_of(window),
+                _item(window.id, window.title, window.app, self.context(window),
                       min=window.is_minimized, protected=is_protected(window),
                       resizable=window.is_resizable)
                 for window in windows[:MOST]

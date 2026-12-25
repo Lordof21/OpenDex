@@ -147,8 +147,8 @@ def new_phone(phone: str, name: str, model: str) -> Phone:
 
 
 def paired_phones(path: Path | None = None) -> frozenset[str]:
-    """The ANDROID_IDs of the paired phones. For OpenDeX's backend, which has to know them while this
-    process is not running."""
+    """The ANDROID_IDs of the paired phones. For OpenDeX's backend, which has to know them while
+    this process is not running."""
     try:
         stored = json.loads((path or PATH).read_text("utf-8"))
         return frozenset(str(entry["android_id"]) for entry in stored["phones"])

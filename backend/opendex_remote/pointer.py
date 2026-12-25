@@ -6,6 +6,7 @@ more, on top of the phone's.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import math
 import threading
@@ -51,6 +52,14 @@ class InputThread:
 
     def post(self, work: Callable[..., object], *arguments: Any) -> None:
         self._work.put(partial(work, *arguments))
+
+    async def do(self, work: Callable[..., object], *arguments: Any) -> None:
+        """Returns when it has run."""
+        loop = asyncio.get_running_loop()
+        done = asyncio.Event()
+        self.post(work, *arguments)
+        self.post(loop.call_soon_threadsafe, done.set)
+        await done.wait()
 
     def stop(self) -> None:
         """What was posted before still runs."""

@@ -29,6 +29,9 @@ _NO_ORDER, _NO_ACTIVATE = 0x0004, 0x0010
 _NO_MOVE, _NO_SIZE = 0x0002, 0x0001
 _TOPMOST, _NOT_TOPMOST = -1, -2
 _EX_STYLE, _ALWAYS_ON_TOP = -20, 0x0008
+_MINIMIZED, _MAXIMIZED, _THEN_MAXIMIZED = 2, 3, 0x0002     # SW_SHOW…, WPF_RESTORETOMAXIMIZED
+
+DOWN: Rect = (0, 0, 0, 0)              # the place of a window in the taskbar
 
 
 class Around(NamedTuple):
@@ -53,7 +56,7 @@ class Before(NamedTuple):
 class Places(Protocol):
     def around(self, handle: int) -> Around: ...
 
-    def seen(self, handle: int) -> Rect | None: ...
+    def seen(self, handle: int) -> Rect | None: ...    # `DOWN` when it is minimized
 
     def before(self, window: Window) -> Before: ...
 
@@ -61,7 +64,7 @@ class Places(Protocol):
 
     def put(self, handle: int, to: Rect) -> None: ...
 
-    def back(self, before: Before) -> None: ...
+    def back(self, before: Before, down: bool) -> None: ...
 
     def is_there(self, handle: int, pid: int) -> bool: ...
 
@@ -129,8 +132,11 @@ class MobileView:
         self._before = self._given = None
         if before is None:
             return
-        if given is not None and await self._do(self._places.seen, before.handle) == given:
-            await self._do(self._places.back, before)
+        now = await self._do(self._places.seen, before.handle)
+        if now is not None and now == given:
+            await self._do(self._places.back, before, False)
+        elif now == DOWN:
+            await self._do(self._places.back, before, True)
         await asyncio.to_thread(self._path.unlink, True)
 
     async def recover(self) -> None:
@@ -144,7 +150,7 @@ class MobileView:
             log.warning("view.json is broken")
         else:
             if await self._do(self._places.is_there, before.handle, before.pid):
-                await self._do(self._places.back, before)
+                await self._do(self._places.back, before, False)
         await asyncio.to_thread(self._path.unlink, True)
 
     def stop(self) -> None:
@@ -230,6 +236,8 @@ class WindowsPlaces:
         return Around(_rect(info.work), dpi[0].value / 96)
 
     def seen(self, handle: int) -> Rect | None:
+        if self._user32.IsIconic(handle):
+            return DOWN
         rect = wintypes.RECT()
         failed = self._dwmapi.DwmGetWindowAttribute(
             handle, _FRAME_BOUNDS, ctypes.byref(rect), ctypes.sizeof(rect))
@@ -268,12 +276,14 @@ class WindowsPlaces:
         self._user32.SetWindowPos(
             handle, None, left, top, right - left, bottom - top, _NO_ORDER | _NO_ACTIVATE)
 
-    def back(self, before: Before) -> None:
+    def back(self, before: Before, down: bool) -> None:
+        """`down`: somebody has minimized it meanwhile, and it stays so."""
         placement = _Placement(
-            ctypes.sizeof(_Placement), 0, before.show, before.minimized, before.maximized,
+            ctypes.sizeof(_Placement), _THEN_MAXIMIZED if before.show == _MAXIMIZED else 0,
+            _MINIMIZED if down else before.show, before.minimized, before.maximized,
             before.normal)
         self._user32.SetWindowPlacement(before.handle, ctypes.byref(placement))
-        if before.show == _NORMAL:
+        if before.show == _NORMAL and not down:
             left, top, right, bottom = before.place
             self._user32.SetWindowPos(before.handle, None, left, top, right - left, bottom - top,
                                       _NO_ORDER | _NO_ACTIVATE)

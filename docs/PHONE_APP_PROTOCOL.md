@@ -169,7 +169,7 @@ All of them are JSON on `control`. ↑ phone to PC, ↓ PC to phone. The name is
 | `arrows` | `rid` · `src` · `n` -12 to 12 | A player that does not tell its position |
 | `win.list` | `thumbs` bool · `w` 120 to 480 pixels | The window list opens or is pulled |
 | `win.close` | `rid` · `id` window id | Card menu |
-| `view.open` | `rid` · `kind`: `window`, `screen`, `lens` · with `window` also `id` · `w`, `h` 1 to 16,384 pixels · `density` 1 to 2,000 dpi · `mobile` bool · `codecs` 1 to 8 names | A card is tapped |
+| `view.open` | `rid` · `kind`: `window`, `screen`, `lens` · with `window` also `id` · `w`, `h` 1 to 16,384 pixels · `density` 1 to 2,000 dpi · `mobile` bool · `codecs` 1 to 8 names. The `data` of its `result` is `view`, the number of the picture | A card is tapped |
 | `view.resize` | `view` u32 · `w`, `h` | Once after the phone was turned |
 | `view.set` | `view` · `mobile` bool · `input`: `mouse`, `touch` | The strip |
 | `view.close` | `view` | Leaving the picture |
@@ -199,8 +199,8 @@ Source ids are 1 to 300 characters, window ids are `w` and 1 to 16 hex digits.
 | `sources` | `items` up to 24 [sources](#source) · `volume`, `video`: id of the default source or `null` | After connecting, on change; for the position at most once a second |
 | `windows` | `items` up to 60 [windows](#window) | After `win.list`, and while the list is open when a window opens or closes |
 | `devret` | `phone`: `this`, `other`, `none`: which phone OpenDeX is connected with · `items` up to 30 [entries](#devret-entry), empty unless it is `this` | After `devret.list`, and on change while the tab is open. The icons follow as pictures, each once per connection |
-| `view.opened` | `view` u32 · `w`, `h` · `context` (see window) · `input`: `mouse`, `touch` · `resizable` bool · `secure` bool | The picture is ready |
-| `view.closed` | `view` · `code` | The picture ended |
+| `view.opened` | `view` u32 · `w`, `h` · `context` (see window) · `input`: `mouse`, `touch` · `resizable` bool · `secure` bool: parts of it may be black | The picture is ready, just before the `result` of `view.open` |
+| `view.closed` | `view` · `code` | The picture ended, unless the phone has asked for it. While the PC's screen is locked it only pauses |
 | `caret` | `editable` bool · `password` bool | Within 400 ms after a click that came from the pad |
 | `feel` | `kind`: `snap`, `drop`, `edge` | Something can be felt |
 | `file.accept` | `file` · `offset` 0 to 2^53 | The offer is accepted; sending starts at `offset` |

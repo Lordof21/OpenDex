@@ -17,6 +17,7 @@ from typing import Any, NamedTuple
 if sys.platform == "win32":
     import winreg
 
+from .cursor import OTHER, SHAPES, PointerNow
 from .programs import OPENDEX
 
 MOST_KNOWN = 32
@@ -67,6 +68,8 @@ class Desk:
         self._declare()
         self._questions = ThreadPoolExecutor(1, "caret")
         self._known: dict[tuple[int, int], Program] = {}
+        self._shapes = {self._user32.LoadCursorW(None, wintypes.LPCWSTR(number)): shape
+                        for number, shape in SHAPES.items()}
         self._rights = self._rights_of(self._kernel32.GetCurrentProcess())
 
     def _declare(self) -> None:
@@ -78,6 +81,7 @@ class Desk:
             (user32.WindowFromPoint, wintypes.HWND, (wintypes.POINT,)),
             (user32.GetAncestor, wintypes.HWND, (wintypes.HWND, wintypes.UINT)),
             (user32.GetCursorInfo, wintypes.BOOL, (ctypes.POINTER(_CursorInfo),)),
+            (user32.LoadCursorW, wintypes.HANDLE, (wintypes.HINSTANCE, wintypes.LPCWSTR)),
             (kernel32.GetCurrentProcess, wintypes.HANDLE, ()),
             (kernel32.OpenProcess, wintypes.HANDLE,
              (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)),
@@ -135,6 +139,15 @@ class Desk:
             self._user32.GetCursorInfo(ctypes.byref(info)) and not info.flags & shown
             and self._program(self._user32.GetForegroundWindow()).name == OPENDEX
         )
+
+    def pointer(self) -> PointerNow | None:
+        """Where it is and what it looks like. None while the lock screen has it."""
+        info = _CursorInfo(size=ctypes.sizeof(_CursorInfo))
+        if not self._user32.GetCursorInfo(ctypes.byref(info)):
+            return None
+        shown = 1
+        shape = self._shapes.get(info.cursor, OTHER)
+        return PointerNow(info.at.x, info.at.y, shape, bool(info.flags & shown))
 
     def scrolls_naturally(self) -> bool:
         """The direction that the user chose for this PC's own touchpad; Windows' own if none."""

@@ -1,5 +1,5 @@
-"""Makes a thread ready for COM. comtypes does it for the thread that imports it first, whichever that
-is, so everybody who needs COM says so."""
+"""Makes a thread ready for COM. comtypes does it for the thread that imports it first, whichever
+that is, so everybody who needs COM says so."""
 from __future__ import annotations
 
 import sys

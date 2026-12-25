@@ -1,8 +1,8 @@
 """The mouse and the keyboard of this PC: one thin layer over `SendInput`.
 
 Only the thread `input` may send with it (pointer.py); questions may come from anywhere. Nothing
-here raises: a call that Windows turned away returns False and is counted. The module can be imported anywhere, but a
-`WinInput` exists only on Windows.
+here raises: a call that Windows turned away returns False and is counted. The module can be imported
+anywhere, but a `WinInput` exists only on Windows.
 """
 from __future__ import annotations
 
@@ -254,8 +254,8 @@ class WinInput:
     # --- other programs ---
 
     def lend_foreground(self) -> None:
-        """Lets the next program that asks come in front. Windows grants that only to whoever has made
-        the last input, so a movement of nothing goes first."""
+        """Lets the next program that asks come in front. Windows grants that only to whoever has
+        made the last input, so a movement of nothing goes first."""
         any_program = 0xFFFF_FFFF
         self.move_by(0, 0)
         self._user32.AllowSetForegroundWindow(any_program)

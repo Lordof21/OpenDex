@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 
 from . import protocol
 from .keyboard import Keyboard
+from .live import Ask
 from .pointer import ZOOM, Pointer
 from .protocol import Beat, Motion, Problem
 from .sources import NOTHING, stamped
@@ -31,13 +32,13 @@ MOST_MESSAGES, MOST_REQUESTS = 1_000, 200      # in one second
 # They act on the PC, so they pass both gates: the phone's permission and an open lock.
 GATED = frozenset((
     "press", "end", "swipe", "switcher", "launcher", "key", "text", "arrows", "win.list",
-    "win.close",
+    "win.close", "view.open",
     "file.show",
 ))
 # These start something that does no harm behind a lock.
 FORBIDDEN = GATED | {
     "volume", "seek", "media", "power", "devret.list", "devret.move", "go", "file.offer",
-    "opendex.start", "update.ask",
+    "opendex.start", "update.ask", "view.resize", "view.set",
 }
 
 # What Windows' own touchpads do. The desktops move with the fingers: the next is on the right.
@@ -101,6 +102,13 @@ class Session:
             "volume": self._on_volume,
             "surface": self._on_surface,
             "win.list": self._on_win_list,
+            "view.resize": lambda message: self._later(remote.live.resize(
+                phone.id, message["view"], (message["w"], message["h"]))),
+            "view.set": lambda message: self._later(remote.live.set(
+                phone.id, message["view"], message["mobile"], message["input"])),
+            "view.close": lambda message: self._later(
+                remote.live.close(phone.id, message["view"])),
+            "view.key": self._on_view_key,
             "devret.list": self._on_devret_list,
             "file.offer": lambda message: self._later(self._offered(message)),
             "file.cancel": lambda message: self._later(
@@ -113,6 +121,7 @@ class Session:
             "arrows": self._on_arrows,
             "power": self._on_power,
             "win.close": self._on_win_close,
+            "view.open": self._on_view_open,
             "devret.move": self._on_devret_move,
             "go": self._on_go,
             "file.show": self._on_show,
@@ -321,6 +330,10 @@ class Session:
         if self._following is not None:
             self._following.cancel()
         self._following = None
+        if self._surface in ("pc", "view"):
+            self._remote.live.warm()
+        else:
+            self._remote.live.cool()
         if self._surface == "pc":
             self._following = self._begin(
                 self._windows.follow(lambda: self._refusal("win.list") is None))
@@ -330,6 +343,20 @@ class Session:
         if self._showing is not None:
             self._showing.cancel()
         self._showing = self._begin(self._windows.show(message["w"] if message["thumbs"] else 0))
+
+    async def _on_view_open(self, message: dict[str, Any]) -> dict[str, Any]:
+        window = None
+        if message["kind"] == "window":
+            window = await self._remote.windows.find(message["id"])
+        context = self._windows.context(window) if window else "other"
+        ask = Ask(message["kind"], window, context, (message["w"], message["h"]),
+                  message["mobile"], message["codecs"])
+        return {"view": await self._remote.live.open(self.phone.id, ask, self._channel)}
+
+    def _on_view_key(self, message: dict[str, Any]) -> None:
+        view = self._remote.live.view(self.phone.id, message["view"])
+        if view is not None:
+            view.key()
 
     async def _on_win_close(self, message: dict[str, Any]) -> None:
         await self._remote.windows.close(message["id"])
@@ -425,6 +452,8 @@ class Session:
             if state != self._state:
                 self._state = state
                 self._channel.tell("state", **state)
+                if state["control"] != "on":
+                    self._later(self._remote.live.forbid(self.phone.id))
                 if not self._open():
                     self._let_go()
                     self._keyboard.drop()

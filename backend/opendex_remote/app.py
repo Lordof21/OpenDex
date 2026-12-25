@@ -17,6 +17,7 @@ from .devret import Devret
 from .files import Files
 from .line_iroh import IrohLine
 from .line_tcp import Channel, TcpLine
+from .live import Live
 from .mobile_view import MobileView
 from .phone_media import PhoneMedia
 from .pointer import InputThread
@@ -76,6 +77,7 @@ class Remote:
         self.devret = Devret(self.backend, names, self._devret_changed)
         sources.listen_to(PhoneMedia(self.backend, names, sources.phone_plays))
         self.input = InputThread(win)
+        self.live = Live(win, self.input, desk, self.windows, self.mobile)
         self.tray = tray
         self.power = Power(switch, self._tell_power)
         self.files = Files(explorer, win.allowed, self._has_arrived)
@@ -119,6 +121,9 @@ class Remote:
         self.files.stop()
         for session in self._sessions.values():
             session.close("shutdown")
+        with contextlib.suppress(TimeoutError):
+            async with asyncio.timeout(LEAVE_S):
+                await self.live.stop()
         if self._running:
             await asyncio.wait(self._running, timeout=STOP_S)
         with contextlib.suppress(TimeoutError):          # the next start makes up for it
@@ -144,10 +149,14 @@ class Remote:
         if hello["ch"] == "file":
             await self._serve_file(channel, phone, hello["file"])
             return
+        if hello["ch"] == "video":
+            await self._serve_video(channel, phone, hello["view"])
+            return
         before = self._sessions.get(phone.id)
         if before is not None:
             before.close("replaced")
             self.files.drop(phone.id)          # it was coming over the old line
+            await self.live.lose(phone.id)
         self.backend.watch()
         if not self._sessions:
             self.sources.start()
@@ -165,9 +174,25 @@ class Remote:
                 del self._sessions[phone.id]
                 self.files.drop(phone.id)
                 self.changed()
+                await self.live.lose(phone.id)
                 if not self._sessions:
                     self.sources.stop()
                     await self.backend.rest()
+
+    async def _serve_video(self, channel: Channel, phone: Phone, number: int) -> None:
+        """The phone reaches out for the picture that it was told of."""
+        task = asyncio.current_task()
+        assert task is not None
+        self._running.add(task)
+        try:
+            if phone.id in self._sessions:
+                channel.tell("ready")
+                await self.live.serve(phone.id, number, channel)
+        except Problem as problem:             # nothing is ever said there
+            log.info("the channel of a picture: %s", problem.code)
+        finally:
+            self._running.discard(task)
+            channel.close()
 
     async def _serve_file(self, channel: Channel, phone: Phone, number: str) -> None:
         """Only for a file that this phone has offered and that nobody is sending yet."""

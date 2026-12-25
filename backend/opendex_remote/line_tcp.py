@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import socket
 from typing import TYPE_CHECKING, Any, NamedTuple, Protocol
 
 from . import protocol
@@ -20,12 +21,14 @@ log = logging.getLogger(__name__)
 WAITING = 8                 # connections that have not proven anything yet
 WRONG_PROOF_S = 0.5
 FAREWELL_S = 1.0
+SEND_BUFFER = 256 * 1024    # a picture that waits in here is an old picture
 
 
 class Writer(Protocol):
     """All that is needed of asyncio.StreamWriter."""
 
     def write(self, data: bytes, /) -> None: ...
+    async def drain(self) -> None: ...
     def write_eof(self) -> None: ...
     def close(self) -> None: ...
 
@@ -55,14 +58,24 @@ class Channel:
         if not self._told_all:
             self._writer.write(protocol.image(slot, form, data))
 
+    async def push(self, frame: bytes) -> None:
+        """Returns when the line has room for the next one. Raises OSError without a phone."""
+        self._writer.write(frame)
+        await self._writer.drain()
+
+    def wave(self, frame: bytes) -> None:
+        """Something that the next one makes worthless: on some lines it may get lost."""
+        if not self._told_all:
+            self._writer.write(frame)
+
     def close(self) -> None:
         """What was told before still leaves."""
         self._writer.close()
 
     def farewell(self) -> None:
-        """Nothing more is told, and the other side hangs up once it has read the rest. Closing right
-        away would lose its last words: a packet of the phone that is still on its way would make
-        Windows reset the connection, and a phone throws away what it had not read by then."""
+        """Nothing more is told, and the other side hangs up once it has read the rest. Closing
+        right away would lose its last words: a packet of the phone that is still on its way would
+        make Windows reset the connection, and a phone throws away what it had not read by then."""
         self._told_all = True
         try:
             self._writer.write_eof()
@@ -107,6 +120,8 @@ class TcpLine:
         if self._waiting >= WAITING:
             writer.close()
             return
+        writer.transport.set_write_buffer_limits(0)            # `push` counts on it
+        writer.get_extra_info("socket").setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, SEND_BUFFER)
         channel = Channel(reader, writer, writer.get_extra_info("sockname")[1])
         self._waiting += 1
         try:
@@ -143,7 +158,7 @@ async def greet(channel: Channel, remote: Remote) -> Caller:
     phone, key = None, None
     if kind == "host" and channel.endpoint is None:
         key = host_key() if hello["phone"] == protocol.HOST else None
-    elif kind in ("control", "file"):
+    elif kind in ("control", "file", "video"):
         phone = remote.store.find(hello["phone"])
         if phone and channel.endpoint in (None, phone.endpoint):
             key = phone.key

@@ -1,5 +1,5 @@
-"""A ring around the pointer for half a second when a phone takes it up again after a while: on a big
-screen, or on two, nobody knows where it was left. Clicks go through it.
+"""A ring around the pointer for half a second when a phone takes it up again after a while: on a
+big screen, or on two, nobody knows where it was left. Clicks go through it.
 
 Lives on the thread of tray.py, whose window also counts its frames. When Windows refuses anything
 here the ring stays away until the process is new; the pointer moves all the same.

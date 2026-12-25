@@ -32,7 +32,7 @@ EVENT_LIMIT = 8 * 1024 * 1024                  # a notification may carry its pi
 WATCH_S = 5
 READ_S = 5.0
 MOST_AT_ONCE = 4
-PROGRAM = Path(__file__).parents[2] / "opendex.exe"   # the package lies in OpenDeX's folder `remote`
+PROGRAM = Path(__file__).parents[2] / "opendex.exe"   # we lie in OpenDeX's folder `remote`
 
 
 class Listener(Protocol):

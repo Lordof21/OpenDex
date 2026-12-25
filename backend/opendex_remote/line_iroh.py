@@ -72,11 +72,20 @@ class IrohWriter:
         with contextlib.suppress(IrohError):   # the phone is gone, which the reader notices too
             while (data := await self._waiting.get()) is not None:
                 await self._stream.write_all(data)
+                self._waiting.task_done()
             await self._stream.finish()
 
     def write(self, data: bytes) -> None:
         if not self._ended:
             self._waiting.put_nowait(data)
+
+    async def drain(self) -> None:
+        """The phone says how much may be on its way: it opens a small window (IrohWire.kt)."""
+        all_out = asyncio.ensure_future(self._waiting.join())
+        await asyncio.wait((all_out, self.sending), return_when=asyncio.FIRST_COMPLETED)
+        if not all_out.done():
+            all_out.cancel()
+            raise ConnectionResetError
 
     def write_eof(self) -> None:
         if not self._ended:
@@ -101,6 +110,11 @@ class IrohChannel(Channel):
         self._connection = connection
         self._frames: asyncio.Queue[tuple[int, bytes] | None | Problem] = asyncio.Queue(MOST_HELD)
         self._pumps: list[asyncio.Task[None]] = []
+
+    def wave(self, frame: bytes) -> None:
+        kind, body = frame[:1], frame[protocol.HEAD_SIZE:]
+        with contextlib.suppress(IrohError):
+            self._connection.send_datagram(kind + body)
 
     async def read(self) -> tuple[int, bytes] | None:
         if self.kind != "control":

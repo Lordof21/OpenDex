@@ -58,7 +58,7 @@ class WindowsExplorer:
         subprocess.Popen(f'explorer.exe /select,"{file}"')
 
     def open(self, link: str) -> None:
-        """In the browser of the user's choice. The caller has made sure that it is a web address."""
+        """In the user's own browser. The caller has seen to it that it is a web address."""
         os.startfile(link)                     # type: ignore[attr-defined,unused-ignore]
 
     def copy(self, text: str) -> None:

@@ -148,14 +148,14 @@ SAID = {
     and not example.get("greeting") and "json" in example and example["json"]["t"] != "bye"
 }
 # Written down here a second time, by hand: a new message has to be put into one of the three.
-ALWAYS = {"ping", "surface", "file.cancel"}
+ALWAYS = {"ping", "surface", "file.cancel", "view.close", "view.key"}
 WITH_PERMISSION = {
-    "volume", "seek", "media", "power", "devret.list", "devret.move", "go", "file.offer", "opendex.start",
-    "update.ask",
+    "volume", "seek", "media", "power", "devret.list", "devret.move", "go", "file.offer",
+    "opendex.start", "update.ask", "view.resize", "view.set",
 }
 ON_AN_OPEN_PC = {
     "press", "end", "swipe", "switcher", "launcher", "key", "text", "arrows", "win.list",
-    "win.close", "file.show",
+    "win.close", "view.open", "file.show",
 }
 
 

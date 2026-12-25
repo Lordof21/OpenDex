@@ -12,7 +12,7 @@ from remote_fakes import Desktop, FakePlaces, Pc, PhoneEnd, use_backend
 
 from opendex_remote import window_list
 from opendex_remote.backend_client import Backend
-from opendex_remote.mobile_view import Around, MobileView, target
+from opendex_remote.mobile_view import DOWN, Around, MobileView, target
 from opendex_remote.protocol import Problem
 from opendex_remote.windows import Window, context_of, is_protected
 
@@ -216,6 +216,15 @@ async def test_a_window_that_was_moved_at_the_pc_stays_there(
     await mobile.leave()
     assert places.at[NOTES.handle] == (300, 300, 800, 1_000)
     assert not (tmp_path / "remote" / "view.json").exists()
+
+
+async def test_a_window_that_was_minimized_stays_so(
+    mobile: MobileView, places: FakePlaces,
+) -> None:
+    await mobile.enter(NOTES, (1080, 1600))
+    places.at[NOTES.handle] = DOWN
+    await mobile.leave()
+    assert places.moves[-1] == ("back", NOTES.handle) and places.at[NOTES.handle] == DOWN
 
 
 async def test_another_window_puts_the_first_one_back(
