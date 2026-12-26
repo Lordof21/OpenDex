@@ -69,7 +69,7 @@ telefonun ekranına verip geri alabilirsiniz. Telefona uygulama kurulmaz, root g
 
 **Windows (x64)** — [Releases sayfasından](https://github.com/Lordof21/OpenDex/releases/latest) (sağlama toplamları `SHA256SUMS.txt` içinde):
 
-* `OpenDeX_<sürüm>_x64_tr-TR.msi` — kurulum paketi
+* `OpenDeX_<sürüm>_x64-setup.exe` — kurulum paketi, dilini sorar
 * `OpenDeX_<sürüm>_windows-x64_portable.zip` — zip'i açıp `opendex.exe`'yi çalıştırın
 
 Sürümler şimdilik **imzasızdır**; Windows kurulumu bir kez mavi *Windows kişisel bilgisayarınızı korudu* penceresiyle durdurabilir: *Ek bilgi*'ye, sonra *Yine de çalıştır*'a basın. İndirdiğinizi `SHA256SUMS.txt` ile doğrulayın. Bkz. [Kod imzalama politikası](#kod-imzalama-politikası).

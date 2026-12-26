@@ -31,7 +31,7 @@ is in `git log` (mostly in Turkish).
 - **Ctrl+Tab switches windows**, last used first (Windows keeps Alt+Tab for itself). **F1** lists every shortcut. A system-wide key (*Ctrl+Alt+Shift+O*, can be changed) brings OpenDeX in front or hides it.
 - **Settings open on one page** with the twelve used most; *Advanced* shows the rest, and the search reaches all of it. The interface's language and size (100 / 115 / 130 %) are in *Settings › Appearance*.
 - **The phone app works with macOS and Linux, too** (Apple silicon from macOS 14 on; x86-64): touchpad, keyboard, volume, files, the encrypted line and the PC's screen on the phone. What a system does not offer has no button on the phone, and a permission that is missing is said there in words. Written without either system at hand: `docs/DEVICE_CHECKLIST.md` has what still has to be tried.
-- **A Windows installer that asks for its language** (15 of them), and the .msi in English and Turkish.
+- **A Windows installer that asks for its language** (15 of them). It replaces the .msi of the earlier releases.
 
 ### Changed
 

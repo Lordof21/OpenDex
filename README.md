@@ -69,7 +69,7 @@ hands a running app to the phone's screen and back. Nothing is installed on the 
 
 **Windows (x64)** — from the [Releases page](https://github.com/Lordof21/OpenDex/releases/latest) (checksums in `SHA256SUMS.txt`):
 
-* `OpenDeX_<version>_x64_tr-TR.msi` — installer
+* `OpenDeX_<version>_x64-setup.exe` — installer, asks for its language
 * `OpenDeX_<version>_windows-x64_portable.zip` — unzip and run `opendex.exe`
 
 The builds are **unsigned** for now, so Windows may stop the installer once with a blue *Windows protected your PC* window: press *More info*, then *Run anyway*. Check a download against `SHA256SUMS.txt`. See [Code signing policy](#code-signing-policy).
