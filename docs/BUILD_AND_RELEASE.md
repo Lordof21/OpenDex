@@ -16,7 +16,7 @@ OpenDeX ships **six** things that are built:
 | **Backend sidecar** `opendex-backend-<triple>[.exe]` | `backend/app` | `python backend/build_nuitka.py --package-sidecar` (Nuitka → native code) | **no** — a build output, `frontend/src-tauri/binaries/*` is ignored (the folder is kept with a `.gitkeep`) | the installer, started by the Tauri shell |
 | **Phone helper** `opendex-tools.jar` | `backend/java/src` | `python backend/java/build.py` (javac + d8) | **yes** — `backend/vendor/opendex-tools.jar` (the backend pushes it to the phone, and runs from a checkout need it) | `vendor/` next to the app |
 | **Phone app** `opendex-mobile.apk` (optional for the user) | `mobile/` | `python scripts/build_mobile.py` (Expo + Gradle, then our signature) | **no** — but `backend/vendor/opendex-mobile.json`, which describes it, is | `vendor/` next to the app |
-| **Remote control process** `opendex-remote.exe` | `backend/opendex_remote` | `python backend/build_remote.py` (Nuitka, a folder; Windows only) | **no** — `backend/dist/` is ignored | `remote/` next to the app, started by the Tauri shell |
+| **Remote control process** `opendex-remote` | `backend/opendex_remote` | `python backend/build_remote.py` (Nuitka, a folder; on a Mac `OpenDeX Remote.app`). Not for an Intel Mac or Linux on ARM: iroh has no library for them | **no** — `backend/dist/` is ignored | `remote/` next to the app, started by the Tauri shell |
 | **scrcpy-server** | upstream `v4.1` and a patched build | `backend/scrcpy/build.py`; upstream fetched by `scripts/fetch-scrcpy-server.ps1` | **yes** — `backend/vendor/scrcpy-server-v4.1`, `…-opendex` (+ `.sha256`) | `vendor/` next to the app |
 
 Why binaries are committed for the phone helper and scrcpy-server: the backend must find them in a source checkout, and a rebuild needs an Android SDK most
@@ -27,7 +27,7 @@ checksum. See [`backend/scrcpy/README.md`](../backend/scrcpy/README.md) and [../
 ## One command
 
 ```bash
-python scripts/build_release.py                 # all six steps (four on macOS and Linux)
+python scripts/build_release.py                 # all six steps (macOS and Linux: without the phone app)
 python scripts/build_release.py --skip-backend  # reuse the sidecar already in frontend/src-tauri/binaries/
 python scripts/build_release.py --skip-installer
 python scripts/build_release.py --skip-java     # use the committed backend/vendor/opendex-tools.jar (what CI does: no Android SDK needed)
@@ -45,9 +45,12 @@ Every step either finishes or stops the whole run; nothing is skipped silently:
 4. **Backend sidecar** — `backend/build_nuitka.py --package-sidecar`: compiles the whole backend (interpreter included) to one native
    binary, verifies that no distinctive source text survived inside it, and copies it to
    `frontend/src-tauri/binaries/opendex-backend-<rustc host triple>.exe` — the name Tauri's `externalBin` expects.
-5. **Remote control process** (Windows) — `backend/build_remote.py`: makes `backend/.venv-remote` with Python 3.12 and the pinned libraries of
+5. **Remote control process** — `backend/build_remote.py`: makes `backend/.venv-remote` with Python 3.12 and the pinned libraries of
    `backend/opendex_remote/requirements.txt`, compiles a folder, and starts the result once with `--version` from another folder. It needs the PyAV
-   wheel of [build_ffmpeg_wheel.md](../scripts/build_ffmpeg_wheel.md) in `backend/wheels/` and stops without it.
+   wheel of [build_ffmpeg_wheel.md](../scripts/build_ffmpeg_wheel.md) in `backend/wheels/` and stops without it. macOS and Linux take PyAV from
+   PyPI and have their own lists, `requirements-macos.txt` and `requirements-linux.txt`. On a Mac the result is an app of its own, because the user gives
+   the permissions for the pointer and the screen to an app; it is signed here (`APPLE_SIGNING_IDENTITY`, ad hoc without it, and then macOS
+   forgets the permissions with every version), and `tauri.remote.macos.conf.json` puts it into `OpenDeX.app/Contents/Library/LoginItems/`.
 6. **Installer** — `npm run tauri build` (in `frontend/`): bundles the UI, the sidecar and `backend/vendor/` (as a Tauri *resource*, landing
    next to the installed exe, where `resolve_backend_root()` in `config.py` looks for it) into an `.msi`. On Windows
    `src-tauri/tauri.remote.conf.json` adds `remote/`, and the two installers' firewall rule and closing of that process

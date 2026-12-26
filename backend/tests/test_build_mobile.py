@@ -158,12 +158,14 @@ def test_the_password_is_never_in_a_command_line(mobile, tmp_path, monkeypatch):
 def test_the_process_is_a_folder_without_a_console():
     args = build_remote.nuitka_args(Path("python"))
     assert "--standalone" in args and "--onefile" not in args
-    assert "--windows-console-mode=disable" in args
+    if sys.platform == "win32":
+        assert "--windows-console-mode=disable" in args
     assert "--include-package=av" in args
     assert args[-1] == str(build_remote.ENTRY_POINT) and build_remote.ENTRY_POINT.is_file() and build_remote.ICON.is_file()
 
 
-def test_a_missing_library_stops_the_build(tmp_path):
+def test_a_missing_library_stops_the_build(tmp_path, monkeypatch):
+    monkeypatch.setattr(build_remote, "WINDOWS", True)
     python = tmp_path / "Scripts" / "python.exe"
     with pytest.raises(build_remote.BuildError):
         build_remote.add_iroh(tmp_path, python)
@@ -174,6 +176,46 @@ def test_a_missing_library_stops_the_build(tmp_path):
     out.mkdir()
     build_remote.add_iroh(out, python)
     assert (out / "iroh" / "iroh_ffi.dll").read_bytes() == b"library"
+
+
+def test_the_library_of_the_other_systems_lies_elsewhere(tmp_path, monkeypatch):
+    monkeypatch.setattr(build_remote, "WINDOWS", False)
+    package = tmp_path / "lib" / f"python{build_remote.PYTHON}" / "site-packages" / "iroh"
+    package.mkdir(parents=True)
+    (package / "libiroh_ffi.so").write_bytes(b"library")
+    build_remote.add_iroh(tmp_path, tmp_path / "bin" / "python")
+    assert (tmp_path / "iroh" / "libiroh_ffi.so").read_bytes() == b"library"
+
+
+def test_a_mac_is_told_why_it_is_asked(tmp_path):
+    import plistlib
+
+    about = tmp_path / "Info.plist"
+    about.write_bytes(plistlib.dumps({"CFBundleExecutable": "opendex-remote"}))
+    build_remote.describe(about)
+    said = plistlib.loads(about.read_bytes())
+    assert said["CFBundleExecutable"] == "opendex-remote" and said["LSUIElement"] is True
+    assert said["CFBundleIdentifier"] == build_remote.IDENTIFIER and said["NSBonjourServices"] == ["_opendex-phone._udp"]
+    assert plistlib.loads(build_remote.ENTITLEMENTS.read_bytes())["com.apple.security.automation.apple-events"] is True
+
+
+def test_all_systems_ship_the_same_versions():
+    """What two of them share has one version: iroh, above all, has to be the app's."""
+    folder = build_remote.BACKEND_DIR / "opendex_remote"
+    lists = [dict(line.split("==") for line in (folder / name).read_text(encoding="utf-8").split() if "==" in line)
+             for name in ("requirements.txt", "requirements-macos.txt", "requirements-linux.txt")]
+    for other in lists[1:]:
+        assert {name: lists[0][name] for name in lists[0].keys() & other.keys()} == {name: other[name] for name in lists[0].keys() & other.keys()}
+        assert "iroh" in other
+
+
+def test_the_other_packages_find_the_process_where_it_is_built():
+    tauri = ROOT / "frontend" / "src-tauri"
+    mac = json.loads((tauri / "tauri.remote.macos.conf.json").read_text(encoding="utf-8"))["bundle"]["macOS"]["files"]
+    assert mac == {f"Library/LoginItems/{build_remote.APP}": f"../../backend/dist/{build_remote.APP}"}
+    assert f"Contents/Library/LoginItems/{build_remote.APP}" in (tauri / "src" / "remote.rs").read_text(encoding="utf-8")
+    linux = json.loads((tauri / "tauri.remote.linux.conf.json").read_text(encoding="utf-8"))["bundle"]["resources"]
+    assert linux == {"../../backend/dist/opendex-remote/": "remote/"}
 
 
 def test_a_program_that_cannot_load_ffmpeg_is_not_packed(tmp_path, monkeypatch):

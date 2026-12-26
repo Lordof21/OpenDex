@@ -6,14 +6,14 @@
     "shortDescription": "Android apps in windows on your desktop",
     "linux": {
       "deb": {
-        "depends": ["gstreamer1.0-plugins-good", "gstreamer1.0-plugins-bad", "gstreamer1.0-libav", "iproute2"],
-        "recommends": ["android-sdk-platform-tools-common", "network-manager"],
+        "depends": ["gstreamer1.0-plugins-good", "gstreamer1.0-plugins-bad", "gstreamer1.0-libav", "iproute2", "libpulse0"],
+        "recommends": ["android-sdk-platform-tools-common", "network-manager", "gstreamer1.0-tools", "gstreamer1.0-pipewire"],
         "desktopTemplate": "linux/opendex.desktop.hbs",
         "files": { "/usr/share/applications/com.opendex.desktop.desktop": "linux/com.opendex.desktop.desktop" }
       },
       "rpm": {
-        "depends": ["gstreamer1-plugins-good", "gstreamer1-plugins-bad-free", "iproute"],
-        "recommends": ["gstreamer1-plugin-libav", "android-tools", "NetworkManager"],
+        "depends": ["gstreamer1-plugins-good", "gstreamer1-plugins-bad-free", "iproute", "pulseaudio-libs"],
+        "recommends": ["gstreamer1-plugin-libav", "android-tools", "NetworkManager", "gstreamer1", "pipewire-gstreamer"],
         "desktopTemplate": "linux/opendex.desktop.hbs",
         "files": { "/usr/share/applications/com.opendex.desktop.desktop": "linux/com.opendex.desktop.desktop" }
       },

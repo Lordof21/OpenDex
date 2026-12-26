@@ -8,6 +8,11 @@ name: macOS and Linux packages
 
 on:
   workflow_call:
+    inputs:
+      phone-app:
+        description: "release.yml has the signed phone app as the artifact opendex-mobile"
+        type: boolean
+        default: false
   workflow_dispatch:
 
 permissions:
@@ -36,7 +41,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf file \
-            gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav gstreamer1.0-plugins-base xvfb dbus-x11
+            gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav gstreamer1.0-plugins-base xvfb dbus-x11 libpulse0
 
       - uses: actions/setup-python@v5
         with:
@@ -60,6 +65,30 @@ jobs:
       - name: The backend's tests on this system
         working-directory: backend
         run: python -m pytest -q
+
+      - uses: actions/download-artifact@v4
+        if: inputs.phone-app
+        with:
+          name: opendex-mobile
+          path: backend/vendor
+
+      # The remote control process is an app of its own inside of OpenDeX.app and is signed before Tauri signs the rest.
+      - name: The certificate for macOS
+        if: runner.os == 'macOS'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+        run: |
+          [ -n "$APPLE_CERTIFICATE" ] || exit 0
+          keychain="$RUNNER_TEMP/remote.keychain-db" password=$(uuidgen)
+          echo "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/certificate.p12" -P "$APPLE_CERTIFICATE_PASSWORD" -k "$keychain" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          rm "$RUNNER_TEMP/certificate.p12"
 
       - name: Build
         env:
@@ -87,6 +116,9 @@ jobs:
           hdiutil detach /tmp/dmg
           codesign --verify --deep --strict /Applications/OpenDeX.app
           test -f /Applications/OpenDeX.app/Contents/Resources/vendor/opendex-tools.jar
+          # An Intel Mac has no remote control process (backend/opendex_remote/__init__.py).
+          remote="/Applications/OpenDeX.app/Contents/Library/LoginItems/OpenDeX Remote.app"
+          if [ "$(uname -m)" = arm64 ]; then "$remote/Contents/MacOS/opendex-remote" --version; fi
           open /Applications/OpenDeX.app
 
       - name: Install it (Linux)
@@ -94,6 +126,7 @@ jobs:
         run: |
           sudo apt-get install -y ./download/*.deb
           test -f /usr/lib/OpenDeX/vendor/opendex-tools.jar
+          /usr/lib/OpenDeX/remote/opendex-remote --version
           desktop-file-validate /usr/share/applications/OpenDeX.desktop || true
           nohup xvfb-run -a dbus-run-session -- opendex > app.log 2>&1 &
 

@@ -11,7 +11,7 @@ backend/        Python 3.11+ — FastAPI app, the part that talks to adb / scrcp
   java/           the on-phone helper ("daemon", opendex-tools.jar) — Java sources, build script, JVM tests
   scrcpy/         the four patches OpenDeX applies to scrcpy-server v4.1, and the script that builds it
   vendor/         what the backend pushes to the phone: scrcpy-server (upstream + patched), opendex-tools.jar
-  opendex_remote/ the process the phone app talks to: mouse, keyboard, window pictures (Windows only, Python 3.12)
+  opendex_remote/ the process the phone app talks to: mouse, keyboard, window pictures (Python 3.12; mac/ and linux/ hold what is theirs, system.py chooses)
   tests/          pytest — the backend's contract and behaviour; tests/remote/ covers opendex_remote
 frontend/       React 18 + Vite + Tailwind + Zustand — the desktop UI
   src/            desktop/ window/ taskbar/ files/ updates/ media/ settings/ notifications/ telemetry/ wireless/ state/ ui/ …

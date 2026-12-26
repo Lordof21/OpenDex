@@ -161,7 +161,10 @@ jobs:
 
   # The macOS and Linux packages (their own file: it also runs alone, to try a change).
   posix:
+    needs: mobile-assets
     uses: ./.github/workflows/build-posix.yml
+    with:
+      phone-app: true
     secrets: inherit
 
   sign:

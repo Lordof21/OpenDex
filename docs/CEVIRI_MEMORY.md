@@ -50,6 +50,8 @@ Geliştirirken buraya satır ekle; çeviri turundan sonra sil. (`npm run i18n:to
 
 | Anahtar(lar) | Nerede (dosya / ekran) | Not |
 |---|---|---|
+| `companion.autostart@other`, `start.autostart@other`, `start.watch_hint@other`, `start.watch_note@other` | `frontend`, Ayarlar › Başlangıç ve Telefon | Yalnız macOS ve Linux'ta görünür; 18 dilde İngilizce yer tutucu (2026-12-26) |
+| `reason.needs_input`, `reason.needs_input_mac`, `reason.needs_input_linux`, `reason.pc_locked_detail_other`, `reason.firewall_detail_other`, `pc.screen_only`, `pc.needs_screen` | `mobile/src/locales`, durum satırı ve PC sekmesi | macOS'un ayar adları o dilin kendi sistemindeki gibi yazılmalı (Privacy & Security, Accessibility, Screen Recording) (2026-12-26) |
 
 ## Metni değişenler (çeviri eskidi, otomatik bulunamaz)
 

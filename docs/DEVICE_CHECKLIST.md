@@ -284,3 +284,35 @@ Kod: `backend/app/device/freeform_caption.py` (kira; özgün değer `opendex_dec
 - [ ] Backend'i görev yöneticisinden öldür (pencereler açıkken), yeniden başlat, telefonu bağla, pencere açmadan bekle: bayrak kullanıcının
   değerine döner, yedek anahtar silinir.
 - [ ] Xiaomi olmayan telefonda hiçbir `disable_decoration_dot` komutu gönderilmez (günlükte `FreeformCaption` satırı yok).
+
+## Remote control on macOS and Linux
+
+Written without either system at hand (2026-12-26). Nothing of it has run on a real one yet: this list comes first.
+
+**Both**
+
+- [ ] `opendex-remote --version` and `--chain` start from the installed package.
+- [ ] Pair by QR code, close the app, open it again: it connects by itself over Wi-Fi.
+- [ ] OpenDeX in the tray, the app closed on the phone; open the app: OpenDeX starts and DeX comes over the encrypted line.
+- [ ] Lock and sleep from the phone. Before the PC sleeps the phone says that it does.
+- [ ] A file, a text and a link from the phone. The file manager shows the file.
+- [ ] A swipe with three and with four fingers, in every direction; three sideways go through the windows.
+- [ ] Update OpenDeX while the process runs: afterwards the new version runs, and only once.
+
+**macOS 14 or newer, Apple silicon**
+
+- [ ] The question for Accessibility names "OpenDeX Remote" and comes with the first phone. Until it is allowed, the phone says so.
+- [ ] After a restart of the Mac the permission still holds, also when OpenDeX has started the process and not the sign-in.
+- [ ] Click, double click, drag a file, select text, scroll in both directions, pinch in a browser.
+- [ ] Turkish letters and an emoji. Command+C and Command+V from the phone.
+- [ ] The whole screen and a single window on the phone, sharp on a Retina screen. Nothing is sent while the screen is still.
+- [ ] A window takes the phone's shape and goes back to its place.
+- [ ] Volume keys and the phone's slider agree. Music and Spotify: place, wind, pause.
+
+**Linux** (GNOME and KDE, X11 and Wayland)
+
+- [ ] X11: letters that are not on the keyboard's layout; the list of windows with pictures and icons; a window in the phone's shape.
+- [ ] Wayland: one question by the desktop, none after the next start. Pointer, wheel, typing, the whole screen.
+- [ ] The sign in the panel, or a notice with "Disconnect" where there is no panel for it.
+- [ ] The level of a single program. A film in Firefox and in Chrome: place, wind, pause.
+- [ ] The AppImage: quit OpenDeX, the phone stays connected.

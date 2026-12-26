@@ -87,7 +87,7 @@ The packaged backend is compiled with Nuitka and embeds the **CPython** runtime 
 Test and lint tools (pytest, pytest-asyncio, httpx, ruff, openapi-spec-validator) are not distributed. The screenshot generator in `tools/screenshots` uses
 [Playwright](https://playwright.dev) (Apache-2.0) at development time only.
 
-## Remote control process (Python — Windows only)
+## Remote control process (Python)
 
 `remote/opendex-remote.exe` is compiled with Nuitka from `backend/opendex_remote` and embeds CPython 3.12 (PSF-2.0). Its libraries, unmodified:
 
@@ -100,6 +100,10 @@ Test and lint tools (pytest, pytest-asyncio, httpx, ruff, openapi-spec-validator
 | certifi (a list of certificates that httpx brings along; not used here) | MPL-2.0 |
 | **zeroconf** | **LGPL-2.1-or-later** — as in the backend, above |
 | PyAV, with FFmpeg | BSD-3-Clause; FFmpeg: GPL-3.0-or-later. Built from FFmpeg 9.1 (<https://ffmpeg.org>) with <https://github.com/PyAV-Org/pyav-ffmpeg> 9.1-2, as `scripts/build_ffmpeg_wheel.md` says |
+| PyAV of PyPI, with FFmpeg and x264 (macOS and Linux) | BSD-3-Clause; FFmpeg and x264: GPL-2.0-or-later |
+| PyObjC (macOS) | MIT |
+| dbus-fast, pulsectl, six (Linux) | MIT |
+| python-xlib (Linux) | LGPL-2.1-or-later |
 
 ## Phone app (Android — optional)
 

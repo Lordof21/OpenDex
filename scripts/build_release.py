@@ -1,14 +1,14 @@
 """
 OpenDeX Release Build Pipeline — compiles every layer, then produces the installer:
   [1/6] Java daemon   : javac + d8 (backend/java/build.py)
-  [2/6] Phone app     : the signed .apk (scripts/build_mobile.py), Windows only; nothing to do when mobile/ has not changed
+  [2/6] Phone app     : the signed .apk (scripts/build_mobile.py), Windows only; elsewhere the .apk that is there is used
   [3/6] Frontend SPA  : Vite build (minified)
                         (frontend/vite.config.js)
   [4/6] Python backend: Nuitka native-code compilation, copied to frontend/src-tauri/binaries/ as the Tauri
                         sidecar (backend/build_nuitka.py --package-sidecar)
                         `--pyinstaller`: the quick alternative (backend/opendex-backend.spec) — a minute instead of tens of
                         minutes, same sidecar path; it ships the .pyc bytecode, which is fine for a public-source project
-  [5/6] Remote control: the process the phone app talks to (backend/build_remote.py), Windows only
+  [5/6] Remote control: the process the phone app talks to (backend/build_remote.py); not for an Intel Mac or for Linux on ARM
   [6/6] Installer     : `tauri build` — packages the outputs of steps 1-5 into the signed .msi/.dmg
 
 Each earlier version of this pipeline step either silently skipped on a missing tool (Java) or built an artifact
@@ -32,6 +32,12 @@ if OBFUSCATE:
     os.environ["OPENDEX_OBFUSCATE"] = "1"
 USE_PYINSTALLER = "--pyinstaller" in sys.argv
 WINDOWS = sys.platform == "win32"
+sys.path.insert(0, str(BACKEND_DIR))
+from opendex_remote import runs_here  # noqa: E402
+
+HAS_REMOTE = runs_here()
+# What `tauri build` packs in addition, by system.
+REMOTE_CONFIG = {"win32": "tauri.remote.conf.json", "darwin": "tauri.remote.macos.conf.json"}.get(sys.platform, "tauri.remote.linux.conf.json")
 
 
 def banner(msg: str):
@@ -114,7 +120,7 @@ def step_installer():
     banner("[6/6] Building the installer (tauri build)")
     npm_cmd = "npm.cmd" if os.name == "nt" else "npm"
     # Not in a tauri.windows.conf.json: `tauri dev` would read that too, and stop without the compiled process.
-    remote = ["--", "--config", "src-tauri/tauri.remote.conf.json"] if WINDOWS else []
+    remote = ["--", "--config", f"src-tauri/{REMOTE_CONFIG}"] if HAS_REMOTE else []
     subprocess.check_call([npm_cmd, "run", "tauri", "build", *remote], cwd=str(FRONTEND_DIR), env={**os.environ, **_rust_path_remap_env()})
 
 
@@ -132,11 +138,11 @@ def main():
     else:
         step_java()
 
-    if WINDOWS and "--skip-mobile" in sys.argv:
-        # CI: neither the SDK nor the signing key is on the runner; release.yml has put the signed .apk there.
+    if not WINDOWS or "--skip-mobile" in sys.argv:
+        # Neither the SDK nor the signing key is on GitHub's runners; release.yml has put the signed .apk there.
         state = "is used" if (BACKEND_DIR / "vendor" / "opendex-mobile.apk").is_file() else "is MISSING: this build cannot install the phone app"
-        print(f"\n[INFO] Phone app build skipped (--skip-mobile): backend/vendor/opendex-mobile.apk {state}.")
-    elif WINDOWS:
+        print(f"\n[INFO] Phone app build skipped (it is built on Windows): backend/vendor/opendex-mobile.apk {state}.")
+    else:
         step_mobile()
     step_frontend()
 
@@ -149,8 +155,8 @@ def main():
         step_backend_sidecar()
 
     # The quick build is for trying OpenDeX itself: the process of an earlier build will do.
-    has_remote = (BACKEND_DIR / "dist" / "opendex-remote").is_dir()
-    if WINDOWS and not (has_remote and (skip_backend or USE_PYINSTALLER)):
+    is_built = (BACKEND_DIR / "dist" / ("OpenDeX Remote.app" if sys.platform == "darwin" else "opendex-remote")).is_dir()
+    if HAS_REMOTE and not (is_built and (skip_backend or USE_PYINSTALLER)):
         step_remote()
 
     if skip_installer:
