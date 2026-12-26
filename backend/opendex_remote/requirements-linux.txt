@@ -1,0 +1,12 @@
+# What the packaged remote control process ships with on Linux: x86-64, Python 3.12. What it shares with Windows has the same versions
+# as in requirements.txt. av is the one of PyPI: its FFmpeg has x11grab, NVENC and x264.
+iroh==2.0.0
+av==19.1.0
+psutil==7.2.2
+zeroconf==0.154.1
+Pillow==13.0.0
+httpx==0.29.0
+websockets==17.4
+dbus-fast==5.2.0
+python-xlib==0.33
+pulsectl==24.12.0
