@@ -5,8 +5,11 @@
 resize them, snap them, hand them back to the phone, and use a taskbar, launcher, file manager, per-app audio and notification centre around them.
 ([ARCHITECTURE.md](ARCHITECTURE.md))
 
-**Does it need root? Does it install anything on the phone?** No root and no app. It pushes two jars to `/data/local/tmp` and starts them with `adb` as the `shell` user.
+**Does it need root? Does it install anything on the phone?** No root, and no app is needed. It pushes two jars to `/data/local/tmp` and starts them with `adb` as the `shell` user.
 It does change a few Android developer multi-window settings that stay on — [SECURITY_MODEL.md](SECURITY_MODEL.md#what-opendex-changes-on-the-phone).
+
+**What is the phone app for, then?** It is optional and comes with OpenDeX (*Settings › Phone app*). With it the phone is this computer's touchpad, keyboard, volume control and second look at its screen,
+and the windows come over an end-to-end encrypted line that needs neither the open port 5555 nor a cable. Without it everything else works as before.
 
 **Which phones and Android versions?** Android 11+ for windows, 13+ for per-app audio. Verified on one phone only — [DEVICE_COMPATIBILITY.md](DEVICE_COMPATIBILITY.md).
 

@@ -5,8 +5,23 @@ is in `git log` (mostly in Turkish).
 
 ## [Unreleased]
 
+## [0.9.6] - 2026-12
+
 ### Added
 
+- **OpenDeX has a phone app of its own.** Optional, for Android 10 and later; it is inside OpenDeX and installed from there (*Settings › Phone app*), or added with a QR code and the four digits that the phone shows. With it the phone controls the computer:
+  - **Touchpad** with one to four fingers: tap, scroll with momentum, pinch, drag, switch windows and desktops. In OpenDeX's own windows the fingers arrive as real touches. A list of all gestures shows which ones you have tried, plays each one and lets you practise without the PC noticing.
+  - **Keyboard** with suggestions and corrections, and a row with Ctrl, Alt, Win, Esc and the arrows. It comes when a click or a tap goes into a text box on the PC.
+  - **The PC's screen**, or a single window in the phone's shape, to look at and to use with the fingers; it can be enlarged up to four times.
+  - **Volume and playback** of the PC and of the phone in one list, also with the phone's volume keys.
+  - **Hand over**: take a window along to the phone, or send an app from there.
+  - **Files, pictures, texts and links** through Android's share sheet. A broken transfer goes on where it stopped. The other way round, a button beside Windows' *Open* dialog takes a file or a photo from the phone.
+  - Lock the PC or put it to sleep (five seconds to take it back), a quick settings tile, twenty languages.
+- **An end-to-end encrypted connection without port 5555.** adb runs inside the app's own line (iroh, directly between the two devices, no server in between). Over it the phone connects by itself, also while its app is closed: the PC calls it. It costs about 4 ms a round trip.
+- **Answer messages** from the notification card, or from the Windows notification, through the messaging app's own reply.
+- **Which apps' notifications reach the desktop** is your choice (*Settings › Notifications*): all, the important ones or none, and an answer per app.
+- **OpenDeX can start when the phone arrives**: it waits in the tray and opens when a known phone comes. A notice on the phone says that OpenDeX is connected and can end that.
+- **Disconnect in the phone app**, in the same place where *Connect* is, not only in the notification.
 - **Windows survive a dropped connection.** When the link to the phone breaks, the patched scrcpy server keeps each app's display alive for 20 seconds; the app is moved from the old display to the new one instead of being closed and started again. A restart of the phone's own adb service still ends the server, and an app can then rebuild its page.
 - **Pairing says where it is.** The QR code is good for five minutes and renews itself while it is on screen; *scanned, connecting*, *expired* and *failed* are shown, with a new code or the 6-digit code one click away. The 6-digit code finds the phone and connects in one step.
 - **A known phone connects by itself** when it appears on the Wi-Fi (*Settings › Connect to a phone I know by itself*). Not when several phones are paired, and not after you disconnected it yourself.
@@ -26,8 +41,15 @@ is in `git log` (mostly in Turkish).
 - Settings are named after what they do: *Dynamic DP* is *Fit content*, *Flex DP lock* is *Keep text size while resizing*, *Pre-landing* is *Resize before moving to the phone*.
 - Nothing but badges and chart figures is written smaller than 11 px.
 
+### Security
+
+- **A pairing link asks on the phone first.** Any web page and any app can open such a link, and the computer behind it could have confirmed the four digits by itself. Only a code that the app's own camera has read goes on without the question.
+
 ### Fixed
 
+- The phone's keyboard comes only when the click or tap went into the text box. It also came when a text box on the PC merely had the focus, after scrolling, and when a screen was opened after an earlier click.
+- When the pairing is removed on the phone, the session that ran through the app ends within seconds. It used to stay "lost", also with the cable plugged in, and the phone's notice went on waiting for a PC that was forgotten.
+- The notice on the phone speaks the language that was chosen for the app, and the clock can be read on the app's first screen.
 - The PC's screen on the phone opens in the packaged app as well: the process that captures it was started under a name that exists only in development.
 - **The phone connects without its app being opened**: the PC calls it, also on a network that Windows calls public, and the app comes from the background. *Reconnect* on a saved phone takes the app's encrypted line and says which way it goes; port 5555 is in the row's menu.
 - OpenDeX's own app in a window has the right size at every density, goes to the phone and back without starting anew, and is no longer restarted by OpenDeX, which could end the wireless session that runs through it.
