@@ -47,6 +47,7 @@ is in `git log` (mostly in Turkish).
 
 ### Fixed
 
+- The phone app's list of sounds is no longer empty in the packaged app: a part of Windows' media interface was not packed. The build checks for it now, and the levels are shown even when the players cannot be read.
 - Scrolling with two fingers on the touchpad throws an OpenDeX window's page as far as the fingers did. The phone measured the speed from when the movements arrived over the network, so the same gesture stopped at once or shot away.
 - At the touchpad's edge a drag that goes on by itself moves slower.
 - The phone app's texts and widths follow when the density of its window changes; texts stayed small or were cut off, also after coming back to the phone.

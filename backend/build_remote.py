@@ -38,7 +38,7 @@ ICON = BACKEND_DIR.parent / "frontend" / "src-tauri" / "icons" / ("icon.ico" if 
 ENTITLEMENTS = BACKEND_DIR / "opendex_remote" / "remote.entitlements"
 IDENTIFIER = "com.opendex.desktop.remote"       # the permissions hang on it: it never changes
 # Loaded by name at run time, or with data beside them.
-PACKAGES = {"win32": (), "darwin": ("objc", "PyObjCTools", "Foundation", "CoreFoundation", "AppKit", "Quartz", "ApplicationServices", "HIServices",
+PACKAGES = {"win32": ("winrt",), "darwin": ("objc", "PyObjCTools", "Foundation", "CoreFoundation", "AppKit", "Quartz", "ApplicationServices", "HIServices",
                                     "CoreMedia", "ScreenCaptureKit", "UserNotifications")}.get(sys.platform, ("Xlib", "dbus_fast", "pulsectl"))
 PYTHON = "3.12"                 # what the pinned libraries have finished packages for
 
@@ -134,10 +134,22 @@ def add_iroh(folder: pathlib.Path, python: pathlib.Path) -> None:
         shutil.copy2(library, folder / "iroh")
 
 
+def add_winrt(folder: pathlib.Path, python: pathlib.Path) -> None:
+    """Windows' own interfaces (opendex_remote/media.py) read a table beside each of their modules, which Nuitka leaves behind."""
+    libraries = python.parents[1] / "Lib" / "site-packages"
+    tables = sorted((libraries / "winrt").rglob("*.pywinrt"))
+    if not tables:
+        raise BuildError(f"no table in {libraries / 'winrt'}")
+    for table in tables:
+        target = folder / table.relative_to(libraries)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(table, target)
+
+
 def check(program: pathlib.Path) -> None:
     """Starts it as the system would, far from the sources: everything it needs has to be in its folder."""
     with tempfile.TemporaryDirectory() as elsewhere:
-        for argument in ("--version", "--chain"):           # the second one loads FFmpeg, and ends with its input
+        for argument in ("--version", "--parts", "--chain"):     # the last one loads FFmpeg, and ends with its input
             code = subprocess.run([str(program), argument], cwd=elsewhere, stdin=subprocess.DEVNULL, timeout=60).returncode
             if code != 0:
                 raise BuildError(f"{program.name} {argument} ended with {code}")
@@ -151,6 +163,8 @@ def build() -> pathlib.Path:
     built = BUILD_DIR / f"{ENTRY_POINT.stem}.{'app' if MAC else 'dist'}"
     folder = built / "Contents" / "MacOS" if MAC else built
     add_iroh(folder, python)
+    if WINDOWS:
+        add_winrt(folder, python)
     if MAC:
         describe(built / "Contents" / "Info.plist")
         sign(built)

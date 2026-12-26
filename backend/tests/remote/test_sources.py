@@ -338,6 +338,23 @@ async def test_without_a_device_there_is_a_row_without_a_level(
     await level(running, MAIN, None)
 
 
+async def test_the_levels_are_there_without_the_players(
+    running: Sources, speakers: Speakers, box: Box, monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A part of Windows that was not packed once took the whole list with it."""
+    async def broken() -> list[Player]:
+        raise ImportError("winrt.windows.media.control could not read its projection table")
+
+    monkeypatch.setattr(box, "read", broken)
+    speakers.now = 33
+    await level(running, MAIN, 33)
+    speakers.now = 34
+    await level(running, MAIN, 34)
+    await level(running, app_id(CHROME.key), 80)
+    assert sum("players of this PC" in one.message for one in caplog.records) == 1, "said once"
+
+
 async def test_a_seek_counts_when_the_player_is_there(running: Sources, box: Box) -> None:
     await level(running, app_id("liar.exe"), None)
     await running.seek(app_id(CHROME.key), 90_000)

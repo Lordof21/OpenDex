@@ -29,6 +29,12 @@ def main(until: Callable[[], Awaitable[object]] | None = None) -> int:
     if not runs_here():
         print("There is no remote control process for this system.", file=sys.stderr)
         return 1
+    if "--parts" in sys.argv:                  # build_remote.py: what is loaded only once a phone is here
+        if sys.platform == "win32":
+            from . import media
+
+            media.load()
+        return 0
     if sys.platform == "win32":
         prepare_process()
     if "--chain" in sys.argv:

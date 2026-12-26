@@ -247,6 +247,7 @@ class Sources:
         self._players: list[Player] = []
         self._own: int | None = None
         self._looked = -LOOK_AT_APPS_S
+        self._told = False                             # that the players cannot be read
         self._wanted: dict[str, int] = {}              # set by phones, not yet by us
         self._echo: dict[str, tuple[int, float]] = {}  # what we have set, and until when it counts
 
@@ -357,7 +358,14 @@ class Sources:
         self._looked = self._clock()
         self._apps = self._machine.volumes.apps()
         self._own = self._machine.volumes.own()
-        self._players = await self._machine.players.read()
+        try:
+            self._players = await self._machine.players.read()
+            self._told = False
+        except Exception:                      # the levels do without: they are what is looked for first
+            self._players = []
+            if not self._told:
+                self._told = True
+                log.exception("the players of this PC cannot be read")
 
     def _carry_out(self) -> None:
         while self._wanted:

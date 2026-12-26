@@ -72,6 +72,14 @@ class Players(Protocol):
     async def toggle(self, app: str) -> bool: ...
 
 
+def load() -> None:
+    """Everything of Windows that a look at the players needs. Raises when something was not packed."""
+    import winrt.windows.foundation
+    import winrt.windows.foundation.collections
+    import winrt.windows.media.control
+    import winrt.windows.storage.streams  # noqa: F401
+
+
 class WindowsPlayers:
     def __init__(self) -> None:
         self._manager: Any = None
