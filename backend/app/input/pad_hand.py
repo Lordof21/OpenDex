@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import math
+import time
 from collections.abc import Callable
 from typing import Any, NamedTuple
 
@@ -23,7 +24,17 @@ MARGIN = 0.04                   # of the screen: a finger never gets closer to t
 ROOM = 0.3                      # of the screen: how far a finger can be drawn before the next one takes over, at least
 MOST_HANDOVERS = 6
 HOLD_S = 0.06                   # a finger that rested this long lets go without a throw
+GLIDE_S, GLIDE_FROM = 0.325, 8.3    # how the PC's own windows glide on (opendex_remote/pointer.py): seconds, and from how many mm/s
+THROW_S, STEP_S = 0.048, 0.008  # the last finger is drawn this long, in steps
 FINGERS = (90, 91)              # pointer numbers that neither the mouse nor a key layout uses
+
+
+def throw_speed(way: float) -> float:
+    """How fast a finger has to leave for a list to glide this far, both in dp. The inverse of Android's OverScroller, whose way grows
+    with more than the speed's square root allows for: twice as fast goes more than three times as far."""
+    friction = 0.015 * 9.80665 * 39.37 * 160 * 0.84
+    decay = math.log(0.78) / math.log(0.9)
+    return friction / 0.35 * (way / friction) ** ((decay - 1) / decay)
 
 
 class Aim(NamedTuple):
@@ -74,9 +85,10 @@ class PadHand:
     """One touchpad's fingers. `session_of`: the window's session, or None. A gesture is known by its number and tells its whole way
     each time, so a message that got lost is made up for by the next one."""
 
-    def __init__(self, session_of: Callable[[str], Any], sleep: Callable[[float], Any] = asyncio.sleep) -> None:
+    def __init__(self, session_of: Callable[[str], Any], sleep: Callable[[float], Any] = asyncio.sleep,
+                 clock: Callable[[], float] = time.perf_counter) -> None:
         self._session_of = session_of
-        self._sleep = sleep
+        self._sleep, self._clock = sleep, clock
         self._held = TouchTracker()
         self._gesture: int | None = None
         self._glass: _Glass | None = None
@@ -137,8 +149,10 @@ class PadHand:
             await self._touch(TouchAction.MOVE, FINGERS[0], *self._at[FINGERS[0]])
         await self.end()
 
-    async def end(self) -> None:
-        """The fingers let go; what was thrown glides on in the app."""
+    async def end(self, speed: tuple[float, float] | None = None) -> None:
+        """The fingers let go; what was thrown glides on in the app. `speed`: of a scroll, in millimetres a second on the pad."""
+        if speed is not None and len(self._at) == 1:
+            await self._throw(*speed)
         await self._lift()
         self._gesture = self._glass = self._aim = None
         self._done = (0.0, 0.0)
@@ -184,6 +198,39 @@ class PadHand:
             other = FINGERS[1] if finger == FINGERS[0] else FINGERS[0]
             await self._touch(TouchAction.DOWN, other, *self._start(glass, aim, dx, dy))
             await self._touch(TouchAction.UP, finger, *to)
+
+    async def _throw(self, vx: float, vy: float) -> None:
+        """Android measures how fast a finger left by when its moves came in, and they come in clusters: the same flick went nowhere
+        or through the whole list. And what is a flick on the pad is four times as fast on the screen. So the last bit is drawn by a
+        finger that has only this one past, at the speed with which the app glides as far as a window of the PC does."""
+        glass, aim = self._glass, self._aim
+        assert glass is not None and aim is not None
+        pixels = math.hypot(vx, vy) * CSS_PIXELS_PER_MM * aim.scale
+        old, place = next(iter(self._at.items()))
+        if math.hypot(vx, vy) < GLIDE_FROM:
+            await self._sleep(HOLD_S)
+            if old in self._at:
+                await self._touch(TouchAction.MOVE, old, *place)
+            return
+        last = throw_speed(pixels * GLIDE_S / glass.dp) * glass.dp
+        first = min(pixels, 1.4 * last)
+        ux, uy = vx / math.hypot(vx, vy), vy / math.hypot(vx, vy)
+        way = (first + last) / 2 * THROW_S
+        room = min(size * (1 - 2 * MARGIN) / abs(u) for size, u in ((glass.w, ux), (glass.h, uy)) if abs(u) > 0.01)
+        if way > room:
+            first, last, way = first * room / way, last * room / way, room
+        # Where it can go the whole way: a finger that is held up by the edge does not throw.
+        end = glass.inside(aim.x + ux * way, aim.y + uy * way)
+        x, y = glass.inside(end[0] - ux * way, end[1] - uy * way)
+        finger = FINGERS[1] if old == FINGERS[0] else FINGERS[0]
+        await self._touch(TouchAction.DOWN, finger, x, y)
+        await self._touch(TouchAction.UP, old, *place)
+        began, passed = self._clock(), 0.0
+        while passed < THROW_S and finger in self._at:
+            await self._sleep(STEP_S)
+            passed = self._clock() - began
+            gone = first * passed + (last - first) * min(passed, THROW_S) * passed / (2 * THROW_S)
+            await self._touch(TouchAction.MOVE, finger, *glass.inside(x + ux * gone, y + uy * gone))
 
     # --- two fingers ---
 

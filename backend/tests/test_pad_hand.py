@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.input.pad_hand import CSS_PIXELS_PER_MM, FINGERS, MIN_SPAN_DP, SLOP_DP, Aim, PadAim, PadHand
+from app.input.pad_hand import CSS_PIXELS_PER_MM, FINGERS, GLIDE_S, MIN_SPAN_DP, SLOP_DP, Aim, PadAim, PadHand, throw_speed
 from app.input.touch_control import resolve_pointer_id
 
 DOWN, UP, MOVE = 0, 1, 2
@@ -18,7 +18,7 @@ class Glass:
     """What Android sees: one line per message, and that it always makes sense."""
 
     def __init__(self):
-        self.said, self.at = [], {}
+        self.said, self.at, self.now, self.times = [], {}, 0.0, []
 
     async def send(self, payload):
         _, action, pointer, x, y, *_ = struct.unpack("!BBQiiHHHii", payload)
@@ -27,6 +27,7 @@ class Glass:
         self.at[pointer] = (x, y)
         if action == UP:
             del self.at[pointer]
+        self.times.append(self.now)
         self.said.append((action, FINGERS.index({resolve_pointer_id(f): f for f in FINGERS}[pointer]), x, y))
 
     def ways(self):
@@ -51,10 +52,12 @@ def session(glass):
 
 
 @pytest.fixture
-def hand(session):
-    async def at_once(_seconds):
-        pass
-    return PadHand(lambda window: session if window == "w" else None, sleep=at_once)
+def hand(session, glass):
+    glass.now = 0.0
+
+    async def at_once(seconds):
+        glass.now += seconds
+    return PadHand(lambda window: session if window == "w" else None, sleep=at_once, clock=lambda: glass.now)
 
 
 async def test_a_scroll_is_a_finger_that_is_drawn_and_let_go(hand, glass):
@@ -66,6 +69,39 @@ async def test_a_scroll_is_a_finger_that_is_drawn_and_let_go(hand, glass):
     # What Android swallows before it believes the finger comes on top: the content has moved by the whole way.
     assert glass.ways()[1] == pytest.approx(-(3 * CSS_PIXELS_PER_MM + SLOP_DP * DP), abs=2)
     assert glass.ways()[0] == 0
+
+
+def left_at(glass):
+    """Pixels a second over the last two moves, as Android sees them."""
+    moves = [(at, y) for at, (action, _, _, y) in zip(glass.times, glass.said, strict=True) if action == MOVE]
+    (t0, y0), (t1, y1) = moves[-3], moves[-1]
+    return (y1 - y0) / (t1 - t0)
+
+
+@pytest.mark.parametrize("speed", [60, 200, 400, -400])
+async def test_a_flick_glides_as_far_as_in_a_window_of_the_pc(hand, glass, speed):
+    await hand.scroll(7, 0, math.copysign(5, speed), AIM)
+    await hand.end((0.0, speed))
+    assert not glass.at and glass.said[-1][:2] == (UP, 1), "by a finger that has no other past"
+    wanted = math.copysign(throw_speed(abs(speed) * CSS_PIXELS_PER_MM * GLIDE_S / DP) * DP, speed)
+    assert left_at(glass) == pytest.approx(wanted, rel=0.12)
+
+
+def test_android_glides_further_the_faster_it_is():
+    assert throw_speed(500) == pytest.approx(1_730, rel=0.03) and throw_speed(2_000) == pytest.approx(3_840, rel=0.03)
+
+
+async def test_fingers_that_rested_throw_nothing(hand, glass):
+    await hand.scroll(7, 0, 5, AIM)
+    before = glass.now
+    await hand.end((0.0, 3.0))
+    assert glass.now - before >= 0.05 and glass.said[-1][0] == UP and glass.said[-2][2:] == glass.said[-3][2:]
+
+
+async def test_at_the_edge_of_a_small_window_the_last_finger_still_moves(hand, glass):
+    await hand.scroll(7, 0, -5, AIM._replace(y=10))
+    await hand.end((0.0, -400.0))
+    assert left_at(glass) < -1_000
 
 
 async def test_a_long_way_is_handed_from_finger_to_finger(hand, glass):

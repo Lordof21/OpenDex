@@ -134,7 +134,7 @@ class Pointer:
         if self._settle(mode, gesture, seq, x, y) and mode == SCROLL:
             self._heard = self._clock()
             self._recent.append(packet)
-            while _since(self._recent[0], packet) > RECENT_MS:
+            while since(self._recent[0], packet) > RECENT_MS:
                 self._recent.popleft()
 
     def press(self, button: str, down: bool, gesture: int, seq: int, x: int, y: int) -> None:
@@ -272,7 +272,7 @@ class Pointer:
             return
         first, last = self._recent[0], self._recent[-1]
         # Fingers that rested before they lifted sent nothing meanwhile, and the rest counts.
-        seconds = _since(first, last) / 1_000 + self._clock() - self._heard
+        seconds = since(first, last) / 1_000 + self._clock() - self._heard
         units = WHEEL_PER_MM / 1_000 / max(seconds, GLIDE_STEP_S)
         self._speed = ((last.y - first.y) * units, (first.x - last.x) * units)
         if math.hypot(*self._speed) >= GLIDE_FROM:
@@ -290,6 +290,6 @@ class Pointer:
         return math.hypot(*self._speed) >= GLIDE_TO
 
 
-def _since(first: Motion, last: Motion) -> int:
+def since(first: Motion, last: Motion) -> int:
     """Milliseconds on the phone's clock, which wraps around after 49 days."""
     return (last.time - first.time) % 2**32

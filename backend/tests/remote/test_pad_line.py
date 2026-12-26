@@ -35,12 +35,22 @@ async def test_a_scroll_over_a_window(pc: Pc, phone: PhoneEnd, told: list[Any]) 
     pc.desk.over = False                       # it stays the window's until the fingers lift
     phone.tell("end", mode=SCROLL, g=5, s=2, x=0, y=5_000)
     await settled(pc, phone)
-    assert told == [("scroll", {"g": 5, "x": 0, "y": way}) for way in (2, 4, 5)] + [("end", {})]
+    assert told[:3] == [("scroll", {"g": 5, "x": 0, "y": way}) for way in (2, 4, 5)]
+    assert told[3][0] == "end" and told[3][1]["vx"] == 0
     assert wheels(pc) == []
     phone.motion(SCROLL, 6, 0, 0, 0)           # a finger is laid down: what glides there stops
     phone.motion(SCROLL, 7, 0, 0, 2_000)
     await settled(pc, phone)
     assert told[4:] == [("stop", {})] and wheels(pc)
+
+
+async def test_how_fast_the_fingers_left_is_the_phone_s_word(pc: Pc, phone: PhoneEnd, told: list[Any]) -> None:
+    pc.desk.over = True
+    for seq in range(6):                       # 2 mm every 10 ms, and all of it comes at once
+        phone.motion(SCROLL, 5, seq, 0, 2_000 * (seq + 1), time=10 * seq)
+    phone.tell("end", mode=SCROLL, g=5, s=6, x=0, y=12_000)
+    await settled(pc, phone)
+    assert told[-1][0] == "end" and 120 < told[-1][1]["vy"] <= 200
 
 
 async def test_a_zoom_over_a_window_holds_no_key(pc: Pc, phone: PhoneEnd, told: list[Any]) -> None:

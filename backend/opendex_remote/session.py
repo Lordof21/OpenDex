@@ -5,13 +5,14 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from collections import deque
 from collections.abc import Awaitable, Callable, Coroutine
 from typing import TYPE_CHECKING, Any
 
 from . import protocol
 from .keyboard import Keyboard
 from .live import Ask
-from .pointer import SCROLL, ZOOM, Pointer
+from .pointer import RECENT_MS, SCROLL, ZOOM, Pointer, since
 from .protocol import Beat, Motion, Problem, Touch
 from .sources import NOTHING, stamped
 from .touch import Touchscreen, on_screen
@@ -100,6 +101,7 @@ class Session:
         self._holding: set[str] = set()
         self._routed: tuple[int, bool] | None = None       # the last gesture of two fingers: its number, and
         self._way_seq = -1                     # whether it is an OpenDeX window's
+        self._way_past: deque[tuple[Motion, float]] = deque()     # its last bit, and when that was heard
         self._threw = False                    # an app there may still glide
         self._closed = False                   # the phone may still be talking, but not to us
         self._second = (self._heard, 0, 0)     # when it began, its messages, its requests
@@ -291,12 +293,27 @@ class Session:
                 return stops
             self._routed, self._way_seq = (packet.gesture, self._remote.pad.takes()), -1
             self._threw = False
+            self._way_past.clear()
         if not self._routed[1]:
             return False
         if packet.seq > self._way_seq:
             self._way_seq = packet.seq
+            self._way_past.append((packet, self._heard))
+            while since(self._way_past[0][0], packet) > RECENT_MS:
+                self._way_past.popleft()
             self._tell_way(packet.mode, packet.gesture, packet.x, packet.y)
         return True
+
+    def _way_speed(self, mode: int) -> dict[str, float]:
+        """How fast the fingers left the pad, in mm/s by the phone's own clock: the messages come in clusters."""
+        if mode != SCROLL:
+            return {}
+        if len(self._way_past) < 2:
+            return {"vx": 0.0, "vy": 0.0}
+        (first, _), (last, heard) = self._way_past[0], self._way_past[-1]
+        # Fingers that rested before they lifted sent nothing meanwhile, and the rest counts.
+        ms = max(1.0, since(first, last) + (self._heard - heard) * 1_000)
+        return {"vx": (last.x - first.x) / ms, "vy": (last.y - first.y) / ms}
 
     def _tell_way(self, mode: int, gesture: int, x: int, y: int) -> None:
         if mode == ZOOM:
@@ -360,7 +377,7 @@ class Session:
         if self._routed == (message["g"], True):
             if message["s"] > self._way_seq:
                 self._tell_way(message["mode"], message["g"], message["x"], message["y"])
-                self._remote.pad.tell("end")
+                self._remote.pad.tell("end", **self._way_speed(message["mode"]))
                 self._threw = message["mode"] == SCROLL
             return
         place = (message["g"], message["s"], message["x"], message["y"])

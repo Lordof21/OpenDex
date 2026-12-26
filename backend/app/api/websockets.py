@@ -247,7 +247,7 @@ def _aim_of(window_id: str, msg: dict) -> Aim:
 @ws_router.websocket("/ws/pad")
 async def ws_pad(ws: WebSocket) -> None:
     """The phone app's touchpad on the window under the mouse pointer. Server → client `{"aimed": bool}`: whether there is one.
-    Client → server `scroll` (`g`, `x`, `y`), `zoom` (`g`, `log`), `stop`, `end`, `act` (`act`: `smaller`, `larger`)
+    Client → server `scroll` (`g`, `x`, `y`), `zoom` (`g`, `log`), `stop`, `end` (after a scroll `vx`, `vy`: mm/s), `act` (`act`: `smaller`, `larger`)
     and `own` (`phones`: the android ids of the phones whose pad is in front, for device/three_fingers.py)."""
     await ws.accept()
     ctx = ws.app.state.ctx
@@ -278,7 +278,7 @@ async def ws_pad(ws: WebSocket) -> None:
                     case "own":
                         ctx.three_fingers.claim(ws, frozenset(str(phone) for phone in msg["phones"]))
                     case "end":
-                        await hand.end()
+                        await hand.end((float(msg["vx"]), float(msg["vy"])) if "vx" in msg else None)
                     case "act" if msg.get("act") in PAD_SHORTCUTS and aim.now is not None:
                         await ctx.event_bus.emit("pad_shortcut", window_id=aim.now.window_id, act=msg["act"])
             except (ValueError, KeyError, TypeError, AttributeError) as exc:
