@@ -29,6 +29,7 @@ WINDOWS, MAC = sys.platform == "win32", sys.platform == "darwin"
 REQUIREMENTS = BACKEND_DIR / "opendex_remote" / ("requirements.txt" if WINDOWS else f"requirements-{'macos' if MAC else 'linux'}.txt")
 WHEELS = BACKEND_DIR / "wheels"                 # PyAV with Windows' own window capture, scripts/build_ffmpeg_wheel.md
 VENV_DIR = BACKEND_DIR / ".venv-remote"
+WITHOUT_CAPTURE = "OPENDEX_WITHOUT_WINDOW_CAPTURE"     # =1: build all the same; chain.py then takes the place of the window on the screen
 BUILD_DIR = BACKEND_DIR / "build" / "remote"
 APP = "OpenDeX Remote.app"
 OUTPUT_DIR = BACKEND_DIR / "dist" / (APP if MAC else "opendex-remote")
@@ -55,7 +56,10 @@ def environment() -> pathlib.Path:
     subprocess.check_call([str(python), "-m", "pip", "install", "--disable-pip-version-check", "--find-links", str(WHEELS),
                            "-r", str(REQUIREMENTS), "nuitka"])
     if WINDOWS and subprocess.run([str(python), "-c", "from av.filter import Filter; Filter('gfxcapture')"]).returncode != 0:
-        raise BuildError(f"this PyAV cannot show a window: put the wheel of scripts/build_ffmpeg_wheel.md into {WHEELS}")
+        if os.environ.get(WITHOUT_CAPTURE) != "1":
+            raise BuildError(f"this PyAV cannot show a window: put the wheel of scripts/build_ffmpeg_wheel.md into {WHEELS}, "
+                             f"or set {WITHOUT_CAPTURE}=1 to go without it")
+        print("[WARN] Without Windows' own window capture: a single window on the phone is cut out of the screen, with whatever lies over it.")
     return python
 
 

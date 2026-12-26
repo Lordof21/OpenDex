@@ -47,7 +47,7 @@ Every step either finishes or stops the whole run; nothing is skipped silently:
    `frontend/src-tauri/binaries/opendex-backend-<rustc host triple>.exe` — the name Tauri's `externalBin` expects.
 5. **Remote control process** — `backend/build_remote.py`: makes `backend/.venv-remote` with Python 3.12 and the pinned libraries of
    `backend/opendex_remote/requirements.txt`, compiles a folder, and starts the result once with `--version` from another folder. It needs the PyAV
-   wheel of [build_ffmpeg_wheel.md](../scripts/build_ffmpeg_wheel.md) in `backend/wheels/` and stops without it. macOS and Linux take PyAV from
+   wheel of [build_ffmpeg_wheel.md](../scripts/build_ffmpeg_wheel.md) in `backend/wheels/` and stops without it; `OPENDEX_WITHOUT_WINDOW_CAPTURE=1` goes on all the same (a single window on the phone is then cut out of the screen, with whatever lies over it). macOS and Linux take PyAV from
    PyPI and have their own lists, `requirements-macos.txt` and `requirements-linux.txt`. On a Mac the result is an app of its own, because the user gives
    the permissions for the pointer and the screen to an app; it is signed here (`APPLE_SIGNING_IDENTITY`, ad hoc without it, and then macOS
    forgets the permissions with every version), and `tauri.remote.macos.conf.json` puts it into `OpenDeX.app/Contents/Library/LoginItems/`.
