@@ -14,6 +14,7 @@ from opendex_remote import live, protocol
 from opendex_remote.cursor import OTHER, PointerNow, on_picture
 from opendex_remote.live import MOBILE_RATE, USB_RATE, Pace
 from opendex_remote.mobile_view import DOWN
+from opendex_remote.session import SETTLE_S
 from opendex_remote.win_input import CTRL, SHIFT
 from opendex_remote.windows import Window
 
@@ -373,3 +374,16 @@ async def test_the_pointer_is_told_when_it_changes(pc: Pc, viewer: Viewer) -> No
     assert abs(x - 32_768) < 200 and abs(y - 32_768) < 200
     pc.desk.pointer_now = PointerNow(350, 470, OTHER, False)
     assert (await viewer.phone.hears("cursor"))["body"][3:] == (OTHER, 0)
+
+
+async def test_only_a_tap_on_the_picture_can_mean_a_text_box(pc: Pc, viewer: Viewer) -> None:
+    number = (await viewer.open(input="touch"))["data"]["view"]
+    video = await viewer.watch(number)
+    frame = (await shown(video))[1]
+    middle = 32_768
+    for way in (((0, middle), (2, middle)), ((0, middle), (1, middle + 9_000), (1, middle), (2, middle))):
+        for phase, y in way:
+            viewer.phone.touch(number, frame, (1, phase, middle, y))
+        await asyncio.sleep(2 * SETTLE_S)
+    left, top, right, bottom = pc.places.at[NOTES.handle]
+    assert pc.desk.clicked_at == [((left + right) // 2, (top + bottom) // 2)]

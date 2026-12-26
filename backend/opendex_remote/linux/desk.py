@@ -64,7 +64,7 @@ class LinuxDesk:
             self._natural = self._clock(), said.strip() != "false"
         return self._natural[1]
 
-    async def caret(self) -> Caret | None:
+    async def caret(self, at: tuple[int, int] | None = None) -> Caret | None:
         """Only a desktop with accessibility switched on would say it."""
         return None
 

@@ -204,6 +204,7 @@ class FakeDesk:
         self.natural = True
         self.has_focus: Caret | None = Caret(False, False)
         self.pointer_now: PointerNow | None = None
+        self.clicked_at: list[tuple[int, int] | None] = []
         self.chains = FakeChains()
 
     def lock(self) -> str:
@@ -221,7 +222,8 @@ class FakeDesk:
     def scrolls_naturally(self) -> bool:
         return self.natural
 
-    async def caret(self) -> Caret | None:
+    async def caret(self, at: tuple[int, int] | None = None) -> Caret | None:
+        self.clicked_at.append(at)
         return self.has_focus
 
     def pointer(self) -> PointerNow | None:

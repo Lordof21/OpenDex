@@ -5,7 +5,7 @@ import asyncio
 from concurrent.futures import ThreadPoolExecutor
 
 from ..cursor import PointerNow
-from ..desk import CARET_S, Caret
+from ..desk import CARET_S, Caret, went_into
 from ..programs import OPENDEX
 from . import ax, seen
 
@@ -56,19 +56,20 @@ class MacDesk:
             "com.apple.swipescrolldirection", kCFPreferencesAnyApplication)
         return True if chosen is None else bool(chosen)
 
-    async def caret(self) -> Caret | None:
+    async def caret(self, at: tuple[int, int] | None = None) -> Caret | None:
         """None when the program in front does not say it in time."""
         loop = asyncio.get_running_loop()
         try:
             async with asyncio.timeout(CARET_S):
-                return await loop.run_in_executor(self._questions, _look_for_caret)
+                return await loop.run_in_executor(self._questions, _look_for_caret, at)
         except TimeoutError:
             return None
 
 
-def _look_for_caret() -> Caret | None:
+def _look_for_caret(at: tuple[int, int] | None) -> Caret | None:
     element = ax.focused()
     if element is None:
         return None
     is_password = ax.get(element, "AXSubrole") == "AXSecureTextField"
-    return Caret(is_password or ax.get(element, "AXRole") in _WRITTEN_IN, is_password)
+    takes_text = is_password or ax.get(element, "AXRole") in _WRITTEN_IN
+    return Caret(takes_text and went_into(at, ax.place(element)), is_password)

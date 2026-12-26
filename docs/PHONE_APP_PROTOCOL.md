@@ -213,7 +213,7 @@ Source ids are 1 to 300 characters, window ids are `w` and 1 to 16 hex digits.
 | `devret` | `phone`: `this`, `other`, `none`: which phone OpenDeX is connected with · `items` up to 30 [entries](#devret-entry), empty unless it is `this` | After `devret.list`, and on change while the tab is open. The icons follow as pictures, each once per connection |
 | `view.opened` | `view` u32 · `w`, `h` · `context` (see window) · `input`: `mouse`, `touch` · `resizable` bool · `secure` bool: parts of it may be black | The picture is ready, just before the `result` of `view.open` |
 | `view.closed` | `view` · `code` | The picture ended, unless the phone has asked for it. While the PC's screen is locked it only pauses |
-| `caret` | `editable` bool · `password` bool | Within 400 ms after a click that came from the pad |
+| `caret` | `editable` bool · `password` bool | Within 400 ms after a click or a tap that came from the phone. `editable`: it went into a text box; one that merely has the focus does not count |
 | `feel` | `kind`: `snap`, `drop`, `edge` | Something can be felt |
 | `file.accept` | `file` · `offset` 0 to 2^53 | The offer is accepted; sending starts at `offset` |
 | `file.state` | `file` · `state`: `done`, `failed` · with `failed` also `code` | The file is finished |

@@ -11,7 +11,8 @@ import pytest
 from remote_fakes import LATIN, FakeWin, Pc, PhoneEnd
 
 from opendex_remote import app, protocol
-from opendex_remote.desk import Caret
+from opendex_remote.cursor import PointerNow
+from opendex_remote.desk import Caret, went_into
 from opendex_remote.keyboard import KEYS, LOOK_S, PATIENCE_S, Keyboard
 from opendex_remote.pointer import InputThread
 from opendex_remote.session import SETTLE_S
@@ -273,6 +274,21 @@ async def test_a_click_into_a_text_box_brings_the_keyboard(pc: Pc, phone: PhoneE
     pc.desk.has_focus = Caret(True, True)
     await click(phone)
     assert await phone.hears("caret") == {"t": "caret", "editable": True, "password": True}
+
+
+async def test_the_program_is_asked_about_the_place_of_the_click(pc: Pc, phone: PhoneEnd) -> None:
+    pc.desk.pointer_now = PointerNow(300, 40, 0, True)
+    await click(phone)
+    await phone.hears("caret")
+    assert pc.desk.clicked_at == [(300, 40)]
+
+
+@pytest.mark.parametrize(("at", "box", "is_in"), [
+    ((300, 40), (100, 20, 500, 60), True), ((300, 80), (100, 20, 500, 60), True), ((300, 400), (100, 20, 500, 60), False),
+    ((900, 40), (100, 20, 500, 60), False), (None, (100, 20, 500, 60), True), ((900, 40), None, True), ((900, 40), (0, 0, 0, 0), True),
+])
+def test_a_box_that_merely_has_the_focus_was_not_clicked(at: Any, box: Any, is_in: bool) -> None:
+    assert went_into(at, box) == is_in
 
 
 async def test_two_clicks_are_one_question(pc: Pc, phone: PhoneEnd) -> None:

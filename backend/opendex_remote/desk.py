@@ -19,9 +19,11 @@ if sys.platform == "win32":
 
 from .cursor import OTHER, SHAPES, PointerNow
 from .programs import OPENDEX_EXE
+from .protocol import Rect
 
 MOST_KNOWN = 32
 CARET_S = 0.25
+BESIDE = 24                                    # a box is drawn a little larger than the part that says it takes text
 
 _TOUCHPAD = r"Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad"
 _QUERY_PROCESS, _QUERY_TOKEN = 0x1000, 0x0008
@@ -40,10 +42,18 @@ NOTHING = Program("", False)
 
 
 class Caret(NamedTuple):
-    """What has the keyboard focus."""
+    """What has the keyboard focus, and whether the click was meant for it."""
 
     editable: bool
     password: bool
+
+
+def went_into(at: tuple[int, int] | None, box: Rect | None) -> bool:
+    """Whether a click at this place was one into this box. Yes where one of the two is not known."""
+    if at is None or box is None or box[0] >= box[2] or box[1] >= box[3]:
+        return True
+    left, top, right, bottom = box
+    return left - BESIDE <= at[0] < right + BESIDE and top - BESIDE <= at[1] < bottom + BESIDE
 
 
 class _Label(ctypes.Structure):
@@ -157,13 +167,13 @@ class Desk:
         except OSError:
             return True
 
-    async def caret(self) -> Caret | None:
-        """None when the program in front does not say it in time. Ask only after a phone's click:
+    async def caret(self, at: tuple[int, int] | None = None) -> Caret | None:
+        """`at`: where the click was. None when the program in front does not say it in time. Ask only after a phone's click:
         a browser that has been asked keeps a second, slower picture of its page."""
         loop = asyncio.get_running_loop()
         try:
             async with asyncio.timeout(CARET_S):
-                return await loop.run_in_executor(self._questions, _look_for_caret)
+                return await loop.run_in_executor(self._questions, _look_for_caret, at)
         except TimeoutError:
             return None
 
@@ -222,6 +232,6 @@ class Desk:
             self._kernel32.CloseHandle(token)
 
 
-def _look_for_caret() -> Caret | None:
+def _look_for_caret(at: tuple[int, int] | None) -> Caret | None:
     from .caret import look   # COM belongs to the thread that loads it first, and waits there
-    return look()
+    return look(at)

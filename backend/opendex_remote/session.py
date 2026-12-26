@@ -14,7 +14,7 @@ from .live import Ask
 from .pointer import SCROLL, ZOOM, Pointer
 from .protocol import Beat, Motion, Problem, Touch
 from .sources import NOTHING, stamped
-from .touch import Touchscreen
+from .touch import Touchscreen, on_screen
 from .win_input import FINGER_LIFTS
 from .window_list import WindowList
 
@@ -28,6 +28,7 @@ log = logging.getLogger(__name__)
 LOOK_S = 0.1                                   # between two looks at the gates and the clocks
 # Stand beside the buttons that are held.
 ZOOMING, SWITCHING, TOUCHING = "zoom", "switcher", "touch"
+TAP_PX = 24                                    # a finger that went further has moved something, not chosen it
 SETTLE_S = 0.12                                # a click opens a page or moves the text cursor
 ARROW_S = 0.03                                 # between two arrow keys for a player
 MOST_MESSAGES, MOST_REQUESTS = 1_000, 200      # in one second
@@ -147,6 +148,7 @@ class Session:
         }
         self._working: set[asyncio.Task[None]] = set()
         self._looking: asyncio.Task[None] | None = None    # for the text cursor, after a click
+        self._tapped: tuple[int, int] | None = None        # where the finger on the picture has landed, as long as it stays there
 
     async def run(self) -> None:
         """Until the phone leaves, falls silent or talks nonsense."""
@@ -312,11 +314,17 @@ class Session:
             return
         self._remote.input.post(self._screen.frame, touch.fingers, rect)
         self._note_finger()
+        places = [on_screen((finger.x, finger.y), rect) for finger in touch.fingers]
+        if TOUCHING not in self._holding:
+            self._tapped = places[0] if places else None
+        if self._tapped and any(max(abs(x - self._tapped[0]), abs(y - self._tapped[1])) > TAP_PX for x, y in places):
+            self._tapped = None                    # it scrolls, or there are two
         if any(finger.phase < FINGER_LIFTS for finger in touch.fingers):
             self._holding.add(TOUCHING)
         elif TOUCHING in self._holding:
             self._holding.discard(TOUCHING)
-            self._clicked()
+            if self._tapped:
+                self._clicked(self._tapped)
 
     def _note_finger(self) -> None:
         if not self.has_moved:
@@ -332,17 +340,18 @@ class Session:
         if button == "left":
             self._remote.feel.hold(self.phone.id, down)
             if not down:
-                self._clicked()
+                pointer = self._remote.desk.pointer()
+                self._clicked((pointer.x, pointer.y) if pointer else None)
 
-    def _clicked(self) -> None:
+    def _clicked(self, at: tuple[int, int] | None) -> None:
         if self._looking is not None:
             self._looking.cancel()
-        self._looking = self._begin(self._look_for_caret())
+        self._looking = self._begin(self._look_for_caret(at))
 
-    async def _look_for_caret(self) -> None:
-        """Whether the click has gone into a text box: then the phone brings its keyboard."""
+    async def _look_for_caret(self, at: tuple[int, int] | None) -> None:
+        """Whether the click has gone into a text box: then the phone brings its keyboard. Not when one merely has the focus."""
         await asyncio.sleep(SETTLE_S)
-        caret = await self._remote.desk.caret()
+        caret = await self._remote.desk.caret(at)
         if caret is not None:
             self._channel.tell("caret", **caret._asdict())
 

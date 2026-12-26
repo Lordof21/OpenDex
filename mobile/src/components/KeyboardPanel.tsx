@@ -43,8 +43,12 @@ export function useKeyboard(isActive: boolean) {
   const [wanted, setWanted] = useState(false);
   const [moved, setMoved] = useState(0);
   const closed = useRef(-Infinity);
+  const known = useRef(caret);
 
   useEffect(() => {
+    // One of an earlier click, which this screen finds when it opens, is not a wish to type now.
+    if (caret === known.current) return;
+    known.current = caret;
     if (caret?.editable && canType && Date.now() - closed.current > STAY_CLOSED_MS) setWanted(true);
   }, [caret]);
   useEffect(() => {
