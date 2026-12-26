@@ -3346,6 +3346,9 @@
   "start.watch_note": "A phone that connects only over port 5555 does not announce itself on the network. OpenDeX looks for it once when the computer starts, wakes up or changes networks. If the port is closed, a cable is needed. Pair Wireless debugging on the phone to have it found every time.",
   "start.open": "Open the desktop as well",
   "start.open_hint": "When off, OpenDeX connects as an icon and you open the desktop yourself.",
+  "start.autostart@other": "Be ready when you sign in",
+  "start.watch_hint@other": "While OpenDeX is closed it starts when you open the OpenDeX app on the phone.",
+  "start.watch_note@other": "The phone has to be paired through the app, and both have to be in the same network or on a cable.",
   "notify_apps.which": "Which apps?",
   "notify_apps.level_title": "Which notifications come up",
   "notify_apps.level_desc": "For every app that you do not set below.",
@@ -3399,5 +3402,6 @@
   "companion.qr_known": "This phone has already been added. Do you want to connect it again?",
   "companion.qr_type": "Type the 4-digit number that the phone shows.",
   "companion.qr_number": "Number on the phone",
-  "companion.qr_wrong": "Wrong number. Tries left: {{tries}}"
+  "companion.qr_wrong": "Wrong number. Tries left: {{tries}}",
+  "companion.autostart@other": "Remote control ready when you sign in"
 }

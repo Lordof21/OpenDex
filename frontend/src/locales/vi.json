@@ -3346,6 +3346,9 @@
   "start.watch_note": "Điện thoại chỉ kết nối qua cổng 5555 không tự báo trong mạng. OpenDeX tìm một lần khi máy tính bật, thức dậy hoặc đổi mạng. Nếu cổng đóng thì cần cáp. Hãy ghép nối gỡ lỗi qua Wi-Fi trên điện thoại để lần nào cũng tìm thấy.",
   "start.open": "Mở cả màn hình DeX",
   "start.open_hint": "Khi tắt, OpenDeX kết nối dưới dạng biểu tượng và bạn tự mở màn hình.",
+  "start.autostart@other": "Be ready when you sign in",
+  "start.watch_hint@other": "While OpenDeX is closed it starts when you open the OpenDeX app on the phone.",
+  "start.watch_note@other": "The phone has to be paired through the app, and both have to be in the same network or on a cable.",
   "notify_apps.which": "Ứng dụng nào?",
   "notify_apps.level_title": "Thông báo nào sẽ hiện",
   "notify_apps.level_desc": "Cho mọi ứng dụng bạn không đặt riêng bên dưới.",
@@ -3399,5 +3402,6 @@
   "companion.qr_known": "Điện thoại này đã được thêm. Muốn kết nối lại không?",
   "companion.qr_type": "Nhập số có 4 chữ số hiện trên điện thoại.",
   "companion.qr_number": "Số trên điện thoại",
-  "companion.qr_wrong": "Sai số. Còn {{tries}} lần thử"
+  "companion.qr_wrong": "Sai số. Còn {{tries}} lần thử",
+  "companion.autostart@other": "Remote control ready when you sign in"
 }

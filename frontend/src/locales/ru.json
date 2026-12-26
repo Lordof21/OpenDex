@@ -3346,6 +3346,9 @@
   "start.watch_note": "Телефон, который подключается только через порт 5555, не объявляет себя в сети. OpenDeX ищет его один раз при включении компьютера, выходе из сна и смене сети. Если порт закрыт, нужен кабель. Настройте сопряжение отладки по Wi-Fi на телефоне, чтобы его всегда можно было найти.",
   "start.open": "Открывать и рабочий стол",
   "start.open_hint": "Если выключено, OpenDeX подключается как значок, а рабочий стол вы открываете сами.",
+  "start.autostart@other": "Be ready when you sign in",
+  "start.watch_hint@other": "While OpenDeX is closed it starts when you open the OpenDeX app on the phone.",
+  "start.watch_note@other": "The phone has to be paired through the app, and both have to be in the same network or on a cable.",
   "notify_apps.which": "Какие приложения?",
   "notify_apps.level_title": "Какие уведомления показывать",
   "notify_apps.level_desc": "Для всех приложений, которые не настроены ниже.",
@@ -3399,5 +3402,6 @@
   "companion.qr_known": "Этот телефон уже добавлен. Подключить его заново?",
   "companion.qr_type": "Введите 4-значное число с экрана телефона.",
   "companion.qr_number": "Число на телефоне",
-  "companion.qr_wrong": "Неверное число. Осталось попыток: {{tries}}"
+  "companion.qr_wrong": "Неверное число. Осталось попыток: {{tries}}",
+  "companion.autostart@other": "Remote control ready when you sign in"
 }

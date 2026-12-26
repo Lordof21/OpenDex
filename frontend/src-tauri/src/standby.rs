@@ -49,7 +49,7 @@ pub fn enter(app: &AppHandle) {
     });
 }
 
-/// The start with Windows: nothing has run yet, so nothing has to end.
+/// The start with the system: nothing has run yet, so nothing has to end.
 pub fn begin(app: &AppHandle) {
     ACTIVE.store(true, Ordering::SeqCst);
     set_tray(app, true);
@@ -90,7 +90,6 @@ pub fn wake(app: &AppHandle, args: Vec<String>) {
 }
 
 /// The last phone is here. The user may be busy with something else: only the icon changes, unless they chose otherwise.
-#[cfg(windows)]
 pub fn wake_for_phone(app: &AppHandle) {
     start(app, Vec::new(), true);
 }
@@ -123,13 +122,7 @@ fn start(app: &AppHandle, args: Vec<String>, for_phone: bool) {
 }
 
 fn opens_desktop(app: &AppHandle) -> bool {
-    #[cfg(windows)]
-    return crate::start::load(app).open;
-    #[cfg(not(windows))]
-    {
-        let _ = app;
-        true
-    }
+    crate::start::load(app).open
 }
 
 pub fn open_windows(app: &AppHandle) -> tauri::Result<()> {

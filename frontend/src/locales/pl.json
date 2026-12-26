@@ -3346,6 +3346,9 @@
   "start.watch_note": "Telefon łączący się tylko przez port 5555 nie ogłasza się w sieci. OpenDeX szuka go raz przy starcie komputera, wybudzeniu i zmianie sieci. Gdy port jest zamknięty, potrzebny jest kabel. Sparuj debugowanie bezprzewodowe w telefonie, aby był znajdowany za każdym razem.",
   "start.open": "Otwórz też pulpit",
   "start.open_hint": "Gdy wyłączone, OpenDeX łączy się jako ikona, a pulpit otwierasz samodzielnie.",
+  "start.autostart@other": "Be ready when you sign in",
+  "start.watch_hint@other": "While OpenDeX is closed it starts when you open the OpenDeX app on the phone.",
+  "start.watch_note@other": "The phone has to be paired through the app, and both have to be in the same network or on a cable.",
   "notify_apps.which": "Które aplikacje?",
   "notify_apps.level_title": "Które powiadomienia się pojawiają",
   "notify_apps.level_desc": "Dla każdej aplikacji, której nie ustawisz poniżej.",
@@ -3399,5 +3402,6 @@
   "companion.qr_known": "Ten telefon jest już dodany. Połączyć go ponownie?",
   "companion.qr_type": "Wpisz 4-cyfrową liczbę widoczną na telefonie.",
   "companion.qr_number": "Liczba na telefonie",
-  "companion.qr_wrong": "Błędna liczba. Pozostałe próby: {{tries}}"
+  "companion.qr_wrong": "Błędna liczba. Pozostałe próby: {{tries}}",
+  "companion.autostart@other": "Remote control ready when you sign in"
 }

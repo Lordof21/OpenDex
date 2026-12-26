@@ -3346,6 +3346,9 @@
   "start.watch_note": "Telefona ku tenê bi dergeha 5555 girê dide, li torê xwe nade nasîn. OpenDeX dema kompîter vebe, şiyar bibe an tor biguhere carekê lê digere. Heke dergeh girtî be, kablo lazim e. Ji bo ku her car bê dîtin, neqandina bêtêl li ser telefonê hev bike.",
   "start.open": "Sermasê jî veke",
   "start.open_hint": "Dema girtî be, OpenDeX wek îkon girê dide û tu sermasê bi xwe vedikî.",
+  "start.autostart@other": "Be ready when you sign in",
+  "start.watch_hint@other": "While OpenDeX is closed it starts when you open the OpenDeX app on the phone.",
+  "start.watch_note@other": "The phone has to be paired through the app, and both have to be in the same network or on a cable.",
   "notify_apps.which": "Kîjan sepan?",
   "notify_apps.level_title": "Kîjan agahdarî xuya bibin",
   "notify_apps.level_desc": "Ji bo hemû sepanên ku te li jêr mîheng nekirine.",
@@ -3399,5 +3402,6 @@
   "companion.qr_known": "Ev telefon jixwe hatiye zêdekirin. Dixwazî dîsa girê bidî?",
   "companion.qr_type": "Hejmara 4 reqemî ya li ser telefonê binivîse.",
   "companion.qr_number": "Hejmara li ser telefonê",
-  "companion.qr_wrong": "Hejmar şaş e. Hewldanên mayî: {{tries}}"
+  "companion.qr_wrong": "Hejmar şaş e. Hewldanên mayî: {{tries}}",
+  "companion.autostart@other": "Remote control ready when you sign in"
 }

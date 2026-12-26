@@ -3346,6 +3346,9 @@
   "start.watch_note": "只透過 5555 連接埠連線的手機不會在網路上公告自己。OpenDeX 會在電腦啟動、喚醒或更換網路時尋找一次。如果連接埠已關閉，則需要傳輸線。在手機上配對無線偵錯，就能每次都找到。",
   "start.open": "同時開啟桌面",
   "start.open_hint": "關閉時，OpenDeX 以圖示形式連線，由你自己開啟桌面。",
+  "start.autostart@other": "Be ready when you sign in",
+  "start.watch_hint@other": "While OpenDeX is closed it starts when you open the OpenDeX app on the phone.",
+  "start.watch_note@other": "The phone has to be paired through the app, and both have to be in the same network or on a cable.",
   "notify_apps.which": "哪些應用程式？",
   "notify_apps.level_title": "顯示哪些通知",
   "notify_apps.level_desc": "適用於下方未個別設定的所有應用程式。",
@@ -3399,5 +3402,6 @@
   "companion.qr_known": "這支手機已新增。要重新連線嗎？",
   "companion.qr_type": "輸入手機上顯示的 4 位數字。",
   "companion.qr_number": "手機上的數字",
-  "companion.qr_wrong": "數字錯誤。剩餘次數：{{tries}}"
+  "companion.qr_wrong": "數字錯誤。剩餘次數：{{tries}}",
+  "companion.autostart@other": "Remote control ready when you sign in"
 }

@@ -3346,6 +3346,9 @@
   "start.watch_note": "Een telefoon die alleen via poort 5555 verbindt, meldt zich niet in het netwerk. OpenDeX zoekt er één keer naar als de computer start, wakker wordt of van netwerk wisselt. Is de poort dicht, dan is een kabel nodig. Koppel draadloze foutopsporing op de telefoon om hem altijd te laten vinden.",
   "start.open": "Ook het bureaublad openen",
   "start.open_hint": "Als dit uit staat, verbindt OpenDeX als pictogram en open je het bureaublad zelf.",
+  "start.autostart@other": "Be ready when you sign in",
+  "start.watch_hint@other": "While OpenDeX is closed it starts when you open the OpenDeX app on the phone.",
+  "start.watch_note@other": "The phone has to be paired through the app, and both have to be in the same network or on a cable.",
   "notify_apps.which": "Welke apps?",
   "notify_apps.level_title": "Welke meldingen verschijnen",
   "notify_apps.level_desc": "Voor elke app die je hieronder niet instelt.",
@@ -3399,5 +3402,6 @@
   "companion.qr_known": "Deze telefoon is al toegevoegd. Wil je hem opnieuw verbinden?",
   "companion.qr_type": "Typ het getal van 4 cijfers dat de telefoon toont.",
   "companion.qr_number": "Getal op de telefoon",
-  "companion.qr_wrong": "Verkeerd getal. Resterende pogingen: {{tries}}"
+  "companion.qr_wrong": "Verkeerd getal. Resterende pogingen: {{tries}}",
+  "companion.autostart@other": "Remote control ready when you sign in"
 }

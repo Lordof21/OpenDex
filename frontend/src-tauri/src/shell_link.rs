@@ -5,7 +5,8 @@
 //   {"op":"sequence"}              → {"ok":true,"value":17}
 //   {"op":"read"}                  → {"ok":true,"kind":"text","private":false,"len":5}hello
 //   {"op":"write_text","len":5}hello  → {"ok":true}
-// The backend's side: backend/app/clipboard/shell_pc.py.
+//   {"op":"phone","id":"…","here":true} → {"ok":true}: from the remote control process, whether a phone's app is here (arrival.rs)
+// The other side: backend/app/clipboard/shell_pc.py and backend/opendex_remote/posix.py.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
@@ -23,6 +24,10 @@ struct Request {
     op: String,
     #[serde(default)]
     len: usize,
+    #[serde(default)]
+    id: String,
+    #[serde(default)]
+    here: bool,
 }
 
 fn socket_path(app: &AppHandle) -> std::io::Result<PathBuf> {
@@ -70,7 +75,7 @@ fn talk(app: &AppHandle, stream: UnixStream) -> std::io::Result<()> {
         }
         let mut body = vec![0; request.len];
         lines.read_exact(&mut body)?;
-        let (mut head, data) = answer(app, &request.op, &body);
+        let (mut head, data) = answer(app, &request, &body);
         if !data.is_empty() {
             head["len"] = json!(data.len());
         }
@@ -81,12 +86,16 @@ fn talk(app: &AppHandle, stream: UnixStream) -> std::io::Result<()> {
     }
 }
 
-fn answer(app: &AppHandle, op: &str, body: &[u8]) -> (Value, Vec<u8>) {
+fn answer(app: &AppHandle, request: &Request, body: &[u8]) -> (Value, Vec<u8>) {
     let done = |result: Result<(), String>| match result {
         Ok(()) => (json!({ "ok": true }), Vec::new()),
         Err(err) => (json!({ "ok": false, "error": err }), Vec::new()),
     };
-    match op {
+    match request.op.as_str() {
+        "phone" => {
+            crate::arrival::hear(&request.id, request.here);
+            done(Ok(()))
+        }
         "sequence" => (json!({ "ok": true, "value": clipboard::sequence() }), Vec::new()),
         "read" => match clipboard::read(app) {
             Ok(content) => (json!({ "ok": true, "kind": content.kind.name(), "private": content.private }), content.data),

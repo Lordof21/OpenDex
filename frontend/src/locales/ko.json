@@ -3346,6 +3346,9 @@
   "start.watch_note": "5555 포트로만 연결하는 휴대폰은 네트워크에 자신을 알리지 않습니다. OpenDeX는 컴퓨터가 켜지거나 깨어나거나 네트워크가 바뀔 때 한 번 찾습니다. 포트가 닫혀 있으면 케이블이 필요합니다. 매번 찾으려면 휴대폰에서 무선 디버깅을 페어링하세요.",
   "start.open": "데스크톱도 열기",
   "start.open_hint": "끄면 OpenDeX가 아이콘으로 연결되고 데스크톱은 직접 엽니다.",
+  "start.autostart@other": "Be ready when you sign in",
+  "start.watch_hint@other": "While OpenDeX is closed it starts when you open the OpenDeX app on the phone.",
+  "start.watch_note@other": "The phone has to be paired through the app, and both have to be in the same network or on a cable.",
   "notify_apps.which": "어떤 앱?",
   "notify_apps.level_title": "표시할 알림",
   "notify_apps.level_desc": "아래에서 따로 정하지 않은 모든 앱에 적용됩니다.",
@@ -3399,5 +3402,6 @@
   "companion.qr_known": "이미 추가된 휴대폰입니다. 다시 연결할까요?",
   "companion.qr_type": "휴대폰에 보이는 4자리 숫자를 입력하세요.",
   "companion.qr_number": "휴대폰의 숫자",
-  "companion.qr_wrong": "숫자가 틀렸습니다. 남은 횟수: {{tries}}"
+  "companion.qr_wrong": "숫자가 틀렸습니다. 남은 횟수: {{tries}}",
+  "companion.autostart@other": "Remote control ready when you sign in"
 }

@@ -87,7 +87,7 @@ pub fn app_url(package: &str, name: &str) -> String {
 }
 
 /// What the system hands over as addresses (macOS): our own, which any program may open and which therefore can do no more than
-/// open an app on the phone, and files dropped on the icon or opened with OpenDeX.
+/// open an app on the phone or show the list of them, and files dropped on the icon or opened with OpenDeX.
 #[cfg(any(target_os = "macos", test))]
 pub fn from_urls(urls: &[tauri::Url]) -> Vec<Launch> {
     let mut out = Vec::new();
@@ -95,6 +95,8 @@ pub fn from_urls(urls: &[tauri::Url]) -> Vec<Launch> {
     for url in urls {
         if url.scheme() == "file" {
             paths.extend(url.to_file_path().ok().filter(|p| p.exists()).map(|p| p.to_string_lossy().into_owned()));
+        } else if url.scheme() == "opendex" && url.host_str() == Some("launcher") {
+            out.push(Launch::Launcher);
         } else if url.scheme() == "opendex" && url.host_str() == Some("open-app") {
             let package = url.path().trim_start_matches('/').to_string();
             let name = url.query_pairs().find(|(k, _)| k == "name").map(|(_, v)| v.chars().filter(|c| !c.is_control()).take(80).collect());
@@ -116,9 +118,12 @@ pub fn receive_urls(app: &AppHandle, urls: &[tauri::Url]) {
     if launches.is_empty() {
         return;
     }
+    let shows = launches.contains(&Launch::Launcher);
     app.state::<LaunchQueue>().0.lock().unwrap().extend(launches);
     if crate::standby::active() {
         crate::standby::wake(app, Vec::new());
+    } else if shows {
+        crate::desktop::show(app, None);
     }
     let _ = app.emit_to("main", LAUNCH_EVENT, ());
 }
@@ -225,6 +230,7 @@ mod tests {
             from_urls(&[url(&app_url("com.x_y", "Ç & \"b\""))]),
             [Launch::OpenApp { package: "com.x_y".into(), name: "Ç & \"b\"".into() }]
         );
+        assert_eq!(from_urls(&[url("opendex://launcher")]), [Launch::Launcher]);
         assert!(from_urls(&[url("opendex://open-app/x;rm"), url("opendex://quit/com.x"), url("https://open-app/com.x")]).is_empty());
     }
 

@@ -3346,6 +3346,9 @@
   "start.watch_note": "Телефон, що підключається лише через порт 5555, не оголошує себе в мережі. OpenDeX шукає його один раз під час увімкнення комп’ютера, виходу зі сну та зміни мережі. Якщо порт закрито, потрібен кабель. Створіть пару для налагодження через Wi-Fi на телефоні, щоб його завжди можна було знайти.",
   "start.open": "Відкривати й робочий стіл",
   "start.open_hint": "Якщо вимкнено, OpenDeX підключається як значок, а робочий стіл ви відкриваєте самі.",
+  "start.autostart@other": "Be ready when you sign in",
+  "start.watch_hint@other": "While OpenDeX is closed it starts when you open the OpenDeX app on the phone.",
+  "start.watch_note@other": "The phone has to be paired through the app, and both have to be in the same network or on a cable.",
   "notify_apps.which": "Які застосунки?",
   "notify_apps.level_title": "Які сповіщення показувати",
   "notify_apps.level_desc": "Для всіх застосунків, не налаштованих нижче.",
@@ -3399,5 +3402,6 @@
   "companion.qr_known": "Цей телефон уже додано. Підключити його знову?",
   "companion.qr_type": "Введіть 4-значне число з екрана телефона.",
   "companion.qr_number": "Число на телефоні",
-  "companion.qr_wrong": "Неправильне число. Лишилося спроб: {{tries}}"
+  "companion.qr_wrong": "Неправильне число. Лишилося спроб: {{tries}}",
+  "companion.autostart@other": "Remote control ready when you sign in"
 }

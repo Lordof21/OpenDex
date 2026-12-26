@@ -2,6 +2,9 @@
 // device comes or goes, when a phone with wireless debugging announces itself on the network, when this computer's addresses change and
 // when it wakes. After the last two, one look is taken. The remote control process says when the phone's app has come to this PC. A phone that is reached over port 5555 only announces nothing: for it that one
 // look at its last address is all there is, and the settings say so.
+//
+// macOS and Linux have only the last of these signs: the remote control process says over the shell's own socket (shell_link.rs) that the
+// phone's app has come, and leaves the same in a file for a shell that starts later (backend/opendex_remote/posix.py).
 
 use std::time::{Duration, Instant};
 
@@ -62,11 +65,13 @@ impl Way {
     }
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
 /// `\\?\USB#VID_18D1&PID_4EE7#<serial>#{…}`: the device itself, whose parts have other names.
 fn is_usb_path_of(path: &str, serial: &str) -> bool {
     !serial.is_empty() && path.split('#').nth(2).is_some_and(|part| part.eq_ignore_ascii_case(serial))
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
 /// `adb-<serial>-<random>._adb-tls-connect._tcp.local`
 fn is_advert_of(name: &str, serial: &str) -> bool {
     let start = format!("adb-{serial}-");
@@ -83,12 +88,86 @@ pub fn last_phone(app: &tauri::AppHandle) -> Option<Phone> {
 pub use win::{begin, end, shown};
 
 #[cfg(not(windows))]
-pub fn begin(_app: &tauri::AppHandle, _by_user: bool) {}
+pub use posix::{begin, end, hear, shown};
+
+/// ~/.opendex/run/phones.json: whose app is here, by ANDROID_ID.
+#[cfg(any(not(windows), test))]
+fn is_noted(phones: &[u8], android_id: &str) -> bool {
+    serde_json::from_slice::<serde_json::Value>(phones).is_ok_and(|phones| phones[android_id].as_bool() == Some(true))
+}
+
 #[cfg(not(windows))]
-pub fn end() {}
-#[cfg(not(windows))]
-pub fn shown() -> Option<Shown> {
-    None
+mod posix {
+    use std::sync::Mutex;
+    use std::time::Instant;
+
+    use tauri::{AppHandle, Emitter, Manager};
+
+    use super::{is_noted, last_phone, Phone, Shown, Way};
+
+    const CHANGED: &str = "opendex://standby-phone";
+
+    struct Watch {
+        app: AppHandle,
+        phone: Phone,
+        by_app: Way,
+    }
+
+    static WATCH: Mutex<Option<Watch>> = Mutex::new(None);
+
+    impl Watch {
+        fn shown(&self) -> Shown {
+            Shown { name: self.phone.name.clone(), usb: false, wifi: self.by_app.here }
+        }
+    }
+
+    pub fn shown() -> Option<Shown> {
+        WATCH.lock().unwrap().as_ref().map(Watch::shown)
+    }
+
+    /// `by_user`: OpenDeX was closed while the phone may well be there. Then only one that comes anew counts.
+    pub fn begin(app: &AppHandle, by_user: bool) {
+        if !crate::start::load(app).watch {
+            return;
+        }
+        let Some(phone) = last_phone(app).filter(|phone| phone.app && !phone.android_id.is_empty()) else { return };
+        let file = app.path().home_dir().ok().map(|home| home.join(".opendex").join("run").join("phones.json"));
+        let is_here = file.and_then(|file| std::fs::read(file).ok()).is_some_and(|phones| is_noted(&phones, &phone.android_id));
+        let mut watch = Watch { app: app.clone(), phone, by_app: Way::default() };
+        if by_user {
+            watch.by_app.note(is_here);
+        }
+        let android_id = watch.phone.android_id.clone();
+        *WATCH.lock().unwrap() = Some(watch);
+        if is_here && !by_user {
+            hear(&android_id, true);
+        }
+    }
+
+    pub fn end() {
+        *WATCH.lock().unwrap() = None;
+    }
+
+    /// The phone's app is connected to the remote control process, or has gone.
+    pub fn hear(android_id: &str, here: bool) {
+        let mut waiting = WATCH.lock().unwrap();
+        let Some(watch) = waiting.as_mut().filter(|watch| watch.phone.android_id == android_id) else { return };
+        let arrived = here && watch.by_app.came(Instant::now());
+        if !here {
+            watch.by_app.left(Instant::now());
+        }
+        let (app, now) = (watch.app.clone(), watch.shown());
+        if arrived {
+            *waiting = None;
+        }
+        drop(waiting); // waking up ends the watch, too
+        if arrived {
+            log::info!("[arrival] the last phone is here");
+            crate::standby::wake_for_phone(&app);
+        } else {
+            let _ = app.emit_to(crate::standby::PANEL, CHANGED, now);
+        }
+    }
 }
 
 #[cfg(windows)]
@@ -551,6 +630,13 @@ mod tests {
         assert!(is_advert_of("adb-ABC123-xYz9._adb-tls-connect._tcp.local", "abc123"));
         assert!(!is_advert_of("adb-ABC1234-xYz9._adb-tls-connect._tcp.local", "ABC123"));
         assert!(!is_advert_of("adb--x", ""));
+    }
+
+    #[test]
+    fn the_note_says_whose_app_is_here() {
+        let phones = br#"{"a1": true, "b2": false}"#;
+        assert!(is_noted(phones, "a1"));
+        assert!(!is_noted(phones, "b2") && !is_noted(phones, "c3") && !is_noted(b"", "a1"));
     }
 
     #[test]

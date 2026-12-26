@@ -3346,6 +3346,9 @@
   "start.watch_note": "Ein Smartphone, das sich nur über Port 5555 verbindet, meldet sich nicht im Netzwerk. OpenDeX sucht einmal danach, wenn der Computer startet, aufwacht oder das Netzwerk wechselt. Ist der Port zu, braucht es ein Kabel. Kopple „Debugging über WLAN“ am Smartphone, damit es immer gefunden wird.",
   "start.open": "Auch den Desktop öffnen",
   "start.open_hint": "Wenn aus, verbindet sich OpenDeX als Symbol und du öffnest den Desktop selbst.",
+  "start.autostart@other": "Be ready when you sign in",
+  "start.watch_hint@other": "While OpenDeX is closed it starts when you open the OpenDeX app on the phone.",
+  "start.watch_note@other": "The phone has to be paired through the app, and both have to be in the same network or on a cable.",
   "notify_apps.which": "Welche Apps?",
   "notify_apps.level_title": "Welche Benachrichtigungen erscheinen",
   "notify_apps.level_desc": "Für jede App, die du unten nicht eigens einstellst.",
@@ -3399,5 +3402,6 @@
   "companion.qr_known": "Dieses Smartphone ist schon hinzugefügt. Möchtest du es neu verbinden?",
   "companion.qr_type": "Gib die 4-stellige Zahl ein, die das Smartphone zeigt.",
   "companion.qr_number": "Zahl auf dem Smartphone",
-  "companion.qr_wrong": "Falsche Zahl. Verbleibende Versuche: {{tries}}"
+  "companion.qr_wrong": "Falsche Zahl. Verbleibende Versuche: {{tries}}",
+  "companion.autostart@other": "Remote control ready when you sign in"
 }

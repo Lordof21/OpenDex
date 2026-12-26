@@ -3346,6 +3346,9 @@
   "start.watch_note": "Ponsel yang hanya tersambung lewat port 5555 tidak mengumumkan diri di jaringan. OpenDeX mencarinya sekali saat komputer menyala, bangun, atau berganti jaringan. Jika port tertutup, perlu kabel. Sandingkan debugging nirkabel di ponsel agar selalu ditemukan.",
   "start.open": "Buka desktop juga",
   "start.open_hint": "Jika nonaktif, OpenDeX tersambung sebagai ikon dan Anda membuka desktop sendiri.",
+  "start.autostart@other": "Be ready when you sign in",
+  "start.watch_hint@other": "While OpenDeX is closed it starts when you open the OpenDeX app on the phone.",
+  "start.watch_note@other": "The phone has to be paired through the app, and both have to be in the same network or on a cable.",
   "notify_apps.which": "Aplikasi mana?",
   "notify_apps.level_title": "Notifikasi mana yang muncul",
   "notify_apps.level_desc": "Untuk semua aplikasi yang tidak Anda atur di bawah.",
@@ -3399,5 +3402,6 @@
   "companion.qr_known": "Ponsel ini sudah ditambahkan. Sambungkan lagi?",
   "companion.qr_type": "Ketik angka 4 digit yang tampil di ponsel.",
   "companion.qr_number": "Angka di ponsel",
-  "companion.qr_wrong": "Angka salah. Sisa percobaan: {{tries}}"
+  "companion.qr_wrong": "Angka salah. Sisa percobaan: {{tries}}",
+  "companion.autostart@other": "Remote control ready when you sign in"
 }

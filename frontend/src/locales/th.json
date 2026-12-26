@@ -3346,6 +3346,9 @@
   "start.watch_note": "โทรศัพท์ที่เชื่อมต่อผ่านพอร์ต 5555 อย่างเดียวจะไม่ประกาศตัวในเครือข่าย OpenDeX จะหาหนึ่งครั้งเมื่อคอมพิวเตอร์เปิด ตื่น หรือเปลี่ยนเครือข่าย หากพอร์ตปิดต้องใช้สาย จับคู่การแก้ไขข้อบกพร่องผ่าน Wi-Fi บนโทรศัพท์เพื่อให้พบทุกครั้ง",
   "start.open": "เปิดเดสก์ท็อปด้วย",
   "start.open_hint": "เมื่อปิด OpenDeX จะเชื่อมต่อเป็นไอคอนและคุณเปิดเดสก์ท็อปเอง",
+  "start.autostart@other": "Be ready when you sign in",
+  "start.watch_hint@other": "While OpenDeX is closed it starts when you open the OpenDeX app on the phone.",
+  "start.watch_note@other": "The phone has to be paired through the app, and both have to be in the same network or on a cable.",
   "notify_apps.which": "แอปไหน",
   "notify_apps.level_title": "การแจ้งเตือนใดจะแสดง",
   "notify_apps.level_desc": "สำหรับทุกแอปที่คุณไม่ได้ตั้งไว้ด้านล่าง",
@@ -3399,5 +3402,6 @@
   "companion.qr_known": "เพิ่มโทรศัพท์นี้ไว้แล้ว ต้องการเชื่อมต่อใหม่ไหม",
   "companion.qr_type": "พิมพ์ตัวเลข 4 หลักที่แสดงบนโทรศัพท์",
   "companion.qr_number": "ตัวเลขบนโทรศัพท์",
-  "companion.qr_wrong": "ตัวเลขไม่ถูกต้อง เหลืออีก {{tries}} ครั้ง"
+  "companion.qr_wrong": "ตัวเลขไม่ถูกต้อง เหลืออีก {{tries}} ครั้ง",
+  "companion.autostart@other": "Remote control ready when you sign in"
 }

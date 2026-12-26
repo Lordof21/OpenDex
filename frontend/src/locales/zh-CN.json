@@ -3346,6 +3346,9 @@
   "start.watch_note": "只通过 5555 端口连接的手机不会在网络上广播自己。OpenDeX 会在电脑启动、唤醒或更换网络时查找一次。如果端口已关闭，则需要数据线。在手机上配对无线调试，就能每次都找到。",
   "start.open": "同时打开桌面",
   "start.open_hint": "关闭时，OpenDeX 以图标形式连接，由你自己打开桌面。",
+  "start.autostart@other": "Be ready when you sign in",
+  "start.watch_hint@other": "While OpenDeX is closed it starts when you open the OpenDeX app on the phone.",
+  "start.watch_note@other": "The phone has to be paired through the app, and both have to be in the same network or on a cable.",
   "notify_apps.which": "哪些应用？",
   "notify_apps.level_title": "显示哪些通知",
   "notify_apps.level_desc": "适用于下面没有单独设置的所有应用。",
@@ -3399,5 +3402,6 @@
   "companion.qr_known": "这部手机已添加。要重新连接吗？",
   "companion.qr_type": "输入手机上显示的 4 位数字。",
   "companion.qr_number": "手机上的数字",
-  "companion.qr_wrong": "数字错误。剩余次数：{{tries}}"
+  "companion.qr_wrong": "数字错误。剩余次数：{{tries}}",
+  "companion.autostart@other": "Remote control ready when you sign in"
 }

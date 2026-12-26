@@ -3346,6 +3346,9 @@
   "start.watch_note": "ポート5555だけで接続するスマートフォンは、ネットワークで自分を知らせません。OpenDeXはパソコンの起動時、復帰時、ネットワーク変更時に一度だけ探します。ポートが閉じている場合はケーブルが必要です。毎回見つけるには、スマートフォンでワイヤレス デバッグをペアリングしてください。",
   "start.open": "デスクトップも開く",
   "start.open_hint": "オフの場合、OpenDeXはアイコンとして接続し、デスクトップは自分で開きます。",
+  "start.autostart@other": "Be ready when you sign in",
+  "start.watch_hint@other": "While OpenDeX is closed it starts when you open the OpenDeX app on the phone.",
+  "start.watch_note@other": "The phone has to be paired through the app, and both have to be in the same network or on a cable.",
   "notify_apps.which": "どのアプリ？",
   "notify_apps.level_title": "表示する通知",
   "notify_apps.level_desc": "下で個別に設定していないすべてのアプリに適用されます。",
@@ -3399,5 +3402,6 @@
   "companion.qr_known": "このスマートフォンはすでに追加されています。もう一度接続しますか？",
   "companion.qr_type": "スマートフォンに表示された4桁の数字を入力してください。",
   "companion.qr_number": "スマートフォンの数字",
-  "companion.qr_wrong": "数字が違います。残り {{tries}} 回"
+  "companion.qr_wrong": "数字が違います。残り {{tries}} 回",
+  "companion.autostart@other": "Remote control ready when you sign in"
 }

@@ -3346,6 +3346,9 @@
   "start.watch_note": "सिर्फ़ पोर्ट 5555 से जुड़ने वाला फ़ोन नेटवर्क पर अपनी मौजूदगी नहीं बताता। कंप्यूटर शुरू होने, जागने या नेटवर्क बदलने पर OpenDeX उसे एक बार खोजता है। पोर्ट बंद हो तो केबल चाहिए। हर बार मिलने के लिए फ़ोन पर वायरलेस डीबगिंग पेयर करें।",
   "start.open": "डेस्कटॉप भी खोलें",
   "start.open_hint": "बंद होने पर OpenDeX आइकन के रूप में कनेक्ट होता है और डेस्कटॉप आप खुद खोलते हैं।",
+  "start.autostart@other": "Be ready when you sign in",
+  "start.watch_hint@other": "While OpenDeX is closed it starts when you open the OpenDeX app on the phone.",
+  "start.watch_note@other": "The phone has to be paired through the app, and both have to be in the same network or on a cable.",
   "notify_apps.which": "कौन से ऐप्स?",
   "notify_apps.level_title": "कौन सी सूचनाएँ दिखें",
   "notify_apps.level_desc": "उन सभी ऐप्स के लिए जिन्हें आपने नीचे अलग से सेट नहीं किया।",
@@ -3399,5 +3402,6 @@
   "companion.qr_known": "यह फ़ोन पहले से जुड़ा है। इसे फिर से कनेक्ट करना है?",
   "companion.qr_type": "फ़ोन पर दिख रही 4 अंकों की संख्या लिखें।",
   "companion.qr_number": "फ़ोन पर दिखी संख्या",
-  "companion.qr_wrong": "गलत संख्या। बचे हुए मौके: {{tries}}"
+  "companion.qr_wrong": "गलत संख्या। बचे हुए मौके: {{tries}}",
+  "companion.autostart@other": "Remote control ready when you sign in"
 }

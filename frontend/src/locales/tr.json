@@ -3346,6 +3346,9 @@
   "start.watch_note": "Yalnız 5555 portuyla bağlanan telefon ağa geldiğini duyurmaz. Ona bilgisayar açılınca, uykudan uyanınca ve ağ değişince bir kez bakılır. Port kapalıysa kablo gerekir. Her seferinde bulunması için telefonda Kablosuz hata ayıklamayı eşle.",
   "start.open": "Bağlanınca masaüstünü de aç",
   "start.open_hint": "Kapalıyken OpenDeX simge olarak bağlanır, masaüstünü sen açarsın.",
+  "start.autostart@other": "Oturum açılınca hazır beklesin",
+  "start.watch_hint@other": "OpenDeX kapalıyken telefonda OpenDeX uygulamasını açınca başlar.",
+  "start.watch_note@other": "Bunun için telefonun uygulamayla eşli olması ve ikisinin aynı ağda ya da kabloda olması gerekir.",
   "notify_apps.which": "Hangi uygulamalar?",
   "notify_apps.level_title": "Hangi bildirimler çıksın",
   "notify_apps.level_desc": "Aşağıda ayrıca seçmediğin bütün uygulamalar için.",
@@ -3399,5 +3402,6 @@
   "companion.qr_known": "Bu telefon zaten ekli. Yeniden bağlamak ister misin?",
   "companion.qr_type": "Telefonda görünen 4 haneli sayıyı yaz.",
   "companion.qr_number": "Telefondaki sayı",
-  "companion.qr_wrong": "Sayı yanlış. Kalan deneme: {{tries}}"
+  "companion.qr_wrong": "Sayı yanlış. Kalan deneme: {{tries}}",
+  "companion.autostart@other": "Oturum açılınca kumanda hazır olsun"
 }

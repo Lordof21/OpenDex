@@ -19,6 +19,9 @@ mod open_place;
 #[cfg(not(windows))]
 mod hotkeys;
 mod launch;
+#[cfg(any(not(windows), test))]
+#[cfg_attr(windows, allow(dead_code))]
+mod login_item;
 mod pip_edges;
 mod pip_ghost;
 mod platform;
@@ -43,6 +46,10 @@ mod window_icon;
 use tauri::Manager;
 
 fn main() {
+    #[cfg(target_os = "linux")]
+    if std::env::args().nth(1).as_deref() == Some(remote::REMOTE_FLAG) {
+        return remote::become_remote();
+    }
     app_links::claim_shell_identity(); // before the first window exists
     #[cfg(target_os = "linux")]
     platform::prefer_x11();
@@ -61,7 +68,7 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             let args = args.get(1..).unwrap_or_default();
             if start::is_quiet(args) {
-                return; // the start with Windows, and OpenDeX is already there
+                return; // the start with the system, and OpenDeX is already there
             }
             if standby::active() {
                 standby::wake(app, args.to_vec());
@@ -169,11 +176,8 @@ fn main() {
             app_links::remove_send_to(app.handle()); // a "Send to" entry left by a run that was killed
             app_links::refresh_shortcuts(app.handle());
             win_toasts::init(app.handle());
-            #[cfg(windows)]
-            {
-                start::init(app.handle());
-                remote::init(app.handle());
-            }
+            start::init(app.handle());
+            remote::init(app.handle());
             if start::starts_quietly(&args) {
                 standby::begin(app.handle());
                 return Ok(());
