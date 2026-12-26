@@ -30,7 +30,7 @@
     <string name="opendex_disconnecting">연결을 끊는 중…</string>
     <string name="opendex_line">암호화된 회선</string>
     <string name="opendex_line_on">PC로 가는 암호화된 회선이 켜져 있습니다</string>
-    <string name="opendex_line_waits">Waiting for your PC to call</string>
+    <string name="opendex_line_waits">PC의 호출을 기다리는 중</string>
     <plurals name="opendex_count">
         <item quantity="other">파일 %1$d개</item>
     </plurals>

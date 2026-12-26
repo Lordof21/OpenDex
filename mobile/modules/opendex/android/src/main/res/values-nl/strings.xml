@@ -30,7 +30,7 @@
     <string name="opendex_disconnecting">Verbinding verbreken…</string>
     <string name="opendex_line">Versleutelde lijn</string>
     <string name="opendex_line_on">De versleutelde lijn naar je pc is actief</string>
-    <string name="opendex_line_waits">Waiting for your PC to call</string>
+    <string name="opendex_line_waits">Wacht tot je pc roept</string>
     <plurals name="opendex_count">
         <item quantity="one">%1$d bestand</item>
         <item quantity="other">%1$d bestanden</item>

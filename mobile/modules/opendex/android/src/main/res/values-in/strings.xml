@@ -30,7 +30,7 @@
     <string name="opendex_disconnecting">Memutuskan…</string>
     <string name="opendex_line">Jalur terenkripsi</string>
     <string name="opendex_line_on">Jalur terenkripsi ke PC Anda aktif</string>
-    <string name="opendex_line_waits">Waiting for your PC to call</string>
+    <string name="opendex_line_waits">Menunggu panggilan PC Anda</string>
     <plurals name="opendex_count">
         <item quantity="other">%1$d file</item>
     </plurals>

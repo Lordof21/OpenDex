@@ -30,7 +30,7 @@
     <string name="opendex_disconnecting">Disconnessione…</string>
     <string name="opendex_line">Linea cifrata</string>
     <string name="opendex_line_on">La linea cifrata verso il tuo PC è attiva</string>
-    <string name="opendex_line_waits">Waiting for your PC to call</string>
+    <string name="opendex_line_waits">In attesa della chiamata del tuo PC</string>
     <plurals name="opendex_count">
         <item quantity="one">%1$d file</item>
         <item quantity="other">%1$d file</item>

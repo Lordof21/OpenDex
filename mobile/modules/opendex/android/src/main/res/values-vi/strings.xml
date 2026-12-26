@@ -30,7 +30,7 @@
     <string name="opendex_disconnecting">Đang ngắt kết nối…</string>
     <string name="opendex_line">Đường truyền mã hóa</string>
     <string name="opendex_line_on">Đường truyền mã hóa tới PC đang bật</string>
-    <string name="opendex_line_waits">Waiting for your PC to call</string>
+    <string name="opendex_line_waits">Đang chờ PC của bạn gọi</string>
     <plurals name="opendex_count">
         <item quantity="other">%1$d tệp</item>
     </plurals>
