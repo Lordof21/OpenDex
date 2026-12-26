@@ -315,5 +315,8 @@
   "reason.pc_locked_detail_other": "Entsperre ihn am PC. Auf dem Sperrbildschirm funktioniert die Fernbedienung nicht.",
   "reason.firewall_detail_other": "Erlaube in der Firewall des PCs eingehende Verbindungen für OpenDeX Remote.",
   "pc.screen_only": "Dieser PC zeigt keine einzelnen Fenster. Du kannst den ganzen Bildschirm öffnen.",
-  "pc.needs_screen": "Um das Bild zu sehen, aktiviere OpenDeX Remote auf dem Mac unter Systemeinstellungen > Datenschutz & Sicherheit > Bildschirmaufnahme."
+  "pc.needs_screen": "Um das Bild zu sehen, aktiviere OpenDeX Remote auf dem Mac unter Systemeinstellungen > Datenschutz & Sicherheit > Bildschirmaufnahme.",
+  "welcome.confirm": "Mit einem Computer verbinden?",
+  "welcome.confirm_how": "Ein Link fragt danach. Fahre nur fort, wenn du gerade den Code auf dem Bildschirm deines eigenen Computers gescannt hast.",
+  "action.disconnect": "Trennen"
 }

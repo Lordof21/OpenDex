@@ -140,6 +140,8 @@ export function usePc(id: string): void {
   count('connect_by_hand');
   NativeOpenDex.usePc(id);
 }
+/** Ends the connection, and with it the phone's windows on the PC, until the user connects again. */
+export const disconnect = (): void => NativeOpenDex.disconnect();
 /** Resolves when the packets are out; whether the PC wakes up shows by itself. */
 export const wake = (): Promise<void> => NativeOpenDex.wake();
 export const forgetPc = (id: string): Promise<void> => NativeOpenDex.forgetPc(id);

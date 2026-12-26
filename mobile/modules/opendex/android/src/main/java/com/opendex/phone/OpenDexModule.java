@@ -34,6 +34,7 @@ import com.opendex.phone.screen.VideoDecoder;
 import com.opendex.phone.spec.NativeOpenDexSpec;
 import com.opendex.phone.system.DisplayFit;
 import com.opendex.phone.system.HomeShortcut;
+import com.opendex.phone.system.LiveNotice;
 import com.opendex.phone.system.PadTileService;
 import com.opendex.phone.system.WindowModes;
 import com.opendex.phone.system.WindowTap;
@@ -169,6 +170,8 @@ final class OpenDexModule extends NativeOpenDexSpec implements LifecycleEventLis
     @Override
     public void disconnect() {
         link.disconnect();
+        LiveNotice.disconnect(getReactApplicationContext());
+        TunnelService.endSoon();
     }
 
     @Override

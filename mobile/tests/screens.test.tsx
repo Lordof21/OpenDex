@@ -71,6 +71,7 @@ const mockNative = {
   setMode: jest.fn(),
   setVolumeTarget: jest.fn(),
   usePc: jest.fn(),
+  disconnect: jest.fn(),
   openSettings: jest.fn(),
   setLanguage: jest.fn(),
   leavePairing: jest.fn(),
@@ -85,6 +86,7 @@ jest.mock('../src/native/NativeOpenDex', () => ({
   default: {
     send: (type: string, json: string) => mockNative.send(type, JSON.parse(json)),
     usePc: (id: string) => mockNative.usePc(id),
+    disconnect: () => mockNative.disconnect(),
     openSettings: (page: string) => mockNative.openSettings(page),
     leavePairing: () => mockNative.leavePairing(),
     setLanguage: (tag: string) => mockNative.setLanguage(tag),
@@ -130,7 +132,7 @@ import { itemAt } from '../src/components/TabPeek';
 import { applyCaret, applyPower, useLink } from '../src/state/link';
 import { applyKey, applySources, closeQuick, openQuick, setQuick, showList, useMedia } from '../src/state/media';
 import { useChosen } from '../src/state/language';
-import { applyDigits, onPairUrl, stopPairing } from '../src/state/pairing';
+import { applyDigits, onPairUrl, pairWith, stopPairing } from '../src/state/pairing';
 import { useFiles, type Sent } from '../src/state/files';
 import { usePcStore } from '../src/state/pc';
 import { setSetting, START, useSettings } from '../src/state/settings';
@@ -308,6 +310,16 @@ test('another PC is chosen with a touch, and forgotten only after a question', a
   expect(mockNative.forgetPc).toHaveBeenCalledWith(OTHER.id);
 });
 
+test('the sheet ends the connection, and only one that is there', async () => {
+  await connect({});
+  await fireEvent.press(screen.getByText('Desk'));
+  await press('Bağlantıyı kes');
+  expect(mockNative.disconnect).toHaveBeenCalledTimes(1);
+  await connect({ link: 'IDLE' }, null);
+  expect(screen.queryByRole('button', { name: 'Bağlantıyı kes' })).toBeNull();
+  expect(screen.getAllByRole('button', { name: 'Bağlan' }).length).toBeGreaterThan(0);
+});
+
 // --- adding a PC ---
 
 const LINK = 'opendex://pair?d=abcdefghijklmnop';
@@ -376,10 +388,23 @@ test('an Android without a language for each app leaves it to us', async () => {
   expect(screen.getByText("Telefonunu PC'ne bağla")).toBeTruthy();
 });
 
+test('a link from outside the app pairs with nobody until the user agrees', async () => {
+  await act(async () => void onPairUrl(LINK));
+  expect(screen.getByText('Bilgisayara bağlansın mı?')).toBeTruthy();
+  expect(mockNative.pairFromLink).not.toHaveBeenCalled();
+  await press('Vazgeç');
+  expect(screen.getByTestId('pad')).toBeTruthy();
+  expect(mockNative.pairFromLink).not.toHaveBeenCalled();
+  await act(async () => void onPairUrl(`${LINK}r`));
+  await press('Bağlan');
+  expect(mockNative.pairFromLink).toHaveBeenCalledWith(`${LINK}r`);
+  await act(() => stopPairing());
+});
+
 test('the digits are shown until the PC has agreed', async () => {
   let agree = () => undefined as void;
   mockNative.pairFromLink.mockImplementationOnce(() => new Promise((resolve) => { agree = resolve; }));
-  await act(async () => void onPairUrl(LINK));
+  await act(async () => void pairWith(LINK));
   expect(screen.getByText('PC\'ye ulaşılıyor')).toBeTruthy();
   await act(() => applyDigits('0482'));
   expect(screen.getByLabelText('0 4 8 2')).toBeTruthy();
@@ -389,10 +414,12 @@ test('the digits are shown until the PC has agreed', async () => {
 
 test('a used link is not taken again, a new one ends the old one', async () => {
   await act(async () => void onPairUrl(LINK));
+  await press('Bağlan');
   await act(async () => void onPairUrl(LINK));
   expect(mockNative.pairFromLink).toHaveBeenCalledTimes(1);
   mockNative.pairFromLink.mockRejectedValueOnce(Object.assign(new Error('no'), { code: 'pair_closed' }));
   await act(async () => void onPairUrl(`${LINK}q`));
+  await press('Bağlan');
   expect(screen.getByText('Eşleme süresi doldu')).toBeTruthy();
   await press('Yeniden okut');
   expect(screen.getByTestId('camera')).toBeTruthy();
@@ -402,7 +429,7 @@ test('a used link is not taken again, a new one ends the old one', async () => {
 });
 
 test('leaving tells the native side', async () => {
-  await act(async () => void onPairUrl(LINK));
+  await act(async () => void pairWith(LINK));
   await press('Vazgeç');
   expect(mockNative.leavePairing).toHaveBeenCalled();
   await act(() => stopPairing());
@@ -446,6 +473,15 @@ test('a click into a text box brings the keyboard, one beside it does not take i
   await caret(false);
   expect(field().props.active).toBe(true);
   expect(screen.getByText('Ctrl')).toBeTruthy();
+});
+
+test('a text box of an earlier click does not bring the keyboard to a screen that opens later', async () => {
+  await connect({});
+  await act(() => { useLink.setState({ caret: { editable: true, password: false } }); });
+  await act(() => mockNative.keyboardHides());
+  await act(() => jest.advanceTimersByTime(20_000));
+  await screen.rerender(<App key="again" />);
+  expect(field().props.active).toBe(false);
 });
 
 test('whoever closes the keyboard is left alone for a while', async () => {

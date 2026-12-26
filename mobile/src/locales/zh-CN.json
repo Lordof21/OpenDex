@@ -315,5 +315,8 @@
   "reason.pc_locked_detail_other": "请在电脑上解锁。远程控制在锁屏界面无法使用。",
   "reason.firewall_detail_other": "请在电脑的防火墙中允许 OpenDeX Remote 的传入连接。",
   "pc.screen_only": "这台电脑无法单独显示窗口。你可以打开整个屏幕。",
-  "pc.needs_screen": "要查看画面，请在 Mac 的“系统设置 > 隐私与安全性 > 屏幕录制”中打开 OpenDeX Remote。"
+  "pc.needs_screen": "要查看画面，请在 Mac 的“系统设置 > 隐私与安全性 > 屏幕录制”中打开 OpenDeX Remote。",
+  "welcome.confirm": "连接到电脑？",
+  "welcome.confirm_how": "有链接请求连接。只有在你刚刚扫描了自己电脑屏幕上的二维码时才继续。",
+  "action.disconnect": "断开连接"
 }

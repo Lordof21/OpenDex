@@ -8,7 +8,7 @@ import Sliders from 'lucide-react-native/icons/sliders-horizontal';
 import Wifi from 'lucide-react-native/icons/wifi';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { forgetPc, request, usePc } from '../bridge';
+import { disconnect, forgetPc, request, usePc } from '../bridge';
 import { useAction } from '../components/actions';
 import { t, type Key } from '../i18n';
 import { reasonText } from '../lib/statusModel';
@@ -79,10 +79,12 @@ function Now({ onPair }: { onPair: () => void }) {
   const { detail, action, hasUpdate } = status;
   const words = said ?? detail;
   const canAct = action !== null && action.name !== 'explain';
+  const isConnected = useLink((link) => link.link === 'CONNECTED');
   return (
     <>
       {words && <Txt tone="muted" accessibilityLiveRegion="polite" style={styles.detail}>{words}</Txt>}
       {canAct && <Button kind="primary" label={action.label} busy={busy} onPress={() => run(action.name)} />}
+      {!canAct && isConnected && <Button label={t('action.disconnect')} onPress={disconnect} />}
       {hasUpdate && (
         <Group>
           <Row title={t('sheet.update_ready')}>
@@ -180,10 +182,13 @@ function Computer({ pc, isCurrent }: { pc: LinkInfo['pcs'][number]; isCurrent: b
     );
   }
   return (
-    <Row icon={Monitor} title={pc.name} under={problem ?? t('sheet.forget_ask', { name: pc.name })}>
-      <Button small kind="ghost" label={t('action.cancel')} onPress={() => setAsking(false)} />
-      <Button small kind="destructive" label={t('sheet.forget')} busy={busy} onPress={forget} />
-    </Row>
+    <>
+      <Row icon={Monitor} title={pc.name} under={problem ?? t('sheet.forget_ask', { name: pc.name })} />
+      <View style={styles.answers}>
+        <Button small kind="ghost" label={t('action.cancel')} onPress={() => setAsking(false)} />
+        <Button small kind="destructive" label={t('sheet.forget')} busy={busy} onPress={forget} />
+      </View>
+    </>
   );
 }
 
@@ -192,6 +197,7 @@ const styles = StyleSheet.create({
   pc: { width: 56, height: 56, borderRadius: size.card, alignItems: 'center', justifyContent: 'center' },
   dot: { position: 'absolute', right: -3, bottom: -3, width: 16, height: 16, borderRadius: 8, borderWidth: 3 },
   words: { flex: 1 },
+  answers: { flexDirection: 'row', justifyContent: 'flex-end', gap: size.space[1], paddingBottom: size.space[1] },
   way: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   detail: { paddingHorizontal: size.space[1] },
   tiles: { flexDirection: 'row', gap: size.space[1] },

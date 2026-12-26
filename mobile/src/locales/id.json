@@ -315,5 +315,8 @@
   "reason.pc_locked_detail_other": "Buka kuncinya di PC. Kontrol jarak jauh tidak berfungsi di layar kunci.",
   "reason.firewall_detail_other": "Izinkan koneksi masuk untuk OpenDeX Remote di firewall PC.",
   "pc.screen_only": "PC ini tidak menampilkan jendela satu per satu. Anda bisa membuka seluruh layar.",
-  "pc.needs_screen": "Untuk melihat gambar, aktifkan OpenDeX Remote di Mac pada Pengaturan Sistem > Privasi & Keamanan > Perekaman Layar."
+  "pc.needs_screen": "Untuk melihat gambar, aktifkan OpenDeX Remote di Mac pada Pengaturan Sistem > Privasi & Keamanan > Perekaman Layar.",
+  "welcome.confirm": "Hubungkan ke komputer?",
+  "welcome.confirm_how": "Sebuah tautan memintanya. Lanjutkan hanya jika Anda baru saja memindai kode di layar komputer Anda sendiri.",
+  "action.disconnect": "Putuskan"
 }

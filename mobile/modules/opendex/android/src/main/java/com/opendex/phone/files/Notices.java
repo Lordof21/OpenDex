@@ -5,12 +5,15 @@ import android.app.DownloadManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.app.LocaleManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.net.Uri;
 import android.os.Build;
+import android.os.LocaleList;
 import androidx.annotation.Nullable;
 import com.opendex.phone.lib.R;
 
@@ -54,6 +57,19 @@ public final class Notices {
             .build();
         context.getSystemService(NotificationManager.class).notify(uri.toString(), ARRIVED, notice);
         return true;
+    }
+
+    /**
+     * The same context, speaking the language that was chosen for this app. The one of a process that Android has started
+     * for a call from outside may still have the phone's.
+     */
+    public static Context spoken(Context context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return context;
+        LocaleList chosen = context.getSystemService(LocaleManager.class).getApplicationLocales();
+        if (chosen.isEmpty()) return context;
+        Configuration words = new Configuration();
+        words.setLocales(chosen);
+        return context.createConfigurationContext(words);
     }
 
     public static boolean isAllowed(Context context) {

@@ -315,5 +315,8 @@
   "reason.pc_locked_detail_other": "請在電腦上解鎖。遠端控制在鎖定畫面無法使用。",
   "reason.firewall_detail_other": "請在電腦的防火牆中允許 OpenDeX Remote 的傳入連線。",
   "pc.screen_only": "這台電腦無法單獨顯示視窗。你可以開啟整個螢幕。",
-  "pc.needs_screen": "要查看畫面，請在 Mac 的「系統設定 > 隱私權與安全性 > 螢幕錄製」中開啟 OpenDeX Remote。"
+  "pc.needs_screen": "要查看畫面，請在 Mac 的「系統設定 > 隱私權與安全性 > 螢幕錄製」中開啟 OpenDeX Remote。",
+  "welcome.confirm": "連線到電腦？",
+  "welcome.confirm_how": "有連結要求連線。只有在你剛剛掃描了自己電腦螢幕上的 QR 碼時才繼續。",
+  "action.disconnect": "中斷連線"
 }

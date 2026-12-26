@@ -16,6 +16,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import com.opendex.phone.files.Arrivals;
 import com.opendex.phone.files.FileSender;
+import com.opendex.phone.files.Notices;
 import com.opendex.phone.keys.OpenDexKeyboard;
 import com.opendex.phone.link.LinkCore;
 import com.opendex.phone.link.PairStore.Pair;
@@ -116,7 +117,7 @@ public final class ShellDoor extends ContentProvider {
 
     /** {@code name, uri, mime} of a file that OpenDeX has put on this phone. */
     private JSONObject arrived(JSONObject given) throws JSONException, Problem {
-        Arrivals.show(context(), given.getString("name"), given.getString("uri"), given.optString("mime"));
+        Arrivals.show(Notices.spoken(context()), given.getString("name"), given.getString("uri"), given.optString("mime"));
         return new JSONObject();
     }
 
@@ -126,7 +127,7 @@ public final class ShellDoor extends ContentProvider {
      */
     private JSONObject setting(JSONObject given) throws JSONException {
         WindowModes.allowOverLock(context(), given.getBoolean("lock_screen"));
-        if (given.has("session")) LiveNotice.tell(context(), given.getLong("session"), given.optString("pc"));
+        if (given.has("session")) LiveNotice.tell(Notices.spoken(context()), given.getLong("session"), given.optString("pc"));
         return new JSONObject();
     }
 

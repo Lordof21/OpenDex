@@ -249,6 +249,8 @@ public final class LinkCore implements PadInput.Out {
     /** Said by the service: from now on the PC may call, or the process may end at any time. */
     void setWaiting(boolean on) {
         link.post(() -> {
+            // A PC that has not heard yet that it was forgotten may have started the service once more, over the cable.
+            if (on && store.current() == null) TunnelService.stopWaiting(app);
             if (waits == on) return;
             waits = on;
             restOrHear();
@@ -306,6 +308,7 @@ public final class LinkCore implements PadInput.Out {
             } catch (IOException notStored) {
                 Log.w(TAG, "the chosen PC could not be stored");   // the last one stays
             }
+            parted = false;
             hangUp("user");
             on(Event.FOREGROUND, null);
         });

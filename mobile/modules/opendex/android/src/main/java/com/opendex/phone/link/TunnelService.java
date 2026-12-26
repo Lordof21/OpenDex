@@ -30,6 +30,7 @@ import org.json.JSONObject;
 public final class TunnelService extends Service {
     private static final String TAG = "OpenDeXTunnel";
     private static final int NOTICE = 4;
+    private static final long GOODBYE_MS = 6_000;
     private static final String WAITS = "waits";
 
     /** Android lets nobody start a service from the background, but this one may be there already. UI thread. */
@@ -65,6 +66,19 @@ public final class TunnelService extends Service {
             Tunnel ended = running.tunnel;
             ended.end();
             running.over(ended, true);
+        });
+    }
+
+    /** The user has disconnected. The PC hears of it through this very line and ends it; one that does not is not waited for. Any thread. */
+    public static void endSoon() {
+        ui.post(() -> {
+            Tunnel ending = running == null ? null : running.tunnel;
+            if (ending == null) return;
+            ui.postDelayed(() -> {
+                if (running == null || running.tunnel != ending) return;
+                ending.end();
+                running.over(ending, true);
+            }, GOODBYE_MS);
         });
     }
 

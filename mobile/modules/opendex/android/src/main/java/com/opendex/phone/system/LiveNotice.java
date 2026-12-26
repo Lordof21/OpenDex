@@ -21,6 +21,7 @@ public final class LiveNotice extends BroadcastReceiver {
     private static final String DISCONNECT = "opendex.disconnect";
     private static final String LIVE = "opendex.live";
     private static final String SWIPED = "opendex.swiped";
+    private static final String TOLD = "opendex.told";
     private static final int ID = 3;
     private static final long SILENCE_MS = 100_000;
     private static final long ENDING_MS = 10_000;
@@ -30,15 +31,32 @@ public final class LiveNotice extends BroadcastReceiver {
     /** {@code session}: when it began, in seconds; 0 when it has ended. Any thread. */
     public static void tell(Context context, long session, String pc) {
         NotificationManager notices = context.getSystemService(NotificationManager.class);
+        SharedPreferences stored = stored(context);
         if (session == 0) {
+            stored.edit().remove(TOLD).apply();
             notices.cancel(LIVE, ID);
             notices.cancel(DISCONNECT, ID);
             return;
         }
-        SharedPreferences stored = stored(context);
+        stored.edit().putLong(TOLD, System.currentTimeMillis()).apply();
         if (!Notices.isAllowed(context) || stored.getLong(SWIPED, 0) == session) return;
         stored.edit().putLong(LIVE, System.currentTimeMillis()).apply();
         notices.notify(LIVE, ID, live(context, session, pc));
+    }
+
+    /** The same as the notice's own button, for the one in the app. Nothing when OpenDeX is not connected. */
+    public static void disconnect(Context context) {
+        if (System.currentTimeMillis() - stored(context).getLong(TOLD, 0) < SILENCE_MS) sayDisconnect(context);
+    }
+
+    private static void sayDisconnect(Context context) {
+        NotificationManager notices = context.getSystemService(NotificationManager.class);
+        Context spoken = Notices.spoken(context);
+        notices.cancel(LIVE, ID);
+        notices.notify(DISCONNECT, ID, builder(spoken)
+            .setContentTitle(spoken.getString(R.string.opendex_disconnecting))
+            .setTimeoutAfter(ENDING_MS)
+            .build());
     }
 
     private static Notification live(Context context, long session, String pc) {
@@ -73,12 +91,7 @@ public final class LiveNotice extends BroadcastReceiver {
             boolean isSwiped = System.currentTimeMillis() - stored.getLong(LIVE, 0) < SILENCE_MS - 5_000;
             if (isSwiped) stored.edit().putLong(SWIPED, intent.getLongExtra("session", 0)).apply();
         } else if (DISCONNECT.equals(intent.getAction())) {
-            NotificationManager notices = context.getSystemService(NotificationManager.class);
-            notices.cancel(LIVE, ID);
-            notices.notify(DISCONNECT, ID, builder(context)
-                .setContentTitle(context.getString(R.string.opendex_disconnecting))
-                .setTimeoutAfter(ENDING_MS)
-                .build());
+            sayDisconnect(context);
         }
     }
 

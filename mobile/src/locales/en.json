@@ -315,5 +315,8 @@
   "reason.pc_locked_detail_other": "Unlock it on the PC. Remote control does not work on the lock screen.",
   "reason.firewall_detail_other": "Allow incoming connections for OpenDeX Remote in the PC's firewall.",
   "pc.screen_only": "This PC does not show single windows. You can open the whole screen.",
-  "pc.needs_screen": "To see the picture, turn on OpenDeX Remote on the Mac in System Settings > Privacy & Security > Screen Recording."
+  "pc.needs_screen": "To see the picture, turn on OpenDeX Remote on the Mac in System Settings > Privacy & Security > Screen Recording.",
+  "welcome.confirm": "Connect to a computer?",
+  "welcome.confirm_how": "A link is asking for this. Continue only if you have just scanned the code on your own computer's screen.",
+  "action.disconnect": "Disconnect"
 }

@@ -315,5 +315,8 @@
   "reason.pc_locked_detail_other": "Odblokuj go na komputerze. Zdalne sterowanie nie działa na ekranie blokady.",
   "reason.firewall_detail_other": "Zezwól na połączenia przychodzące dla OpenDeX Remote w zaporze komputera.",
   "pc.screen_only": "Ten komputer nie pokazuje pojedynczych okien. Możesz otworzyć cały ekran.",
-  "pc.needs_screen": "Aby zobaczyć obraz, włącz OpenDeX Remote na Macu w Ustawienia systemowe > Prywatność i ochrona > Nagrywanie ekranu."
+  "pc.needs_screen": "Aby zobaczyć obraz, włącz OpenDeX Remote na Macu w Ustawienia systemowe > Prywatność i ochrona > Nagrywanie ekranu.",
+  "welcome.confirm": "Połączyć z komputerem?",
+  "welcome.confirm_how": "Prosi o to link. Kontynuuj tylko wtedy, gdy przed chwilą zeskanowano kod z ekranu Twojego komputera.",
+  "action.disconnect": "Rozłącz"
 }

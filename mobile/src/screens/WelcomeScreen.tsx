@@ -7,7 +7,7 @@ import Phone from 'lucide-react-native/icons/smartphone';
 import Alert from 'lucide-react-native/icons/triangle-alert';
 import Wifi from 'lucide-react-native/icons/wifi';
 import { useEffect, useState, type ReactNode } from 'react';
-import { BackHandler, Image, ScrollView, StyleSheet, View } from 'react-native';
+import { BackHandler, Image, ScrollView, StatusBar, StyleSheet, useColorScheme, View } from 'react-native';
 import Animated, {
   Easing, FadeIn, useAnimatedStyle, useSharedValue, withRepeat, withTiming,
 } from 'react-native-reanimated';
@@ -16,7 +16,7 @@ import { HomeRow } from '../components/HomeRow';
 import { shownLanguage, t } from '../i18n';
 import { reasonDetail, reasonText } from '../lib/statusModel';
 import type { Reason } from '../protocol';
-import { onPairUrl, stopPairing, usePairing } from '../state/pairing';
+import { onPairUrl, pairWith, stopPairing, usePairing } from '../state/pairing';
 import { LanguageSheet, NAMES } from '../sheets/LanguageSheet';
 import { font, size, useTheme } from '../theme';
 import { Button, type Icon } from '../ui/Button';
@@ -29,6 +29,16 @@ import { ScanScreen } from './ScanScreen';
  * the thumb's reach. Then how the pairing goes. `onLeave` is missing while there is no PC to go back to.
  */
 export function WelcomeScreen({ onLeave }: { onLeave?: () => void }) {
+  const isDark = useColorScheme() === 'dark';
+  return (
+    <>
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
+      <Steps onLeave={onLeave} />
+    </>
+  );
+}
+
+function Steps({ onLeave }: { onLeave?: () => void }) {
   const now = usePairing((pairing) => pairing.now);
   const [isScanning, setScanning] = useState(false);
   const [way, setWay] = useState<Way>('air');
@@ -67,6 +77,17 @@ export function WelcomeScreen({ onLeave }: { onLeave?: () => void }) {
           </Page>
           <LanguageSheet open={isChoosing} onClose={() => setChoosing(false)} />
         </>
+      );
+    case 'confirm':
+      return (
+        <Page isCentred foot={<>
+          <Button kind="primary" label={t('action.connect')} onPress={() => void pairWith(now.url)} />
+          <Button kind="ghost" label={t('action.cancel')} onPress={stopPairing} />
+        </>}>
+          <Tile icon={Monitor} />
+          <Txt role="title" style={styles.middle}>{t('welcome.confirm')}</Txt>
+          <Txt tone="muted" style={styles.middle}>{t('welcome.confirm_how')}</Txt>
+        </Page>
       );
     case 'asking':
       return (

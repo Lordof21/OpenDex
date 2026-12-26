@@ -315,5 +315,8 @@
   "reason.pc_locked_detail_other": "Ontgrendel hem op de pc. Bediening op afstand werkt niet op het vergrendelscherm.",
   "reason.firewall_detail_other": "Sta inkomende verbindingen voor OpenDeX Remote toe in de firewall van de pc.",
   "pc.screen_only": "Deze pc toont geen losse vensters. Je kunt wel het hele scherm openen.",
-  "pc.needs_screen": "Zet OpenDeX Remote op de Mac aan in Systeeminstellingen > Privacy en beveiliging > Schermopname om het beeld te zien."
+  "pc.needs_screen": "Zet OpenDeX Remote op de Mac aan in Systeeminstellingen > Privacy en beveiliging > Schermopname om het beeld te zien.",
+  "welcome.confirm": "Verbinden met een computer?",
+  "welcome.confirm_how": "Een link vraagt hierom. Ga alleen door als je zojuist de code op het scherm van je eigen computer hebt gescand.",
+  "action.disconnect": "Verbreken"
 }

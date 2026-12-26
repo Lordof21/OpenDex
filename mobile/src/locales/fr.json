@@ -315,5 +315,8 @@
   "reason.pc_locked_detail_other": "Déverrouillez-le sur le PC. Le contrôle à distance ne fonctionne pas sur l’écran de verrouillage.",
   "reason.firewall_detail_other": "Autorisez les connexions entrantes pour OpenDeX Remote dans le pare-feu du PC.",
   "pc.screen_only": "Ce PC ne montre pas les fenêtres une par une. Vous pouvez ouvrir l’écran entier.",
-  "pc.needs_screen": "Pour voir l’image, activez OpenDeX Remote sur le Mac dans Réglages Système > Confidentialité et sécurité > Enregistrement de l’écran."
+  "pc.needs_screen": "Pour voir l’image, activez OpenDeX Remote sur le Mac dans Réglages Système > Confidentialité et sécurité > Enregistrement de l’écran.",
+  "welcome.confirm": "Se connecter à un ordinateur ?",
+  "welcome.confirm_how": "Un lien le demande. Continuez seulement si vous venez de scanner le code sur l'écran de votre propre ordinateur.",
+  "action.disconnect": "Déconnecter"
 }

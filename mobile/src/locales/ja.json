@@ -315,5 +315,8 @@
   "reason.pc_locked_detail_other": "PC でロックを解除してください。ロック画面ではリモート操作は使えません。",
   "reason.firewall_detail_other": "PC のファイアウォールで、OpenDeX Remote への受信接続を許可してください。",
   "pc.screen_only": "この PC はウィンドウを個別に表示できません。画面全体を開くことはできます。",
-  "pc.needs_screen": "映像を見るには、Mac のシステム設定 > プライバシーとセキュリティ > 画面収録で、OpenDeX Remote をオンにしてください。"
+  "pc.needs_screen": "映像を見るには、Mac のシステム設定 > プライバシーとセキュリティ > 画面収録で、OpenDeX Remote をオンにしてください。",
+  "welcome.confirm": "パソコンに接続しますか？",
+  "welcome.confirm_how": "リンクが接続を求めています。自分のパソコンの画面に表示されたコードを今スキャンした場合だけ続けてください。",
+  "action.disconnect": "切断"
 }

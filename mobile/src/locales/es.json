@@ -315,5 +315,8 @@
   "reason.pc_locked_detail_other": "Desbloquéalo en el PC. El control remoto no funciona en la pantalla de bloqueo.",
   "reason.firewall_detail_other": "Permite las conexiones entrantes de OpenDeX Remote en el firewall del PC.",
   "pc.screen_only": "Este PC no muestra ventanas por separado. Puedes abrir la pantalla completa.",
-  "pc.needs_screen": "Para ver la imagen, activa OpenDeX Remote en el Mac en Ajustes del Sistema > Privacidad y seguridad > Grabación de pantalla."
+  "pc.needs_screen": "Para ver la imagen, activa OpenDeX Remote en el Mac en Ajustes del Sistema > Privacidad y seguridad > Grabación de pantalla.",
+  "welcome.confirm": "¿Conectar con un ordenador?",
+  "welcome.confirm_how": "Lo pide un enlace. Continúa solo si acabas de escanear el código en la pantalla de tu propio ordenador.",
+  "action.disconnect": "Desconectar"
 }

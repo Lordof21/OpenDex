@@ -315,5 +315,8 @@
   "reason.pc_locked_detail_other": "Kilidi PC'de aç. Kilit ekranında kumanda çalışmaz.",
   "reason.firewall_detail_other": "PC'nin güvenlik duvarında OpenDeX Remote'a gelen bağlantılara izin ver.",
   "pc.screen_only": "Bu PC pencereleri tek tek göstermiyor. Tüm ekranı açabilirsin.",
-  "pc.needs_screen": "Görüntü için Mac'te Sistem Ayarları > Gizlilik ve Güvenlik > Ekran Kaydı içinde OpenDeX Remote'u aç."
+  "pc.needs_screen": "Görüntü için Mac'te Sistem Ayarları > Gizlilik ve Güvenlik > Ekran Kaydı içinde OpenDeX Remote'u aç.",
+  "welcome.confirm": "Bilgisayara bağlansın mı?",
+  "welcome.confirm_how": "Bunu bir bağlantı istiyor. Yalnızca kendi bilgisayarının ekranındaki kodu az önce okuttuysan devam et.",
+  "action.disconnect": "Bağlantıyı kes"
 }

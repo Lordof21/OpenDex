@@ -315,5 +315,8 @@
   "reason.pc_locked_detail_other": "Hãy mở khóa trên PC. Điều khiển từ xa không hoạt động ở màn hình khóa.",
   "reason.firewall_detail_other": "Cho phép kết nối đến OpenDeX Remote trong tường lửa của PC.",
   "pc.screen_only": "PC này không hiển thị từng cửa sổ riêng. Bạn có thể mở toàn bộ màn hình.",
-  "pc.needs_screen": "Để xem hình ảnh, bật OpenDeX Remote trên máy Mac trong Cài đặt hệ thống > Quyền riêng tư & Bảo mật > Ghi màn hình."
+  "pc.needs_screen": "Để xem hình ảnh, bật OpenDeX Remote trên máy Mac trong Cài đặt hệ thống > Quyền riêng tư & Bảo mật > Ghi màn hình.",
+  "welcome.confirm": "Kết nối với máy tính?",
+  "welcome.confirm_how": "Một liên kết yêu cầu việc này. Chỉ tiếp tục nếu bạn vừa quét mã trên màn hình máy tính của chính mình.",
+  "action.disconnect": "Ngắt kết nối"
 }
