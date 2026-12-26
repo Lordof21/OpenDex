@@ -20,11 +20,16 @@ async def db(tmp_path):
 
 class _Registry(AppRegistry):
     def __init__(self, installed):
-        super().__init__(adb=None, settings=SimpleNamespace())
-        self._installed = installed
+        super().__init__(adb=self, settings=SimpleNamespace())
+        self._launcher, self.on_phone = installed, list(installed)
+
+    async def shell(self, command, serial=None, timeout_s=20.0):
+        if self.on_phone is None:
+            raise RuntimeError("device offline")
+        return "".join(f"package:{p}\n" for p in self.on_phone)
 
     async def list_launcher_apps(self, serial, force=False):
-        return [AppInfo(package="com.opendex.screen_mirror", display_name="Mirror")] + [AppInfo(package=p, display_name=p) for p in self._installed]
+        return [AppInfo(package="com.opendex.screen_mirror", display_name="Mirror")] + [AppInfo(package=p, display_name=p) for p in self._launcher]
 
 
 def test_which_items_live_only_on_the_desktop():
@@ -61,3 +66,23 @@ async def test_refresh_with_nothing_uninstalled_leaves_the_layout_alone(db):
 
     assert diff.removed == []
     assert [e.package for e in await settings_db.get_app_layout("dev")][:2] == ["com.opendex.settings", "com.android.chrome"]
+
+
+async def _refresh_with(on_phone):
+    """Two apps on the desktop; the launcher list names only one of them this time."""
+    await settings_db.save_app_layout("dev", [AppLayoutEntry(package="com.android.chrome", position=3), AppLayoutEntry(package="com.updating", position=17)])
+    registry = _Registry(["com.android.chrome"])
+    registry.on_phone = on_phone
+    diff = await registry.refresh_registry("serial", "dev")
+    return diff.removed, {e.package: e.position for e in await settings_db.get_app_layout("dev")}
+
+
+async def test_an_app_that_is_only_missing_from_the_launcher_list_keeps_its_place(db):
+    removed, places = await _refresh_with(["com.android.chrome", "com.updating"])     # it is being updated right now
+    assert removed == [] and places["com.updating"] == 17
+
+
+async def test_a_phone_that_does_not_answer_costs_no_place(db):
+    for silence in (None, []):
+        removed, places = await _refresh_with(silence)
+        assert removed == [] and places["com.updating"] == 17

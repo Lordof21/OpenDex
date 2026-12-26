@@ -211,6 +211,15 @@ class AppRegistry:
         self._cache_time[serial] = now
         return result
 
+    async def _installed(self, serial: str) -> set[str] | None:
+        """Every package that is on the phone, with or without an icon; None when it did not say."""
+        try:
+            out = await self._adb.shell("cmd package list packages --user 0", serial=serial, timeout_s=15.0)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("package list not read (%s): the desktop keeps every app", exc)
+            return None
+        return {line[8:].strip() for line in out.splitlines() if line.startswith("package:")} or None
+
     async def refresh_registry(self, serial: str, android_id: str) -> RegistryDiff:
         """"Yenile" button: re-queries the launcher list AND catches
         uninstalled apps in the same pass — no separate mechanism needed."""
@@ -224,7 +233,11 @@ class AppRegistry:
         # Only phone packages can be "uninstalled". OpenDeX's own items (Settings, Files, the mirror) and the user's folders are on the
         # desktop but never in the phone's launcher list: pruning them wiped them from the saved layout at every refresh.
         added = [a for a in current if a.package not in known_packages]
-        removed = sorted(p for p in known_packages - current_packages if not is_desktop_only_item(p))
+        # Missing from the launcher list is not uninstalled: an app that is being updated, is suspended, or whose name could not be read is
+        # missing there too, and its place on the desktop would be gone for good. The phone's package list decides.
+        missing = {p for p in known_packages - current_packages if not is_desktop_only_item(p)}
+        installed = await self._installed(serial) if missing else None
+        removed = sorted(missing - installed) if installed is not None else []
 
         # One save of the kept entries plus the new ones (two saves from the same stale list brought the pruned apps back).
         kept = [e for e in saved_layout if e.package not in removed]
