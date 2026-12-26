@@ -29,6 +29,13 @@ _LAUNCHER_PACKAGE_PREFIXES = (
 )
 
 
+def holds_the_line(package: str) -> bool:
+    """OpenDeX's app on the phone. The wireless session runs inside its process (opendex_remote/tunnel.py), so nothing here may end
+    that process, not to renew its density either: every window would go with it. The app measures anew by itself
+    (mobile/, DisplayFit.java)."""
+    return package in PHONE_APP_PACKAGES
+
+
 def is_mirror_package(package: str) -> bool:
     return package.startswith(_MIRROR_PACKAGE_PREFIXES)
 

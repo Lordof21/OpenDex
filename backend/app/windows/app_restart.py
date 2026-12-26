@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Awaitable, Callable
 
 from .density_reconciler import NO_PROCESS, NO_TASK, RESTARTED, DensityReconciler, RefreshOutcome
-from .mirror_packages import is_internal_package
+from .mirror_packages import holds_the_line, is_internal_package
 
 if TYPE_CHECKING:
     from .window_manager import WindowSession
@@ -59,7 +59,7 @@ class AppRestartOutcome:
 def refusal_for(session: "WindowSession") -> str | None:
     """Why this window has no app to restart right now (None: it has)."""
     st = session.state
-    if is_internal_package(st.package):
+    if is_internal_package(st.package) or holds_the_line(st.package):
         return NOT_RESTARTABLE
     if st.handoff_to_phone:
         return HANDED_OFF

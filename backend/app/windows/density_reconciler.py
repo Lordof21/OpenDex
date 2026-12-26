@@ -95,6 +95,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Union
 
+from .mirror_packages import holds_the_line
 from ..events import spawn_background
 from ..schemas.identifiers import is_package_name
 from ..telemetry import markers as load_markers
@@ -419,6 +420,8 @@ class DensityReconciler:
         (None: adaptation is not looked for)."""
         if not is_package_name(package):
             return RefreshOutcome(INVALID, str(package))
+        if holds_the_line(package):
+            return RefreshOutcome(ADAPTED, package, detail="opendex")
         if not force and not await self._enabled():
             return RefreshOutcome(DISABLED, package)
         try:

@@ -192,6 +192,16 @@ async def test_same_process_that_lived_through_the_change_gets_a_verified_proces
     assert (PKG, "9") in tasks["calls"]
 
 
+@pytest.mark.parametrize("force", [False, True])
+async def test_opendex_on_the_phone_is_never_ended_the_session_runs_through_it(force):
+    adb = AsyncMock()
+    density = DensityReconciler.__new__(DensityReconciler)
+    density._adb = adb
+    outcome = await density.settle("com.opendex.phone", before=None, display="5", reason="resize", force=force)
+    assert outcome.action == ADAPTED and outcome.detail == "opendex"
+    assert not adb.mock_calls
+
+
 async def test_an_app_with_a_media_session_is_never_process_restarted(tasks):
     """The YouTube Music report: the process that lived through the density change carried the playback service, and the
     process restart ended the music. An app holding a media session is left alive instead (kept_playing)."""

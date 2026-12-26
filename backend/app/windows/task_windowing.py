@@ -21,6 +21,7 @@ import shlex
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable
 
+from .mirror_packages import holds_the_line
 from ..device import android_shell, daemon_registry
 from ..device.android_shell import parse_display_size, read_display_size  # noqa: F401 (moved; kept importable here)
 from . import surfaceflinger_probe
@@ -582,7 +583,8 @@ async def land_fullscreen(
 async def cold_relaunch(adb: Any, serial: str, package: str, display_id: str | int = "0") -> None:
     """SON ÇARE (yalnız doğrulanmış 'bad' + tüm denemeler tükendiğinde): uygulamayı sıfırdan başlatır. Görev
     durumu kaybolur; çağıran kullanıcıya bildirir."""
-    with contextlib.suppress(Exception):
-        await adb.shell(f"am force-stop {shlex.quote(package)}", serial=serial, timeout_s=2.0)
+    if not holds_the_line(package):
+        with contextlib.suppress(Exception):
+            await adb.shell(f"am force-stop {shlex.quote(package)}", serial=serial, timeout_s=2.0)
     with contextlib.suppress(Exception):
         await android_shell.bring_to_front(adb, serial, package, display_id)

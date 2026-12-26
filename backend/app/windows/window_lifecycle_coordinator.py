@@ -26,6 +26,7 @@ import logging
 import shlex
 from typing import TYPE_CHECKING, Any, Callable
 
+from .mirror_packages import holds_the_line
 from ..device import android_shell, device_queries
 from ..device.adb import Adb
 from ..events import EventBus
@@ -162,7 +163,7 @@ async def _wait_for_unlock(
     with contextlib.suppress(Exception):
         await adb.shell("input keyevent KEYCODE_WAKEUP", serial=serial, timeout_s=1.0)
 
-    if fresh:
+    if fresh and not holds_the_line(pkg_name):
         wlog.info("🔁 [KİLİT: YENİDEN İSTE] %s zorla durduruluyor; taze başlatma kilit sorusunu yeniden tetikler", pkg_name)
         with contextlib.suppress(Exception):
             await adb.shell(f"am force-stop {shlex.quote(pkg_name)}", serial=serial, timeout_s=2.0)

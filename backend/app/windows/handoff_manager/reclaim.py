@@ -7,6 +7,7 @@ import logging
 import time
 from typing import TYPE_CHECKING, Any
 
+from ..mirror_packages import holds_the_line
 from ...device import android_shell
 from ...events import spawn_background
 from ...logging_config import window_logger
@@ -277,6 +278,8 @@ class ReclaimMixin:
         """Rebuilds the app's view tree on the phone display: a state-preserving PROCESS restart (daemon) — except for an app
         that holds a media session (playing or paused), whose process must not die (the music or video would go with it,
         density_reconciler "Media is never cut"): that one is left as it is. True: the app was rebuilt."""
+        if holds_the_line(pkg):
+            return False
         if self._density is not None and await self._density.holds_media(pkg):
             log.info("🎵 [HANDOFF: REINFLATE] %s medya oturumu var — süreç yeniden başlatılmadı", pkg)
             return False

@@ -6,6 +6,7 @@ import contextlib
 import shlex
 from typing import TYPE_CHECKING
 
+from ..mirror_packages import holds_the_line
 from ...device import android_shell
 from ...device.device_manager import DeviceNotBoundError
 from ...events import spawn_background
@@ -423,7 +424,7 @@ class LifecycleMixin:
             with contextlib.suppress(Exception):
                 await self._adb.shell(f"am stack remove {task.task_id}", serial=serial, timeout_s=2.0)
         with contextlib.suppress(Exception):
-            if self._display_id and await find_task_id_for_package(
+            if self._display_id and not holds_the_line(task.package) and await find_task_id_for_package(
                 self._adb, task.package, display_id=self._display_id, serial=serial,
             ):
                 await self._adb.shell(f"am force-stop {shlex.quote(task.package)}", serial=serial, timeout_s=2.0)
