@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import re
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException
@@ -25,6 +26,7 @@ from app.device.media_control import get_media_status as _get_media_status
 from app.device.media_control import send_media_action
 from app.device.media_control import send_media_seek as _send_media_seek
 from app.schemas import MediaAction, PackageName
+from app.schemas.notifications import NotificationCategory
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -225,6 +227,11 @@ async def force_refresh_notifications(ctx: AppContextDep):
     return {"ok": True, "count": len(items)}
 
 
+# The words, not the letters: "Mute thread" and "Read more" are the app's own buttons, and marking its notification as read instead
+# answered "done" for something that never reached the phone.
+_MARK_READ = re.compile(r"\bmark(?:ed)? (?:\w+ )?as read\b|\bokundu\b")
+
+
 @router.post("/notifications/action", dependencies=[RequireDevice])
 async def invoke_notification_action(body: InvokeActionRequest, ctx: AppContextDep):
     """Invokes an individual notification action button (Media, Mark as read, etc.)."""
@@ -245,7 +252,8 @@ async def invoke_notification_action(body: InvokeActionRequest, ctx: AppContextD
         pkg = item.get("package", "")
 
         # 1. Media Control via MediaBridge (Strict Per-Package Media Player Isolation)
-        if pkg and any(w in act_title for w in ("previous", "önceki", "geri", "next", "sonraki", "ileri", "pause", "play", "durdur", "oynat", "stop")):
+        # Only a player's notification: in any other one "Geri ara" is a call back and "Durdur" ends an alarm.
+        if pkg and item.get("category") == NotificationCategory.MEDIA and any(w in act_title for w in ("previous", "önceki", "geri", "next", "sonraki", "ileri", "pause", "play", "durdur", "oynat", "stop")):
             cmd_action = None
             if any(w in act_title for w in ("previous", "önceki", "geri")):
                 cmd_action = "prev"
@@ -267,7 +275,7 @@ async def invoke_notification_action(body: InvokeActionRequest, ctx: AppContextD
             return res
 
         # 2. Mark as read / Okundu Olarak İşaretle (Frontend Triage)
-        elif any(w in act_title for w in ("read", "okundu")):
+        elif _MARK_READ.search(act_title):
             log.info("📖 [OKUNDU OLARAK İŞARETLE 📌] [%s] id=%s key=%s", pkg, body.id, target_key)
             await ctx.notifications.mark_read(body.id)
             return {"ok": True, "action": "mark_as_read"}

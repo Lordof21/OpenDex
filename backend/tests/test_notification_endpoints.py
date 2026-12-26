@@ -16,8 +16,9 @@ from app.api.v1.endpoints import notifications as ep
 
 
 class _FakeItem:
-    def __init__(self, id, package, android_key=None, actions=None, is_ongoing=False, app_name="App", read=False):
+    def __init__(self, id, package, android_key=None, actions=None, is_ongoing=False, app_name="App", read=False, category="generic"):
         self.id = id
+        self.category = category
         self.package = package
         self.android_key = android_key
         self.actions = actions or []
@@ -34,6 +35,7 @@ class _FakeItem:
             "is_ongoing": self.is_ongoing,
             "app_name": self.app_name,
             "read": self.read,
+            "category": self.category,
         }
 
 
@@ -172,7 +174,7 @@ async def test_trigger_media_action_no_device(mock_ctx):
 
 async def test_invoke_action_media_control_daemon_fast_path(mock_ctx):
     item = _FakeItem(
-        "n1", "com.spotify.music", android_key="key1",
+        "n1", "com.spotify.music", android_key="key1", category="media",
         actions=[{"action_id": 0, "title": "Pause"}],
     )
     mock_ctx.notifications = _FakeNotifications([item])
@@ -187,7 +189,7 @@ async def test_invoke_action_media_control_daemon_fast_path(mock_ctx):
 
 async def test_invoke_action_media_control_turkish_keyword_resolves_next(mock_ctx):
     item = _FakeItem(
-        "n1", "com.spotify.music", android_key="key1",
+        "n1", "com.spotify.music", android_key="key1", category="media",
         actions=[{"action_id": 1, "title": "Sonraki"}],
     )
     mock_ctx.notifications = _FakeNotifications([item])
@@ -205,7 +207,7 @@ async def test_invoke_action_media_control_presses_the_notifications_own_button_
     """No global media key (it would reach whichever app holds media focus): the notification's own action button is
     pressed instead — its PendingIntent can only reach the app that posted it."""
     item = _FakeItem(
-        "n1", "com.spotify.music", android_key="key1",
+        "n1", "com.spotify.music", android_key="key1", category="media",
         actions=[{"action_id": 0, "title": "Play"}],
     )
     mock_ctx.notifications = _FakeNotifications([item])
@@ -312,3 +314,29 @@ async def test_open_notification_target_rejects_a_malformed_package_before_any_d
     the model, so an invalid one never reaches the handler."""
     with pytest.raises(ValidationError):
         ep.OpenNotificationRequest(package=package)
+
+
+# ── an app's own button is pressed, whatever its label reminds us of ────────
+
+@pytest.mark.parametrize("title", ["Mute thread", "Read more", "Spread the word", "Geri ara", "Durdur", "Stop sharing"])
+async def test_a_button_that_only_sounds_like_ours_reaches_the_app(mock_ctx, title):
+    """"Mute thread" contains "read": it was answered "marked as read" and the phone never heard of it. "Geri ara" (call back)
+    contains "geri" (previous): the app was asked for its previous track first."""
+    item = _FakeItem("n1", "com.example.chat", android_key="key1", actions=[{"action_id": 2, "title": title}])
+    mock_ctx.notifications = _FakeNotifications([item])
+    mock_ctx.daemon_client.is_connected = True
+    mock_ctx.daemon_client.send_media_action = AsyncMock(return_value=True)      # the app also has a player: a voice message, a video
+    click = AsyncMock(return_value=True)
+    with patch.object(ep, "invoke_notification_click", new=click):
+        await ep.invoke_notification_action(ep.InvokeActionRequest(id="n1", action_id=2), mock_ctx)
+
+    click.assert_awaited_once_with(mock_ctx.adb, "SERIAL_TEST", "key1", action_index=2)
+    mock_ctx.daemon_client.send_media_action.assert_not_awaited()
+
+
+@pytest.mark.parametrize("title", ["Mark as read", "Mark all as read", "Okundu olarak işaretle", "Okundu"])
+async def test_mark_as_read_is_still_ours(mock_ctx, title):
+    item = _FakeItem("n1", "com.example.chat", android_key="key1", actions=[{"action_id": 0, "title": title}])
+    mock_ctx.notifications = _FakeNotifications([item])
+    res = await ep.invoke_notification_action(ep.InvokeActionRequest(id="n1", action_id=0), mock_ctx)
+    assert res["action"] == "mark_as_read"
