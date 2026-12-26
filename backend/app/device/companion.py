@@ -204,6 +204,7 @@ class Companion:
         self._cancelled = False
         self._unfinished: dict[str, Job] = {}  # ANDROID_ID → the job that a lost line ended
         self._starting = asyncio.Lock()
+        self._recognizing = asyncio.Lock()
         self._remote_changed = asyncio.Event()
         self._told: dict[str, Any] | None = None
         self._paired: frozenset[str] = frozenset()
@@ -212,6 +213,7 @@ class Companion:
         self._tunnel_port = 5555               # where the phone's adbd listens, for the app's encrypted line
         self._wanted: dict[str, list[str]] = {}
         self.on_remote_change: Callable[[], None] = lambda: None
+        self.on_unpaired: Callable[[str], None] = lambda _android_id: None    # the phone that OpenDeX is connected to
         self._was_running = False              # the control process, at the last news of it
         self._follow_remote = Coalescer(self._on_remote, "companion-remote")
 
@@ -326,7 +328,12 @@ class Companion:
 
     async def recognize(self, android_id: str) -> None:
         """A phone that was paired by QR code is known by its app alone, and not which phone it is. The app says over adb who it is,
-        and from then on the pairing counts for this phone like one that was made over adb."""
+        and from then on the pairing counts for this phone like one that was made over adb. Who comes while it is asked waits for
+        the answer: without it, the phone that was just added would be taken for another one."""
+        async with self._recognizing:
+            await self._recognize(android_id)
+
+    async def _recognize(self, android_id: str) -> None:
         unnamed = {phone["phone"] for phone in (self._remote.status or {}).get("phones", []) if not phone["android_id"]}
         strangers = android_id, frozenset(unnamed)
         if not unnamed:
@@ -346,6 +353,7 @@ class Companion:
             log.info("[Companion] the phone paired by QR code was not recognized: %s", exc.code)
             return
         self._remote.look_again()
+        await self._sees(lambda: self.android_id_of(app) == android_id, timeout_s=2.0)
         await self.on_line(android_id)
         await self.tell_place(android_id)
         await self.tell_app()
@@ -416,6 +424,10 @@ class Companion:
     def _added(self, phone: str) -> dict[str, Any]:
         phones = (self._remote.status or {}).get("phones", [])
         return next((line for line in phones if line["phone"] == phone), {})
+
+    def _somebody_new(self) -> bool:
+        """Such a phone is here now. It can be the one that was known, paired anew."""
+        return any(line["connected"] and not line["android_id"] for line in (self._remote.status or {}).get("phones", []))
 
     def android_id_of(self, phone: str) -> str:
         """Empty as long as nobody knows."""
@@ -562,8 +574,11 @@ class Companion:
 
     async def _on_remote(self) -> None:
         paired = self._remote.paired()
-        fresh, self._paired = paired - self._paired, paired
+        fresh, gone, self._paired = paired - self._paired, self._paired - paired, paired
         _, android_id = self._phone()
+        if android_id is not None and android_id in gone and self._line_of(android_id) is None and not self._somebody_new():
+            self.on_unpaired(android_id)       # before anything is asked of the phone: its line may have ended with the pairing
+            return await self._tell()
         if android_id in fresh and android_id is not None:
             await self.on_line(android_id)
         running = self._remote.status is not None

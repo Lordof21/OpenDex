@@ -12,7 +12,7 @@ from ..clipboard.phone import PhoneClipboard
 from ..clipboard.sync import ClipboardSync
 from ..config import Settings
 from ..device import android_shell, daemon_registry
-from ..device.adb import Adb, is_wireless
+from ..device.adb import Adb, is_through_app, is_wireless
 from ..device.adb_setup import AdbSetup
 from ..device.battery_health import BatteryHealthService
 from ..device.capability_probe import CapabilityProbe
@@ -244,6 +244,7 @@ class AppContext(SessionMixin, TransportMixin):
             AdbSync(port=settings.FS_ADB_PORT), app=settings.PHONE_APP_PACKAGE, phone=lambda: (self.serial, self.android_id),
         )
         self.companion.on_remote_change = self.auto_wireless.wake   # the phone's app may have come
+        self.companion.on_unpaired = self._on_unpaired
         self._cables: set[tuple[str, int | None]] = set()
         self._plugged: set[str] = set()                          # ANDROID_IDs on a cable
         self._unplugged_at: dict[str, float] = {}
@@ -497,6 +498,12 @@ class AppContext(SessionMixin, TransportMixin):
             log.info("the phone app asks to disconnect")
             # Not here: this runs in the daemon's reader, which the disconnection stops.
             spawn_background(self.unbind_device(), "companion-disconnect")
+
+    def _on_unpaired(self, android_id: str) -> None:
+        """The user has pressed "Forget", here or on the phone. The app's line ends with the pairing and cannot come back."""
+        if self.android_id == android_id and self.serial is not None and is_through_app(self.serial):
+            log.info("the pairing of the phone app was removed")
+            spawn_background(self.unbind_device(), "companion-unpaired")
 
     async def _on_phone_display_changed(self, snapshot: dict) -> None:
         profile = self.window_manager.profile

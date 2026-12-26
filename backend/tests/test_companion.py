@@ -952,3 +952,48 @@ async def test_an_added_phone_goes_by_its_number_until_adb_has_named_it(pc, phon
     assert pc.companion.android_id_of(PHONE) == "" == pc.companion.android_id_of("0" * 16)
     await pc.companion.name(PHONE, "a1")
     assert pc.companion.android_id_of(PHONE) == "a1"
+
+
+async def test_only_a_pairing_that_is_really_gone_is_reported(pc, phone):
+    gone, asked = [], []
+
+    async def recognize(_android_id):
+        asked.append(list(gone))
+
+    pc.companion.on_unpaired, pc.companion.recognize = gone.append, recognize
+    pc.remote.pairs = {"a1": PHONE, "b2": "f" * 16}
+    await pc.companion._on_remote()
+    pc.remote.pairs = {"a1": PHONE}                    # another phone's
+    await pc.companion._on_remote()
+    assert gone == []
+    pc.remote.pairs, pc.remote.connected = {"": "9" * 16}, True      # the same phone, scanned again
+    await pc.companion._on_remote()
+    assert gone == []
+    pc.remote.pairs = {"a1": PHONE}
+    await pc.companion._on_remote()
+    looks = len(asked)
+    pc.remote.pairs = {}
+    await pc.companion._on_remote()
+    assert gone == ["a1"] and len(asked) == looks, "the phone may be out of reach by now"
+    await pc.companion._on_remote()
+    assert gone == ["a1"]
+
+
+async def test_who_asks_while_the_phone_is_being_recognized_waits_for_the_answer(pc, phone):
+    """An added phone was taken for another one: two asked at the same time, and the second did not wait."""
+    pc.remote.pairs = {"": PHONE}
+    asked, gate = pc.companion._ask_app, asyncio.Event()
+
+    async def slow(*args, **fields):
+        await gate.wait()
+        return {**(await asked(*args, **fields)), "phone": PHONE}
+
+    pc.companion._ask_app = slow
+    first = asyncio.create_task(pc.companion.recognize("a1"))
+    second = asyncio.create_task(pc.companion.recognize("a1"))
+    await asyncio.sleep(0.01)
+    assert not second.done()
+    gate.set()
+    await asyncio.wait_for(second, 5)
+    assert pc.companion.android_id_of(PHONE) == "a1"
+    await first

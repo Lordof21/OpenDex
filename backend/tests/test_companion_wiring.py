@@ -79,6 +79,16 @@ async def test_disconnect_in_the_apps_notice_ends_the_session(ctx):
     ctx.unbind_device.assert_awaited_once()
 
 
+@pytest.mark.parametrize(("serial", "android_id", "ends"), [
+    ("127.0.0.1:28130", "a1", True), (USB, "a1", False), ("127.0.0.1:28130", "b2", False), (None, None, False)])
+async def test_a_forgotten_pairing_ends_the_session_that_ran_through_the_app(ctx, serial, android_id, ends):
+    ctx.unbind_device = AsyncMock()
+    ctx.serial, ctx.android_id = serial, android_id
+    ctx.companion.on_unpaired("a1")
+    await _settled()
+    assert ctx.unbind_device.await_count == ends
+
+
 # ---------------------------------------------------------------- the cable
 
 
