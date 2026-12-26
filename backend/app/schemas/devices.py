@@ -57,6 +57,8 @@ class DeviceProfile(BaseModel):
     phone_width: int | None = None      # kısa kenar (px)
     phone_height: int | None = None     # uzun kenar (px)
     phone_density: int | None = None
+    # The phone's video encoders, codec → "hw" | "hybrid" | "sw" (windows/codec_choice.py). None: not asked yet.
+    video_encoders: dict[str, str] | None = None
 
 
 class KnownDevice(BaseModel):

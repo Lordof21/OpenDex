@@ -16,11 +16,13 @@ from __future__ import annotations
 
 import logging
 import re
+import secrets
 
 from ..config import Settings
 from ..schemas import DeviceProfile
 from ..storage import settings_db
 from ..windows import display_limits
+from ..windows.scrcpy_launcher import device_copy
 from . import android_shell
 from .adb import Adb, AdbError
 from .device_manager import DeviceManager
@@ -55,6 +57,22 @@ def parse_concurrent_instances(xml_text: str, mime: str = "video/avc") -> int | 
     return best
 
 
+# scrcpy's list, one per line:  --video-codec=h265 --video-encoder=c2.mtk.hevc.encoder   (hw) [vendor] (alias for …)
+# Android 9 and older name no kind: Google's own encoders are the software ones there.
+_ENCODER_LINE = re.compile(r"--video-codec=(\S+)\s+--video-encoder=(\S+)(?:\s+\((hw|sw|hybrid)\))?")
+_KIND_ORDER = {"hw": 0, "hybrid": 1, "sw": 2}
+
+
+def parse_video_encoders(listing: str) -> dict[str, str]:
+    """codec → the best kind of encoder the phone has for it."""
+    best: dict[str, str] = {}
+    for codec, name, kind in _ENCODER_LINE.findall(listing):
+        kind = kind or ("sw" if name.lower().startswith(("omx.google.", "c2.android.")) else "hw")
+        if codec not in best or _KIND_ORDER[kind] < _KIND_ORDER[best[codec]]:
+            best[codec] = kind
+    return best
+
+
 class CapabilityProbe:
     def __init__(self, adb: Adb, devices: DeviceManager, settings: Settings) -> None:
         self._adb = adb
@@ -81,6 +99,28 @@ class CapabilityProbe:
             self._settings.FALLBACK_ENCODER_LIMIT,
         )
         return self._settings.FALLBACK_ENCODER_LIMIT
+
+    async def probe_video_encoders(self, serial: str, profile: DeviceProfile) -> dict[str, str] | None:
+        """Asks the phone once which codecs it encodes, and how, and keeps the answer in ``profile``. None: it did not say."""
+        if profile.video_encoders is not None:
+            return profile.video_encoders
+        try:
+            server = device_copy(self._settings.SCRCPY_DEVICE_SERVER_PATH, f"list{secrets.randbits(31):08x}")   # it deletes its file at once
+            await self._adb.push(str(self._settings.SCRCPY_SERVER_PATH), server, serial=serial)
+            listing = await self._adb.shell(
+                f"CLASSPATH={server} app_process / com.genymobile.scrcpy.Server {self._settings.SCRCPY_CLIENT_VERSION} "
+                "list_encoders=true log_level=info 2>&1", serial=serial, timeout_s=15.0,
+            )
+        except Exception as exc:  # noqa: BLE001 — a missing answer changes nothing
+            log.info("video encoders not listed: %s", exc)
+            return None
+        encoders = parse_video_encoders(listing)
+        if not encoders:
+            return None
+        profile.video_encoders = encoders
+        await settings_db.save_device_profile(profile.android_id, profile)
+        log.info("video encoders of the phone: %s", ", ".join(f"{c}={k}" for c, k in encoders.items()))
+        return encoders
 
     async def probe_and_cache(self, serial: str, android_id: str) -> DeviceProfile:
         """Runs once when a device first connects; persists under ANDROID_ID."""

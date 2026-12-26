@@ -13,7 +13,7 @@ from ...device.device_manager import DeviceManager
 from ...device.phone_footprint import BIND_ITEMS as FOOTPRINT_BIND_ITEMS
 from ...device.phone_footprint import bind_script as footprint_bind_script
 from ...device.phone_footprint import normalize_policy as normalize_footprint_policy
-from ...events import EventBus
+from ...events import EventBus, spawn_background
 from ...schemas import (
     DeviceProfile,
     WindowState,
@@ -22,6 +22,7 @@ from ...storage import settings_db
 from ...streams.app_audio import AudioWindow
 from ...streams.broadcaster import BroadcasterRegistry
 from ...streams.audio_stream import SessionAudio
+from .. import codec_choice
 from ..budget_reallocator import BudgetReallocator
 from ..density_reconciler import DensityReconciler
 from ..display_limits import forget_encoder
@@ -267,7 +268,15 @@ class WindowManager(
             self._handoff_monitor_task = asyncio.create_task(self._handoff.run_monitor_loop(), name="handoff-watchdog")
         if self._orphan_reaper_task is None or self._orphan_reaper_task.done():
             self._orphan_reaper_task = asyncio.create_task(self._run_orphan_reaper(), name="orphan-server-reaper")
+        codec_choice.set_encoders(self._profile.video_encoders)
+        if self._profile.video_encoders is None:             # once per phone, in the background: binding does not wait for it
+            spawn_background(self._ask_video_encoders(serial, self._profile), name="video-encoders")
         return self._profile
+
+    async def _ask_video_encoders(self, serial: str, profile: DeviceProfile) -> None:
+        encoders = await self._probe.probe_video_encoders(serial, profile)
+        if encoders and self._profile is profile and codec_choice.set_encoders(encoders):
+            await self.apply_quality_settings()              # a window opened meanwhile starts again with the better codec
 
     @property
     def profile(self) -> DeviceProfile | None:

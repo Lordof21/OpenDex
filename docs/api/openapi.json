@@ -9264,6 +9264,20 @@
               }
             ],
             "title": "Phone Density"
+          },
+          "video_encoders": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Encoders"
           }
         },
         "type": "object",
