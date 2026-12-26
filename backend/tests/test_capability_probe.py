@@ -71,3 +71,38 @@ async def test_probe_runs_once_then_serves_from_cache(tmp_db):
     assert first.encoder_limit == second.encoder_limit == 13
     assert adb.shell_calls == calls_after_probe  # no re-probe for a known device
     assert first.android_api == 34
+
+
+# ---------------------------------------------------------------- what is known about a phone is not lost at its next connection
+
+
+async def _known(**fields):
+    from app.schemas import DeviceProfile
+    from app.storage import settings_db
+
+    await settings_db.save_device_profile("android-123", DeviceProfile(android_id="android-123", android_api=34, **fields))
+
+
+async def test_a_measured_encoder_limit_survives_the_next_connection(tmp_db):
+    """The stress test found 5; the phone's own file says 13."""
+    await _known(encoder_limit=5, encoder_limit_verified=True)
+    profile = await _probe(_StubAdb(SAMPLE_XML)).get_or_probe("SER", "android-123")
+    assert (profile.encoder_limit, profile.encoder_limit_verified) == (5, True)
+
+
+async def test_a_low_estimate_is_asked_again_and_the_rest_stays(tmp_db):
+    await _known(encoder_limit=4, keyboard_layout_configured=True, freeform_scale=0.7, supports_launch_bounds=False)
+    profile = await _probe(_StubAdb(SAMPLE_XML)).get_or_probe("SER", "android-123")
+    assert profile.encoder_limit == 13
+    assert (profile.keyboard_layout_configured, profile.freeform_scale, profile.supports_launch_bounds) == (True, 0.7, False)
+
+
+async def test_one_late_resize_does_not_take_the_smooth_resize_away_for_good(tmp_db):
+    await _known(encoder_limit=16, flex_display_supported=False)
+    profile = await _probe(_StubAdb(SAMPLE_XML)).get_or_probe("SER", "android-123")
+    assert profile.flex_display_supported is None                 # untried again, on this connection
+
+
+async def test_a_confirmed_smooth_resize_stays_confirmed(tmp_db):
+    await _known(encoder_limit=16, flex_display_supported=True)
+    assert (await _probe(_StubAdb(SAMPLE_XML)).get_or_probe("SER", "android-123")).flex_display_supported is True

@@ -163,7 +163,17 @@ class CapabilityProbe:
 
     async def get_or_probe(self, serial: str, android_id: str) -> DeviceProfile:
         cached = await self.get_cached_profile(android_id)
-        if cached is not None and cached.encoder_limit >= 8:
-            return cached
-        return await self.probe_and_cache(serial, android_id)
+        if cached is not None and cached.flex_display_supported is False:
+            # One resize that was not confirmed in time wrote this, and a slow link does that as well as an incapable phone. It is
+            # asked again on every connection: an incapable one says so at its first resize.
+            cached.flex_display_supported = None
+        if cached is not None and (cached.encoder_limit >= 8 or cached.encoder_limit_verified):
+            return cached                        # a MEASURED limit stands, however low (encoder_stress_test.py)
+        if cached is None:
+            return await self.probe_and_cache(serial, android_id)
+        # Only a low estimate is asked again; what else is known about this phone stays.
+        cached.encoder_limit = await self.probe_encoder_limit(serial)
+        cached.android_api = await self._devices.get_android_version(serial)
+        await settings_db.save_device_profile(android_id, cached)
+        return cached
 
