@@ -6,6 +6,7 @@ import asyncio
 import json
 import sys
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -309,3 +310,12 @@ def test_the_measurement_says_which_limit_did_not_hold() -> None:
 
 def test_the_message_heads_fit_the_protocol() -> None:
     assert (HEAD.size, FRAME_HEAD.size, OPENED) == (5, 25, 1)
+
+
+def test_the_packaged_program_starts_itself_and_no_python(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Nuitka's `sys.executable` is a python(.exe) beside the program that nobody has put there."""
+    assert capture.ourselves() == [sys.executable, "-m", "opendex_remote"]
+    monkeypatch.setattr(capture, "is_packaged", lambda: True)
+    monkeypatch.setattr(sys, "executable", "/nowhere/python")
+    (program,) = capture.ourselves()
+    assert Path(program).is_file()

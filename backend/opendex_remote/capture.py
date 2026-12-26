@@ -11,6 +11,8 @@ from asyncio.subprocess import Process
 from collections.abc import AsyncIterator
 from typing import Any, NamedTuple, Self
 
+import psutil  # type: ignore[import-untyped]
+
 from .chain import FAILED, FRAME, FRAME_HEAD, HEAD, OPENED
 from .protocol import Problem, Rect
 
@@ -60,9 +62,8 @@ class Chain:
 
     @classmethod
     async def start(cls) -> Self:
-        me = [] if is_packaged() else ["-m", "opendex_remote"]
         return cls(await asyncio.create_subprocess_exec(
-            sys.executable, *me, "--chain",
+            *ourselves(), "--chain",
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             limit=1 << 20, creationflags=NO_WINDOW | ABOVE_NORMAL))
 
@@ -125,8 +126,15 @@ class Chain:
         self._process.stdin.write(json.dumps(message).encode() + b"\n")
 
 
+def ourselves() -> list[str]:
+    """The command that starts this program once more. Nuitka's program is its own interpreter and
+    knows no `-m`, and its `sys.executable` names a Python that is not there."""
+    if is_packaged():
+        return [psutil.Process().exe()]
+    return [sys.executable, "-m", "opendex_remote"]
+
+
 def is_packaged() -> bool:
-    """Nuitka's program is its own interpreter, and knows no `-m`."""
     return "__compiled__" in globals()
 
 

@@ -26,6 +26,7 @@ is in `git log` (mostly in Turkish).
 
 ### Fixed
 
+- The PC's screen on the phone opens in the packaged app as well: the process that captures it was started under a name that exists only in development.
 - Battery, volume and Wi-Fi no longer show made-up values before the phone has answered.
 
 ## [0.9.5] - 2026-12
