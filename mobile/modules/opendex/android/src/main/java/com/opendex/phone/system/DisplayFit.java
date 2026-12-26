@@ -3,6 +3,7 @@ package com.opendex.phone.system;
 import android.app.Activity;
 import android.util.DisplayMetrics;
 import android.view.View;
+import android.view.ViewGroup;
 import androidx.annotation.Nullable;
 import com.facebook.react.uimanager.DisplayMetricsHolder;
 import com.opendex.phone.lib.R;
@@ -33,12 +34,22 @@ public final class DisplayFit {
         if (window.getTag(R.id.opendex_display_fit) != null) return;
         window.setTag(R.id.opendex_display_fit, true);
         // React Native looks at the phone's display again whenever it is turned.
-        window.getViewTreeObserver().addOnGlobalLayoutListener(() -> fit(activity));
+        window.getViewTreeObserver().addOnGlobalLayoutListener(() -> changed(activity));
     }
 
     /** From MainActivity, after everybody else has heard of the change. */
     public static void changed(Activity activity) {
-        if (fit(activity)) activity.getWindow().getDecorView().requestLayout();
+        if (!fit(activity)) return;
+        View window = activity.getWindow().getDecorView();
+        forgetSizes(window);
+        window.requestLayout();
+    }
+
+    /** A view that is given the same number of pixels as before is not measured again, though they are another length now. */
+    private static void forgetSizes(View view) {
+        view.forceLayout();
+        if (!(view instanceof ViewGroup group)) return;
+        for (int i = 0; i < group.getChildCount(); i++) forgetSizes(group.getChildAt(i));
     }
 
     @SuppressWarnings("deprecation")   // scaledDensity: React Native reads it

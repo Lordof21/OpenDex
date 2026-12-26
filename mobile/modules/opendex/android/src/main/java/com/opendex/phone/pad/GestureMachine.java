@@ -96,8 +96,9 @@ final class GestureMachine {
     static final double PUSH_EDGE_MM = 5;      // a fingertip's centre hardly gets closer to the end of the glass than 3
     static final double PUSH_LEAVE_MM = 8;
     static final double PUSH_BACK_MM = 1;      // a resting finger trembles less than this
-    static final double PUSH_SLOWEST = 0.1;    // mm per ms: an unhurried finger. The push goes on as fast as the finger came
-    static final double PUSH_FASTEST = 0.25;
+    // mm per ms, and the pointer's curve comes on top: about 450 and 1200 pixels a second. Faster, nobody can stop at a place.
+    static final double PUSH_SLOWEST = 0.05;
+    static final double PUSH_FASTEST = 0.1;
     static final long PUSH_STEP_MS = 8;
     static final double PALM_MM = 15;
     static final double PALM_EDGE_MM = 4;
@@ -588,7 +589,7 @@ final class GestureMachine {
         return pushX != 0 || pushY != 0;
     }
 
-    /** Against the edge of a small phone a drag goes on by itself, as fast as the finger came, until the finger turns back. */
+    /** Against the edge of a small phone a drag goes on by itself, about as fast as the finger came, until the finger turns back. */
     private void lean(double dx, double dy, long time) {
         pushX = lean(pushX, dx, centreX, config.width(), outX);
         pushY = lean(pushY, dy, centreY, config.height(), outY);

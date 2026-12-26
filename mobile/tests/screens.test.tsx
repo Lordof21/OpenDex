@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
-import { StyleSheet, View } from 'react-native';
+import { Dimensions, StyleSheet, View } from 'react-native';
 import { initialWindowMetrics } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { fireGestureHandler, getByGestureTestId } from 'react-native-gesture-handler/jest-utils';
@@ -281,6 +281,19 @@ test('a countdown turns the row into the way back', async () => {
   await connect({}, { ...STATE, lock: 'locked', can_sleep: false });
   expect(screen.queryByText("PC'yi kilitle")).toBeNull();
   expect(screen.queryByText("PC'yi uyut")).toBeNull();
+});
+
+test('every text is made anew when the display has another density', async () => {
+  await connect({});
+  const before = screen.getByText('Desk');
+  const emit = (scale: number) => act(() => void Dimensions.set({
+    window: { width: 253, height: 700, scale, fontScale: 1 }, screen: { width: 253, height: 700, scale, fontScale: 1 },
+  }));
+  await emit(3);
+  const same = screen.getByText('Desk');
+  await emit(1.5);
+  expect(screen.getByText('Desk')).not.toBe(same);
+  expect(before).toBeTruthy();
 });
 
 test('the light goes down only while there is nothing to read', async () => {

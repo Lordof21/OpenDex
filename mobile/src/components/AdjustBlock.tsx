@@ -6,6 +6,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { snapshot } from '../bridge';
 import { t } from '../i18n';
+import { useScale } from '../lib/scale';
 import { clock, signed } from '../lib/format';
 import { useWindowSize } from '../lib/window';
 import { livePosition, type Item, type Kind } from '../state/media';
@@ -115,7 +116,7 @@ const AnimatedInput = Animated.createAnimatedComponent(TextInput);
 /** Text that changes without React: only a text field takes it from the UI thread. */
 function Live({ text, style }: { text: SharedValue<string>; style: object }) {
   return (
-    <AnimatedInput editable={false} caretHidden pointerEvents="none" importantForAccessibility="no" text={text}
+    <AnimatedInput key={useScale()} editable={false} caretHidden pointerEvents="none" importantForAccessibility="no" text={text}
       style={[styles.live, style]} />
   );
 }

@@ -20,7 +20,9 @@ import { SettingsSheet } from './sheets/SettingsSheet';
 import { StatusSheet } from './sheets/StatusSheet';
 import { WindowSheet } from './sheets/WindowSheet';
 import { useDrifting } from './lib/drift';
+import { ScaleProvider, useScaleNow } from './lib/scale';
 import { covered, page, useShaded } from './lib/shade';
+import { noteWindow } from './lib/window';
 import { hasNews, hydrateFiles, useFiles } from './state/files';
 import { hydrateLanguage, useLanguage } from './state/language';
 import { canControl, useLink } from './state/link';
@@ -63,6 +65,7 @@ function onUrl(url: string | null | undefined): void {
 
 export default function App() {
   const language = useLanguage();
+  const scale = useScaleNow();
   const [isAdding, setAdding] = useState(false);   // outlives a change of the language, which draws all of it anew
   useEffect(startBridge, []);
   useEffect(() => {
@@ -80,12 +83,14 @@ export default function App() {
     };
   }, []);
   return (
-    <GestureHandlerRootView style={styles.whole}>
+    <GestureHandlerRootView style={styles.whole} onLayout={noteWindow}>
+      <ScaleProvider value={scale}>
       <SafeAreaProvider initialMetrics={initialWindowMetrics}>
         <KeyboardProvider>
           <Shell key={language} isAdding={isAdding} setAdding={setAdding} />
         </KeyboardProvider>
       </SafeAreaProvider>
+      </ScaleProvider>
     </GestureHandlerRootView>
   );
 }

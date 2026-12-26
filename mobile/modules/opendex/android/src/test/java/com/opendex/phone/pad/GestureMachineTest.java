@@ -328,14 +328,14 @@ public class GestureMachineTest {
         assertSaid("pointer 0.10 0.00");
         assertEquals(now + 8, machine.nextDeadline());
         rest(8);
-        assertSaid("pointer 0.80 0.00");
+        assertSaid("pointer 0.40 0.00");
         rest(96);
-        assertEquals(9.6, recorder.sumX(), 1e-6);    // 96 ms at 100 mm/s
+        assertEquals(4.8, recorder.sumX(), 1e-6);    // 96 ms at 50 mm/s
         said.clear();
         move(0, 63.9, 60);
         assertEquals("the finger turned back", -1, machine.nextDeadline());
         rest(100);
-        assertSaid("pointer 0.80 0.00", "pointer -1.10 0.00");
+        assertSaid("pointer 0.40 0.00", "pointer -1.10 0.00");
     }
 
     @Test
@@ -344,7 +344,7 @@ public class GestureMachineTest {
         for (double x = 30; x >= 4; x -= 1) move(0, x, 60);   // 125 mm/s
         said.clear();
         for (int i = 0; i < 50; i++) move(0, i % 2 == 0 ? 4.4 : 4, 60);
-        assertEquals("400 ms as fast as it came", -50, recorder.sumX(), 4);
+        assertEquals("400 ms, and no faster than anybody can stop", -40, recorder.sumX(), 4);
         assertTrue(machine.nextDeadline() > 0);
     }
 
