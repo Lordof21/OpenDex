@@ -2062,6 +2062,7 @@
   "ui.parca_konumu": "Posición de la pista",
   "ui.ses_yakalama_kesildi_yeniden_deneniyor": "Se interrumpió la captura de audio; reintentando.",
   "ui.ses_yonlendirilemedi": "No se pudo enrutar el sonido.",
+  "ui.ses_telefonca_reddedildi": "El teléfono no cedió el sonido de esta aplicación. Se oye en el teléfono.",
   "ui.sure_bilinmiyor": "Duración desconocida",
   "ui.telefon_yanit_vermedi_yeniden": "El teléfono no respondió; reintentando.",
   "ui.telefon_yanit_vermiyor_goruntu": "El teléfono no responde: la imagen puede retrasarse",

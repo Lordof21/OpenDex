@@ -2062,6 +2062,7 @@
   "ui.parca_konumu": "Позиция трека",
   "ui.ses_yakalama_kesildi_yeniden_deneniyor": "Захват звука прерван, повторная попытка.",
   "ui.ses_yonlendirilemedi": "Не удалось направить звук.",
+  "ui.ses_telefonca_reddedildi": "Телефон не передал звук этого приложения. Звук играет на телефоне.",
   "ui.sure_bilinmiyor": "Длительность неизвестна",
   "ui.telefon_yanit_vermedi_yeniden": "Телефон не ответил, повторная попытка.",
   "ui.telefon_yanit_vermiyor_goruntu": "Телефон не отвечает — изображение может запаздывать",

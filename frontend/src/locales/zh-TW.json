@@ -2062,6 +2062,7 @@
   "ui.parca_konumu": "播放位置",
   "ui.ses_yakalama_kesildi_yeniden_deneniyor": "音訊擷取已中斷；正在重試。",
   "ui.ses_yonlendirilemedi": "無法分流聲音。",
+  "ui.ses_telefonca_reddedildi": "手機拒絕提供此應用程式的聲音。聲音在手機上播放。",
   "ui.sure_bilinmiyor": "長度未知",
   "ui.telefon_yanit_vermedi_yeniden": "手機沒有回應；正在重試。",
   "ui.telefon_yanit_vermiyor_goruntu": "手機沒有回應 — 畫面可能延遲",

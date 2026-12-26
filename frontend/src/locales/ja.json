@@ -2062,6 +2062,7 @@
   "ui.parca_konumu": "再生位置",
   "ui.ses_yakalama_kesildi_yeniden_deneniyor": "音声キャプチャが中断されました。再試行中です。",
   "ui.ses_yonlendirilemedi": "音を振り分けられませんでした。",
+  "ui.ses_telefonca_reddedildi": "このアプリの音は電話側で取得を拒否されました。音は電話で再生されています。",
   "ui.sure_bilinmiyor": "長さ不明",
   "ui.telefon_yanit_vermedi_yeniden": "スマートフォンが応答しませんでした。再試行中です。",
   "ui.telefon_yanit_vermiyor_goruntu": "スマートフォンが応答していません — 映像が遅れることがあります",

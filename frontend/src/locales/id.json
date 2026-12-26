@@ -2062,6 +2062,7 @@
   "ui.parca_konumu": "Posisi trek",
   "ui.ses_yakalama_kesildi_yeniden_deneniyor": "Penangkapan audio terputus; mencoba lagi.",
   "ui.ses_yonlendirilemedi": "Suara tidak dapat dialihkan.",
+  "ui.ses_telefonca_reddedildi": "Ponsel menolak meneruskan suara aplikasi ini. Suaranya diputar di ponsel.",
   "ui.sure_bilinmiyor": "Durasi tidak diketahui",
   "ui.telefon_yanit_vermedi_yeniden": "Ponsel tidak merespons; mencoba lagi.",
   "ui.telefon_yanit_vermiyor_goruntu": "Ponsel tidak merespons — gambar mungkin tertunda",

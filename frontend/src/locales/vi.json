@@ -2062,6 +2062,7 @@
   "ui.parca_konumu": "Vị trí phát",
   "ui.ses_yakalama_kesildi_yeniden_deneniyor": "Việc thu âm thanh bị gián đoạn; đang thử lại.",
   "ui.ses_yonlendirilemedi": "Không thể định tuyến âm thanh.",
+  "ui.ses_telefonca_reddedildi": "Điện thoại từ chối chuyển âm thanh của ứng dụng này. Âm thanh đang phát trên điện thoại.",
   "ui.sure_bilinmiyor": "Chưa rõ thời lượng",
   "ui.telefon_yanit_vermedi_yeniden": "Điện thoại không phản hồi; đang thử lại.",
   "ui.telefon_yanit_vermiyor_goruntu": "Điện thoại không phản hồi — hình ảnh có thể bị trễ",

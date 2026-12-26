@@ -2062,6 +2062,7 @@
   "ui.parca_konumu": "Позиція відтворення",
   "ui.ses_yakalama_kesildi_yeniden_deneniyor": "Захоплення звуку перервано; повторна спроба.",
   "ui.ses_yonlendirilemedi": "Не вдалося маршрутизувати звук.",
+  "ui.ses_telefonca_reddedildi": "Телефон не передав звук цього застосунку. Звук лунає на телефоні.",
   "ui.sure_bilinmiyor": "Тривалість невідома",
   "ui.telefon_yanit_vermedi_yeniden": "Телефон не відповів; повторна спроба.",
   "ui.telefon_yanit_vermiyor_goruntu": "Телефон не відповідає — зображення може відставати",

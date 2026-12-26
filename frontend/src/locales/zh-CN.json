@@ -2062,6 +2062,7 @@
   "ui.parca_konumu": "播放进度",
   "ui.ses_yakalama_kesildi_yeniden_deneniyor": "音频捕获中断，正在重试。",
   "ui.ses_yonlendirilemedi": "无法路由声音。",
+  "ui.ses_telefonca_reddedildi": "手机拒绝提供此应用的声音。声音在手机上播放。",
   "ui.sure_bilinmiyor": "时长未知",
   "ui.telefon_yanit_vermedi_yeniden": "手机没有响应，正在重试。",
   "ui.telefon_yanit_vermiyor_goruntu": "手机无响应——画面可能会延迟",

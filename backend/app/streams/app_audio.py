@@ -101,6 +101,8 @@ class AppAudioState:
     error: str | None = None
     restarts: int = 0             # captures lost on their own, recently (auto-restart budget)
     lost_at: float = 0.0
+    refusals: int = 0             # captures the phone refused to start, in a row (capture_failed / record_refused)
+    retry_at: float = 0.0         # time.monotonic() before which the phone is not asked again after a refusal
     standalone: bool = False      # transferred from the Media Center (may or may not have a window of its own)
     sync_requested: bool = False  # the capture was asked to render the phone copy itself (route "both", a jar that can)
     synced: bool = False          # … and the phone really does (False: the app plays natively there, an echo)
@@ -150,6 +152,10 @@ class AppAudioRouter:
     RESTART_WINDOW_S = 60.0
     RESTART_DELAY_S = 1.0
     RETRY_AFTER_TIMEOUT_S = 2.0
+    # The phone REFUSED a capture (AudioRecord not initialized, a rejected policy). Every attempt registers and unregisters an
+    # audio policy, which restarts the app's AudioTrack: so not at every window event, but these two retries — a busy audio
+    # server gets its chance — and then no more until the user picks a route again.
+    REFUSED_RETRY_S = (2.0, 8.0)
     LIVE_EVERY_S = 0.2            # how often the page hears of a volume that is still moving
     TRANSFER_GRACE_S = 20.0       # a transferred app missing from the phone's media sessions this long ends its transfer
 
@@ -198,6 +204,8 @@ class AppAudioRouter:
         self._coalesced = Coalescer(lambda: self.sync(), "app-audio-sync")
         self._fallback_task: asyncio.Task | None = None
         self._timers: set[asyncio.Task] = set()
+        self._captured = False                             # a capture has worked on this phone since it was bound
+        self._per_app_refused = False                      # none ever did, every retry refused: the single stream carries the sound
         self._standalone: set[str] = set()                 # Media Center transfers (apps that may have no window)
         self._gone_since: dict[str, float] = {}            # transferred package → first media update without its session
 
@@ -254,6 +262,7 @@ class AppAudioRouter:
         self._gone_since.clear()
         self._link_ms = None
         self._late_extra_ms = self._calm_reports = self._phone_floor_ms = 0
+        self._captured = self._per_app_refused = False
         self._cancel_background()
         await self._set_mode("off")
 
@@ -286,7 +295,7 @@ class AppAudioRouter:
                 route = "pc"                 # "transfer" from a phone-only preference means: bring it to the PC
             if route is not None:
                 state.route = route
-                state.restarts = 0
+                state.restarts = state.refusals = 0
                 if state.on_phone:
                     state.phone_pick = route          # the pick holds while the app stays on the phone
             if volume is not None:
@@ -457,6 +466,8 @@ class AppAudioRouter:
         target = state.target_route()
         if not force and target == state.live_route and (target == "phone" or state.stream_id is not None):
             return
+        if not force and target != "phone" and state.refusals and time.monotonic() < state.retry_at:
+            return                               # refused a moment ago (or for good): see REFUSED_RETRY_S
         daemon = self._daemon()
         if daemon is None or not daemon.is_connected:
             self._set_error(state, "daemon_not_connected", target)
@@ -487,7 +498,10 @@ class AppAudioRouter:
             self._set_error(state, error, target)
             if error == "timeout":
                 self._schedule_resync(self.RETRY_AFTER_TIMEOUT_S)
+            elif error.startswith(("capture_failed", "record_refused")):
+                self._on_refused(state, error)
             return
+        self._captured, state.refusals = True, 0
         new = res.get("stream_id")
         state.stream_id = int(new) if new is not None else None
         if state.stream_id is not None:
@@ -504,6 +518,24 @@ class AppAudioRouter:
             self._spawn_after_teardown(state.package)
         if state.synced and target == "both":
             self._spawn_floor_watch(state.package)
+
+    def _on_refused(self, state: AppAudioState, error: str) -> None:
+        """The phone would not start this capture. A few spaced retries; when they are used up and no capture has EVER worked on
+        this phone, its Android refuses them all: the sound moves to the single session stream (scrcpy's own capture, another
+        way in) instead of staying silent on the PC. One app refused among others that work keeps the others per app."""
+        state.refusals += 1
+        if state.refusals <= len(self.REFUSED_RETRY_S):
+            delay = self.REFUSED_RETRY_S[state.refusals - 1]
+            state.retry_at = time.monotonic() + delay
+            self._schedule_resync(delay + 0.05)
+            return
+        state.retry_at = float("inf")
+        if self._captured or self._per_app_refused:
+            return
+        self._per_app_refused = True
+        log.warning("🔈 [AppAudio] telefon uygulama başına yakalamayı hiç başlatmadı (%s) → tek akış", error)
+        # Not here: the caller holds the lock that leaving per-app mode takes.
+        spawn_background(self._set_mode("legacy"), name="app-audio-refused")
 
     def _spawn_floor_watch(self, package: str) -> None:
         """The phone may not reach the target (a Bluetooth headset adds far more than the speaker): it says how early it can,
@@ -726,6 +758,9 @@ class AppAudioRouter:
         if "audio_route" not in getattr(daemon, "daemon_capabilities", ()):
             log.info("🔈 [AppAudio] Daemon audio_route bilmiyor (eski jar) → tek akış")
             await self._set_mode("legacy")
+            return
+        if self._per_app_refused:
+            await self._set_mode("legacy")   # a new greeting does not change what this phone refuses
             return
         res = await daemon.audio_list()
         if not res.get("ok"):

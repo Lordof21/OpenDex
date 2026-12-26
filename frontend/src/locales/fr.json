@@ -2062,6 +2062,7 @@
   "ui.parca_konumu": "Position du morceau",
   "ui.ses_yakalama_kesildi_yeniden_deneniyor": "La capture audio a été interrompue ; nouvelle tentative.",
   "ui.ses_yonlendirilemedi": "Impossible d’acheminer le son.",
+  "ui.ses_telefonca_reddedildi": "Le téléphone a refusé de transmettre le son de cette application. Il est joué sur le téléphone.",
   "ui.sure_bilinmiyor": "Durée inconnue",
   "ui.telefon_yanit_vermedi_yeniden": "Le téléphone n’a pas répondu ; nouvelle tentative.",
   "ui.telefon_yanit_vermiyor_goruntu": "Le téléphone ne répond pas — l’image peut être en retard",

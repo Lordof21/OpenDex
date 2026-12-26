@@ -2062,6 +2062,7 @@
   "ui.parca_konumu": "Parça konumu",
   "ui.ses_yakalama_kesildi_yeniden_deneniyor": "Ses yakalama kesildi, yeniden deneniyor.",
   "ui.ses_yonlendirilemedi": "Ses yönlendirilemedi.",
+  "ui.ses_telefonca_reddedildi": "Telefon bu uygulamanın sesini bilgisayara vermedi. Ses telefonda çalıyor.",
   "ui.sure_bilinmiyor": "Süre bilinmiyor",
   "ui.telefon_yanit_vermedi_yeniden": "Telefon yanıt vermedi, yeniden deneniyor.",
   "ui.telefon_yanit_vermiyor_goruntu": "Telefon yanıt vermiyor — görüntü gecikebilir",

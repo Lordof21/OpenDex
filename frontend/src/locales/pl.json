@@ -2062,6 +2062,7 @@
   "ui.parca_konumu": "Pozycja utworu",
   "ui.ses_yakalama_kesildi_yeniden_deneniyor": "Przechwytywanie dźwięku przerwane; ponawianie.",
   "ui.ses_yonlendirilemedi": "Nie udało się skierować dźwięku.",
+  "ui.ses_telefonca_reddedildi": "Telefon odmówił przekazania dźwięku tej aplikacji. Dźwięk jest odtwarzany na telefonie.",
   "ui.sure_bilinmiyor": "Czas nieznany",
   "ui.telefon_yanit_vermedi_yeniden": "Telefon nie odpowiedział; ponawianie.",
   "ui.telefon_yanit_vermiyor_goruntu": "Telefon nie odpowiada — obraz może się opóźniać",

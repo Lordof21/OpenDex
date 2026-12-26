@@ -2062,6 +2062,7 @@
   "ui.parca_konumu": "Afspeelpositie",
   "ui.ses_yakalama_kesildi_yeniden_deneniyor": "Geluidsopname onderbroken; opnieuw proberen.",
   "ui.ses_yonlendirilemedi": "Geluid kon niet worden gerouteerd.",
+  "ui.ses_telefonca_reddedildi": "De telefoon gaf het geluid van deze app niet door. Het speelt op de telefoon.",
   "ui.sure_bilinmiyor": "Duur onbekend",
   "ui.telefon_yanit_vermedi_yeniden": "De telefoon reageerde niet; opnieuw proberen.",
   "ui.telefon_yanit_vermiyor_goruntu": "De telefoon reageert niet — beeld kan achterlopen",

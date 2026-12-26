@@ -2062,6 +2062,7 @@
   "ui.parca_konumu": "Track position",
   "ui.ses_yakalama_kesildi_yeniden_deneniyor": "Audio capture was interrupted; retrying.",
   "ui.ses_yonlendirilemedi": "Couldn't route the sound.",
+  "ui.ses_telefonca_reddedildi": "The phone refused to hand over this app's sound. It plays on the phone.",
   "ui.sure_bilinmiyor": "Duration unknown",
   "ui.telefon_yanit_vermedi_yeniden": "The phone didn't respond; retrying.",
   "ui.telefon_yanit_vermiyor_goruntu": "The phone isn't responding — the picture may lag",

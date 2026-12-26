@@ -2062,6 +2062,7 @@
   "ui.parca_konumu": "Posição da faixa",
   "ui.ses_yakalama_kesildi_yeniden_deneniyor": "A captura de áudio foi interrompida; tentando novamente.",
   "ui.ses_yonlendirilemedi": "Não foi possível rotear o som.",
+  "ui.ses_telefonca_reddedildi": "O telefone recusou enviar o som deste app. Ele toca no telefone.",
   "ui.sure_bilinmiyor": "Duração desconhecida",
   "ui.telefon_yanit_vermedi_yeniden": "O celular não respondeu; tentando novamente.",
   "ui.telefon_yanit_vermiyor_goruntu": "O celular não está respondendo — a imagem pode atrasar",

@@ -2062,6 +2062,7 @@
   "ui.parca_konumu": "ตำแหน่งการเล่น",
   "ui.ses_yakalama_kesildi_yeniden_deneniyor": "การจับเสียงขาดช่วง กำลังลองใหม่",
   "ui.ses_yonlendirilemedi": "กำหนดเส้นทางเสียงไม่ได้",
+  "ui.ses_telefonca_reddedildi": "โทรศัพท์ไม่ยอมส่งเสียงของแอปนี้ เสียงเล่นอยู่บนโทรศัพท์",
   "ui.sure_bilinmiyor": "ไม่ทราบความยาว",
   "ui.telefon_yanit_vermedi_yeniden": "โทรศัพท์ไม่ตอบสนอง กำลังลองใหม่",
   "ui.telefon_yanit_vermiyor_goruntu": "โทรศัพท์ไม่ตอบสนอง — ภาพอาจล่าช้า",

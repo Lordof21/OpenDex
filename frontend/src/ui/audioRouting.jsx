@@ -27,6 +27,8 @@ const ERROR_TEXT = {
   too_many_captures: t('ui.ayni_anda_en_cok_8_uygulamanin_sesi'),
   daemon_not_connected: t('ui.telefondaki_opendex_servisine'),
   daemon_too_old: t('ui.telefondaki_opendex_servisi_eski'),
+  capture_failed: t('ui.ses_telefonca_reddedildi'),
+  record_refused: t('ui.ses_telefonca_reddedildi'),
   capture_lost: t('ui.ses_yakalama_kesildi_yeniden_deneniyor'),
   package_not_found: t('ui.uygulama_telefonda_bulunamadi'),
   timeout: t('ui.telefon_yanit_vermedi_yeniden'),

@@ -2062,6 +2062,7 @@
   "ui.parca_konumu": "Titelposition",
   "ui.ses_yakalama_kesildi_yeniden_deneniyor": "Die Audioaufnahme wurde unterbrochen; neuer Versuch.",
   "ui.ses_yonlendirilemedi": "Der Ton konnte nicht geleitet werden.",
+  "ui.ses_telefonca_reddedildi": "Das Telefon gibt den Ton dieser App nicht weiter. Er wird auf dem Telefon abgespielt.",
   "ui.sure_bilinmiyor": "Dauer unbekannt",
   "ui.telefon_yanit_vermedi_yeniden": "Das Handy hat nicht geantwortet; neuer Versuch.",
   "ui.telefon_yanit_vermiyor_goruntu": "Das Handy antwortet nicht — das Bild kann verzögert sein",

@@ -2062,6 +2062,7 @@
   "ui.parca_konumu": "ट्रैक की स्थिति",
   "ui.ses_yakalama_kesildi_yeniden_deneniyor": "ऑडियो कैप्चर रुक गया, दोबारा प्रयास हो रहा है।",
   "ui.ses_yonlendirilemedi": "आवाज़ रूट नहीं हो सकी।",
+  "ui.ses_telefonca_reddedildi": "फ़ोन ने इस ऐप की आवाज़ देने से मना किया। आवाज़ फ़ोन पर चल रही है।",
   "ui.sure_bilinmiyor": "अवधि अज्ञात",
   "ui.telefon_yanit_vermedi_yeniden": "फ़ोन ने जवाब नहीं दिया, दोबारा प्रयास हो रहा है।",
   "ui.telefon_yanit_vermiyor_goruntu": "फ़ोन जवाब नहीं दे रहा — छवि में देरी हो सकती है",

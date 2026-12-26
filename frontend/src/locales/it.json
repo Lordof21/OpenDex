@@ -2062,6 +2062,7 @@
   "ui.parca_konumu": "Posizione del brano",
   "ui.ses_yakalama_kesildi_yeniden_deneniyor": "L’acquisizione audio si è interrotta; nuovo tentativo.",
   "ui.ses_yonlendirilemedi": "Impossibile instradare l’audio.",
+  "ui.ses_telefonca_reddedildi": "Il telefono non ha ceduto l’audio di questa app. L’audio resta sul telefono.",
   "ui.sure_bilinmiyor": "Durata sconosciuta",
   "ui.telefon_yanit_vermedi_yeniden": "Il telefono non ha risposto; nuovo tentativo.",
   "ui.telefon_yanit_vermiyor_goruntu": "Il telefono non risponde — l’immagine potrebbe subire ritardi",
