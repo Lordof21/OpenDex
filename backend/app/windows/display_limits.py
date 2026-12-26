@@ -19,6 +19,30 @@ PIXELS_4K = 3840 * 2160     # 8 294 400 — never passed, whatever the phone's o
 SIZE_ALIGN = 8              # what scrcpy aligns a display size to
 
 _phone_pixels = 0
+# What the bound phone's encoder needs a size to be a multiple of, beyond what it declares: 1 (nothing known) or COARSE_ALIGN.
+COARSE_ALIGN = 16
+_encoder_align = 1
+
+
+def note_silent_encoder(width: int, height: int) -> bool:
+    """An encoder of this phone ran at this size and delivered nothing (first_frame.py). When the size is no multiple of 16, every
+    server started from now on is told to make it one (scrcpy's min_size_alignment). True when that changes anything."""
+    global _encoder_align
+    if _encoder_align >= COARSE_ALIGN or (width % COARSE_ALIGN == 0 and height % COARSE_ALIGN == 0):
+        return False
+    _encoder_align = COARSE_ALIGN
+    log.warning("[DisplayLimit] kodlayıcı %dx%d boyutunda kare vermedi — boyutlar artık %d'nın katı", width, height, COARSE_ALIGN)
+    return True
+
+
+def encoder_align() -> int:
+    return _encoder_align
+
+
+def forget_encoder() -> None:
+    """Another phone: its encoder is not known yet."""
+    global _encoder_align
+    _encoder_align = 1
 
 
 def note_phone_screen(width: int | None, height: int | None) -> None:

@@ -38,7 +38,7 @@ from ..device.adb import Adb
 from ..streams import video_stream
 from . import codec_choice
 from .display_ids import display_event_log, is_virtual_display_id
-from .display_limits import cap_display_size, cap_display_spec
+from .display_limits import cap_display_size, cap_display_spec, encoder_align
 
 log = logging.getLogger(__name__)
 
@@ -353,6 +353,8 @@ class ScrcpyServer:
             ]
             if max_size and max_size > 0:
                 opts.append(f"max_size={max_size}")
+            if encoder_align() > 1:
+                opts.append(f"min_size_alignment={encoder_align()}")
         if audio:
             # Raw PCM by default — no AudioDecoder dependency on WKWebView.
             # audio_source=playback captures all app audio (YouTube, Spotify, games, etc.)

@@ -43,7 +43,8 @@ from .display_ids import is_virtual_display_id, known_display_id
 from .dpi_policy import negotiate_dpi
 from .eco_workspace import ANCHOR_MARKER
 from .mirror_packages import is_mirror_package
-from .display_limits import cap_display_size
+from .display_limits import cap_display_size, note_silent_encoder
+from .first_frame import FirstFrameWatch
 from .scrcpy_launcher import (
     ScrcpyServer,
     ScrcpySockets,
@@ -157,6 +158,9 @@ class SessionReconfigurer:
         # socket. Nothing on the phone is stopped or restarted — the app and its virtual display stay as they are.
         self._present = asyncio.Event()
         self._present.set()
+        self._first_frame = FirstFrameWatch(self._wake_encoder, present=self._present)
+        # async (window_id) -> None, WindowManager's: the window's server and display anew, under its lock (_wake_encoder).
+        self.rebuild_window = None
 
     # ------------------------------------------------------------------ away
 
@@ -184,6 +188,13 @@ class SessionReconfigurer:
         # the encoder's next, up to 10 s away. Re-bound on every pump: the control socket belongs to the current server.
         broadcaster.keyframe_requester = lambda reason: self.request_keyframe(window_id, reason)
         pump_chunk_count = 0
+
+        def _frames() -> int | None:
+            s = self._sessions.get(window_id)
+            on_purpose = s is None or s.state.frozen or getattr(s.state, "handoff_to_phone", False)
+            return None if on_purpose else broadcaster.frames_total
+
+        self._first_frame.expect(window_id, _frames)
 
         async def _on_chunk(meta: FrameMeta, chunk: bytes) -> None:
             nonlocal pump_chunk_count
@@ -233,6 +244,7 @@ class SessionReconfigurer:
             # request (_resolve_resize_ack tells them apart).
             self._resolve_resize_ack(window_id, meta)
             self._follow_stream_size(window_id, meta)
+            self._first_frame.expect(window_id, _frames)     # the packet comes before the encoder has produced anything
 
         async def _pump_wrapper() -> None:
             try:
@@ -270,6 +282,21 @@ class SessionReconfigurer:
             _pump_wrapper(),
             name=f"video-pump-{window_id}",
         )
+
+    async def _wake_encoder(self, window_id: str, attempt: int) -> bool:
+        """The window's encoder started and delivers nothing (first_frame.py): restart it; then build the window's server and
+        display anew, at a size that is a multiple of 16 when this one was not. Two tries, then the user's own resize."""
+        session = self._sessions.get(window_id)
+        if session is None or session.control is None:
+            return False
+        if attempt == 1:
+            await session.control.send(serialize_reset_video())
+            return True
+        if attempt > 2 or self.rebuild_window is None or session.state.workspace_id == ANCHOR_MARKER:
+            return False                             # (the Workspace's display carries several apps: never rebuilt from here)
+        note_silent_encoder(session.stream_w, session.stream_h)
+        await self.rebuild_window(window_id)
+        return True
 
     async def _died_with_link(self, session: "WindowSession") -> bool:
         """Its server is gone because the adb link dropped (not because the app wandered to the phone or the display

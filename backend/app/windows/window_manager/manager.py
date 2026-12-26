@@ -24,6 +24,7 @@ from ...streams.broadcaster import BroadcasterRegistry
 from ...streams.audio_stream import SessionAudio
 from ..budget_reallocator import BudgetReallocator
 from ..density_reconciler import DensityReconciler
+from ..display_limits import forget_encoder
 from ..eco_workspace import ANCHOR_MARKER, EcoWorkspaceManager
 from ..transition_gate import TransitionGate
 from ..app_presence import AppPresenceMonitor
@@ -142,6 +143,7 @@ class WindowManager(
             on_window_pump_ended=lambda session: self._handoff.on_pump_ended(session),
             link_dropped=lambda: self._link_dropped(),
         )
+        self._reconfigure.rebuild_window = self._rebuild_silent_window
         self._budget = BudgetReallocator(
             events, settings, self._sessions,
             profile_getter=lambda: self._profile,
@@ -240,6 +242,8 @@ class WindowManager(
     # ------------------------------------------------------------------ session
 
     async def bind_device(self, serial: str, android_id: str) -> DeviceProfile:
+        if android_id != self._android_id:
+            forget_encoder()
         self._serial = serial
         self._android_id = android_id
         self._profile = await self._probe.get_or_probe(serial, android_id)

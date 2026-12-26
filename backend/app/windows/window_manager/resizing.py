@@ -75,6 +75,14 @@ class ResizeLaunchMixin:
                         spawn_background(settle_window_place(package, place), name=f"browser-place-{window_id}")
                 return handle
 
+    async def _rebuild_silent_window(self, window_id: str) -> None:
+        """The window's encoder runs and delivers nothing (first_frame.py): its server and display anew, the app stays."""
+        async with self._lock:
+            session = self._sessions.get(window_id)
+            if session is not None and not session.closing and not session.state.frozen:
+                await self._reconfigure.freeze(window_id, reason="budget")
+                await self._reconfigure.unfreeze(window_id)
+
     async def _browser_place_before_resize(self, window_id: str, width: int, height: int, dpi: int | None) -> dict | None:
         """What the page in front of a browser window shows, when this resize is going to change it (cdp_refresh.capture_window_place).
         None for every other window, for a window whose app is on the phone (its display is not being resized now) and for a request
