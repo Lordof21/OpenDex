@@ -133,6 +133,8 @@ public class OpenDexDaemon {
             // 1.2 — what the backend used to fork `dumpsys` / `logcat` / `ps` / app_process for
             "notification_events", "notifications_list", "notif_invoke", "thermal_events", "thermal_get", "event_log",
             "load_sample", "proc_scan", "find_task", "task_info", "top_activities", "power_get", "dump",
+            // the phone's screen timeout starts again, without a setting: windows open on a phone that is not charging
+            "keep_awake",
             // what an app says it is showing (AssistContent): YouTube's video id + second, for putting it back after a move
             "assist_content",
             // the phone panel's density/size over Binder (PhoneDisplay); DisplayEvents pushes display-0 changes

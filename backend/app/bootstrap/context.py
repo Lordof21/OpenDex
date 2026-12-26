@@ -199,7 +199,7 @@ class AppContext(SessionMixin, TransportMixin):
         self.window_manager.set_app_audio(self.app_audio)
         # The phone must not fall asleep under open windows (keyguard + the OEM app lock would black them out):
         # held while windows exist, the user's own value is given back afterwards (device/phone_awake.py).
-        self.phone_awake = PhoneAwakeLease(self.adb, lambda: self.serial, self._phone_awake_wanted)
+        self.phone_awake = PhoneAwakeLease(self.adb, lambda: self.serial, self._phone_awake_wanted, daemon_getter=lambda: self.daemon_client)
         self.window_manager.subscribe_sessions(self.phone_awake.request_sync)
         # HyperOS draws a caption pill and a bottom handle on every freeform task (grey bars in the Workspace picture): hidden
         # while windows are open, the user's own value given back afterwards (device/freeform_caption.py). A handoff to the

@@ -265,6 +265,7 @@ final class CommandRouter {
                 case "task_info": return taskInfoJson(parts.length > 1 ? Integer.parseInt(parts[1]) : -1);
                 case "assist_content": return AssistReader.read(parts.length > 1 ? Integer.parseInt(parts[1]) : -1);
                 case "power_get": return powerStateJson();
+                case "keep_awake": return keepAwake();
                 case "top_activities": return topActivitiesJson();
                 case "app_lock_get": return com.opendex.tools.daemon.AppLock.read(parts);
                 case "dump": return dumpJson(parts);

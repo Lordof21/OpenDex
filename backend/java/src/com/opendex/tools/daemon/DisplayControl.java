@@ -185,6 +185,26 @@ public final class DisplayControl {
     }
 
     /**
+     * "Somebody is using the phone": its screen timeout starts again. Nothing is written into the phone's settings, a sleeping phone
+     * is not woken, and it ends by itself when the calls stop, whatever ended them. (The shell holds USER_ACTIVITY.)
+     */
+    public static JSONObject keepAwake() {
+        try {
+            Object power = Binders.service("power", "android.os.IPowerManager$Stub");
+            if (power == null) return Json.obj("type", "keep_awake_result", "ok", false, "error", "power_manager_unavailable");
+            long now = android.os.SystemClock.uptimeMillis();
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                power.getClass().getMethod("userActivity", int.class, long.class, int.class, int.class).invoke(power, 0, now, 0, 0);
+            } else {
+                power.getClass().getMethod("userActivity", long.class, int.class, int.class).invoke(power, now, 0, 0);
+            }
+            return Json.obj("type", "keep_awake_result", "ok", true);
+        } catch (Throwable t) {
+            return Json.error("keep_awake_result", t);
+        }
+    }
+
+    /**
      * power_get: what `dumpsys power` was read for — {interactive, wakefulness: awake|asleep, display_state:
      * on|off|doze|doze_suspend|vr|on_suspend} of the built-in display. A panel WE blanked raw stays invisible here,
      * exactly as it was to `dumpsys power` (the greeting's screen_blanked covers that).

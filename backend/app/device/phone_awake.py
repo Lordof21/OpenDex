@@ -12,7 +12,10 @@ arka uç kapanınca kullanıcının KENDİ değeri geri yazılır. Özgün değe
 çökse bile bir sonraki bağlanmada geri yüklenir. Ekranı karartmak isteyen kullanıcı için doğru yol uykuya DALMAYAN ham
 karartmadır (`screen_off_while_mirroring` / `DisplayPowerController`).
 
-Sınır: ayar yalnız ŞARJDAYKEN etkilidir. Şarjda olmayan telefon, ekran zaman aşımıyla uyur (Android'in kendi davranışı).
+Ayar yalnız ŞARJDAYKEN etkilidir; Wi-Fi ile bağlı telefon çoğu zaman şarjda değildir. Orada aynı sözü daemon tutar: pencere açıkken
+NUDGE_S'de bir "telefon kullanılıyor" denir (`keep_awake`, IPowerManager.userActivity) ve ekran zaman aşımı baştan sayılır. Telefona
+hiçbir şey yazılmaz, uyuyan telefon uyandırılmaz, OpenDeX kapanırsa ya da bağlantı koparsa söz kendiliğinden biter. Pil
+LOW_BATTERY'nin altındaysa söylenmez: boşalan bir telefonu açık tutmak pencerenin kararmasından kötüdür.
 """
 from __future__ import annotations
 
@@ -20,20 +23,27 @@ import asyncio
 import logging
 from typing import Any, Callable
 
-from app.events import Coalescer
+from app.events import Coalescer, spawn_background
 
 log = logging.getLogger(__name__)
 
 SETTING = "stay_on_while_plugged_in"
 ORIGINAL_KEY = "opendex_stay_on_original"  # özgün değerin cihazdaki yedeği (arka uç çökmesine dayanıklı)
 HOLD_VALUE = "7"                           # BATTERY_PLUGGED_AC | USB | WIRELESS
+NUDGE_S = 8.0                              # Android'in en kısa ekran zaman aşımı 15 sn
+LOW_BATTERY = 20                           # yüzde
 
 
 class PhoneAwakeLease:
-    def __init__(self, adb: Any, serial_getter: Callable[[], str | None], live_getter: Callable[[], bool]) -> None:
+    def __init__(
+        self, adb: Any, serial_getter: Callable[[], str | None], live_getter: Callable[[], bool],
+        *, daemon_getter: Callable[[], Any] = lambda: None,
+    ) -> None:
         self._adb = adb
         self._serial = serial_getter
         self._live = live_getter
+        self._daemon = daemon_getter
+        self._nudger: asyncio.Task | None = None
         self._lock = asyncio.Lock()
         self._engaged = False
         self._recovered_for: str | None = None  # bu cihaz için "çökmüş bir önceki oturum" bir kez denetlendi
@@ -62,6 +72,20 @@ class PhoneAwakeLease:
                 await self._release(serial)
                 self._recovered_for = None
 
+    # ------------------------------------------------------------------ şarjda değilken
+
+    async def _nudge(self) -> None:
+        """Pencere açık olduğu sürece; her turda yeniden bakılır, çünkü kablo ve pil arada değişir."""
+        while self._engaged:
+            daemon = self._daemon()
+            battery = getattr(daemon, "last_battery_state", None) or {}
+            if daemon is not None and not battery.get("is_charging") and int(battery.get("level") or 100) > LOW_BATTERY:
+                try:
+                    await daemon.keep_awake()
+                except Exception as exc:  # noqa: BLE001 — bir sonraki tur yeniden dener
+                    log.debug("[PhoneAwake] keep_awake: %s", exc)
+            await asyncio.sleep(NUDGE_S)
+
     # ------------------------------------------------------------------ cihaz tarafı
 
     async def _get(self, serial: str, key: str) -> str | None:
@@ -75,11 +99,16 @@ class PhoneAwakeLease:
                 await self._adb.shell(f"settings put global {ORIGINAL_KEY} {current or '0'}", serial=serial, timeout_s=2.0)
             await self._adb.shell(f"settings put global {SETTING} {HOLD_VALUE}", serial=serial, timeout_s=2.0)
             self._engaged = True
+            if self._nudger is None or self._nudger.done():
+                self._nudger = spawn_background(self._nudge(), name="phone-awake-nudge")
             log.info("[PhoneAwake] pencereler açık: telefon şarjdayken uyutulmaz (%s=%s)", SETTING, HOLD_VALUE)
         except Exception as exc:  # noqa: BLE001 — konfor ayarı; pencere akışını asla bozmaz, sonraki değişim yeniden dener
             log.warning("[PhoneAwake] uyanık tutma uygulanamadı: %s", exc)
 
     async def _release(self, serial: str) -> None:
+        if self._nudger is not None:
+            self._nudger.cancel()
+            self._nudger = None
         self._engaged = False  # başarısız olsa da: yedek cihazda durur, sonraki bağlanma geri yükler
         try:
             original = await self._get(serial, ORIGINAL_KEY)

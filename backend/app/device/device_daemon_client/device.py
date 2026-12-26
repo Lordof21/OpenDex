@@ -157,6 +157,10 @@ class DeviceMixin:
         """{interactive, wakefulness, display_state} of the built-in display (what `dumpsys power` was read for)."""
         return await self._read("power_get", "power_get", timeout=2.0)
 
+    async def keep_awake(self) -> bool:
+        """The phone's screen timeout starts again now (a sleeping phone stays asleep). False: this jar cannot, or no answer."""
+        return bool(await self._read("keep_awake", "keep_awake", timeout=2.0))
+
     async def dump(self, service: str, *args: str) -> str | None:
         """A service's dump read inside the daemon (no `dumpsys` fork); allow-listed services only."""
         if service not in _DUMP_SERVICES or not all(_DUMP_ARG_RE.fullmatch(a) for a in args):
