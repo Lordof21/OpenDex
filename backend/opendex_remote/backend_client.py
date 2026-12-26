@@ -20,7 +20,7 @@ import httpx
 from websockets.asyncio.client import connect
 from websockets.exceptions import WebSocketException
 
-from . import protocol
+from . import posix, protocol
 from .local_api import host_key
 from .protocol import Problem
 
@@ -209,12 +209,18 @@ def _code_of(answer: httpx.Response) -> str:
 
 def start_opendex(*arguments: str, program: Path | None = None) -> None:
     """Also wakes it when it waits without a phone: a second copy hands over to the first."""
-    program = program or PROGRAM
-    if sys.platform != "win32" or not program.is_file():   # a development copy has none
-        raise Problem("opendex_off")
     try:
+        if sys.platform != "win32" and program is None:
+            command = posix.opendex_command(arguments)
+            if command is None:                # a development copy has none
+                raise Problem("opendex_off")
+            posix.start(*command)
+            return
+        program = program or PROGRAM
+        if not program.is_file():
+            raise Problem("opendex_off")
         subprocess.Popen(
-            [program, *arguments], cwd=program.parent, creationflags=subprocess.DETACHED_PROCESS,
+            [program, *arguments], cwd=program.parent, creationflags=getattr(subprocess, "DETACHED_PROCESS", 0),
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
     except OSError as error:

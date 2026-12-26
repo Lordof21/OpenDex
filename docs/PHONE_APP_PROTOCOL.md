@@ -31,6 +31,7 @@ Three implementations follow it, and one file of examples keeps them equal:
 | `pair` | both | — | one stream | pairing by QR code |
 
 * `TCP_NODELAY` is on for every connection.
+* The PC may have Windows, macOS (Apple silicon, 14 or newer) or Linux (x86-64). What differs is said in [`state`](#state).
 * The phone calls the PC, but Windows' firewall drops a call that nobody expects, on a public network always. So the PC **knocks**: while a paired
   phone is not connected and OpenDeX knows its address over adb, a QUIC greeting goes to its `phone_udp_ports` every 2 seconds. The phone does not
   answer it; the firewall now takes what comes from there for an answer. While a QR code is open the phone is not known yet: then the PC knocks at every phone that adb
@@ -249,6 +250,11 @@ All fields come together every time. The phone finds the difference itself.
 | `app` | `ok`, `update`, `app_old`, `pc_old` |
 | `bundled` | version code of the app shipped with this PC's OpenDeX, 0 if none |
 | `can_sleep`, `wired` | bool |
+| `os` | optional: `windows`, `macos`, `linux`. Without it the PC has Windows |
+| `can` | optional list of what this PC offers: `windows` (the windows of other programs), `arrange` (giving one the phone's shape), `touch` (a finger on the picture), `feel`. Without the list: everything |
+| `needs` | optional list of what somebody at the PC has to allow first: `input` (pointer and keyboard), `screen` |
+
+`os`, `can` and `needs` came with macOS and Linux. An older app skips them (rule 3 of [Frames](#frames)), so `lock` got no new value: that one it would refuse.
 
 ### Records
 
@@ -282,7 +288,8 @@ All fields come together every time. The phone finds the difference itself.
 `enter`, `backspace`, `delete`, `tab`, `escape`, `space`, `up`, `down`, `left`, `right`, `home`, `end`, `pageup`, `pagedown`, `insert`, `printscreen`, `win`, `f1` to `f12`,
 `media_play`. With at least one entry in `mods` also a single letter `a` to `z` or digit `0` to `9`.
 
-The PC leaves out `ctrl`+`alt`+`delete` and `win`+`l`: Windows does not take them from a program.
+The PC leaves out `ctrl`+`alt`+`delete` and `win`+`l`: Windows does not take them from a program. `win` is the key with the system's own sign: Windows,
+Command or Super. What a `swipe`, the `switcher` and a `strip` button press is the system's own (`opendex_remote/habits.py`).
 
 ## Pairing by QR code
 

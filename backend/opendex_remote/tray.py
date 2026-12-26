@@ -11,6 +11,7 @@ import ctypes
 import json
 import logging
 import os
+import sys
 import threading
 from collections.abc import Sequence
 from ctypes import wintypes
@@ -25,7 +26,16 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 # OpenDeX's interface leaves its words there in the language that it speaks (src-tauri/texts.rs).
-TEXTS_FILE = Path(os.environ.get("APPDATA", "")) / "com.opendex.desktop" / "shell-texts.json"
+def _settings() -> Path:
+    """Where this system keeps the settings of programs."""
+    if sys.platform == "win32":
+        return Path(os.environ.get("APPDATA", ""))
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support"
+    return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+
+
+TEXTS_FILE = _settings() / "com.opendex.desktop" / "shell-texts.json"
 ENGLISH = {
     "remote_connected": "Phone connected: {name}",
     "remote_cut": "Disconnect",

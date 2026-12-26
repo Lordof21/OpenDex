@@ -7,15 +7,12 @@ import ctypes
 from collections.abc import Iterator
 from contextlib import contextmanager
 from ctypes import wintypes
-from io import BytesIO
 from typing import Any
 
 from PIL import Image
 
-from .protocol import IMAGE_LIMIT, Rect
-
-ICON = 96
-QUALITY = 75
+from .pictures import ICON, QUALITY, packed, small_size
+from .protocol import Rect
 
 _FULL_CONTENT = 2                      # PW_RENDERFULLCONTENT: also what the graphics card has drawn
 _SOURCE_COPY, _HALFTONE = 0x00CC_0020, 4
@@ -146,9 +143,10 @@ def of_screen(width: int) -> bytes | None:
 
 def _small(canvas: int, part: Rect, origin: tuple[int, int], width: int) -> bytes | None:
     from_width, from_height = part[2] - part[0], part[3] - part[1]
-    if from_width <= 0 or from_height <= 0:
+    size = small_size(part, width)
+    if size is None:
         return None
-    height = min(2 * width, max(1, round(from_height * width / from_width)))
+    height = size[1]
     with _sheet(width, height) as small:
         _gdi32.SetStretchBltMode(small.canvas, _HALFTONE)
         drawn = _gdi32.StretchBlt(
@@ -157,7 +155,7 @@ def _small(canvas: int, part: Rect, origin: tuple[int, int], width: int) -> byte
         if not drawn:                  # the lock screen has the desktop
             return None
         picture = Image.frombuffer("RGB", (width, height), small.read(), "raw", "BGRX", 0, 1)
-    return _packed(picture, "JPEG", quality=QUALITY)
+    return packed(picture, "JPEG", quality=QUALITY)
 
 
 def of_icon(handle: int, path: str) -> bytes | None:
@@ -192,11 +190,4 @@ def _drawn(icon: int) -> bytes | None:
             # From the time before icons had soft edges: a second picture says what is left out.
             around = Image.frombuffer("RGB", size, mask.read(), "raw", "BGRX", 0, 1).convert("L")
             picture.putalpha(around.point(lambda shade: 255 - shade))
-    return _packed(picture, "PNG")
-
-
-def _packed(picture: Image.Image, form: str, **options: Any) -> bytes | None:
-    packed = BytesIO()
-    picture.save(packed, form, **options)
-    data = packed.getvalue()
-    return data if len(data) < IMAGE_LIMIT - 100 else None
+    return packed(picture, "PNG")

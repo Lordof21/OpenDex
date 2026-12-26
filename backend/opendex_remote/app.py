@@ -29,6 +29,7 @@ from .power import Power
 from .protocol import Problem
 from .qr import QrPairing
 from .session import Session
+from .system import Ground
 from .tray import Shown
 from .tunnel import Tunnel
 from .windows import Windows
@@ -73,7 +74,9 @@ class Remote:
         self, store: Store, win: WinInput, desk: Desk, tray: Tray, sources: Sources, switch: Switch,
         explorer: Explorer, shell: Shell, places: Places, sense: Sense,
         show_phone: Callable[[str, bool], None] = lambda _android_id, _is_here: None,
+        ground: Ground = Ground(),
     ) -> None:
+        self.ground = ground
         self.store = store
         self.win = win
         self.desk = desk
@@ -86,7 +89,7 @@ class Remote:
         sources.listen_to(PhoneMedia(self.backend, names, sources.phone_plays))
         self.input = InputThread(win)
         self.pad = PadLine(self.backend, desk)
-        self.live = Live(win, self.input, desk, self.windows, self.mobile)
+        self.live = Live(win, self.input, desk, self.windows, self.mobile, ground=ground)
         self.tray = tray
         self.arrivals = Arrivals(show_phone)   # for the shell while OpenDeX is closed
         self.power = Power(switch, self._tell_power)
@@ -446,4 +449,5 @@ class Remote:
             "scroll_natural": self.desk.scrolls_naturally(),
             "bundled": self.bundled, "can_sleep": self.power.can_sleep,
             "wired": self._nearby.network.wired,
+            "os": self.ground.os, "can": list(self.ground.can), "needs": list(self.ground.needs()),
         }

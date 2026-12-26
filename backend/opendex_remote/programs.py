@@ -2,14 +2,16 @@
 from __future__ import annotations
 
 import ctypes
+import sys
 from ctypes import wintypes
 from pathlib import PureWindowsPath
 from typing import Any, NamedTuple
 
 import psutil
 
-OPENDEX = "opendex.exe"
-_BROWSER_ENGINE = "msedgewebview2.exe"      # draws and plays for whoever started it
+OPENDEX, OPENDEX_EXE = "opendex", "opendex.exe"
+# They draw and play for whoever started them.
+_ENGINES = frozenset(("msedgewebview2.exe", "webkitwebprocess"))
 LONGEST = 60
 
 _QUERY = 0x1000                             # PROCESS_QUERY_LIMITED_INFORMATION
@@ -33,14 +35,17 @@ def look(pid: int) -> Program | None:
         process = psutil.Process(pid)
         path = process.exe()
         file = PureWindowsPath(path).name.lower()
-        is_opendex = file == OPENDEX or (
-            file == _BROWSER_ENGINE
-            and any(parent.name().lower() == OPENDEX for parent in process.parents())
+        ours = (OPENDEX, OPENDEX_EXE)
+        is_opendex = file in ours or (
+            file in _ENGINES
+            and any(parent.name().lower() in ours for parent in process.parents())
         )
     except psutil.Error:
         return None
     if not path:
         return None
+    if sys.platform != "win32":
+        return Program(path, "", PureWindowsPath(path).stem.capitalize()[:LONGEST], is_opendex)
     return Program(path, _package(pid), name_of(path), is_opendex)
 
 

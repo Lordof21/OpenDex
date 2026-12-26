@@ -4,6 +4,7 @@
 Two named events of Windows per phone, `here` and `away`, of which one is set. Whoever waits for them
 costs nothing, finds out how things stand when it begins to wait, and needs no key: that a phone is
 here is no secret among the programs of one user. Connecting is then the backend's business.
+macOS and Linux have no such events; there the shell has a socket (posix.py, `shell_signs`).
 """
 from __future__ import annotations
 

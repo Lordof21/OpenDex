@@ -14,6 +14,7 @@ import gc
 import json
 import os
 import struct
+import sys
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -181,52 +182,25 @@ def _units(data: bytes) -> Iterator[bytes]:
 
 # --- the picture ---------------------------------------------------------------------------------
 
-class Picture:
-    """The filters and the encoder of one way that works."""
+class Encoder:
+    """An encoder that works, and what has gone into it and not come out yet. Where the frames come
+    from is for `pull` to know."""
 
-    def __init__(self, way: Way, job: dict[str, Any], locate: Callable[[], Rect]) -> None:
-        import av.filter
-        from av.codec.context import Flags
-        from av.codec.hwaccel import HWDevice
-
-        place = way.place
-        self._locate = locate if place is None else lambda: place
-        self._behind_us: int | None = None
-        self._size = fitted(self._locate(), (job["w"], job["h"]))
-        self._graph = av.filter.Graph(HWDevice("d3d11va", str(way.card)))
-        name, arguments = way.source.split("=", 1)
-        width, height = self._size
-        scaling = [("scale_d3d11", f"width={width}:height={height}:format=nv12")]
-        if place is not None:
-            scaling = [("hwdownload", ""), ("format", "bgra"),
-                       ("scale", f"{width}:{height}:out_color_matrix=bt601:out_range=tv"),
-                       ("format", "nv12")]
-        self._graph.link_nodes(
-            self._graph.add(name, arguments),
-            *(self._graph.add(filter_, how or None) for filter_, how in scaling),
-            self._graph.add("buffersink"),
-        ).configure(auto_buffer=False)
-
-        codec = cast("VideoCodecContext", av.CodecContext.create(f"{way.codec}_{way.family}", "w"))
-        codec.width, codec.height = self._size
-        # On the card, the first frame brings it along.
-        codec.pix_fmt = "d3d11" if place is None else "nv12"
-        codec.time_base = MICROS
-        codec.framerate = FPS
-        codec.max_b_frames = 0
-        # A key frame only when somebody asks. Media Foundation has no word for that.
-        codec.gop_size = 60 * FPS if way.family == "mf" else -1
-        codec.flags |= Flags.low_delay
-        # What scale_d3d11 makes out of a desktop: BT.601, 16 to 235, seen as BT.709.
-        codec.colorspace, codec.color_range = 6, 1
-        codec.color_primaries, codec.color_trc = 1, 1
-        codec.options = dict(_OPTIONS[way.family])
-        self._codec = codec
-        self.set_rate(job["rate"])
+    def __init__(
+        self, way: Way, codec: VideoCodecContext, size: tuple[int, int], rate: int,
+    ) -> None:
         self._way = way
+        self._size = size
+        self._codec = codec
+        codec.time_base = MICROS
+        self.set_rate(rate)
         self._shot: Shot | None = None
         self._shot_us = self._sent_us = self._out_us = 0
         self._inside: dict[int, Rect] = {}
+
+    def pull(self) -> Shot:
+        """The next frame of the screen, whenever that is."""
+        raise NotImplementedError
 
     @property
     def owes(self) -> bool:
@@ -239,20 +213,10 @@ class Picture:
                 "is_place": self._way.place is not None}
 
     def set_rate(self, bits: int) -> None:
-        """Only NVIDIA's encoder takes a new rate while it runs; with the others the frames that
-        `Chain` leaves out are what makes room."""
+        """Only NVIDIA's encoder and x264 take a new rate while they run; with the others the frames
+        that `Chain` leaves out are what makes room."""
         self._codec.bit_rate = self._codec.max_bit_rate = bits
         self._codec.rc_buffer_size = bits // 10     # no key frame holds the line for longer
-
-    def pull(self) -> Shot:
-        """The next frame of the screen, whenever that is."""
-        frame = self._graph.vpull()
-        now = _now_us()
-        since_start = int((frame.time or 0) * 1_000_000)
-        # The source counts from its own start. The frame that waited least tells where that was.
-        behind = now - since_start
-        self._behind_us = behind if self._behind_us is None else min(self._behind_us, behind)
-        return Shot(frame, self._locate(), self._behind_us + since_start)
 
     def encode(self, shot: Shot, key: bool) -> list[tuple[int, bool, Rect, bytes]]:
         """Time, is it a key frame, where it was, and the picture. Usually one, but an encoder may
@@ -260,7 +224,7 @@ class Picture:
         from av.video.frame import PictureType
 
         is_new = shot is not self._shot
-        self._sent_us = max(self._sent_us + 1, shot.taken_us if is_new else _now_us())
+        self._sent_us = max(self._sent_us + 1, shot.taken_us if is_new else now_us())
         if is_new:
             self._shot, self._shot_us = shot, self._sent_us
         self._inside[self._sent_us] = shot.rect
@@ -277,6 +241,57 @@ class Picture:
     @property
     def extradata(self) -> bytes:
         return self._codec.extradata or b""
+
+
+class Picture(Encoder):
+    """The filters and the encoder of one way that works, on Windows."""
+
+    def __init__(self, way: Way, job: dict[str, Any], locate: Callable[[], Rect]) -> None:
+        import av.filter
+        from av.codec.context import Flags
+        from av.codec.hwaccel import HWDevice
+
+        place = way.place
+        self._locate = locate if place is None else lambda: place
+        self._behind_us: int | None = None
+        size = fitted(self._locate(), (job["w"], job["h"]))
+        self._graph = av.filter.Graph(HWDevice("d3d11va", str(way.card)))
+        name, arguments = way.source.split("=", 1)
+        width, height = size
+        scaling = [("scale_d3d11", f"width={width}:height={height}:format=nv12")]
+        if place is not None:
+            scaling = [("hwdownload", ""), ("format", "bgra"),
+                       ("scale", f"{width}:{height}:out_color_matrix=bt601:out_range=tv"),
+                       ("format", "nv12")]
+        self._graph.link_nodes(
+            self._graph.add(name, arguments),
+            *(self._graph.add(filter_, how or None) for filter_, how in scaling),
+            self._graph.add("buffersink"),
+        ).configure(auto_buffer=False)
+
+        codec = cast("VideoCodecContext", av.CodecContext.create(f"{way.codec}_{way.family}", "w"))
+        codec.width, codec.height = size
+        # On the card, the first frame brings it along.
+        codec.pix_fmt = "d3d11" if place is None else "nv12"
+        codec.framerate = FPS
+        codec.max_b_frames = 0
+        # A key frame only when somebody asks. Media Foundation has no word for that.
+        codec.gop_size = 60 * FPS if way.family == "mf" else -1
+        codec.flags |= Flags.low_delay
+        # What scale_d3d11 makes out of a desktop: BT.601, 16 to 235, seen as BT.709.
+        codec.colorspace, codec.color_range = 6, 1
+        codec.color_primaries, codec.color_trc = 1, 1
+        codec.options = dict(_OPTIONS[way.family])
+        super().__init__(way, codec, size, job["rate"])
+
+    def pull(self) -> Shot:
+        frame = self._graph.vpull()
+        now = now_us()
+        since_start = int((frame.time or 0) * 1_000_000)
+        # The source counts from its own start. The frame that waited least tells where that was.
+        behind = now - since_start
+        self._behind_us = behind if self._behind_us is None else min(self._behind_us, behind)
+        return Shot(frame, self._locate(), self._behind_us + since_start)
 
 
 class Chain:
@@ -323,16 +338,16 @@ class Chain:
             return
         self._fail(self._over, "the source ended")
 
-    def _open(self, job: dict[str, Any]) -> Picture:
+    def _open(self, job: dict[str, Any]) -> Encoder:
         """The first way that gives a picture: an encoder shows with a frame whether it works."""
-        found, locate = _surroundings(job)
+        found, make = _surroundings(job)
         code, why = "view_failed", ["no screen shows it"]
         for way in found:
             # Windows hands a screen to a process once: a way that failed has to let go of it.
             picture = shot = None
             gc.collect()
             try:
-                picture = Picture(way, job, locate)
+                picture = make(way)
                 shot = picture.pull()
                 code = "no_encoder"
                 done = picture.encode(shot, key=True)
@@ -348,7 +363,7 @@ class Chain:
             return picture
         raise Unavailable(code, "; ".join(why[1:] or why))
 
-    def _encode(self, picture: Picture) -> None:
+    def _encode(self, picture: Encoder) -> None:
         with self._news:
             if self._over:
                 return
@@ -365,7 +380,7 @@ class Chain:
         if shot is not None:
             self._send(picture.encode(shot, key))
 
-    def _pull(self, picture: Picture) -> None:
+    def _pull(self, picture: Encoder) -> None:
         from av.error import EOFError as Ended
 
         over = "view_failed"
@@ -400,12 +415,28 @@ def _errors() -> tuple[type[Exception], ...]:
     return FFmpegError, ValueError, OSError
 
 
-def _now_us() -> int:
+def now_us() -> int:
     """The same clock in every process of the PC."""
     return time.perf_counter_ns() // 1_000
 
 
-def _surroundings(job: dict[str, Any]) -> tuple[list[Way], Callable[[], Rect]]:
+def _surroundings(job: dict[str, Any]) -> tuple[list[Way], Callable[[Way], Encoder]]:
+    """The ways to get the picture here, and how one of them is begun."""
+    if sys.platform == "win32":
+        found, locate = _on_windows(job)
+        return found, lambda way: Picture(way, job, locate)
+    from . import picture_memory
+
+    if sys.platform == "darwin":
+        from .mac.screen import FAMILIES, origin
+    else:
+        from .linux.screen import FAMILIES, origin
+    there = origin(job)
+    return (picture_memory.ways(job, FAMILIES) if there else [],
+            lambda way: picture_memory.MemoryPicture(way, job, cast("Any", there)))
+
+
+def _on_windows(job: dict[str, Any]) -> tuple[list[Way], Callable[[], Rect]]:
     from . import com
 
     com.enter()

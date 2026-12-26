@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import ctypes
+import sys
 import uuid
 
 import pytest
@@ -42,6 +43,7 @@ async def test_a_connected_phone_is_shown(pc: Pc) -> None:
     assert [is_here for _, is_here in said] == [False, True]
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="named events of Windows")
 def test_windows_says_it_to_whoever_waits() -> None:
     android_id = uuid.uuid4().hex
     show = windows_signs()

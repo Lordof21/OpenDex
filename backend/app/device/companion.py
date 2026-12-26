@@ -16,12 +16,13 @@ import re
 import secrets
 import shlex
 import socket
-import sys
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
+
+from opendex_remote import runs_here
 
 from ..apps.dropped_files import classify, media_uri
 from ..companion_key import CERT_SHA256
@@ -185,7 +186,7 @@ class Companion:
     def __init__(
         self, adb: Adb, daemon: Callable[[], DeviceDaemonClient], remote: RemoteClient, devices: DeviceManager, bus: EventBus,
         sync: AdbSync, *, app: str, phone: Callable[[], tuple[str | None, str | None]], vendor: Path = VENDOR_DIR,
-        supported: bool = sys.platform == "win32",
+        supported: bool = runs_here(),
     ) -> None:
         self._adb, self._daemon, self._remote, self._devices, self._bus, self._sync = adb, daemon, remote, devices, bus, sync
         self._app = app

@@ -79,7 +79,7 @@ async def shown(video: PhoneEnd) -> tuple[int, int, bool, tuple[int, ...], bytes
 async def test_a_window_from_the_tap_to_its_first_frames(pc: Pc, viewer: Viewer) -> None:
     result = await viewer.open()
     number = result["data"]["view"]
-    assert viewer.chain.source == (NOTES.handle, (0, 0, 1920, 1080), (100, 100, 600, 841))
+    assert viewer.chain.source[:3] == (NOTES.handle, (0, 0, 1920, 1080), (100, 100, 600, 841))
     assert viewer.chain.wish == (STANDING, ("h264",), MOBILE_RATE)
     video = await viewer.watch(number)
     config = await video.hears("video")
@@ -109,14 +109,14 @@ async def test_leaving_stops_the_encoder_and_puts_the_window_back(pc: Pc, viewer
 
 async def test_a_program_with_a_size_of_its_own_keeps_it(pc: Pc, viewer: Viewer) -> None:
     await viewer.open(id=PLAYER.id)
-    assert viewer.chain.source == (PLAYER.handle, (0, 0, 1920, 1080), WIDE)
+    assert viewer.chain.source[:3] == (PLAYER.handle, (0, 0, 1920, 1080), WIDE)
     assert viewer.chain.wish == ((1600, 1600), ("h264",), USB_RATE)
     assert pc.places.at[PLAYER.handle] == WIDE and ("bring", PLAYER.handle) in pc.places.moves
 
 
 async def test_the_whole_screen_may_come_in_the_better_codec(viewer: Viewer) -> None:
     await viewer.open(kind="screen")
-    assert viewer.chain.source == (0, (0, 0, 1920, 1080), (0, 0, 1920, 1080))
+    assert viewer.chain.source[:3] == (0, (0, 0, 1920, 1080), (0, 0, 1920, 1080))
     assert viewer.chain.wish is not None and viewer.chain.wish.codecs == ("hevc", "h264")
 
 
@@ -178,7 +178,7 @@ async def test_a_menu_is_shown_from_the_screen(pc: Pc, viewer: Viewer) -> None:
     await viewer.open()
     pc.shell.has_popup = True
     chain = await viewer.next_chain(2)
-    assert chain.source == (0, (0, 0, 1920, 1080), (100, 100, 600, 841))
+    assert chain.source[:3] == (0, (0, 0, 1920, 1080), (100, 100, 600, 841))
     pc.shell.has_popup = False
     chain = await viewer.next_chain(3)
     assert chain.source is not None and chain.source.window == NOTES.handle

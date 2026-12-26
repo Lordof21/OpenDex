@@ -12,15 +12,20 @@ from ctypes import wintypes
 from typing import Any, NamedTuple, Protocol
 
 from . import programs
-from .programs import OPENDEX, Program
+from .programs import OPENDEX, OPENDEX_EXE, Program
 from .protocol import Problem, Rect
 
 MOST = 59                              # the 60th place is the whole screen's
 MOST_KNOWN = 200
 TITLE, APP = 120, 60
 
-_BROWSERS = frozenset(("chrome.exe", "msedge.exe", "firefox.exe", "opera.exe", "brave.exe",
-                       "vivaldi.exe"))
+# By the name of the program's file, which differs a little between the systems.
+_BROWSERS = frozenset((
+    "chrome", "msedge", "firefox", "opera", "brave", "vivaldi",
+    "google chrome", "microsoft edge", "safari", "brave browser", "firefox-bin", "firefox-esr",
+    "chromium", "chromium-browser", "vivaldi-bin",
+))
+_SLIDES = frozenset(("powerpnt", "microsoft powerpoint", "keynote"))
 # Their picture is black outside of the screen, where the browser lets them protect it.
 _PROTECTED = ("netflix", "disney+", "prime video", "hbo max", "apple tv", "blutv", "exxen", "gain")
 
@@ -40,7 +45,7 @@ class Window(NamedTuple):
     pid: int
     title: str
     app: str                           # as its maker calls the program
-    file: str                          # the .exe, in lower case
+    file: str                          # the program, in lower case
     is_minimized: bool
     is_black: bool                     # Windows gives nobody its picture
     is_resizable: bool
@@ -51,23 +56,27 @@ class Window(NamedTuple):
 
     @property
     def is_opendex(self) -> bool:
-        return self.file == OPENDEX
+        return self.stem == OPENDEX
+
+    @property
+    def stem(self) -> str:
+        return self.file.removesuffix(".exe")
 
 
 def context_of(window: Window) -> str:
     """Which buttons help with it. An app of the phone in an OpenDeX window is `opendex`, and only
     window_list.py knows those."""
-    if window.file == "powerpnt.exe" or (
-        window.file == "soffice.bin" and "impress" in window.title.casefold()
+    if window.stem in _SLIDES or (
+        window.stem in ("soffice.bin", "soffice") and "impress" in window.title.casefold()
     ):
         return "slides"
-    return "browser" if window.file in _BROWSERS else "other"
+    return "browser" if window.stem in _BROWSERS else "other"
 
 
 def is_protected(window: Window) -> bool:
     title = window.title.casefold()
     return window.is_black or (
-        window.file in _BROWSERS and any(name in title for name in _PROTECTED))
+        window.stem in _BROWSERS and any(name in title for name in _PROTECTED))
 
 
 class Glance(NamedTuple):
@@ -263,7 +272,7 @@ class WindowsShell:
             return None
         program = self._program(handle, pid)
         file = program.path.rpartition("\\")[2].lower() if program else ""
-        if file == OPENDEX and title.value == "OpenDeX":        # its desktop, not one of its apps
+        if file == OPENDEX_EXE and title.value == "OpenDeX":        # its desktop, not one of its apps
             return None
         affinity = wintypes.DWORD()
         user32.GetWindowDisplayAffinity(handle, ctypes.byref(affinity))

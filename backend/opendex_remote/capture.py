@@ -29,6 +29,7 @@ class Source(NamedTuple):
     window: int
     monitor: Rect
     rect: Rect
+    stream: int = 0             # Wayland's own number for what it shows
 
 
 class Wish(NamedTuple):
@@ -74,7 +75,7 @@ class Chain:
     async def open(self, source: Source, wish: Wish, family: str = "") -> Opened:
         """Raises what the phone is told: `no_encoder`, `window_gone` or `view_failed`."""
         self._say({"t": "open", "window": source.window, "monitor": source.monitor,
-                   "rect": source.rect, "w": wish.most[0], "h": wish.most[1],
+                   "rect": source.rect, "stream": source.stream, "w": wish.most[0], "h": wish.most[1],
                    "codecs": wish.codecs, "rate": wish.rate, "family": family})
         try:
             async with asyncio.timeout(FIRST_FRAME_S):

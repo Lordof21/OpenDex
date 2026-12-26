@@ -18,7 +18,7 @@ if sys.platform == "win32":
     import winreg
 
 from .cursor import OTHER, SHAPES, PointerNow
-from .programs import OPENDEX
+from .programs import OPENDEX_EXE
 
 MOST_KNOWN = 32
 CARET_S = 0.25
@@ -129,7 +129,7 @@ class Desk:
         return self._program(self._user32.GetForegroundWindow()).name
 
     def over_opendex(self) -> bool:
-        return self._program(self._under_pointer()).name == OPENDEX
+        return self._program(self._under_pointer()).name == OPENDEX_EXE
 
     def looks_around(self) -> bool:
         """A game in an OpenDeX window has caught the pointer: it wants ways and no places."""
@@ -137,7 +137,7 @@ class Desk:
         shown = 1
         return bool(
             self._user32.GetCursorInfo(ctypes.byref(info)) and not info.flags & shown
-            and self._program(self._user32.GetForegroundWindow()).name == OPENDEX
+            and self._program(self._user32.GetForegroundWindow()).name == OPENDEX_EXE
         )
 
     def pointer(self) -> PointerNow | None:

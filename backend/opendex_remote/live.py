@@ -16,6 +16,7 @@ from . import protocol
 from .capture import Chain, Opened, Source, Wish
 from .cursor import follow_pointer
 from .protocol import Problem, Rect
+from .system import ARRANGE, TOUCH, Ground
 from .windows import is_protected
 
 if TYPE_CHECKING:
@@ -105,7 +106,8 @@ class View:
     @property
     def is_mobile(self) -> bool:
         window = self.ask.window
-        return self.ask.mobile and window is not None and window.is_resizable
+        return (self.ask.mobile and window is not None and window.is_resizable
+                and ARRANGE in self._live.ground.can)
 
     def rect(self, frame: int | None = None) -> Rect | None:
         """What a frame has shown, in the PC's pixels: the newest one, or the one that a finger has
@@ -120,6 +122,10 @@ class View:
         return self.rect(frame) or self.rect()
 
     # --- what the phone wants ---
+
+    def use(self, input_: str) -> None:
+        """A finger is a mouse where the system takes no touches from a program."""
+        self.input = input_ if TOUCH in self._live.ground.can else "mouse"
 
     def attach(self, channel: Channel) -> None:
         self._video = channel
@@ -207,7 +213,7 @@ class View:
         if self.opened.done():
             return
         window = self.ask.window
-        self.input = "touch" if self.is_mobile else "mouse"
+        self.use("touch" if self.is_mobile else "mouse")
         self._control.tell(
             "view.opened", view=self.number, w=opened.width, h=opened.height,
             context=self.ask.context, input=self.input,
@@ -274,7 +280,7 @@ class View:
             self._fits = True
         if window is None:
             monitor = live.monitor(live.win.cursor() or (0, 0))
-            return Source(0, monitor, monitor)
+            return Source(0, monitor, monitor, live.ground.stream(monitor))
         seen = self._shape = (await live.windows.glance(window)).rect
         monitor = live.monitor(((seen[0] + seen[2]) // 2, (seen[1] + seen[3]) // 2))
         if not self._popup:
@@ -329,8 +335,9 @@ class Live:
     def __init__(
         self, win: WinInput, input_: InputThread, desk: Desk, windows: Windows,
         mobile: MobileView,
-        start: Callable[[], Awaitable[Chain]] = Chain.start,
+        start: Callable[[], Awaitable[Chain]] = Chain.start, ground: Ground = Ground(),
     ) -> None:
+        self.ground = ground
         self.win = win
         self.input = input_
         self.desk = desk
@@ -399,7 +406,7 @@ class Live:
             view = self.view(phone, number)
             if view is None:
                 return
-            view.input = input_
+            view.use(input_)
             if view.ask.mobile != mobile:
                 await view.change(view.ask._replace(mobile=mobile))
 

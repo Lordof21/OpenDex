@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 
 import psutil  # type: ignore[import-untyped]
 
-from . import protocol
+from . import posix, protocol
 
 if TYPE_CHECKING:
     from .app import Remote
@@ -46,7 +46,7 @@ def in_reach(addresses: tuple[str, ...]) -> tuple[str, ...]:
 def gateway() -> tuple[str, ...]:
     """Whoever leads this PC to the internet: a phone, when the PC is on its hotspot."""
     if sys.platform != "win32":
-        return ()
+        return posix.gateway()
     row = (ctypes.c_uint32 * 14)()                  # MIB_IPFORWARDROW; the fourth is the next hop
     target = struct.unpack("=I", socket.inet_aton("192.0.2.1"))[0]
     if ctypes.WinDLL("iphlpapi").GetBestRoute(target, 0, ctypes.byref(row)) != 0:

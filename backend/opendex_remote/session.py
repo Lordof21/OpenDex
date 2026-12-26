@@ -47,23 +47,11 @@ FORBIDDEN = GATED | {
 # After these the phone sends the same file once more, now or later.
 SENT_AGAIN = frozenset(("permission_off", "pc_locked", "hash_mismatch"))
 
-# What Windows' own touchpads do. The desktops move with the fingers: the next is on the right.
-SWIPES = {
-    (3, "up"): ("tab", ("win",)), (3, "down"): ("d", ("win",)),
-    (4, "up"): ("tab", ("win",)), (4, "down"): ("d", ("win",)),
-    (4, "left"): ("right", ("ctrl", "win")), (4, "right"): ("left", ("ctrl", "win")),
-}
-
 # Over an OpenDeX window they are that window's: into a small one on top of all others, and back.
 WINDOW_SWIPES = {(4, "up"): "larger", (4, "down"): "smaller"}
 
-# The buttons beside a live picture: a key for its window, or one of Android's for an app of the
-# phone.
-STRIP = {
-    "next": ("pagedown", ()), "prev": ("pageup", ()),
-    "tab_next": ("tab", ("ctrl",)), "tab_prev": ("tab", ("ctrl", "shift")),
-    "tab_new": ("t", ("ctrl",)), "tab_close": ("w", ("ctrl",)),
-}
+# Buttons beside a live picture that are Android's own keys, for an app of the phone. The others are
+# shortcuts of the system (habits.py).
 APP_STRIP = {"back": "back", "home": "android_home", "recents": "app_switch"}
 
 Work = Callable[[dict[str, Any]], Awaitable[dict[str, Any] | None]]
@@ -92,7 +80,7 @@ class Session:
         self._pointer = Pointer(
             remote.win, remote.input, remote.desk.looks_around, remote.tray.halo)
         self._screen = Touchscreen(remote.win, remote.input)
-        self._keyboard = Keyboard(remote.win, remote.input)
+        self._keyboard = Keyboard(remote.win, remote.input, habits=remote.ground.habits)
         self._sources = NOTHING                # the list that the phone has
         self._volumes = -1                     # the number of its last wish
         self._surface = "none"                 # what it shows
@@ -371,7 +359,7 @@ class Session:
         if swipe in WINDOW_SWIPES and self._remote.pad.takes():
             self._remote.pad.tell("act", act=WINDOW_SWIPES[swipe])
             return
-        shortcut = SWIPES.get(swipe)
+        shortcut = self._remote.ground.habits.swipes.get(swipe)
         if shortcut is not None:
             self._keyboard.key(*shortcut)
 
@@ -473,8 +461,9 @@ class Session:
             window = await self._remote.live.front(self.phone.id)
             if window is None:
                 return
-            if act in STRIP:
-                self._keyboard.key(*STRIP[act])
+            strip = self._remote.ground.habits.strip
+            if act in strip:
+                self._keyboard.key(*strip[act])
             elif self._windows.context(window) == "opendex":
                 await self._remote.devret.press(
                     self.phone.android_id, self._windows.app(window.id), APP_STRIP[act])

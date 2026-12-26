@@ -10,14 +10,14 @@ import logging
 import socket
 import sys
 import threading
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from typing import NamedTuple
 
 import psutil  # type: ignore[import-untyped]
 from zeroconf import ServiceInfo
 from zeroconf.asyncio import AsyncZeroconf
 
-from . import protocol
+from . import posix, protocol
 
 log = logging.getLogger(__name__)
 
@@ -60,6 +60,7 @@ def describe(cards: Iterable[Card], main: str) -> Network:
 
 def look() -> Network:
     stats = psutil.net_if_stats()
+    main = _main_address()
     cards = []
     for name, addresses in psutil.net_if_addrs().items():
         if name not in stats or not stats[name].isup:
@@ -70,9 +71,10 @@ def look() -> Network:
             Card(mac, ipaddress.IPv4Interface(f"{one.address}/{one.netmask}"), _is_wired(name))
             for one in addresses
             if one.family == socket.AF_INET and one.netmask
+            and (one.address == main or not posix.is_virtual(name))     # a bridge may be the real way
             and not one.address.startswith(("127.", "169.254."))
         ]
-    return describe(cards, _main_address())
+    return describe(cards, main)
 
 
 def _main_address() -> str:
@@ -86,11 +88,20 @@ def _main_address() -> str:
 def _is_wired(name: str) -> bool:
     """The card's type stands in the upper 16 bits of its number in Windows."""
     if sys.platform != "win32":
-        return False
+        return posix.is_wired(name)
     luid = ctypes.c_uint64()
     windows = ctypes.WinDLL("iphlpapi")
     windows.ConvertInterfaceAliasToLuid(ctypes.c_wchar_p(name), ctypes.byref(luid))
     return luid.value >> 48 == ETHERNET
+
+
+def _changes() -> Iterator[None]:
+    if sys.platform != "win32":
+        yield from posix.address_changes()
+        return
+    notify = ctypes.WinDLL("iphlpapi").NotifyAddrChange
+    while notify(None, None) == 0:
+        yield
 
 
 class Neighbourhood:
@@ -107,14 +118,12 @@ class Neighbourhood:
 
     async def start(self) -> None:
         self.network = await asyncio.to_thread(look)
-        if sys.platform == "win32":
-            threading.Thread(target=self._listen, name="network", daemon=True).start()
+        threading.Thread(target=self._listen, name="network", daemon=True).start()
 
     def _listen(self) -> None:
-        """Waits in Windows for the next change of an address, for as long as the process lives."""
-        notify = ctypes.WinDLL("iphlpapi").NotifyAddrChange
-        with contextlib.suppress(RuntimeError):    # the loop is closed: the process is ending
-            while notify(None, None) == 0:
+        """Waits in the system for the next change of an address, for as long as the process lives."""
+        with contextlib.suppress(RuntimeError, OSError):    # the loop is closed: the process is ending
+            for _ in _changes():
                 self._loop.call_soon_threadsafe(self._settle)
 
     def _settle(self) -> None:

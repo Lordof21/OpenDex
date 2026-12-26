@@ -4,25 +4,16 @@ from __future__ import annotations
 import asyncio
 import ctypes
 import logging
+import signal
 import sys
 from collections.abc import Awaitable, Callable
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Any
 
-from . import __version__
+from . import __version__, posix, runs_here, system
 from .app import Remote
-from .arrival import windows_signs
-from .desk import Desk
-from .explorer import WindowsExplorer
-from .feel import WindowsSense
-from .mobile_view import WindowsPlaces
-from .power import WindowsSwitch
-from .sources import Sources
 from .store import Store
-from .tray import Tray
-from .win_input import WinInput
-from .windows import WindowsShell
 
 log = logging.getLogger(__name__)
 
@@ -35,10 +26,11 @@ def main(until: Callable[[], Awaitable[object]] | None = None) -> int:
     if "--version" in sys.argv:                # build_remote.py: was everything packed?
         print(__version__)
         return 0
-    if sys.platform != "win32":
-        print("The remote control process runs on Windows only.", file=sys.stderr)
+    if not runs_here():
+        print("There is no remote control process for this system.", file=sys.stderr)
         return 1
-    prepare_process()
+    if sys.platform == "win32":
+        prepare_process()
     if "--chain" in sys.argv:
         from . import chain
 
@@ -47,21 +39,25 @@ def main(until: Callable[[], Awaitable[object]] | None = None) -> int:
     if mutex is None:
         return 0
     setup_logging()
+    if sys.platform == "darwin":
+        from .mac.tray import beside_the_menu_bar      # the main thread belongs to AppKit there
+
+        return beside_the_menu_bar(lambda: asyncio.run(_run(until)))
     return asyncio.run(_run(until))
 
 
 async def _run(until: Callable[[], Awaitable[object]] | None) -> int:
     store = Store()
     store.load()
-    remote = Remote(
-        store, WinInput(), Desk(), Tray(), Sources(), WindowsSwitch(), WindowsExplorer(),
-        WindowsShell(), WindowsPlaces(), WindowsSense(), windows_signs())
+    remote = Remote(store, *system.parts())
     try:
         await remote.start()
     except OSError:
         log.error("no port is free")
         return NO_PORT
     log.info("started, version %s", __version__)
+    if sys.platform.startswith("linux"):       # the end of the session, or a newer copy of us
+        asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, remote.over.set)
     try:
         await (until or remote.over.wait)()
     finally:
@@ -84,6 +80,8 @@ def prepare_process() -> None:
 
 def single_instance() -> Any | None:
     """A handle to keep while the process lives, or None while another one has it."""
+    if sys.platform != "win32":
+        return posix.single_instance(__version__)
     already_exists = 183
     kernel32: Any = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel32.CreateMutexW.restype = ctypes.c_void_p

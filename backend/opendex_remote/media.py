@@ -25,6 +25,7 @@ class Player(NamedTuple):
     len: int | None                            # ms; None for a live stream
     at: int                                    # ms since 1970
     seekable: bool
+    called: str = ""                           # by its own account, where the system passes that on
 
     def now(self, clock: int) -> int | None:
         """Where it is at the time `clock`. Players tell their place only now and then."""
@@ -38,17 +39,21 @@ class Player(NamedTuple):
             return self.app.partition("!")[0] == program.package
         name = PureWindowsPath(self.app.lower()).name
         words = name.replace("!", ".").replace(_FIREFOX, "firefox").split(".")
+        if "chromium" in words:                # what Chrome calls itself, too
+            words.append("chrome")
         return PureWindowsPath(program.path).stem.lower() in words
 
     @property
     def is_opendex(self) -> bool:
         """What OpenDeX plays is the phone's, and stands there with the phone's own name."""
         name = self.app.lower()
-        return "opendex" in name or _ENGINE in name
+        return "opendex" in name or _ENGINE in name or "opendex" in self.called.lower()
 
     @property
     def name(self) -> str:
         """For a player that makes no sound just now, so that no program is known for it."""
+        if self.called:
+            return self.called
         family, _, app = self.app.partition("!")
         if app and app.lower() != "app":
             return app
