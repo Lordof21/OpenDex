@@ -33,6 +33,7 @@
     {"name": "refused, app too old", "dir": "down", "channel": "control", "greeting": true, "json": {"t": "refused", "code": "proto_app_old", "need": "app"}},
     {"name": "refused with an unknown code", "dir": "down", "channel": "control", "greeting": true, "json": {"t": "refused", "code": "tired"}, "error": "bad_message"},
     {"name": "bye", "dir": "up", "channel": "control", "json": {"t": "bye", "reason": "background"}},
+    {"name": "bye for good", "dir": "up", "channel": "control", "json": {"t": "bye", "reason": "unpaired"}},
     {"name": "bye with an unknown reason", "dir": "up", "channel": "control", "json": {"t": "bye", "reason": "bored"}, "error": "bad_message"},
     {"name": "ping", "dir": "up", "channel": "control", "json": {"t": "ping", "n": 0}},
     {"name": "ping with the phone's clock", "dir": "up", "channel": "control", "json": {"t": "ping", "n": 2, "at": 4294967295, "heard": 0}},

@@ -151,6 +151,7 @@ class Session:
     async def run(self) -> None:
         """Until the phone leaves, falls silent or talks nonsense."""
         self._channel.tell("ready", **self._remote.about(), state=self._state)
+        self._remote.tell_tunnel(self)
         watcher = asyncio.create_task(self._watch())
         # Without its watcher a connection could hold a button for ever.
         watcher.add_done_callback(lambda _: self._channel.close())
@@ -255,7 +256,9 @@ class Session:
         if messages >= MOST_MESSAGES or requests >= MOST_REQUESTS:
             raise Problem("bad_message")
 
-    def _on_bye(self, _message: dict[str, Any]) -> None:
+    def _on_bye(self, message: dict[str, Any]) -> None:
+        if message["reason"] == "unpaired":
+            self._remote.forgotten_by(self.phone)
         self._channel.close()
 
     def _on_ping(self, message: dict[str, Any]) -> None:

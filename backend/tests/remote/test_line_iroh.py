@@ -101,7 +101,7 @@ async def test_a_qr_pairing(pc: Pc) -> None:
     assert pc.store.all() == []                # nothing before the person agrees
     assert pc.remote.qr.accept(phone.number(url)) is None
     answer = await pairing
-    assert asked == {"model": "Phone X", "known": False}
+    assert asked == {"phone": asked["phone"], "model": "Phone X", "known": False}
     assert answer is not None and answer["ok"]
     stored = pc.store.all()[0]
     assert answer["data"]["link_key"] == stored.key.hex() and stored.endpoint == phone.id

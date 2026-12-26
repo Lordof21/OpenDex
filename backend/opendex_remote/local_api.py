@@ -51,6 +51,8 @@ class HostChannel:
         self._pairings: dict[str, Pairing] = {}
         self._told: dict[str, Any] | None = None
         self._seen: set[str] = set()           # the phones whose place it told
+        self._wanting: set[str] = set()        # those that it waits for
+        self._is_watching = False              # the one that lasts as long as the backend
         self._works: dict[str, Callable[[dict[str, Any]], Awaitable[dict[str, Any] | None]]] = {
             "status": self._status,
             "watch": self._watch,
@@ -65,6 +67,7 @@ class HostChannel:
             "near": self._near,
             "pick": self._pick,
             "tunnel": self._tunnel,
+            "want": self._want,
         }
 
     async def run(self) -> None:
@@ -78,6 +81,10 @@ class HostChannel:
             self._remote.watchers.discard(self._tell_changes)
             for android_id in self._seen:
                 self._remote.knocker.tell(android_id, ())
+            for android_id in self._wanting:
+                self._remote.knocker.want(android_id, False)
+            if self._is_watching:
+                self._remote.backend_left()
             self._channel.close()
 
     async def _answer(self, message: dict[str, Any]) -> None:
@@ -109,6 +116,8 @@ class HostChannel:
     async def _watch(self, _asked: dict[str, Any]) -> dict[str, Any]:
         """From now on a `status` follows every change."""
         self._remote.watchers.add(self._tell_changes)
+        self._is_watching = True
+        self._remote.backend_came()
         self._told = self._remote.status()
         return self._told
 
@@ -169,9 +178,18 @@ class HostChannel:
     async def _near(self, asked: dict[str, Any]) -> None:
         self._seen.add(asked["android_id"])
         self._remote.knocker.tell(asked["android_id"], tuple(asked["addrs"]))
+        phone = next((one for one in self._remote.store.all() if one.android_id == asked["android_id"]), None)
+        if phone is not None and asked["addrs"]:
+            await self._remote.store.place(phone, tuple(asked["addrs"]))
+
+    async def _want(self, asked: dict[str, Any]) -> None:
+        """OpenDeX is there and its phone is not: the app shall come, also from the background."""
+        (self._wanting.add if asked["on"] else self._wanting.discard)(asked["android_id"])
+        self._remote.knocker.want(asked["android_id"], asked["on"], tuple(asked["addrs"]))
 
     async def _tunnel(self, asked: dict[str, Any]) -> dict[str, Any] | None:
-        return await self._remote.set_tunnel(asked["android_id"], asked["on"], asked["port"])
+        return await self._remote.set_tunnel(
+            asked.get("android_id", ""), asked["on"], asked["port"], number=asked.get("phone"))
 
     async def _pick(self, asked: dict[str, Any]) -> dict[str, Any]:
         """The files follow as `pick.result` on this connection, which the backend keeps open."""

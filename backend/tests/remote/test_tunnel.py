@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 from remote_fakes import Pc, WifiEnd
 
-from opendex_remote import protocol
+from opendex_remote import app, protocol
 from opendex_remote.protocol import Problem
 
 ANDROID = "a1b2"
@@ -134,3 +134,63 @@ async def test_the_waiting_connection_speaks_for_the_one_in_use(
         await asyncio.sleep(0.1)
     phone.writer.write(protocol.encode(protocol.TUNNEL, b"still"))
     assert await asyncio.wait_for(reader.readexactly(5), 3) == b"still"
+
+
+async def test_a_phone_that_comes_later_hears_that_adb_waits(pc: Pc) -> None:
+    phone = await pc.wifi()
+    await pc.store.recognize(pc.store.all()[0], ANDROID)
+    data = await pc.remote.set_tunnel(ANDROID, True, 5555)
+    assert data is not None and not data["told"]
+    await phone.connect()
+    while (message := await phone.hear()) is not None and message["t"] != "tunnel":
+        pass
+    assert message is not None and message["port"] == 5555
+
+
+async def test_opendex_that_ends_without_a_word_ends_the_line(pc: Pc, monkeypatch: pytest.MonkeyPatch) -> None:
+    """adb's own server lives on and would hold the connection."""
+    monkeypatch.setattr(app, "BACKEND_BACK_S", 0.05)
+    phone, port = await here(pc)
+    reader, writer = await asyncio.open_connection("127.0.0.1", port)
+    writer.write(b"x")
+    await frame(phone)
+    pc.remote.backend_left()
+    assert await asyncio.wait_for(reader.read(), 5) == b""
+    again = await pc.stranger(phone.phone, b"\1" * 32)
+    assert await again.connect(ch="adb") == {"t": "refused", "code": "opendex_off"}
+
+
+async def test_a_backend_that_comes_back_keeps_it(pc: Pc, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(app, "BACKEND_BACK_S", 0.05)
+    await here(pc)
+    pc.remote.backend_left()
+    pc.remote.backend_came()
+    await asyncio.sleep(0.1)
+    assert pc.remote.status()["phones"][0]["tunnel_here"]
+
+
+async def test_a_phone_that_forgets_this_pc_ends_the_line(pc: Pc) -> None:
+    """"Forget" in the app: the touchpad's connection says so, and adb must not go on through the other one."""
+    phone, port = await here(pc)
+    reader, writer = await asyncio.open_connection("127.0.0.1", port)
+    writer.write(b"x")
+    await frame(phone)
+    pad = await pc.stranger(phone.phone, b"\1" * 32)
+    await pad.connect()
+    pad.tell("bye", reason="unpaired")
+    assert await asyncio.wait_for(reader.read(), 5) == b""
+    await pc.until(lambda: not pc.store.all())
+    with pytest.raises(OSError):
+        await asyncio.open_connection("127.0.0.1", port)
+
+
+async def test_a_phone_that_adb_has_never_seen_goes_by_its_number(pc: Pc) -> None:
+    phone = await pc.wifi()
+    data = await pc.remote.set_tunnel("", True, 5555, number=phone.phone)
+    assert data is not None
+    assert await phone.connect(ch="adb") == {"t": "ready"}
+    await pc.until(lambda: pc.remote.status()["phones"][0]["tunnel_here"])
+    await pc.remote.recognize(pc.store.all()[0], ANDROID)      # adb has said who it is: the line stays
+    assert pc.remote.status()["phones"][0]["tunnel_here"]
+    with pytest.raises(Problem, match="unknown_phone"):
+        await pc.remote.set_tunnel("", True, 5555)

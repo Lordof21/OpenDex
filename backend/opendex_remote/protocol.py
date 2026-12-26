@@ -23,6 +23,7 @@ UDP_PORT = 28120
 PHONE_UDP_PORTS = (28120, 28121, 28122)
 TUNNEL_PORTS = (28130, 28131, 28132)   # on this PC only: where adb finds a phone behind its app
 ALPN = "opendex-phone"
+WANTED_ALPN = "opendex-phone/wanted"     # with it this PC calls an app that shall come (knock.py)
 SERVICE = "_opendex-phone._udp"
 
 JSON_LIMIT = 65_536
@@ -331,7 +332,7 @@ _FIELDS: dict[str, dict[str, Field]] = {
         "code_proof": Field(_HEX64, ("ch", "pair")),
     },
     "auth": {"proof": Field(_pattern("([0-9a-f]{64})?"))},
-    "bye": {"reason": Field(_one("user", "background", "sleep", "shutdown", "replaced", "cut"))},
+    "bye": {"reason": Field(_one("user", "background", "sleep", "shutdown", "replaced", "cut", "unpaired"))},
     "ping": {
         "n": Field(_COUNT),
         "at": Field(_U32, optional=True), "heard": Field(_U32, optional=True),
@@ -425,7 +426,15 @@ _ASKED: dict[str, dict[str, Field]] = {
         **_RID, "android_id": Field(_text(1, 64)),
         "addrs": Field(_list(_pattern(r"\d{1,3}(\.\d{1,3}){3}"), 0, 8)),
     },
-    "tunnel": {**_RID, "android_id": Field(_text(1, 64)), "on": Field(_flag), "port": Field(_U16)},
+    "want": {
+        **_RID, "android_id": Field(_text(1, 64)), "on": Field(_flag),
+        "addrs": Field(_list(_pattern(r"\d{1,3}(\.\d{1,3}){3}"), 0, 8)),
+    },
+    "tunnel": {
+        **_RID, "android_id": Field(_text(1, 64), optional=True),
+        "phone": Field(_pattern("[0-9a-f]{16}"), optional=True),    # one that has not been seen over adb yet
+        "on": Field(_flag), "port": Field(_U16),
+    },
     "pick": {
         **_RID,
         "android_id": Field(_text(1, 64)),

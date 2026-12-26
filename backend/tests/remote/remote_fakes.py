@@ -17,7 +17,7 @@ import httpx
 import iroh
 import pytest
 
-from opendex_remote import announce, protocol, qr
+from opendex_remote import announce, knock, protocol, qr
 from opendex_remote.announce import Network
 from opendex_remote.app import Remote
 from opendex_remote.app_names import AppNames
@@ -46,6 +46,7 @@ def stay_here(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(protocol, "TCP_PORTS", (0,))
     monkeypatch.setattr(protocol, "UDP_PORT", 0)
     monkeypatch.setattr(announce, "look", lambda: HERE)
+    monkeypatch.setattr(knock, "gateway", lambda: ())
     monkeypatch.setattr(announce, "AsyncZeroconf", Mock(return_value=AsyncMock()))
 
 

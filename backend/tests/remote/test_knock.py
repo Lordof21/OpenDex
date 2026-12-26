@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import socket
 
+import iroh
 import pytest
 from remote_fakes import Pc, endpoint_of
 
@@ -59,7 +60,8 @@ async def test_it_knocks_from_the_port_that_the_phone_calls(pc: Pc, door: socket
     end.connection.close(0, b"")
     await heard(door)
     pc.remote.knocker.tell("a1", ())
-    assert await silent(door), "the phone is gone"
+    pc.remote.knocker.stop()
+    assert await silent(door), "the process ends"
 
 
 async def test_a_phone_that_reads_the_code_is_let_in(
@@ -96,3 +98,69 @@ def test_the_message_of_the_backend() -> None:
     assert protocol.check(message, "host") == message
     with pytest.raises(protocol.Problem):
         protocol.check({**message, "addrs": ["example.com"]}, "host")
+
+
+class App:
+    """The phone's app in the background: it hears calls and says what kind they were."""
+
+    def __init__(self, end: iroh.Endpoint) -> None:
+        self._end = end
+        self.port = int(end.bound_sockets()[0].rpartition(":")[2])
+
+    async def called(self) -> bool:
+        """Whether it is wanted."""
+        async with asyncio.timeout(5):
+            incoming = await self._end.accept_next()
+            assert incoming is not None
+            connection = await (await incoming.accept()).connect()
+            await connection.closed()
+            return bool(connection.alpn() == protocol.WANTED_ALPN.encode())
+
+
+@pytest.fixture
+async def app(pc: Pc, monkeypatch: pytest.MonkeyPatch) -> App:
+    builder = iroh.EndpointBuilder()
+    builder.apply_minimal()
+    builder.relay_mode(iroh.RelayMode.disabled())
+    builder.secret_key(SECRET)
+    builder.alpns([protocol.ALPN.encode(), protocol.WANTED_ALPN.encode()])
+    builder.bind_addr("127.0.0.1:0")
+    one = App(await builder.bind())
+    monkeypatch.setattr(protocol, "PHONE_UDP_PORTS", (one.port,))
+    monkeypatch.setattr(knock, "in_reach", lambda addresses: addresses)
+    phone = new_phone("1" * 16, "phone", "model")
+    phone.endpoint, phone.android_id, phone.places = endpoint_of(SECRET), "a1", ("127.0.0.1",)
+    await pc.store.add(phone)
+    await pc.remote.open_wireless()
+    return one
+
+
+async def test_the_app_is_wanted_while_opendex_waits_for_it(pc: Pc, app: App) -> None:
+    knocker = pc.remote.knocker
+    knocker.begin()
+    assert not await app.called(), "only: this PC is here"
+    knocker.want("a1", True)
+    assert await app.called()
+    knocker.want("a1", False)
+    knocker.hurry(pc.store.all()[0])
+    assert not await app.called()
+
+
+async def test_a_pc_that_has_just_started_calls_everybody(pc: Pc, app: App) -> None:
+    pc.remote.knocker.start()
+    assert await app.called()
+
+
+async def test_who_was_heard_and_does_not_come_is_called_seldom(pc: Pc, app: App) -> None:
+    pc.remote.knocker.begin()
+    await app.called()
+    await pc.until(lambda: pc.remote.knocker._answered == {"1" * 16})
+    (call,) = pc.remote.knocker._calls()
+    assert call.pace == knock.ANSWERED_EVERY_S
+
+
+async def test_the_place_outlives_the_process(pc: Pc) -> None:
+    await pc.store.add(new_phone("1" * 16, "phone", "model"))
+    await pc.store.place(pc.store.all()[0], ("10.20.30.121",))
+    pc.store.load()
+    assert pc.store.all()[0].places == ("10.20.30.121",)

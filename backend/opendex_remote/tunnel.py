@@ -10,7 +10,7 @@ import asyncio
 import logging
 import socket
 import time
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from . import protocol
 
@@ -39,6 +39,8 @@ class Tunnel:
         self._ready: dict[str, asyncio.Future[Ends]] = {}       # phones that wait for adb
         self._in_use: dict[str, int] = {}
         self._heard: dict[str, float] = {}
+        self._is_off = False                   # OpenDeX is closed, so the phone need not say that it is connected
+        self._serving: dict[str, set[asyncio.Task[Any]]] = {}   # adb's connections, also those in use
 
     def port_of(self, phone: Phone) -> int | None:
         door = self._doors.get(phone.id)
@@ -50,14 +52,21 @@ class Tunnel:
     def misses(self, phone: Phone) -> bool:
         return phone.id in self._doors and not self.is_here(phone)
 
+    def missed_port(self, phone: Phone) -> int | None:
+        """Where adbd listens on a phone that adb waits for."""
+        return self._doors[phone.id].adb_port if self.misses(phone) else None
+
     async def open(self, phone: Phone, adb_port: int) -> int:
         """The port for adb. Raises OSError when none is free."""
+        self._is_off = False
         door = self._doors.get(phone.id)
         if door is None:
             server, port = await self._listen(phone.id)
             door = Door(server, port, adb_port)
         self._doors[phone.id] = door._replace(adb_port=adb_port)
         self._remote.changed()
+        if not self.is_here(phone):
+            self._remote.knocker.hurry(phone)
         return door.port
 
     async def _listen(self, number: str) -> tuple[asyncio.Server, int]:
@@ -85,10 +94,14 @@ class Tunnel:
         if door is None:
             return
         door.server.close()
-        ready = self._ready.get(phone.id)
-        if ready is not None:
-            ready.cancel()
+        for task in tuple(self._serving.get(phone.id, ())):     # adb itself would hold on to one in use
+            task.cancel()
         self._remote.changed()
+
+    def backend_is_gone(self) -> None:
+        self._is_off = True
+        for phone in self._remote.store.all():
+            self.close(phone)
 
     def stop(self) -> None:
         for door in self._doors.values():
@@ -98,9 +111,22 @@ class Tunnel:
     async def serve(self, channel: Channel, phone: Phone) -> None:
         """One connection of the phone carries one of adb's, and ends with it."""
         if phone.id not in self._doors:
-            channel.tell("refused", code="cut")
+            channel.tell("refused", code="opendex_off" if self._is_off else "cut")
             channel.close()
             return
+        task = asyncio.current_task()
+        assert task is not None
+        serving = self._serving.setdefault(phone.id, set())
+        serving.add(task)
+        try:
+            await self._serve(channel, phone)
+        except asyncio.CancelledError:
+            if phone.id in self._doors:        # not `close`: the process is ending
+                raise
+        finally:
+            serving.discard(task)
+
+    async def _serve(self, channel: Channel, phone: Phone) -> None:
         channel.tell("ready")
         self._heard[phone.id] = time.monotonic()
         ready: asyncio.Future[Ends] = asyncio.get_running_loop().create_future()

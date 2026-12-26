@@ -53,6 +53,7 @@ STOP_S = 2
 LEAVE_S = 1.0                                  # for a window that has to go back to its place
 FAREWELL_S = 0.2
 HOST_FAREWELL_S = 0.8                          # OpenDeX has to reach the phone over adb first
+BACKEND_BACK_S = 15.0                          # a restart of the backend is no end
 NEWS_S = 2.0                                   # ten pictures are one notice, not ten
 
 
@@ -104,6 +105,7 @@ class Remote:
         self._nearby = Neighbourhood(self._network_changed)
         self.qr = QrPairing(self)
         self._sessions: dict[str, Session] = {}
+        self._backend_gone: asyncio.TimerHandle | None = None
         self._running: set[asyncio.Task[Any]] = set()
         self.watchers: set[Callable[[], None]] = set()
         # Nothing is left to do: the last phone was unpaired, or Windows wants the process closed.
@@ -121,6 +123,7 @@ class Remote:
         self.changed()
         if self.store.all():
             await self.open_wireless()
+            self.knocker.start()
 
     async def open_wireless(self) -> None:
         """From the first pairing on: who does not use a phone gets no open port."""
@@ -128,6 +131,7 @@ class Remote:
             await self._nearby.announce(self._wireless.id, self._wireless.port)
 
     def _network_changed(self) -> None:
+        self.knocker.start()
         task = asyncio.ensure_future(self._wireless.network_changed())
         self._running.add(task)
         task.add_done_callback(self._running.discard)
@@ -138,6 +142,7 @@ class Remote:
         self.changed()
         self.arrivals.stop()
         self._cable.stop()
+        self.backend_came()
         self.knocker.stop()
         self.tunnel.stop()
         self.power.stop()
@@ -204,6 +209,7 @@ class Remote:
                 del self._sessions[phone.id]
                 self.files.drop(phone.id)
                 self.changed()
+                self.knocker.hurry(phone)      # it may be looking for this PC already
                 await self.live.lose(phone.id)
                 if not self._sessions:
                     self.sources.stop()
@@ -277,6 +283,7 @@ class Remote:
         self._close_replaced()
         self.over.clear()
         self.changed()
+        self.knocker.begin()
 
     async def recognize(self, phone: Phone, android_id: str) -> None:
         await self.store.recognize(phone, android_id)
@@ -295,6 +302,33 @@ class Remote:
         self.changed()
         self.rest()
 
+    def forgotten_by(self, phone: Phone) -> None:
+        """The user has removed this PC in the app. Outlives the phone's connection, which ends with it."""
+        work = asyncio.create_task(self.unpair(phone))
+        self._running.add(work)
+        work.add_done_callback(self._running.discard)
+
+    def tell_tunnel(self, session: Session) -> None:
+        """To a phone that has come: adb waits for it."""
+        port = self.tunnel.missed_port(session.phone)
+        if port is not None:
+            session.tell_tunnel(port, self.about()["addrs"])
+
+    def backend_came(self) -> None:
+        if self._backend_gone is not None:
+            self._backend_gone.cancel()
+            self._backend_gone = None
+
+    def backend_left(self) -> None:
+        """It was closed or has crashed. adb's own server lives on and would keep the phone's line, and with it the phone's
+        belief that OpenDeX is connected."""
+        self.backend_came()
+        self._backend_gone = asyncio.get_running_loop().call_later(BACKEND_BACK_S, self._close_tunnels)
+
+    def _close_tunnels(self) -> None:
+        self._backend_gone = None
+        self.tunnel.backend_is_gone()
+
     def rest(self) -> None:
         """Without a phone, and without one that is being paired, there is nothing left to do."""
         if not self.store.all() and not self.qr.is_open and self.qr.asked() is None:
@@ -309,10 +343,14 @@ class Remote:
         if session is not None:
             session.close(reason)
 
-    async def set_tunnel(self, android_id: str, on: bool, adb_port: int) -> dict[str, Any] | None:
+    async def set_tunnel(
+        self, android_id: str, on: bool, adb_port: int, *, number: str | None = None,
+    ) -> dict[str, Any] | None:
         """A way for adb through the app. An app that is on the phone's screen hears of it here;
-        otherwise the backend tells it over the adb connection that it still has."""
-        phone = next((one for one in self.store.all() if one.android_id == android_id), None)
+        otherwise the backend tells it over the adb connection that it still has. `number`: a phone that was
+        paired by QR code, before adb has said which one it is."""
+        phone = self.store.find(number) if number else next(
+            (one for one in self.store.all() if android_id and one.android_id == android_id), None)
         if phone is None:
             raise Problem("unknown_phone")
         if not on:

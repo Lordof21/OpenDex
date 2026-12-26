@@ -27,6 +27,7 @@ class Asked(NamedTuple):
     """A phone that proved to have read the code and waits for the person here."""
 
     digits: str
+    phone: str
     model: str
     known: bool             # paired already, and here once more
     answer: asyncio.Future[bool]
@@ -82,7 +83,7 @@ class QrPairing:
         """For the backend's status. Without the number: whoever could read it here would not look at the phone."""
         if self._asked is None:
             return None
-        return {"model": self._asked.model, "known": self._asked.known}
+        return {"phone": self._asked.phone, "model": self._asked.model, "known": self._asked.known}
 
     def _known(self, hello: dict[str, Any]) -> Phone | None:
         """The pairing that this phone has already. Its endpoint is proven by the line, its number is only said."""
@@ -100,7 +101,7 @@ class QrPairing:
             raise self._closed(channel)
         answer = asyncio.get_running_loop().create_future()
         self._asked = asked = Asked(
-            digits(code, *ends), hello["model"], self._known(hello) is not None, answer)
+            digits(code, *ends), hello["phone"], hello["model"], self._known(hello) is not None, answer)
         self._tries = TRIES
         self._remote.changed()
         leaving = asyncio.ensure_future(channel.read())    # the phone has nothing more to say

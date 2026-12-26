@@ -32,10 +32,15 @@ Three implementations follow it, and one file of examples keeps them equal:
 
 * `TCP_NODELAY` is on for every connection.
 * The PC may have Windows, macOS (Apple silicon, 14 or newer) or Linux (x86-64). What differs is said in [`state`](#state).
-* The phone calls the PC, but Windows' firewall drops a call that nobody expects, on a public network always. So the PC **knocks**: while a paired
-  phone is not connected and OpenDeX knows its address over adb, a QUIC greeting goes to its `phone_udp_ports` every 2 seconds. The phone does not
-  answer it; the firewall now takes what comes from there for an answer. While a QR code is open the phone is not known yet: then the PC knocks at every phone that adb
-  sees and at its gateway, which is the phone when the PC is on its hotspot. The connection is still the phone's, with the same proofs.
+* The phone calls the PC, but Windows' firewall drops a call that nobody expects, on a public network always. So the PC **knocks** at every paired
+  phone that is not connected: a QUIC connection to its `phone_udp_ports`, at the addresses where adb saw it the last time and at the PC's
+  gateway, which is the phone when the PC is on its hotspot. The firewall then takes what comes from there for an answer. After a change
+  (the PC starts, wakes up or joins a network; the phone goes) that is every 2 seconds for a minute, then every 10 to 60 seconds.
+* An app in the background waits for the knock and sends nothing itself. It accepts the connection, looks whose it is and lets the PC end it.
+  With the ALPN `opendex-phone/wanted` the PC wants the app to come: OpenDeX runs without its phone, or the PC has just started.
+  With `opendex-phone` it only says that it is here; then the app comes if it has not been at this PC since it joined the network.
+  It comes with a `control` of its own, stays up to 20 seconds, starts the [tunnel](#adb-through-the-app) if adb waits for it, and says `bye` with `background`.
+* While a QR code is open the PC also knocks at every phone that adb sees. The connection is always the phone's, with the same proofs.
 * `video` and `file` open only after `control` is ready. When `control` closes, everything closes.
 * Motion may be lost. Every packet carries the **total** way since the gesture began, so the next one repairs the loss.
 
@@ -160,7 +165,7 @@ All of them are JSON on `control`. ↑ phone to PC, ↓ PC to phone. The name is
 
 | Name | Fields | When |
 |---|---|---|
-| `bye` | `reason`: `user`, `background`, `sleep`, `shutdown`, `replaced`, `cut` | Closing on purpose. Both directions |
+| `bye` | `reason`: `user`, `background`, `sleep`, `shutdown`, `replaced`, `cut`, `unpaired` | Closing on purpose. Both directions. With `unpaired`, which only the phone says, the user has forgotten this PC in the app: the PC forgets the phone too and closes its [tunnel](#adb-through-the-app). The app ends that by itself as well, also when the PC cannot be told |
 | `ping` | `n` count · optional `at` and `heard` u32: the phone's clock (as in motion) when this ping left and when the `pong` before it arrived. With its own two times the PC knows how far the clocks are apart | Every `ping_ms` |
 | `surface` | `name`: `pad`, `pc`, `devret`, `view`, `none` | The visible screen changed |
 | `press` | `b`: `left`, `right`, `middle` · `down` bool · `g` 0 to 65,535 · `s` u32 · `x`, `y` i32 | A mouse button goes down or up |
@@ -317,9 +322,9 @@ zoomed by it, so over the picture of an app the PC lays real fingers on the app 
 
 The phone's windows on the PC come over adb. So that they are encrypted on a wireless line too, the app carries adb's bytes.
 
-1. The backend asks with `tunnel` (`android_id`, `on`, `port`: where adbd listens on the phone). The PC then listens on one of `127.0.0.1:28130-28132`.
-2. The app hears of it: from the PC's adb shell, which starts its `TunnelService`, or while it is on the screen with the message `tunnel` (`port`, `addrs`) on `control`.
-3. The app opens a connection beside the one of the touchpad, says `hello` with `ch: adb`, gets `ready` and waits. Only on iroh; `refused` with `cut` when nobody asked.
+1. The backend asks with `tunnel` (`android_id`, or `phone` for one that was paired by QR code and never seen over adb, `on`, `port`: where adbd listens on the phone). The PC then listens on one of `127.0.0.1:28130-28132`.
+2. The app hears of it: from the PC's adb shell, which starts its `TunnelService`, or with the message `tunnel` (`port`, `addrs`) on `control`: at once, or as soon as it comes.
+3. The app opens a connection beside the one of the touchpad, says `hello` with `ch: adb`, gets `ready` and waits. Only on iroh; `refused` with `cut` when nobody asked, and with `opendex_off` when OpenDeX was closed without a farewell: then the app takes its notice about the session away.
 4. When adb connects to the PC's port, its bytes go to the phone in `tunnel` frames. With the first one the app connects to its own
    `127.0.0.1:<port>`, and opens the next waiting connection. Either end that closes ends the other.
 
@@ -344,6 +349,7 @@ may change freely and is not in the examples. After `ready`, which has no fields
 | `known` | `phone` · `android_id` | Which phone a pairing by QR code belongs to, once its app has answered over adb. Replaces an older pairing of the same phone; ignored when `android_id` is already known |
 | `cut` | `phone` · `reason`: `cut`, `replaced` | |
 | `near` | `android_id` · `addrs`: up to 8 IPv4 addresses, empty when the phone is gone | Where to [knock](#lines-and-channels). Ends with this connection |
+| `want` | `android_id` · `on` bool · `addrs` as in `near` | OpenDeX waits for this phone: its app is called, also from the background. Ends with this connection |
 | `pick` | `android_id` · `accept`: `image`, `any` · `multiple` bool | `pick`, the number of the request, `pc`, and `told`: whether the phone was connected and has got it. Otherwise OpenDeX opens the app's `PickActivity` over adb, with the number |
 
 After a `pick` the same connection gets one `pick.result`: `pick` and `paths`, the files on this PC in the order in which they were chosen. `paths` is
@@ -382,7 +388,7 @@ The names are those of the `constants` block in [`phone_app_vectors.json`](phone
 | `tcp_ports` | 28120, 28121, 28122 | Tried in this order |
 | `udp_port` | 28120 | iroh on the PC |
 | `phone_udp_ports` | 28120, 28121, 28122 | iroh on the phone, the first free one; another port when all are taken |
-| `alpn` | `opendex-phone` | iroh application name |
+| `alpn` | `opendex-phone` | iroh application name; the PC's call to an app that shall come adds `/wanted` |
 | `service` | `_opendex-phone._udp` | Announcement on the local network |
 | `json` | 65,536 | Bytes of a JSON body |
 | `greeting_json` | 2,048 | The same before the handshake is over |

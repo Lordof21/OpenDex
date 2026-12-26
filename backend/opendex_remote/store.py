@@ -6,6 +6,7 @@ and one key kept in two places would be two truths. No key ever enters a log.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 import os
@@ -36,6 +37,7 @@ class Phone:
     added: int = 0          # seconds since 1970
     android_id: str = ""    # what OpenDeX's backend calls it; stays when the app is reinstalled
     endpoint: str = ""      # its iroh identity
+    places: tuple[str, ...] = ()    # where it was in the network the last time
 
 
 class Store:
@@ -113,6 +115,13 @@ class Store:
             phone.control = before
             raise
 
+    async def place(self, phone: Phone, places: tuple[str, ...]) -> None:
+        if places == phone.places:
+            return
+        phone.places = places
+        with contextlib.suppress(Problem):     # it is known until this process ends
+            await self._change(dict)
+
     async def _change(self, change: Callable[[dict[str, Phone]], dict[str, Phone]]) -> None:
         async with self._writing:
             before = self._phones
@@ -129,6 +138,7 @@ class Store:
                 "phone": phone.id, "link_key": phone.key.hex(), "name": phone.name,
                 "model": phone.model, "control": phone.control, "added": phone.added,
                 "android_id": phone.android_id, "endpoint": phone.endpoint,
+                "places": list(phone.places),
             }
             for phone in self._phones.values()
         ]
@@ -150,6 +160,7 @@ def _phone(entry: dict[str, Any]) -> Phone:
         id=str(entry["phone"]), key=key, name=str(entry["name"]), model=str(entry["model"]),
         control=bool(entry["control"]), added=int(entry["added"]),
         android_id=str(entry.get("android_id", "")), endpoint=str(entry.get("endpoint", "")),
+        places=tuple(str(place) for place in entry.get("places", ())),
     )
 
 

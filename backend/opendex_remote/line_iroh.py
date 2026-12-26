@@ -202,16 +202,18 @@ class IrohLine:
         if self._endpoint is not None:
             await self._endpoint.network_change()
 
-    async def knock(self, endpoint: str, addresses: list[str], seconds: float) -> None:
-        """Calls the phone, which does not answer (knock.py). What matters is that it was called."""
+    async def knock(self, endpoint: str, addresses: list[str], seconds: float, wanted: bool = False) -> bool:
+        """Calls the phone (knock.py). True: its app has heard it. That ends the call; the line is always the phone's own."""
         if self._endpoint is None:
-            return
+            return False
         phone = iroh.EndpointId.from_bytes(bytes.fromhex(endpoint))
         there = iroh.EndpointAddr(phone, None, addresses)
         with contextlib.suppress(IrohError, TimeoutError):
             async with asyncio.timeout(seconds):
-                connection = await self._endpoint.connect(there, protocol.ALPN.encode())
+                connection = await self._endpoint.connect(there, (protocol.WANTED_ALPN if wanted else protocol.ALPN).encode())
                 connection.close(0, b"")
+                return True
+        return False
 
     def _spawn(self, work: Any) -> None:
         task = asyncio.create_task(work)
