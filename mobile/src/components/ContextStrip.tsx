@@ -20,8 +20,10 @@ import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { haptic, send, setMode } from '../bridge';
 import { t, type Key } from '../i18n';
 import type { Place } from '../lib/fit';
+import { offers } from '../lib/pcSystem';
 import { useWindowSize } from '../lib/window';
 import type { PcWindow, StripAct } from '../protocol';
+import { useLink } from '../state/link';
 import { pressGlass, setViewMode, useGlass, useView } from '../state/view';
 import { colors, size } from '../theme';
 import type { Icon } from '../ui/Button';
@@ -73,6 +75,8 @@ export function ContextStrip({ area, corner, mirrored, onAdjust }: Props) {
   const window = useView((view) => view.window);
   const { mobile, input } = useView((view) => view.mode);
   const isLarge = useGlass((glass) => glass.tenths > 10);
+  const canTouch = useLink(({ state }) => offers(state, 'touch'));
+  const canArrange = useLink(({ state }) => offers(state, 'arrange'));
   const { isHidden, show, touch, release } = useHide();
   const { width, height } = useWindowSize();
   const isUpright = height > width;
@@ -100,9 +104,11 @@ export function ContextStrip({ area, corner, mirrored, onAdjust }: Props) {
       style={[styles.place, styles.strip, place]}>
       <ScrollView horizontal={isUpright} showsHorizontalScrollIndicator={false} showsVerticalScrollIndicator={false}
         contentContainerStyle={isUpright ? styles.row : null}>
-        <Cell icon={isTouch ? Finger : Mouse} name={isTouch ? 'live.touch' : 'live.mouse'} says="live.as_touch" isOn={isTouch}
-          onPress={() => setViewMode({ input: isTouch ? 'mouse' : 'touch' })} />
-        {window?.resizable && (
+        {canTouch && (
+          <Cell icon={isTouch ? Finger : Mouse} name={isTouch ? 'live.touch' : 'live.mouse'} says="live.as_touch" isOn={isTouch}
+            onPress={() => setViewMode({ input: isTouch ? 'mouse' : 'touch' })} />
+        )}
+        {window?.resizable && canArrange && (
           <Cell icon={Phone} name="live.mobile" isOn={mobile} onPress={() => setViewMode({ mobile: !mobile })} />
         )}
         <Cell icon={Turn} name="live.turn" onPress={() => setMode({ orientation: isUpright ? 'landscape' : 'portrait' })} />

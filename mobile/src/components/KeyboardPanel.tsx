@@ -9,6 +9,7 @@ import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { send } from '../bridge';
 import { t, type Key as Text } from '../i18n';
 import KeyInput from '../native/KeyInputNativeComponent';
+import { systemOf, type PcSystem } from '../lib/pcSystem';
 import type { KeyName, Modifier } from '../protocol';
 import { useLowerRoom } from '../lib/window';
 import { canControl, useLink } from '../state/link';
@@ -158,8 +159,17 @@ const NEXT = { off: 'once', once: 'locked', locked: undefined } as const;
 const onlyLocked = (mods: Mods): Mods =>
   Object.fromEntries(Object.entries(mods).filter(([, how]) => how === 'locked'));
 
-/** What is printed on a PC's keys is the same in every language. */
-const CAPS = { ctrl: 'Ctrl', alt: 'Alt', win: 'Win', shift: 'Shift' } as const;
+/** What is printed on a PC's keys is the same in every language, but not on every computer. */
+const PRINTED = { ctrl: 'Ctrl', alt: 'Alt', win: 'Win', shift: 'Shift' };
+const CAPS: Record<PcSystem, Record<Modifier, string>> = {
+  windows: PRINTED,
+  linux: { ...PRINTED, win: 'Super' },
+  macos: { ctrl: '⌃', alt: '⌥', win: '⌘', shift: '⇧' },
+};
+/** A screen reader has no word for the signs of a Mac. */
+const SPOKEN: Partial<Record<PcSystem, Record<Modifier, string>>> = {
+  macos: { ctrl: 'Control', alt: 'Option', win: 'Command', shift: 'Shift' },
+};
 const KEYS: readonly { key: KeyName; cap: string }[] = [{ key: 'tab', cap: 'Tab' }, { key: 'escape', cap: 'Esc' }];
 const ARROWS: readonly { key: KeyName; icon: Icon; name: Text }[] = [
   { key: 'left', icon: ArrowLeft, name: 'key.left' },
@@ -171,11 +181,14 @@ const ARROWS: readonly { key: KeyName; icon: Icon; name: Text }[] = [
 type ModRowProps = { mods: Mods; onMod: (mod: Modifier) => void; onKey: (key: KeyName) => void };
 
 function ModRow({ mods, onMod, onKey }: ModRowProps) {
+  const system = useLink(({ state }) => systemOf(state));
   return (
     // Without `always` the first touch would only send the keyboard away.
     <ScrollView horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false}
       contentContainerStyle={styles.row}>
-      {MODIFIERS.map((mod) => <Cap key={mod} label={CAPS[mod]} how={mods[mod]} onPress={() => onMod(mod)} />)}
+      {MODIFIERS.map((mod) => (
+        <Cap key={mod} label={CAPS[system][mod]} says={SPOKEN[system]?.[mod]} how={mods[mod]} onPress={() => onMod(mod)} />
+      ))}
       {KEYS.map(({ key, cap }) => <Cap key={key} label={cap} onPress={() => onKey(key)} />)}
       {ARROWS.map(({ key, icon, name }) => <Cap key={key} label={t(name)} icon={icon} onPress={() => onKey(key)} />)}
       <Cap label="Del" onPress={() => onKey('delete')} />
@@ -183,15 +196,15 @@ function ModRow({ mods, onMod, onKey }: ModRowProps) {
   );
 }
 
-type CapProps = { label: string; icon?: Icon; how?: How; onPress: () => void };
+type CapProps = { label: string; says?: string; icon?: Icon; how?: How; onPress: () => void };
 
-function Cap({ label, icon: Sign, how, onPress }: CapProps) {
+function Cap({ label, says = label, icon: Sign, how, onPress }: CapProps) {
   const theme = useTheme(true);
   const colour = how ? theme.onText : theme.text;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={says}
       accessibilityState={{ selected: how !== undefined }}
       accessibilityValue={how === 'locked' ? { text: t('key.locked') } : undefined}
       onPress={onPress}

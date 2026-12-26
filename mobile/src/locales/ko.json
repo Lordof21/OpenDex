@@ -306,5 +306,12 @@
   "lesson.safe": "여기서 하는 동작은 PC로 가지 않습니다",
   "lesson.other": "방금은 {{name}}입니다. 다시 해 보세요",
   "lesson.done": "됐습니다, 익혔어요",
-  "lesson.next": "다음"
+  "lesson.next": "다음",
+  "reason.needs_input": "Permission needed on the PC",
+  "reason.needs_input_mac": "On the Mac, turn on OpenDeX Remote in System Settings > Privacy & Security > Accessibility.",
+  "reason.needs_input_linux": "Allow the question about remote control on the PC. If it is gone, disconnect and connect again.",
+  "reason.pc_locked_detail_other": "Unlock it on the PC. Remote control does not work on the lock screen.",
+  "reason.firewall_detail_other": "Allow incoming connections for OpenDeX Remote in the PC's firewall.",
+  "pc.screen_only": "This PC does not show single windows. You can open the whole screen.",
+  "pc.needs_screen": "To see the picture, turn on OpenDeX Remote on the Mac in System Settings > Privacy & Security > Screen Recording."
 }

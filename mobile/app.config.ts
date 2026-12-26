@@ -55,7 +55,7 @@ const config: ExpoConfig = {
       foregroundImage: './assets/icon-front.png', monochromeImage: './assets/icon-front.png', backgroundColor: '#211d19',
     },
     // Raised by hand, only when mobile/ or docs/PHONE_APP_PROTOCOL.md changed.
-    versionCode: 2,
+    versionCode: 3,
     // Pairing keys must not leave the phone in a backup.
     allowBackup: false,
     // The template asks for these; the app never touches shared storage.

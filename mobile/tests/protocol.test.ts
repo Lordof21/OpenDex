@@ -71,3 +71,13 @@ test('what the native side says about the line', () => {
   expect(parseLink(JSON.stringify({ ...link, link: 'SLEEPING' }))).toBeNull();
   expect(parseLink('nonsense')).toBeNull();
 });
+
+test('a state may say which system the PC has, and more than this app knows', () => {
+  const state = {
+    lock: 'open', front: 'normal', control: 'on', opendex: 'off', own_window: false, scroll_natural: true, app: 'ok', bundled: 1,
+    can_sleep: true, wired: false,
+  };
+  const more = { os: 'macos', can: ['windows', 'something_new'], needs: ['input'] };
+  expect(parseMessage(JSON.stringify({ t: 'state', ...state, ...more }))).toEqual({ t: 'state', ...state, ...more });
+  expect(parseMessage(JSON.stringify({ t: 'state', ...state }))).toEqual({ t: 'state', ...state });
+});

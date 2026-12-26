@@ -16,6 +16,7 @@ import { PILL } from '../components/StatusPill';
 import { CORNER } from '../components/TabBar';
 import { t } from '../i18n';
 import { around, type Place } from '../lib/fit';
+import { misses, offers, systemOf } from '../lib/pcSystem';
 import { useWindowSize } from '../lib/window';
 import type { PcWindow } from '../protocol';
 import { canControl, useLink } from '../state/link';
@@ -71,6 +72,8 @@ function WindowList({ isActive }: { isActive: boolean }) {
   const { said, fail } = useWork();
   const windows = usePcStore((pc) => pc.windows);
   const isThere = useLink(canControl);
+  const hasWindows = useLink(({ state }) => offers(state, 'windows'));
+  const isHidden = useLink(({ state }) => systemOf(state) === 'macos' && misses(state, 'screen'));
   const [isAsking, setAsking] = useState(false);
 
   // Beside each other on a phone that lies, or the screen of the PC alone would fill the glass.
@@ -110,13 +113,14 @@ function WindowList({ isActive }: { isActive: boolean }) {
       onAccessibilityAction={refresh}
     >
       {said && <Txt role="second" tone="muted" accessibilityLiveRegion="polite" style={styles.said}>{said}</Txt>}
+      {isHidden && isThere && <Txt role="second" tone="muted" accessibilityLiveRegion="polite" style={styles.said}>{t('pc.needs_screen')}</Txt>}
       <View pointerEvents={isThere ? 'auto' : 'none'} style={[isWide && styles.beside, !isThere && styles.old]}>
         {windows?.filter(isWhole).map((window) => <WholeScreen key={window.id} window={window} width={hero} />)}
         <View style={styles.list}>
           {windows?.filter((window) => !isWhole(window)).map((window) => <WindowRow key={window.id} window={window} />)}
         </View>
       </View>
-      {windows?.length === 1 && <Txt role="second" tone="muted" style={styles.none}>{t('pc.none')}</Txt>}
+      {windows?.length === 1 && <Txt role="second" tone="muted" style={styles.none}>{t(hasWindows ? 'pc.none' : 'pc.screen_only')}</Txt>}
     </ScrollView>
   );
 }

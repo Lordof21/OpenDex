@@ -6,6 +6,8 @@ import { Linking, StyleSheet } from 'react-native';
 import { copy, snapshot } from '../bridge';
 import { HomeRow } from '../components/HomeRow';
 import { shownLanguage, t, type Key } from '../i18n';
+import { offers } from '../lib/pcSystem';
+import { useLink } from '../state/link';
 import { CHOICES, RANGE, setSetting, usePadProps, type Settings } from '../state/settings';
 import { summaryText } from '../state/tips';
 import { size } from '../theme';
@@ -21,6 +23,7 @@ type Props = { open: boolean; onClose: () => void; onLanguage: () => void };
 
 /** Every setting there is. Each counts from the next gesture on, so there is nothing to save. */
 export function SettingsSheet({ open, onClose, onLanguage }: Props) {
+  const canFeel = useLink(({ state }) => offers(state, 'feel'));
   return (
     <Sheet open={open} onClose={onClose} title={t('sheet.settings')}>
       <Group>
@@ -38,7 +41,7 @@ export function SettingsSheet({ open, onClose, onLanguage }: Props) {
       </Group>
       <Heading>{t('set.extras')}</Heading>
       <Group>
-      <Switch name="feelDesktop" title="set.feel" under="set.feel_how" needs="haptics" />
+      {canFeel && <Switch name="feelDesktop" title="set.feel" under="set.feel_how" needs="haptics" />}
       <Switch name="lens" title="set.lens" under="set.lens_how" />
       </Group>
       <Heading>{t('set.advanced')}</Heading>

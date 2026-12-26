@@ -93,6 +93,10 @@ const STATE = {
   bundled: COUNT,
   can_sleep: flag,
   wired: flag,
+  // From a PC that knows other systems than Windows (lib/pcSystem.ts). Plain texts: a newer PC may have more of them.
+  os: maybe(text(16)),
+  can: maybe(list(text(16), 16)),
+  needs: maybe(list(text(16), 8)),
 };
 
 const source = record({

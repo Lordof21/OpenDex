@@ -1,5 +1,6 @@
 import { t, type Key } from '../i18n';
 import type { LinkInfo, PcState, Reason } from '../protocol';
+import { misses, systemOf, type PcSystem } from './pcSystem';
 
 export type ActionName = 'retry' | 'wake' | 'network' | 'explain' | 'update' | 'phone_settings' | 'pair';
 type Action = { name: ActionName; label: Key };
@@ -73,6 +74,18 @@ const WORDS: Record<Reason, Words | null> = {
   source_lost: { text: 'reason.source_lost' },
 };
 
+/** Where a sentence names something of Windows, the other systems have one of their own. */
+const ELSEWHERE: Partial<Record<Key, Key>> = {
+  'reason.pc_locked_detail': 'reason.pc_locked_detail_other',
+  'reason.firewall_detail': 'reason.firewall_detail_other',
+};
+const ALLOW: Record<PcSystem, Key> = {
+  windows: 'reason.needs_input', macos: 'reason.needs_input_mac', linux: 'reason.needs_input_linux',
+};
+
+const wordingFor = (state: PcState | null, key: Key): Key =>
+  (systemOf(state) === 'windows' ? key : ELSEWHERE[key] ?? key);
+
 /** What the user is told, in one sentence. A name that is only for us becomes the general one. */
 export const reasonText = (reason: Reason): string => t((WORDS[reason] ?? WORDS.no_answer)!.text);
 
@@ -92,7 +105,7 @@ export function statusOf(now: Situation): Status {
   const words = wordsOf(now);
   return {
     text: 'name' in words ? words.name : t(words.text),
-    detail: 'detail' in words && words.detail ? t(words.detail) : null,
+    detail: 'detail' in words && words.detail ? t(wordingFor(now.state, words.detail)) : null,
     tone: words.tone ?? 'warn',
     action: 'action' in words && words.action ? { ...words.action, label: t(words.action.label) } : null,
     hasUpdate: now.link === 'CONNECTED' && now.state?.app === 'update',
@@ -130,6 +143,7 @@ function inTheWay(state: PcState, gestureTaken: boolean): Words | null {
   if (state.app === 'pc_old') return WORDS.proto_pc_old;
   if (state.lock === 'secure') return { text: 'reason.pc_secure', detail: 'reason.pc_secure_detail' };
   if (state.lock === 'locked') return WORDS.pc_locked;
+  if (misses(state, 'input')) return { text: 'reason.needs_input', detail: ALLOW[systemOf(state)] };
   if (state.front === 'admin') return WORDS.admin_window;
   if (gestureTaken) return WORDS.gesture_taken;
   return null;

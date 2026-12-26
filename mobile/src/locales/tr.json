@@ -306,5 +306,12 @@
   "lesson.safe": "Burada yaptıkların PC'ye gitmez",
   "lesson.other": "Bu şuydu: {{name}}. Bir daha dene",
   "lesson.done": "Oldu, öğrendin",
-  "lesson.next": "Sıradaki"
+  "lesson.next": "Sıradaki",
+  "reason.needs_input": "PC'de izin gerekiyor",
+  "reason.needs_input_mac": "Mac'te Sistem Ayarları > Gizlilik ve Güvenlik > Erişilebilirlik içinde OpenDeX Remote'u aç.",
+  "reason.needs_input_linux": "PC'de çıkan uzaktan kumanda sorusuna izin ver. Soru kapandıysa bağlantıyı kesip yeniden bağlan.",
+  "reason.pc_locked_detail_other": "Kilidi PC'de aç. Kilit ekranında kumanda çalışmaz.",
+  "reason.firewall_detail_other": "PC'nin güvenlik duvarında OpenDeX Remote'a gelen bağlantılara izin ver.",
+  "pc.screen_only": "Bu PC pencereleri tek tek göstermiyor. Tüm ekranı açabilirsin.",
+  "pc.needs_screen": "Görüntü için Mac'te Sistem Ayarları > Gizlilik ve Güvenlik > Ekran Kaydı içinde OpenDeX Remote'u aç."
 }

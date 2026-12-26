@@ -3,6 +3,7 @@ jest.mock('expo-localization', () => ({ getLocales: () => [{ languageTag: 'tr-TR
 import en from '../src/locales/en.json';
 import tr from '../src/locales/tr.json';
 import { initI18n } from '../src/i18n';
+import { offers, systemOf } from '../src/lib/pcSystem';
 import { reasonText, statusOf } from '../src/lib/statusModel';
 import { REASONS, type LinkInfo, type PcState, type Reason } from '../src/protocol';
 
@@ -81,4 +82,25 @@ test('both languages have the same texts with the same gaps', () => {
   const gaps = (text: string) => (text.match(/\{\{\w+\}\}/g) ?? []).sort();
   expect(Object.keys(en).sort()).toEqual(Object.keys(tr).sort());
   for (const [key, text] of Object.entries(tr)) expect(gaps(en[key as keyof typeof tr])).toEqual(gaps(text));
+});
+
+test('a PC that waits for a permission says where it is given', () => {
+  const mac = at('CONNECTED', { state: { ...STATE, os: 'macos', can: ['windows', 'arrange'], needs: ['input', 'screen'] } });
+  expect(mac.text).toBe('PC\'de izin gerekiyor');
+  expect(mac.detail).toContain('Erişilebilirlik');
+  expect(at('CONNECTED', { state: { ...STATE, os: 'linux', needs: ['input'] } }).detail).toContain('uzaktan kumanda');
+  expect(at('CONNECTED', { state: { ...STATE, os: 'macos', needs: ['screen'] } }).text).toBe('Desk');
+});
+
+test('only a PC with Windows speaks of Windows', () => {
+  const locked = (os?: string) => at('CONNECTED', { state: { ...STATE, lock: 'locked', os } }).detail;
+  expect(locked()).toContain('Windows');
+  expect(locked('windows')).toContain('Windows');
+  expect(locked('linux')).not.toContain('Windows');
+});
+
+test('a PC that does not say what it can, can everything', () => {
+  expect(offers(STATE, 'touch') && offers(null, 'feel')).toBe(true);
+  expect(offers({ ...STATE, can: ['windows'] }, 'touch')).toBe(false);
+  expect(systemOf({ ...STATE, os: 'plan9' })).toBe('windows');
 });
