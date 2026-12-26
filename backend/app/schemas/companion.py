@@ -51,8 +51,13 @@ class RemotePhone(BaseModel):
 class PairingPhone(BaseModel):
     """A phone that has read the QR code and waits for the user here."""
 
+    phone: str = Field(default="", description="Its number, for POST /companion/connect once it is added")
     model: str
     known: bool = Field(default=False, description="It is paired already and wants to be connected anew")
+
+
+class AddedPhone(BaseModel):
+    serial: str
 
 
 class QrAnswer(BaseModel):

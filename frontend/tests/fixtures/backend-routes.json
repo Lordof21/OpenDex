@@ -73,6 +73,7 @@
   "POST /api/clipboard/phone-link",
   "POST /api/clipboard/send",
   "POST /api/companion/cancel",
+  "POST /api/companion/connect",
   "POST /api/companion/cut",
   "POST /api/companion/install",
   "POST /api/companion/pick",

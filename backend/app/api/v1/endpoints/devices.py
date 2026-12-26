@@ -202,7 +202,7 @@ async def get_known_devices(ctx: AppContextDep):
 
     result: list[KnownDeviceInfo] = []
     for device in known:
-        info = KnownDeviceInfo(**device.model_dump())
+        info = KnownDeviceInfo(**device.model_dump(), app_paired=ctx.companion.can_tunnel(device.android_id))
         if ep and seen and seen.android_id == device.android_id:
             info.discovered = True
             info.discovered_ip = ep.ip

@@ -259,6 +259,29 @@ async def test_nothing_goes_through_the_app_when(h, why):
     through_app.assert_not_awaited()
 
 
+async def test_an_app_is_called_while_opendex_waits_and_not_after_it_came_in_vain(h):
+    auto = await _auto(h, _known(wireless_debugging_paired=False, last_known_ip="192.168.1.9"), live=())
+    h.ctx.companion.can_tunnel = lambda _id: True
+    h.ctx.companion.want = AsyncMock()
+    through_app = _app_here(h.ctx)
+    await auto.tick()
+    h.ctx.companion.want.assert_awaited_with({"aid-1": ["192.168.1.9"]})
+    h.ctx.companion.apps_here = lambda: frozenset({"aid-1"})
+    through_app.side_effect = TransportSwitchError("x", code="needs_cable")
+    await auto.tick()
+    h.ctx.companion.apps_here = frozenset          # it leaves again
+    await auto.tick()
+    h.ctx.companion.want.assert_awaited_with({})
+    h.ctx.session_phase = lambda: "ready"
+    await auto.tick()
+    h.ctx.session_phase = lambda: None
+    await auto.tick()
+    h.ctx.companion.want.assert_awaited_with({"aid-1": ["192.168.1.9"]})
+    h.ctx.auto_connect_paused = True
+    await auto.tick()
+    h.ctx.companion.want.assert_awaited_with({})
+
+
 async def test_a_phone_that_needs_the_cable_is_left_alone_until_its_app_comes_anew(h):
     auto = await _auto(h, live=())
     through_app = _app_here(h.ctx, "aid-1")

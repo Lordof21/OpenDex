@@ -1,6 +1,7 @@
 """The session onto the encrypted line of the phone app (bootstrap/transport.py, device/companion.py)."""
 from __future__ import annotations
 
+import asyncio
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -116,3 +117,90 @@ async def test_a_failure_leaves_the_session_where_it_was(changes, code):
 async def test_the_open_port_is_still_asked_about_when_leaving():
     ctx = make(APP, ports={"service.adb.tcp.port": 5555})
     assert await ctx._opendex_tcp_port(APP) == 5555
+
+
+# --- a phone that was added by QR code ---
+
+ADDED = "ab" * 8
+
+
+def added(*states, session=None, known="", recognized=False):
+    """`states`: what adb lists at the new address, look by look; the last one stays."""
+    ctx = make()
+    ctx.serial, ctx.android_id = session, "AID" if session else None
+    ctx._added, ctx._app_line, ctx._auto_connect_paused = None, asyncio.Lock(), True
+    names = {ADDED: known}
+    looks = list(states)
+
+    async def listed():
+        state = looks.pop(0) if len(looks) > 1 else looks[0]
+        return [] if state is None else [DeviceInfo(serial=APP, state=state)]
+
+    async def recognize(_android_id):
+        names[ADDED] = "AID" if recognized else ""
+
+    ctx.device_manager.list_devices = listed
+    ctx.companion.android_id_of = names.get
+    ctx.companion.recognize = recognize
+    ctx.companion.name = AsyncMock(side_effect=lambda phone, android_id: names.update({phone: android_id}))
+    ctx.companion.open_tunnel_of = AsyncMock(return_value=APP)
+    ctx.companion.close_tunnel_of = AsyncMock()
+
+    async def connect(serial):
+        ctx.serial, ctx.android_id = serial, "AID"
+
+    ctx.connect_device = AsyncMock(side_effect=connect)
+    return ctx
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    now = [100.0]
+    monkeypatch.setattr("app.bootstrap.transport.time.monotonic", lambda: now[0])
+
+    async def sleep(seconds):
+        now[0] += seconds
+
+    monkeypatch.setattr("app.bootstrap.transport.asyncio.sleep", sleep)
+    return now
+
+
+async def test_an_added_phone_comes_here_by_itself(clock):
+    ctx = added(None, DeviceState.OFFLINE, DeviceState.DEVICE)
+    assert await ctx.connect_added(ADDED) == APP
+    ctx.companion.name.assert_awaited_once_with(ADDED, "AID")
+    ctx.connect_device.assert_awaited_once_with(APP)
+    ctx.adb.connect.assert_awaited_once()              # and is not called again while it greets
+
+
+async def test_the_question_on_the_phone_is_waited_for(clock):
+    ctx = added(None, *[DeviceState.UNAUTHORIZED] * 100, DeviceState.DEVICE)
+    assert await ctx.connect_added(ADDED) == APP
+    ctx = added(None, DeviceState.UNAUTHORIZED)
+    with pytest.raises(TransportSwitchError) as failed:
+        await ctx.connect_added(ADDED)
+    assert failed.value.code == "allow_on_phone"
+    ctx.companion.close_tunnel_of.assert_awaited_once_with(ADDED)
+
+
+async def test_a_phone_that_needs_the_cable_goes_on_in_the_app_once_it_is_there(clock):
+    ctx = added(DeviceState.OFFLINE)
+    with pytest.raises(TransportSwitchError) as failed:
+        await ctx.connect_added(ADDED)
+    assert failed.value.code == "needs_cable" and not ctx._auto_connect_paused
+    ctx.serial, ctx.android_id, ctx.switch_to_app = "USB", "AID", AsyncMock()
+    await ctx.goes_on_in_the_app()                     # another phone, or one that is not recognized yet
+    ctx.switch_to_app.assert_not_awaited()
+    ctx.companion.android_id_of = {ADDED: "AID"}.get
+    await ctx.goes_on_in_the_app()
+    await ctx.goes_on_in_the_app()
+    ctx.switch_to_app.assert_awaited_once()
+
+
+async def test_an_added_phone_while_a_session_is_there(clock):
+    ctx = added(None, session="USB", recognized=True)
+    ctx.switch_to_app = AsyncMock(return_value=APP)
+    assert await ctx.connect_added(ADDED) == APP       # it is that very phone
+    with pytest.raises(TransportSwitchError) as failed:
+        await added(None, session="USB").connect_added(ADDED)
+    assert failed.value.code == "other_phone"

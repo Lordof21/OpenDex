@@ -320,6 +320,8 @@ class AppContext(SessionMixin, TransportMixin):
         # True while switch_to_tcpip runs: adbd restarts and for a moment NO transport lists the phone — /api/devices
         # keeps reporting the bound device then, so the frontend doesn't take the blip for an unplug.
         self._transport_switching = False
+        self._added: tuple[str, float] | None = None    # an added phone that waits for the cable, and until when (transport.py)
+        self._app_line = asyncio.Lock()       # one at a time through the phone's app (transport.py)
         self.tcpip_closed_on_unbind = False   # the last unbind closed the password-less 5555 port (the UI says so)
         # The user's answer to "close the 5555 port?" for this leave (True close, False keep); None: the setting decides.
         self.tcpip_exit_choice: bool | None = None

@@ -85,6 +85,7 @@ class WirelessAutoConnect:
         self._ctx = ctx
         self._plan = RetryPlan()
         self._app_plan = RetryPlan()
+        self._in_vain = 0                     # so many times an app came and could not carry adb; MAX_ATTEMPTS: it is not called again
         self._wake = asyncio.Event()
         self._task: asyncio.Task | None = None
         self.looking_for: str | None = None   # the phone's name while it is being waited for (the UI shows it)
@@ -111,13 +112,28 @@ class WirelessAutoConnect:
             self._wake.clear()
 
     async def tick(self) -> None:
-        if not await self._may_connect():
+        if self._ctx.session_phase() not in (None, "lost"):
+            self._in_vain = 0
+        may = await self._may_connect()
+        await self._ctx.companion.want(await self._wanted_apps() if may else {})
+        if not may:
             self._show(None)
             return
         phone = await self._wanted()
         self._show(phone)
         if phone is None or not await self._follow_advert():
             await self._follow_app()
+
+    async def _wanted_apps(self) -> dict[str, list[str]]:
+        """Phones whose app shall come to this PC, with their last address. None when that led to nothing: only a cable helps, and a call wakes the phone."""
+        ctx = self._ctx
+        if self._in_vain >= MAX_ATTEMPTS:
+            return {}
+        phones = {d.android_id: [d.last_known_ip] if d.last_known_ip else [] for d in await settings_db.get_known_devices()
+                  if ctx.companion.can_tunnel(d.android_id)}
+        if ctx.session_phase() == "lost":
+            phones = {a: places for a, places in phones.items() if a == ctx.android_id and is_wireless(ctx.serial or "")}
+        return phones
 
     async def _follow_app(self) -> None:
         """The phone's app has come to this PC: adb goes through its encrypted line. It needs adbd to listen, which ends with a
@@ -140,8 +156,10 @@ class WirelessAutoConnect:
         except Exception as exc:  # noqa: BLE001: tried again after a pause
             if getattr(exc, "code", None) == "needs_cable":
                 self._app_plan.give_up()
+                self._in_vain = MAX_ATTEMPTS
             else:
                 self._app_plan.failed()
+                self._in_vain += 1
             log.info("[Wireless auto] not connected through the app: %s", exc)
         else:
             self._app_plan.reset()

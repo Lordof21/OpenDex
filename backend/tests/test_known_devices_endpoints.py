@@ -15,8 +15,9 @@ async def _db(tmp_path):
     await settings_db.init(tmp_path / "settings.db")
 
 
-def _mock_ctx(live_endpoints=None):
+def _mock_ctx(live_endpoints=None, with_app=()):
     ctx = MagicMock()
+    ctx.companion.can_tunnel = lambda android_id: android_id in with_app
     ctx.mdns = MagicMock()
     ctx.mdns.get_live_connect_endpoints = MagicMock(return_value=live_endpoints or [])
     ctx.connect_and_activate = AsyncMock()
@@ -26,6 +27,13 @@ def _mock_ctx(live_endpoints=None):
 
 async def test_get_known_devices_empty():
     assert await ep.get_known_devices(_mock_ctx()) == []
+
+
+async def test_a_phone_whose_app_is_paired_says_so():
+    for name in ("abc", "def"):
+        await settings_db.upsert_known_device(
+            KnownDevice(android_id=name, last_seen_at=1.0, last_transport="wireless", last_known_ip="192.168.1.9", last_known_port=5555))
+    assert {d.android_id: d.app_paired for d in await ep.get_known_devices(_mock_ctx(with_app=("abc",)))} == {"abc": True, "def": False}
 
 
 async def test_get_known_devices_no_attribution_without_live_endpoint():

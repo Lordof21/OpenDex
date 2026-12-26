@@ -868,7 +868,33 @@ async def test_an_app_that_cannot_carry_it(pc, phone, says, code):
     assert refused.value.code == code
 
 
-async def test_without_adb_the_app_has_to_be_open(pc, phone):
+async def test_without_adb_the_app_is_called_from_the_background(pc, phone):
+    here = [False]
+    _tunnel(pc, phone, here=here)
+
+    async def comes(_android_id, _timeout):
+        here[0] = True
+        return True
+
+    pc.companion.app_comes = comes
+    assert await pc.companion.open_tunnel("a1", 5555, None) == "127.0.0.1:28130"
+
+
+async def test_the_control_process_hears_once_who_is_wanted(pc, phone):
+    told = []
+
+    async def call(work, **fields):
+        told.append((work, fields["on"], fields["addrs"]))
+
+    pc.remote.pairs, pc.remote.call = {"a1": PHONE}, call
+    await pc.companion.want({"a1": ["192.168.1.9"]})
+    await pc.companion.want({"a1": ["192.168.1.9"]})
+    await pc.companion.want({})
+    assert told == [("want", True, ["192.168.1.9"]), ("want", False, [])]
+
+
+async def test_an_app_that_does_not_come_has_to_be_opened(pc, phone, monkeypatch):
+    monkeypatch.setattr(module, "APP_COMES_S", 0.01)
     _tunnel(pc, phone, here=[False])
     with pytest.raises(NotNow) as refused:
         await pc.companion.open_tunnel("a1", 5555, None)
@@ -903,3 +929,26 @@ async def test_the_notice_goes_when_this_pc_sleeps_and_comes_back_with_it(pc, ph
         if now is None:
             assert told == [0], "a control process that has ended takes nothing back"
     assert told == [0, 1234]
+
+
+async def test_an_added_phone_goes_by_its_number_until_adb_has_named_it(pc, phone, monkeypatch):
+    here, names = [False], [""]
+
+    async def call(work, **fields):
+        pc.remote.asked.append((work, fields.get("on")))
+        if work == "known":
+            names[0] = fields["android_id"]
+        return {"port": 28130}
+
+    monkeypatch.setattr(type(pc.remote), "status", property(lambda _self: {"phones": [
+        {"phone": PHONE, "android_id": names[0], "connected": True, "tunnel_here": here[0]}]}))
+    pc.remote.call = call
+    monkeypatch.setattr(module, "APP_COMES_S", 0.01)
+    with pytest.raises(NotNow) as refused:
+        await pc.companion.open_tunnel_of(PHONE, 5555)
+    assert refused.value.code == "app_silent" and pc.remote.asked[-1] == ("tunnel", False)
+    here[0] = True
+    assert await pc.companion.open_tunnel_of(PHONE, 5555) == "127.0.0.1:28130"
+    assert pc.companion.android_id_of(PHONE) == "" == pc.companion.android_id_of("0" * 16)
+    await pc.companion.name(PHONE, "a1")
+    assert pc.companion.android_id_of(PHONE) == "a1"

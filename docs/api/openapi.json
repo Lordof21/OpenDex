@@ -7915,6 +7915,60 @@
         }
       }
     },
+    "/api/v1/companion/connect": {
+      "post": {
+        "tags": [
+          "companion"
+        ],
+        "summary": "Connect Added",
+        "description": "Brings a phone that was just added by QR code here through its app's encrypted line. Waits up to a minute for the user's answer on\nthe phone. 502 with a `code`: `needs_cable` (then the cable is waited for, and the rest goes by itself), `allow_on_phone`, `open_app`,\n`app_silent`, `other_phone`, `remote_off`.",
+        "operationId": "connect_added_api_v1_companion_connect_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhoneRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddedPhone"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForeignOrigin"
+          },
+          "411": {
+            "$ref": "#/components/responses/LengthRequired"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          }
+        }
+      }
+    },
     "/api/v1/companion/permission": {
       "put": {
         "tags": [
@@ -8188,6 +8242,19 @@
           "path"
         ],
         "title": "AdbLocateRequest"
+      },
+      "AddedPhone": {
+        "properties": {
+          "serial": {
+            "type": "string",
+            "title": "Serial"
+          }
+        },
+        "type": "object",
+        "required": [
+          "serial"
+        ],
+        "title": "AddedPhone"
       },
       "AdoptPhoneAppRequest": {
         "properties": {
@@ -9708,6 +9775,11 @@
               }
             ],
             "title": "Discovered Port"
+          },
+          "app_paired": {
+            "type": "boolean",
+            "title": "App Paired",
+            "default": false
           }
         },
         "type": "object",
@@ -10300,6 +10372,12 @@
       },
       "PairingPhone": {
         "properties": {
+          "phone": {
+            "type": "string",
+            "title": "Phone",
+            "description": "Its number, for POST /companion/connect once it is added",
+            "default": ""
+          },
           "model": {
             "type": "string",
             "title": "Model"

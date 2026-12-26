@@ -33,6 +33,11 @@ class TransportSwitchError(RuntimeError):
 # Android's own address as a Wi-Fi hotspot (tethering default) — tried last when the phone reports no Wi-Fi IP.
 HOTSPOT_DEFAULT_IP = "192.168.43.1"
 PLAIN_PORT = 5555
+# A phone that was added by QR code (`connect_added`).
+ANSWER_S = 12.0           # for adbd to say anything at all
+DIAL_AGAIN_S = 4.0
+ALLOW_S = 60.0            # for the user to answer the phone's question
+CABLE_WAIT_S = 15 * 60.0
 
 
 class TransportMixin:
@@ -261,6 +266,10 @@ class TransportMixin:
     async def connect_through_app(self, android_id: str, *, by_itself: bool = False) -> str:
         """A phone that no adb connection reaches, but whose app is open: adbd still listens since the last session, or it does not.
         ``by_itself``: nobody asked for it (wireless/auto_connect.py), so a "disconnect" pressed meanwhile counts."""
+        async with self._app_line:                 # the user presses "reconnect" while it is already on its way
+            return await self._by_app(android_id, by_itself)
+
+    async def _by_app(self, android_id: str, by_itself: bool) -> str:
         if self.serial is not None and self.android_id == android_id:
             return await self.switch_to_app()
         try:
@@ -292,6 +301,78 @@ class TransportMixin:
         with contextlib.suppress(Exception):
             await self.adb.disconnect(serial)
         raise TransportSwitchError("Telefon adb'ye yanıt vermedi; kabloyu bir kez takın.", code="needs_cable")
+
+    async def connect_added(self, phone: str) -> str:
+        """A phone that was added by QR code a moment ago: its windows come here through its app, without a further step where that is
+        possible. ``needs_cable``: adbd listens to nobody since the phone's last start. Then the cable is waited for, and with it the
+        session goes on by itself inside the encrypted line (`goes_on_in_the_app`)."""
+        async with self._app_line:
+            self._added = None
+            try:
+                return await self._connect_added(phone)
+            except TransportSwitchError as exc:
+                if exc.code == "needs_cable":
+                    self._added = phone, time.monotonic() + CABLE_WAIT_S
+                    self.auto_connect_paused = False      # adding a phone is a wish to connect it
+                raise
+
+    async def _connect_added(self, phone: str) -> str:
+        companion = self.companion
+        if self.serial is not None and not companion.android_id_of(phone):
+            await companion.recognize(self.android_id)
+        known = companion.android_id_of(phone)
+        if known:
+            return await self._by_app(known, by_itself=False)
+        if self.serial is not None:
+            raise TransportSwitchError("Başka bir telefon bağlı.", code="other_phone")
+        try:
+            serial = await companion.open_tunnel_of(phone, PLAIN_PORT)
+        except (NotNow, RemoteError) as exc:
+            raise TransportSwitchError("Telefon uygulamasına ulaşılamadı.", code=exc.code) from exc
+        try:
+            await companion.name(phone, await self._who_is_behind(serial))
+            await self.connect_device(serial)
+        except BaseException:
+            if self.serial != serial:
+                with contextlib.suppress(Exception):
+                    await self.adb.disconnect(serial)
+                await companion.close_tunnel_of(phone)
+            raise
+        return serial
+
+    async def _who_is_behind(self, serial: str) -> str:
+        """ANDROID_ID of the phone at the end of a new line. One that has never seen this PC asks its user first."""
+        local, asks = int(serial.rpartition(":")[2]), False
+        began, dialled = time.monotonic(), -DIAL_AGAIN_S
+        while (now := time.monotonic()) - began < (ALLOW_S if asks else ANSWER_S):
+            state = next((d.state for d in await self.device_manager.list_devices() if d.serial == serial), None)
+            if state == DeviceState.DEVICE:
+                return await self.device_manager.get_android_id(serial)
+            if state == DeviceState.UNAUTHORIZED:
+                asks = True
+            elif now - dialled >= DIAL_AGAIN_S:      # a greeting takes its time
+                dialled = now
+                with contextlib.suppress(Exception):
+                    if state is not None:
+                        await self.adb.disconnect(serial)
+                    await self.adb.connect("127.0.0.1", local, timeout_s=3.0)
+            await asyncio.sleep(0.4)
+        if asks:
+            raise TransportSwitchError("Telefonda izin verilmedi.", code="allow_on_phone")
+        raise TransportSwitchError("Telefon adb'ye yanıt vermedi; kabloyu bir kez takın.", code="needs_cable")
+
+    async def goes_on_in_the_app(self) -> None:
+        """The cable that an added phone was waiting for is there, and the phone has been recognized by it."""
+        added = self._added
+        if added is None or self.serial is None or is_wireless(self.serial):
+            return
+        phone, until = added
+        if time.monotonic() < until and self.companion.android_id_of(phone) != self.android_id:
+            return
+        self._added = None
+        if time.monotonic() < until:
+            async with self._app_line:
+                await self.switch_to_app()
 
     async def _redial_app(self, serial: str) -> None:
         """The encrypted line was gone for a moment. The app comes back by itself; adb is told to, and a control process that has been

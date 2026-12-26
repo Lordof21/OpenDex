@@ -89,6 +89,8 @@ class KnownDeviceInfo(KnownDevice):
     discovered: bool = False
     discovered_ip: str | None = None
     discovered_port: int | None = None
+    # OpenDeX's app on this phone is paired with this PC: its encrypted line is the way back, before any address.
+    app_paired: bool = False
 
 
 class EncoderStressTestResult(BaseModel):

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import contextlib
+import logging
 from collections.abc import Iterator
 from typing import Literal
 
@@ -12,6 +13,7 @@ from app.api.deps import ApiProblem, AppContextDep
 from app.device.companion import NotNow
 from app.device.remote_client import RemoteError
 from app.schemas.companion import (
+    AddedPhone,
     CompanionAction,
     CompanionAnswer,
     CompanionJob,
@@ -22,6 +24,8 @@ from app.schemas.companion import (
     QrCode,
     ReplyAccess,
 )
+
+log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/companion", tags=["companion"])
 
@@ -128,6 +132,19 @@ async def answer_qr(ctx: AppContextDep, body: QrAnswerRequest):
     with _answered():
         number = {"number": body.number} if body.accept else {}
         return await ctx.remote_client.call("pair.qr_answer", accept=body.accept, **number)
+
+
+@router.post("/connect", response_model=AddedPhone)
+async def connect_added(ctx: AppContextDep, body: PhoneRequest):
+    """Brings a phone that was just added by QR code here through its app's encrypted line. Waits up to a minute for the user's answer on
+    the phone. 502 with a `code`: `needs_cable` (then the cable is waited for, and the rest goes by itself), `allow_on_phone`, `open_app`,
+    `app_silent`, `other_phone`, `remote_off`."""
+    try:
+        return AddedPhone(serial=await ctx.connect_added(body.phone))
+    except Exception as exc:
+        code = getattr(exc, "code", "failed")
+        log.info("[Companion] the added phone is not connected yet: %s (%s)", exc, code)
+        raise ApiProblem(502, code, str(exc) or "Güvenli bağlantı kurulamadı.") from exc
 
 
 @router.put("/permission", status_code=204, response_model=None)

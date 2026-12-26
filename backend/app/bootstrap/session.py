@@ -328,7 +328,14 @@ class SessionMixin:
         else:
             log.info("[OpenDexDaemon] Sağlıklı (deneme %d, %.1f ms).", self.startup.current.daemon_attempt, rtt)
             await self.startup.update(daemon="healthy", daemon_rtt_ms=rtt)
-        spawn_background(self.companion.on_ready(serial), "companion-ready")   # nobody waits for the phone app
+        spawn_background(self._companion_ready(serial), "companion-ready")   # nobody waits for the phone app
+
+    async def _companion_ready(self, serial: str) -> None:
+        await self.companion.on_ready(serial)
+        try:
+            await self.goes_on_in_the_app()
+        except Exception as exc:  # noqa: BLE001: the session goes on over the cable
+            log.info("[ADB App] the added phone stays on the cable: %s", exc)
 
     async def unbind_device(self, disconnect_adb: bool = True, pause_bootstrap_s: float = 4.0) -> None:
         """The user's "disconnect": the session ends AND stays ended — automatic connecting pauses until the user picks a

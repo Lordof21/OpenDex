@@ -52,6 +52,7 @@ TUNNEL_TIMEOUT_S = 12.0
 WAIT_LIMIT_S = 600.0           # for the user to unlock the phone, or for a file that the app is sending
 LATER_S = 24 * 3600
 CHUNK = 256 * 1024
+APP_COMES_S = 12.0             # an app in the background hears the call at once; a sleeping phone takes its time
 TELL_EVERY_S = 40.0            # the app takes its notice about the session away after 100 s without a word
 # These refuse an installation from a PC until a switch in the developer options is on, and then ask on their own screen,
 # which they cannot do while it is locked.
@@ -209,6 +210,7 @@ class Companion:
         self._strangers: tuple[Any, ...] | None = None    # the pairings that this phone's app has been compared with
         self._asleep = False
         self._tunnel_port = 5555               # where the phone's adbd listens, for the app's encrypted line
+        self._wanted: dict[str, list[str]] = {}
         self.on_remote_change: Callable[[], None] = lambda: None
         self._was_running = False              # the control process, at the last news of it
         self._follow_remote = Coalescer(self._on_remote, "companion-remote")
@@ -313,7 +315,7 @@ class Companion:
         if android_id is None:
             return
         self._strangers = None             # the app may be another one by now
-        await self._recognize(android_id)
+        await self.recognize(android_id)
         await self.on_line(android_id)
         await self.tell_place(android_id)
         await self._resume(serial, android_id)
@@ -322,7 +324,7 @@ class Companion:
         await self.tell_app()
         self._session_task = spawn_background(self._keep_telling(), "companion-session")
 
-    async def _recognize(self, android_id: str) -> None:
+    async def recognize(self, android_id: str) -> None:
         """A phone that was paired by QR code is known by its app alone, and not which phone it is. The app says over adb who it is,
         and from then on the pairing counts for this phone like one that was made over adb."""
         unnamed = {phone["phone"] for phone in (self._remote.status or {}).get("phones", []) if not phone["android_id"]}
@@ -380,18 +382,70 @@ class Companion:
         phones = (self._remote.status or {}).get("phones", [])
         return frozenset(phone["android_id"] for phone in phones if phone["connected"] and phone["android_id"] in paired)
 
+    async def want(self, phones: dict[str, list[str]]) -> None:
+        """OpenDeX waits for these: ANDROID_ID and where the phone was the last time. The control process calls them until they
+        are not wanted any more, or until this backend is gone."""
+        if self._remote.status is None:
+            self._wanted = {}                 # it knows nothing of what an earlier one was told
+            return
+        for android_id in self._wanted.keys() | phones.keys():
+            if self._wanted.get(android_id) == phones.get(android_id):
+                continue
+            try:
+                await self._remote.call("want", android_id=android_id, on=android_id in phones, addrs=phones.get(android_id, []))
+            except RemoteError as exc:
+                log.info("[Companion] the control process was not told who is wanted: %s", exc.code)
+                return
+        self._wanted = dict(phones)
+
     async def app_comes(self, android_id: str, timeout_s: float) -> bool:
         """Is the phone's app here, now or within this time?"""
+        return await self._sees(lambda: android_id in self.apps_here(), timeout_s)
+
+    async def _sees(self, is_so: Callable[[], bool], timeout_s: float) -> bool:
+        """Whether the control process says so, now or within this time."""
         with contextlib.suppress(asyncio.TimeoutError):
             async with asyncio.timeout(timeout_s):
-                while android_id not in self.apps_here():
+                while not is_so():
                     self._remote_changed.clear()
                     await self._remote_changed.wait()
-        return android_id in self.apps_here()
+        return is_so()
+
+    # A phone that was added by QR code: adb has not said yet which one it is, so it goes by its app's number.
+
+    def _added(self, phone: str) -> dict[str, Any]:
+        phones = (self._remote.status or {}).get("phones", [])
+        return next((line for line in phones if line["phone"] == phone), {})
+
+    def android_id_of(self, phone: str) -> str:
+        """Empty as long as nobody knows."""
+        return self._added(phone).get("android_id", "")
+
+    async def open_tunnel_of(self, phone: str, adb_port: int) -> str:
+        """`open_tunnel` for such a phone, whose app has just been used and so is on the screen."""
+        await self._remote_is_there()
+        self._tunnel_port = adb_port
+        way = await self._remote.call("tunnel", phone=phone, on=True, port=adb_port)
+        if not await self._sees(lambda: bool(self._added(phone).get("tunnel_here")), APP_COMES_S):
+            is_here = self._added(phone).get("connected")
+            await self.close_tunnel_of(phone)
+            raise NotNow("app_silent" if is_here else "open_app")
+        return f"127.0.0.1:{way['port']}"
+
+    async def close_tunnel_of(self, phone: str) -> None:
+        with contextlib.suppress(RemoteError):
+            await self._remote.call("tunnel", phone=phone, on=False, port=0)
+
+    async def name(self, phone: str, android_id: str) -> None:
+        """adb has said which phone it is: from now on this is a pairing like one that was made over the cable."""
+        await self._remote.call("known", phone=phone, android_id=android_id)
+        self._strangers = None
+        self._remote.look_again()
+        await self._sees(lambda: self.android_id_of(phone) == android_id, timeout_s=2.0)
 
     async def open_tunnel(self, android_id: str, adb_port: int, serial: str | None) -> str:
         """The serial under which adb finds this phone behind its app, once the app is there. ``serial``: an adb connection that
-        still works, over which the app is started; without one the app has to be on the phone's screen."""
+        still works, over which the app is started; without one the control process calls it (opendex_remote/knock.py)."""
         if not self.can_tunnel(android_id):
             raise NotNow("not_installed")
         await self._remote_is_there()
@@ -404,7 +458,7 @@ class Companion:
                 log.warning("[Companion] the app's encrypted line did not start: %s", out.strip()[:200])
                 await self.close_tunnel(android_id)
                 raise NotNow("app_old" if "not found" in out.lower() else "app_silent")
-        elif not way["told"] and not way["here"]:
+        elif not way["told"] and not way["here"] and not await self.app_comes(android_id, APP_COMES_S):
             await self.close_tunnel(android_id)
             raise NotNow("open_app")
         until = time.monotonic() + TUNNEL_TIMEOUT_S
@@ -514,7 +568,7 @@ class Companion:
             await self.on_line(android_id)
         running = self._remote.status is not None
         if android_id is not None:
-            await self._recognize(android_id)
+            await self.recognize(android_id)
         if android_id is not None and running and not self._was_running:
             await self.tell_place(android_id)
         self._was_running = running

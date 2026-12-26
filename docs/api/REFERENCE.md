@@ -2,7 +2,7 @@
 
 # API reference
 
-All 176 operations of the public OpenAPI document ([`openapi.json`](openapi.json), OpenAPI 3.1.0), grouped by tag. Conventions that apply to every operation — authentication, the Origin/Host guard, limits, error shapes — are in [API.md](../API.md); the WebSocket channels and the event types are there too.
+All 177 operations of the public OpenAPI document ([`openapi.json`](openapi.json), OpenAPI 3.1.0), grouped by tag. Conventions that apply to every operation — authentication, the Origin/Host guard, limits, error shapes — are in [API.md](../API.md); the WebSocket channels and the event types are there too.
 
 Paths are relative to `http://127.0.0.1:8710/api/v1` (every operation is also served under `/api`, unversioned). **Auth** `token` = needs the API token; **Device** = answers `409` while no phone is bound.
 
@@ -18,7 +18,7 @@ Paths are relative to `http://127.0.0.1:8710/api/v1` (every operation is also se
 | [audio](#audio) | 8 |
 | [clipboard](#clipboard) | 6 |
 | [links](#links) | 5 |
-| [companion](#companion) | 12 |
+| [companion](#companion) | 13 |
 | [input](#input) | 5 |
 | [notifications](#notifications) | 11 |
 | [diagnostics](#diagnostics) | 6 |
@@ -1536,6 +1536,7 @@ OpenDeX's own, optional phone app: whether it is installed and fits, installing 
 | `PUT` | `/companion/answer` | Answer | token |  |
 | `POST` | `/companion/qr` | A new QR code for a phone without adb. The phone that reads it shows up as `pairing` in the status. | token |  |
 | `POST` | `/companion/qr/answer` | Pairs the waiting phone when `number` is what that phone shows, or ends the code and turns the phone away. | token |  |
+| `POST` | `/companion/connect` | Brings a phone that was just added by QR code here through its app's encrypted line. Waits up to a minute f… | token |  |
 | `PUT` | `/companion/permission` | Whether the phone may act on this PC. Counts at once, also for a button that it holds down. | token |  |
 | `PUT` | `/companion/reply-access` | Whether the app may answer notifications. Android calls this notification access, and it covers all of them. | token |  |
 | `POST` | `/companion/pick` | Opens the camera or the picker on the phone. What the user chooses comes to this PC and is named in a `phon… | token |  |
@@ -1614,6 +1615,22 @@ Pairs the waiting phone when `number` is what that phone shows, or ends the code
 |---|---|---|---|
 | `accept` | boolean | yes |  |
 | `number` | string (pattern) (nullable) | no | The four digits on the phone; needed to accept |
+
+**Responses:** `200` Successful Response · `422` Validation Error · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
+
+### `POST /companion/connect`
+
+Brings a phone that was just added by QR code here through its app's encrypted line. Waits up to a minute for the user's answer on
+the phone. 502 with a `code`: `needs_cable` (then the cable is waited for, and the rest goes by itself), `allow_on_phone`, `open_app`,
+`app_silent`, `other_phone`, `remote_off`.
+
+*token required*
+
+**Request body** (JSON, `PhoneRequest`)
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `phone` | string (pattern) | yes | The phone's number in the app's protocol |
 
 **Responses:** `200` Successful Response · `422` Validation Error · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
 
