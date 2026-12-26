@@ -8,6 +8,7 @@ import re
 import time
 from typing import Callable
 
+from ..privacy import note_serial
 from ..schemas import DeviceInfo, DeviceState
 from .adb import Adb, AdbError, is_wireless
 from .device_tracker import DeviceTracker
@@ -214,6 +215,7 @@ class DeviceManager:
             model_match = re.search(r"model:(\S+)", m.group("rest"))
             if model_match:
                 model = model_match.group(1)
+            note_serial(serial)
             transport = "wireless" if is_wireless(serial) else "usb"
             transport_id = re.search(r"transport_id:(\d+)", m.group("rest"))
             devices.append(

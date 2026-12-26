@@ -10,6 +10,10 @@ async function safeGet(path) {
   }
 }
 
+/** The account name in a home folder: the report ends up in public bug reports. The backend's log lines come without it already. */
+export const withoutHomeName = (text) =>
+  text.replace(/([A-Za-z]:(?:\\+|\/)Users(?:\\+|\/)|\/(?:home|Users)\/)[^\\/\r\n"'<>|:]+(?=[\\/])/g, '$1…');
+
 const block = (title, lines) => [`\n## ${title}`, ...lines];
 
 /**
@@ -41,7 +45,7 @@ export async function buildDiagnosticsReport({ backendLines = 300, browserLines 
   );
   const browser = logger.dump(browserLines);
   out.push(...block(t('lib.tarayici_logu_son_browserlines', { browserLines }), browser.length ? browser : [t('lib.bos')]));
-  return out.join('\n');
+  return withoutHomeName(out.join('\n'));
 }
 
 export async function copyText(text) {

@@ -9,9 +9,17 @@ log goes through here:
   event payload and daemon reply that is logged);
 * `host_only()` — a page address shrinks to its site (the path and query are a reading history);
 * `mask_user_paths()` — a file name or a search word inside a shell command line (the file manager's `find`, `tail`, `cat`).
+
+And who it is: a log that somebody pastes into a public bug report must not name them or their phone. `scrub()` runs over every line
+on its way to the file and the terminal (logging_config._Formatter), tracebacks included, so no single log call can forget it:
+
+* the account name in a home folder (`C:\\Users\\<name>`), the phone's serial (told by `note_serial()`; the first is "telefon-1", so two
+  phones stay apart), its ANDROID_ID, a MAC address, and an address on the internet. An address inside the home (192.168.…) stays:
+  it says nothing outside it, and half of the connection problems are read from it.
 """
 from __future__ import annotations
 
+import ipaddress
 import re
 from typing import Any
 from urllib.parse import urlsplit
@@ -75,3 +83,44 @@ def mask_user_paths(command: str) -> str:
     """A shell command line for a log: file names under the phone's shared storage and `find` patterns are masked."""
     masked = _SEARCH_WORD.sub(r"\1***", command)
     return _USER_PATH.sub(lambda m: m.group("root") + "/…", masked)
+
+
+# ---------------------------------------------------------------- who it is: the user and their phone
+
+_serials: dict[str, str] = {}
+_serial_pattern: re.Pattern | None = None
+
+_HOME = re.compile(r"(?P<root>[A-Za-z]:(?:\\+|/)Users(?:\\+|/)|/(?:home|Users)/)(?P<name>[^\\/\r\n\"'<>|:]+)(?=[\\/])")
+_SHARED_HOMES = frozenset({"public", "default", "all users", "runner", "runneradmin"})
+_ANDROID_ID = re.compile(r"(?<![0-9A-Za-z])(?=[0-9a-f]*[a-f])(?=[0-9a-f]*[0-9])[0-9a-f]{16}(?![0-9A-Za-z])")
+_MAC = re.compile(r"(?<![0-9A-Fa-f:])(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}(?![0-9A-Fa-f:])")
+_IPV4 = re.compile(r"(?<![A-Za-z]/)(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])")
+
+
+def note_serial(serial: str | None) -> None:
+    """A phone's hardware serial, seen for the first time: from now on the logs call it "telefon-N"."""
+    global _serial_pattern
+    if serial and serial.startswith("adb-"):            # an mDNS name carries it: adb-<serial>-<random>._adb-tls-connect._tcp
+        serial = serial[4:].split("._", 1)[0].rsplit("-", 1)[0]
+    if not serial or ":" in serial or len(serial) < 6 or serial in _serials:
+        return                                           # ip:port is an address, not a serial
+    _serials[serial] = f"telefon-{len(_serials) + 1}"
+    _serial_pattern = re.compile("|".join(re.escape(s) for s in sorted(_serials, key=len, reverse=True)))
+
+
+def _hide_public_address(m: re.Match) -> str:
+    try:
+        return "<internet adresi>" if ipaddress.ip_address(m.group()).is_global else m.group()
+    except ValueError:                                   # 300.1.2.3: a version, not an address
+        return m.group()
+
+
+def scrub(text: str) -> str:
+    """One finished log line without the names of the user and their phone."""
+    if _serial_pattern is not None:
+        text = _serial_pattern.sub(lambda m: _serials[m.group()], text)
+    if "sers" in text or "/home/" in text:
+        text = _HOME.sub(lambda m: m.group() if m.group("name").lower() in _SHARED_HOMES else m.group("root") + "…", text)
+    text = _ANDROID_ID.sub("<android-id>", text)
+    text = _MAC.sub("<mac>", text)
+    return _IPV4.sub(_hide_public_address, text)

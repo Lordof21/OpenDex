@@ -28,6 +28,8 @@ import uuid
 from collections.abc import Iterable, Iterator
 from typing import Any
 
+from .privacy import scrub
+
 LOG_MAX_BYTES = 10 * 1024 * 1024
 LOG_BACKUPS = 5
 # Saklama: günlük dosya adı yüzünden RotatingFileHandler eski günleri hiç silmez; telemetri .jsonl dosyası da sınırsızdı.
@@ -98,12 +100,13 @@ class WindowContextFilter(logging.Filter):
 
 
 class _Formatter(logging.Formatter):
-    """``[op:xxxxxx]`` yalnızca bir akış numarası varsa yazılır (gürültü yok)."""
+    """``[op:xxxxxx]`` yalnızca bir akış numarası varsa yazılır (gürültü yok). Biten satır (traceback dahil) kullanıcının ve
+    telefonunun kimliğinden arındırılır (privacy.scrub): log dosyası hata raporlarına yapıştırılıyor."""
 
     def format(self, record: logging.LogRecord) -> str:
         op = getattr(record, "op_id", "-")
         record.op_tag = f" [op:{op}]" if op and op != "-" else ""
-        return super().format(record)
+        return scrub(super().format(record))
 
 
 # İzleme kategorisi → ilgili logger önekleri. Terminalde bu önekler için INFO/DEBUG açılır.
