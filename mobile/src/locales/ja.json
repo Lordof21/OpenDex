@@ -288,6 +288,8 @@
   "set.scroll_way_wheel": "ホイール式",
   "set.scroll_way_phone_does": "指を上に動かすと、ページの下が見えます",
   "set.scroll_way_wheel_does": "指を上に動かすと、ページの先頭へ戻ります",
+  "set.waits": "Connect to the PC by itself",
+  "set.waits_how": "Also while the app is closed, when the PC calls. Some phones need your permission for the app to run in the background",
   "gesture.vertical4": "4本指を下または上に滑らせる",
   "gesture.vertical4_does": "下: デスクトップ。上: 開いているウィンドウ",
   "gestures.window": "OpenDeXウィンドウの上で",
@@ -307,11 +309,11 @@
   "lesson.other": "今のは「{{name}}」です。もう一度どうぞ",
   "lesson.done": "できました",
   "lesson.next": "次へ",
-  "reason.needs_input": "Permission needed on the PC",
-  "reason.needs_input_mac": "On the Mac, turn on OpenDeX Remote in System Settings > Privacy & Security > Accessibility.",
-  "reason.needs_input_linux": "Allow the question about remote control on the PC. If it is gone, disconnect and connect again.",
-  "reason.pc_locked_detail_other": "Unlock it on the PC. Remote control does not work on the lock screen.",
-  "reason.firewall_detail_other": "Allow incoming connections for OpenDeX Remote in the PC's firewall.",
-  "pc.screen_only": "This PC does not show single windows. You can open the whole screen.",
-  "pc.needs_screen": "To see the picture, turn on OpenDeX Remote on the Mac in System Settings > Privacy & Security > Screen Recording."
+  "reason.needs_input": "PC での許可が必要です",
+  "reason.needs_input_mac": "Mac のシステム設定 > プライバシーとセキュリティ > アクセシビリティで、OpenDeX Remote をオンにしてください。",
+  "reason.needs_input_linux": "PC に表示されるリモート操作の確認を許可してください。確認が消えた場合は、切断してからもう一度接続してください。",
+  "reason.pc_locked_detail_other": "PC でロックを解除してください。ロック画面ではリモート操作は使えません。",
+  "reason.firewall_detail_other": "PC のファイアウォールで、OpenDeX Remote への受信接続を許可してください。",
+  "pc.screen_only": "この PC はウィンドウを個別に表示できません。画面全体を開くことはできます。",
+  "pc.needs_screen": "映像を見るには、Mac のシステム設定 > プライバシーとセキュリティ > 画面収録で、OpenDeX Remote をオンにしてください。"
 }

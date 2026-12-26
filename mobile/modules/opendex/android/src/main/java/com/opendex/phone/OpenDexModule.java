@@ -16,19 +16,23 @@ import android.util.Log;
 import android.view.Window;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import com.facebook.react.bridge.Arguments;
 import com.facebook.react.bridge.LifecycleEventListener;
 import com.facebook.react.bridge.Promise;
 import com.facebook.react.bridge.ReactApplicationContext;
+import com.facebook.react.bridge.WritableMap;
 import com.opendex.phone.files.FileSender;
 import com.opendex.phone.files.TransferService;
 import com.opendex.phone.keys.VolumeKeys;
 import com.opendex.phone.link.LinkCore;
 import com.opendex.phone.link.Requests;
+import com.opendex.phone.link.TunnelService;
 import com.opendex.phone.link.Wire;
 import com.opendex.phone.pad.Haptics;
 import com.opendex.phone.pad.PadInput;
 import com.opendex.phone.screen.VideoDecoder;
 import com.opendex.phone.spec.NativeOpenDexSpec;
+import com.opendex.phone.system.DisplayFit;
 import com.opendex.phone.system.HomeShortcut;
 import com.opendex.phone.system.PadTileService;
 import com.opendex.phone.system.WindowModes;
@@ -81,10 +85,12 @@ final class OpenDexModule extends NativeOpenDexSpec implements LifecycleEventLis
         getReactApplicationContext().addLifecycleEventListener(this);
         link.addListener(this);
         files.watch(watcher);
+        ui.post(() -> DisplayFit.onChange(this::tellDimensions));
     }
 
     @Override
     public void invalidate() {
+        ui.post(() -> DisplayFit.onChange(null));
         link.removeListener(this);
         files.unwatch(watcher);
         ui.post(() -> {
@@ -113,7 +119,8 @@ final class OpenDexModule extends NativeOpenDexSpec implements LifecycleEventLis
                     .put("ydpi", PadInput.dpi(metrics.ydpi, metrics.densityDpi)))
                 .put("app", new JSONObject()
                     .put("version", link.version()).put("sdk", Build.VERSION.SDK_INT).put("brand", Build.BRAND)
-                    .put("model", Build.MODEL).put("off_home", HomeShortcut.isMissing(getReactApplicationContext())))
+                    .put("model", Build.MODEL).put("off_home", HomeShortcut.isMissing(getReactApplicationContext()))
+                    .put("waits", TunnelService.mayWait(getReactApplicationContext())))
                 .toString();
         } catch (JSONException impossible) {   // constant names, finite numbers
             throw new IllegalStateException(impossible);
@@ -208,6 +215,12 @@ final class OpenDexModule extends NativeOpenDexSpec implements LifecycleEventLis
         }
     }
 
+    /** Whether the PC may call this app while it is in the background. */
+    @Override
+    public void setWaits(boolean on) {
+        TunnelService.setMayWait(getReactApplicationContext(), on);
+    }
+
     @Override
     public void setLanguage(String tag) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return;
@@ -281,6 +294,28 @@ final class OpenDexModule extends NativeOpenDexSpec implements LifecycleEventLis
     @Override
     public void onFeel(String kind) {
         haptics.feel(kind);
+    }
+
+    // --- from the display ---
+
+    /** React Native says this itself only when the phone is turned or its text size changes. */
+    @SuppressWarnings("deprecation")
+    private void tellDimensions() {
+        ReactApplicationContext context = getReactApplicationContext();
+        Activity activity = context.getCurrentActivity();
+        if (activity == null || !context.hasActiveReactInstance()) return;
+        DisplayMetrics metrics = activity.getResources().getDisplayMetrics();
+        WritableMap both = Arguments.createMap();
+        for (String which : List.of("windowPhysicalPixels", "screenPhysicalPixels")) {
+            WritableMap one = Arguments.createMap();
+            one.putInt("width", metrics.widthPixels);
+            one.putInt("height", metrics.heightPixels);
+            one.putDouble("scale", metrics.density);
+            one.putDouble("fontScale", activity.getResources().getConfiguration().fontScale);
+            one.putDouble("densityDpi", metrics.densityDpi);
+            both.putMap(which, one);
+        }
+        context.emitDeviceEvent("didUpdateDimensions", both);
     }
 
     // --- from the activity ---

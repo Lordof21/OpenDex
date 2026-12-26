@@ -19,6 +19,8 @@ export interface Spec extends TurboModule {
   leavePairing(): void;
   /** `network` or `general`: a page of Android's own settings. */
   openSettings(page: string): void;
+  /** Whether the PC may call this app while it is in the background. */
+  setWaits(on: boolean): void;
   /** A tag for this app alone, empty for the phone's own. Nothing before Android 13. */
   setLanguage(tag: string): void;
   /** `{immersive, awake, idle, orientation}`; what is missing stays as it is. */

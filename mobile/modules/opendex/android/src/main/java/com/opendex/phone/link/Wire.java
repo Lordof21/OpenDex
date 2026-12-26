@@ -28,6 +28,8 @@ public final class Wire {
     static final int UDP_PORT = 28120;
     public static final int[] PHONE_UDP_PORTS = {28120, 28121, 28122};
     static final String ALPN = "opendex-phone";
+    /** With it the PC calls an app that shall come, also from the background. */
+    static final String WANTED_ALPN = "opendex-phone/wanted";
     static final String SERVICE = "_opendex-phone._udp";
 
     static final int JSON_LIMIT = 65_536;

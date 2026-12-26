@@ -12,6 +12,8 @@
     <!-- The phone's windows on the PC, through this app: TunnelService. The second one is what Android asks for beside it. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+    <!-- So that the PC can call this app after a start of the phone, too: StartReceiver. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- The notice about a running session, beside the clock (Android 16 and later). -->
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
@@ -108,6 +110,15 @@
         <receiver
             android:name="com.opendex.phone.system.LiveNotice"
             android:exported="false" />
+
+        <receiver
+            android:name="com.opendex.phone.link.StartReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <!-- DUMP: the PC's adb shell may start it, other apps may not. -->
         <service

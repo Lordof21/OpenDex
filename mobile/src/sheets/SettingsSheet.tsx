@@ -3,7 +3,7 @@ import Globe from 'lucide-react-native/icons/globe';
 import Scale from 'lucide-react-native/icons/scale';
 import { useState } from 'react';
 import { Linking, StyleSheet } from 'react-native';
-import { copy, snapshot } from '../bridge';
+import { copy, setWaits, snapshot } from '../bridge';
 import { HomeRow } from '../components/HomeRow';
 import { shownLanguage, t, type Key } from '../i18n';
 import { offers } from '../lib/pcSystem';
@@ -38,6 +38,7 @@ export function SettingsSheet({ open, onClose, onLanguage }: Props) {
       <Group>
         <Row icon={Globe} title={t('language.title')} under={NAMES[shownLanguage()]} opens onPress={onLanguage} />
         <HomeRow />
+        <Waits />
       </Group>
       <Heading>{t('set.extras')}</Heading>
       <Group>
@@ -55,6 +56,16 @@ export function SettingsSheet({ open, onClose, onLanguage }: Props) {
       <About />
     </Sheet>
   );
+}
+
+/** Kept by the native side: it has to know it before any screen is there. */
+function Waits() {
+  const [on, setOn] = useState(() => snapshot().app.waits);
+  const change = (next: boolean) => {
+    setWaits(next);
+    setOn(next);
+  };
+  return <Toggle title={t('set.waits')} under={t('set.waits_how')} on={on} onChange={change} />;
 }
 
 type Of<T> = { [K in keyof Settings]: Settings[K] extends T ? K : never }[keyof Settings];

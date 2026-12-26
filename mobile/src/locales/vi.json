@@ -288,6 +288,8 @@
   "set.scroll_way_wheel": "Như con lăn chuột",
   "set.scroll_way_phone_does": "Đưa ngón lên để xem phần bên dưới",
   "set.scroll_way_wheel_does": "Đưa ngón lên để về đầu trang",
+  "set.waits": "Connect to the PC by itself",
+  "set.waits_how": "Also while the app is closed, when the PC calls. Some phones need your permission for the app to run in the background",
   "gesture.vertical4": "Trượt bốn ngón xuống hoặc lên",
   "gesture.vertical4_does": "Xuống: màn hình nền. Lên: các cửa sổ đang mở",
   "gestures.window": "Trên cửa sổ OpenDeX",
@@ -307,11 +309,11 @@
   "lesson.other": "Đó là: {{name}}. Thử lại nhé",
   "lesson.done": "Đúng rồi, bạn đã biết",
   "lesson.next": "Tiếp theo",
-  "reason.needs_input": "Permission needed on the PC",
-  "reason.needs_input_mac": "On the Mac, turn on OpenDeX Remote in System Settings > Privacy & Security > Accessibility.",
-  "reason.needs_input_linux": "Allow the question about remote control on the PC. If it is gone, disconnect and connect again.",
-  "reason.pc_locked_detail_other": "Unlock it on the PC. Remote control does not work on the lock screen.",
-  "reason.firewall_detail_other": "Allow incoming connections for OpenDeX Remote in the PC's firewall.",
-  "pc.screen_only": "This PC does not show single windows. You can open the whole screen.",
-  "pc.needs_screen": "To see the picture, turn on OpenDeX Remote on the Mac in System Settings > Privacy & Security > Screen Recording."
+  "reason.needs_input": "Cần cấp quyền trên PC",
+  "reason.needs_input_mac": "Trên máy Mac, bật OpenDeX Remote trong Cài đặt hệ thống > Quyền riêng tư & Bảo mật > Trợ năng.",
+  "reason.needs_input_linux": "Hãy cho phép yêu cầu điều khiển từ xa trên PC. Nếu yêu cầu đã biến mất, hãy ngắt kết nối rồi kết nối lại.",
+  "reason.pc_locked_detail_other": "Hãy mở khóa trên PC. Điều khiển từ xa không hoạt động ở màn hình khóa.",
+  "reason.firewall_detail_other": "Cho phép kết nối đến OpenDeX Remote trong tường lửa của PC.",
+  "pc.screen_only": "PC này không hiển thị từng cửa sổ riêng. Bạn có thể mở toàn bộ màn hình.",
+  "pc.needs_screen": "Để xem hình ảnh, bật OpenDeX Remote trên máy Mac trong Cài đặt hệ thống > Quyền riêng tư & Bảo mật > Ghi màn hình."
 }

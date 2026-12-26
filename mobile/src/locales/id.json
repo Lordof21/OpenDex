@@ -288,6 +288,8 @@
   "set.scroll_way_wheel": "Seperti roda mouse",
   "set.scroll_way_phone_does": "Jari ke atas untuk melihat bagian lebih bawah",
   "set.scroll_way_wheel_does": "Jari ke atas untuk kembali ke awal",
+  "set.waits": "Connect to the PC by itself",
+  "set.waits_how": "Also while the app is closed, when the PC calls. Some phones need your permission for the app to run in the background",
   "gesture.vertical4": "Geser empat jari ke bawah atau ke atas",
   "gesture.vertical4_does": "Bawah: desktop. Atas: jendela yang terbuka",
   "gestures.window": "Di atas jendela OpenDeX",
@@ -307,11 +309,11 @@
   "lesson.other": "Itu tadi: {{name}}. Coba lagi",
   "lesson.done": "Benar, Anda sudah bisa",
   "lesson.next": "Berikutnya",
-  "reason.needs_input": "Permission needed on the PC",
-  "reason.needs_input_mac": "On the Mac, turn on OpenDeX Remote in System Settings > Privacy & Security > Accessibility.",
-  "reason.needs_input_linux": "Allow the question about remote control on the PC. If it is gone, disconnect and connect again.",
-  "reason.pc_locked_detail_other": "Unlock it on the PC. Remote control does not work on the lock screen.",
-  "reason.firewall_detail_other": "Allow incoming connections for OpenDeX Remote in the PC's firewall.",
-  "pc.screen_only": "This PC does not show single windows. You can open the whole screen.",
-  "pc.needs_screen": "To see the picture, turn on OpenDeX Remote on the Mac in System Settings > Privacy & Security > Screen Recording."
+  "reason.needs_input": "Perlu izin di PC",
+  "reason.needs_input_mac": "Di Mac, aktifkan OpenDeX Remote di Pengaturan Sistem > Privasi & Keamanan > Aksesibilitas.",
+  "reason.needs_input_linux": "Izinkan permintaan kontrol jarak jauh di PC. Jika sudah hilang, putuskan sambungan lalu sambungkan lagi.",
+  "reason.pc_locked_detail_other": "Buka kuncinya di PC. Kontrol jarak jauh tidak berfungsi di layar kunci.",
+  "reason.firewall_detail_other": "Izinkan koneksi masuk untuk OpenDeX Remote di firewall PC.",
+  "pc.screen_only": "PC ini tidak menampilkan jendela satu per satu. Anda bisa membuka seluruh layar.",
+  "pc.needs_screen": "Untuk melihat gambar, aktifkan OpenDeX Remote di Mac pada Pengaturan Sistem > Privasi & Keamanan > Perekaman Layar."
 }

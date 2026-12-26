@@ -1,7 +1,7 @@
 import { readdirSync } from 'fs';
 import { join } from 'path';
 import type { ExpoConfig } from 'expo/config';
-import { AndroidConfig, withAndroidManifest, withAndroidStyles, withGradleProperties } from 'expo/config-plugins';
+import { AndroidConfig, withAndroidManifest, withAndroidStyles, withGradleProperties, withMainActivity } from 'expo/config-plugins';
 import { version } from './package.json';
 
 const dev = process.env.OPENDEX_VARIANT === 'dev';
@@ -90,7 +90,36 @@ const withoutFloatingButton = (own: ExpoConfig) => !dev ? own : withAndroidManif
   return native;
 });
 
-export default withGradleProperties(withoutFloatingButton(withPlainStart(config)), (native) => {
+/**
+ * OpenDeX moves the app between the phone's display and its own, and changes the density of those. All that differs between them is
+ * named here, so Android does not start the activity anew; DisplayFit.java then has React Native measure again.
+ */
+const DISPLAY_CHANGES = ['density', 'colorMode', 'touchscreen', 'navigation', 'fontScale'];
+
+const withAnyDisplay = (own: ExpoConfig) => withMainActivity(withAndroidManifest(own, (native) => {
+  const { $: activity } = AndroidConfig.Manifest.getMainActivityOrThrow(native.modResults);
+  const known = (activity['android:configChanges'] ?? '').split('|').filter(Boolean);
+  activity['android:configChanges'] = [...new Set([...known, ...DISPLAY_CHANGES])].join('|');
+  return native;
+}), (native) => {
+  const put = (before: string, own: string) => {
+    if (!native.modResults.contents.includes(before)) throw new Error(`MainActivity has changed: ${before}`);
+    native.modResults.contents = native.modResults.contents.replace(before, own);
+  };
+  if (native.modResults.contents.includes('DisplayFit')) return native;
+  put('    super.onCreate(null)\n', '    DisplayFit.begin(this)\n    super.onCreate(null)\n    DisplayFit.follow(this)\n');
+  put('class MainActivity : ReactActivity() {\n', `class MainActivity : ReactActivity() {
+  override fun onConfigurationChanged(newConfig: Configuration) {
+    super.onConfigurationChanged(newConfig)
+    DisplayFit.changed(this)
+  }
+
+`);
+  put('import android.os.Bundle\n', 'import android.content.res.Configuration\nimport android.os.Bundle\nimport com.opendex.phone.system.DisplayFit\n');
+  return native;
+});
+
+export default withGradleProperties(withAnyDisplay(withoutFloatingButton(withPlainStart(config))), (native) => {
   const kept = native.modResults.filter((line) => line.type !== 'property' || !(line.key in gradle));
   const own = Object.entries(gradle).map(([key, value]) => ({ type: 'property' as const, key, value }));
   native.modResults = [...kept, ...own];

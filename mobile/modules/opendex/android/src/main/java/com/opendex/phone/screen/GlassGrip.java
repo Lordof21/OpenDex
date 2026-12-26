@@ -10,7 +10,7 @@ final class GlassGrip {
     private static final int MOST = 10;
     private static final int NOBODY = -1;
 
-    private final double slop;
+    private double slop;
     private final int[] ids = new int[MOST];
     private final double[] xs = new double[MOST];
     private final double[] ys = new double[MOST];
@@ -37,6 +37,10 @@ final class GlassGrip {
 
     /** {@code slop}: how far a resting finger trembles. */
     GlassGrip(double slop) {
+        this.slop = slop;
+    }
+
+    void setSlop(double slop) {
         this.slop = slop;
     }
 

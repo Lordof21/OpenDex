@@ -31,6 +31,7 @@
     <string name="opendex_disconnecting">Disconnecting…</string>
     <string name="opendex_line">Encrypted line</string>
     <string name="opendex_line_on">Encrypted line to your PC is on</string>
+    <string name="opendex_line_waits">Waiting for your PC to call</string>
     <plurals name="opendex_count">
         <item quantity="one">%1$d file</item>
         <item quantity="other">%1$d files</item>

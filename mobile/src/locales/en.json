@@ -288,6 +288,8 @@
   "set.scroll_way_wheel": "Like a wheel",
   "set.scroll_way_phone_does": "Move your fingers up to see what is further down",
   "set.scroll_way_wheel_does": "Move your fingers up to go towards the top",
+  "set.waits": "Connect to the PC by itself",
+  "set.waits_how": "Also while the app is closed, when the PC calls. Some phones need your permission for the app to run in the background",
   "gesture.vertical4": "Slide four fingers down or up",
   "gesture.vertical4_does": "Down: the desktop. Up: the open windows",
   "gestures.window": "Over an OpenDeX window",

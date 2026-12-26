@@ -30,6 +30,7 @@
     <string name="opendex_disconnecting">Від’єднання…</string>
     <string name="opendex_line">Зашифрована лінія</string>
     <string name="opendex_line_on">Зашифровану лінію до вашого ПК увімкнено</string>
+    <string name="opendex_line_waits">Waiting for your PC to call</string>
     <plurals name="opendex_count">
         <item quantity="one">%1$d файл</item>
         <item quantity="few">%1$d файли</item>

@@ -288,6 +288,8 @@
   "set.scroll_way_wheel": "Wek tekerê",
   "set.scroll_way_phone_does": "Tiliyan bibe jor ku beşa jêrîn bibînî",
   "set.scroll_way_wheel_does": "Tiliyan bibe jor ku biçî serê rûpelê",
+  "set.waits": "Connect to the PC by itself",
+  "set.waits_how": "Also while the app is closed, when the PC calls. Some phones need your permission for the app to run in the background",
   "gesture.vertical4": "Çar tiliyan ber bi jêr an jor bixuşîne",
   "gesture.vertical4_does": "Jêr: sermase. Jor: pencereyên vekirî",
   "gestures.window": "Li ser pencereya OpenDeX",
@@ -307,11 +309,11 @@
   "lesson.other": "Ev ev bû: {{name}}. Dîsa hewl bide",
   "lesson.done": "Çêbû, tu fêr bûyî",
   "lesson.next": "Ya din",
-  "reason.needs_input": "Permission needed on the PC",
-  "reason.needs_input_mac": "On the Mac, turn on OpenDeX Remote in System Settings > Privacy & Security > Accessibility.",
-  "reason.needs_input_linux": "Allow the question about remote control on the PC. If it is gone, disconnect and connect again.",
-  "reason.pc_locked_detail_other": "Unlock it on the PC. Remote control does not work on the lock screen.",
-  "reason.firewall_detail_other": "Allow incoming connections for OpenDeX Remote in the PC's firewall.",
-  "pc.screen_only": "This PC does not show single windows. You can open the whole screen.",
-  "pc.needs_screen": "To see the picture, turn on OpenDeX Remote on the Mac in System Settings > Privacy & Security > Screen Recording."
+  "reason.needs_input": "Li ser PCyê destûr pêwîst e",
+  "reason.needs_input_mac": "Li ser Macê di System Settings > Privacy & Security > Accessibility de OpenDeX Remote veke.",
+  "reason.needs_input_linux": "Li ser PCyê destûrê bide pirsa kontrola ji dûr ve. Heke pirs çûbe, girêdanê qut bike û ji nû ve girê bide.",
+  "reason.pc_locked_detail_other": "Kilîtê li ser PCyê veke. Kontrola ji dûr ve li ser dîmendera kilîtê naxebite.",
+  "reason.firewall_detail_other": "Di dîwarê agir ê PCyê de destûrê bide girêdanên ku ji bo OpenDeX Remote tên.",
+  "pc.screen_only": "Ev PC pencereyan yek bi yek nîşan nade. Tu dikarî hemû dîmenderê vekî.",
+  "pc.needs_screen": "Ji bo dîtina wêneyê, li ser Macê di System Settings > Privacy & Security > Screen Recording de OpenDeX Remote veke."
 }

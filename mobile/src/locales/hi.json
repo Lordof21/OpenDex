@@ -288,6 +288,8 @@
   "set.scroll_way_wheel": "व्हील जैसी",
   "set.scroll_way_phone_does": "उँगलियाँ ऊपर ले जाने पर नीचे का हिस्सा दिखता है",
   "set.scroll_way_wheel_does": "उँगलियाँ ऊपर ले जाने पर पेज की शुरुआत आती है",
+  "set.waits": "Connect to the PC by itself",
+  "set.waits_how": "Also while the app is closed, when the PC calls. Some phones need your permission for the app to run in the background",
   "gesture.vertical4": "चार उँगलियाँ नीचे या ऊपर सरकाएँ",
   "gesture.vertical4_does": "नीचे: डेस्कटॉप। ऊपर: खुली विंडो",
   "gestures.window": "OpenDeX विंडो के ऊपर",
@@ -307,11 +309,11 @@
   "lesson.other": "यह था: {{name}}. फिर कोशिश करें",
   "lesson.done": "हो गया, आपने सीख लिया",
   "lesson.next": "अगला",
-  "reason.needs_input": "Permission needed on the PC",
-  "reason.needs_input_mac": "On the Mac, turn on OpenDeX Remote in System Settings > Privacy & Security > Accessibility.",
-  "reason.needs_input_linux": "Allow the question about remote control on the PC. If it is gone, disconnect and connect again.",
-  "reason.pc_locked_detail_other": "Unlock it on the PC. Remote control does not work on the lock screen.",
-  "reason.firewall_detail_other": "Allow incoming connections for OpenDeX Remote in the PC's firewall.",
-  "pc.screen_only": "This PC does not show single windows. You can open the whole screen.",
-  "pc.needs_screen": "To see the picture, turn on OpenDeX Remote on the Mac in System Settings > Privacy & Security > Screen Recording."
+  "reason.needs_input": "PC पर अनुमति चाहिए",
+  "reason.needs_input_mac": "Mac पर सिस्टम सेटिंग्ज़ > गोपनीयता और सुरक्षा > ऐक्सेसिबिलिटी में OpenDeX Remote चालू करें।",
+  "reason.needs_input_linux": "PC पर रिमोट कंट्रोल के सवाल को अनुमति दें। सवाल हट गया हो तो डिस्कनेक्ट करके फिर से कनेक्ट करें।",
+  "reason.pc_locked_detail_other": "इसे PC पर अनलॉक करें। लॉक स्क्रीन पर रिमोट कंट्रोल काम नहीं करता।",
+  "reason.firewall_detail_other": "PC के फ़ायरवॉल में OpenDeX Remote के लिए आने वाले कनेक्शन की अनुमति दें।",
+  "pc.screen_only": "यह PC अलग-अलग विंडो नहीं दिखाता। आप पूरी स्क्रीन खोल सकते हैं।",
+  "pc.needs_screen": "तस्वीर देखने के लिए Mac पर सिस्टम सेटिंग्ज़ > गोपनीयता और सुरक्षा > स्क्रीन रिकॉर्डिंग में OpenDeX Remote चालू करें।"
 }

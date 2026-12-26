@@ -1,6 +1,7 @@
 package com.opendex.phone.screen;
 
 import android.content.Context;
+import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -50,19 +51,30 @@ final class PointerView extends View {
     /** By the protocol's numbers; every other one is the arrow. */
     private static final Shape[] SHAPES = Shape.values();
 
-    private final float unit;                  // pixels per step of the field
+    private float unit;                        // pixels per step of the field
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private Shape shape = Shape.ARROW;
     private Path path = PathParser.createPathFromPathData(shape.path);
 
     PointerView(Context context) {
         super(context);
-        unit = getResources().getDisplayMetrics().density * SIDE_DP / 24;
         paint.setStrokeWidth(1.5f);
         paint.setStrokeJoin(Paint.Join.ROUND);
         setVisibility(INVISIBLE);
+        measure();
+    }
+
+    private void measure() {
+        unit = getResources().getDisplayMetrics().density * SIDE_DP / 24;
         int side = Math.round(24 * unit);
         layout(0, 0, side, side);
+    }
+
+    @Override
+    protected void onConfigurationChanged(Configuration now) {
+        super.onConfigurationChanged(now);
+        measure();
+        invalidate();
     }
 
     /** {@code x}, {@code y}: pixels of the view around it. */

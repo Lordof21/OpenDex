@@ -170,6 +170,11 @@ final class PcFinder {
         return all.stream().limit(MOST).toList();
     }
 
+    /** Whether there is a network that a PC could be in, too. */
+    boolean isLocal() {
+        return !localNetworks().isEmpty();
+    }
+
     /** See {@link Nearby#diagnose}. */
     String diagnose(@Nullable String farewell, String announcedAs, List<String> addrs) {
         return Nearby.diagnose(farewell, localNetworks(), addresses.containsKey(announcedAs), addrs);

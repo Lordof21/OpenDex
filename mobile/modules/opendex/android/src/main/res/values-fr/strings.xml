@@ -30,6 +30,7 @@
     <string name="opendex_disconnecting">Déconnexion…</string>
     <string name="opendex_line">Ligne chiffrée</string>
     <string name="opendex_line_on">La ligne chiffrée vers votre PC est active</string>
+    <string name="opendex_line_waits">Waiting for your PC to call</string>
     <plurals name="opendex_count">
         <item quantity="one">%1$d fichier</item>
         <item quantity="other">%1$d fichiers</item>

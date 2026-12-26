@@ -16,8 +16,8 @@ import { applyViewClosed, applyViewOpened, closeView } from './state/view';
 export type Snapshot = {
   /** The panel's real pixels per inch, for lengths in millimetres. */
   screen: { xdpi: number; ydpi: number };
-  /** `off_home`: OpenDeX could be put on the home screen and is not there. */
-  app: { version: number; sdk: number; brand: string; model: string; off_home: boolean };
+  /** `off_home`: OpenDeX could be put on the home screen and is not there. `waits`: the PC may call it from the background. */
+  app: { version: number; sdk: number; brand: string; model: string; off_home: boolean; waits: boolean };
   /** Packets of motion since the app started, and how many microseconds the last ones waited. */
   motion: { count: number; p50: number; p95: number };
 };
@@ -145,6 +145,8 @@ export const wake = (): Promise<void> => NativeOpenDex.wake();
 export const forgetPc = (id: string): Promise<void> => NativeOpenDex.forgetPc(id);
 export const pairFromLink = (url: string): Promise<void> => NativeOpenDex.pairFromLink(url);
 export const leavePairing = (): void => NativeOpenDex.leavePairing();
+/** Whether the app connects by itself when the PC calls, also from the background. */
+export const setWaits = (on: boolean): void => NativeOpenDex.setWaits(on);
 /** A page of Android's own settings. */
 export const openSettings = (page: 'network' | 'general'): void => NativeOpenDex.openSettings(page);
 

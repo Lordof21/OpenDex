@@ -129,9 +129,9 @@ public final class PadInput implements GestureMachine.Sink, QuickAdjust.Out {
     private final Runnable tick = this::tick;
     private long ticksAt = -1;
 
-    private final double mmPerPixelX;
-    private final double mmPerPixelY;
-    private final double pixelsPerDp;
+    private double mmPerPixelX;
+    private double mmPerPixelY;
+    private double pixelsPerDp;
     private int width;
     private int height;
     private Button[] buttons = {};
@@ -165,6 +165,12 @@ public final class PadInput implements GestureMachine.Sink, QuickAdjust.Out {
         this.out = out;
         this.screen = screen;
         this.haptics = haptics;
+        measure(metrics);
+    }
+
+    /** The view is on another display now, or on the same one with another density. */
+    public void measure(DisplayMetrics metrics) {
+        stale = true;
         mmPerPixelX = MM_PER_INCH / dpi(metrics.xdpi, metrics.densityDpi);
         mmPerPixelY = MM_PER_INCH / dpi(metrics.ydpi, metrics.densityDpi);
         pixelsPerDp = metrics.density;

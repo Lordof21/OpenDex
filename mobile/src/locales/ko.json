@@ -288,6 +288,8 @@
   "set.scroll_way_wheel": "휠처럼",
   "set.scroll_way_phone_does": "손가락을 올리면 아래쪽 내용이 보입니다",
   "set.scroll_way_wheel_does": "손가락을 올리면 처음으로 돌아갑니다",
+  "set.waits": "Connect to the PC by itself",
+  "set.waits_how": "Also while the app is closed, when the PC calls. Some phones need your permission for the app to run in the background",
   "gesture.vertical4": "네 손가락을 아래나 위로 밀기",
   "gesture.vertical4_does": "아래: 바탕 화면. 위: 열린 창",
   "gestures.window": "OpenDeX 창 위에서",
@@ -307,11 +309,11 @@
   "lesson.other": "방금은 {{name}}입니다. 다시 해 보세요",
   "lesson.done": "됐습니다, 익혔어요",
   "lesson.next": "다음",
-  "reason.needs_input": "Permission needed on the PC",
-  "reason.needs_input_mac": "On the Mac, turn on OpenDeX Remote in System Settings > Privacy & Security > Accessibility.",
-  "reason.needs_input_linux": "Allow the question about remote control on the PC. If it is gone, disconnect and connect again.",
-  "reason.pc_locked_detail_other": "Unlock it on the PC. Remote control does not work on the lock screen.",
-  "reason.firewall_detail_other": "Allow incoming connections for OpenDeX Remote in the PC's firewall.",
-  "pc.screen_only": "This PC does not show single windows. You can open the whole screen.",
-  "pc.needs_screen": "To see the picture, turn on OpenDeX Remote on the Mac in System Settings > Privacy & Security > Screen Recording."
+  "reason.needs_input": "PC에서 권한이 필요합니다",
+  "reason.needs_input_mac": "Mac의 시스템 설정 > 개인정보 보호 및 보안 > 손쉬운 사용에서 OpenDeX Remote를 켜세요.",
+  "reason.needs_input_linux": "PC에 표시된 원격 제어 요청을 허용하세요. 요청이 사라졌다면 연결을 끊고 다시 연결하세요.",
+  "reason.pc_locked_detail_other": "PC에서 잠금을 해제하세요. 잠금 화면에서는 원격 제어가 작동하지 않습니다.",
+  "reason.firewall_detail_other": "PC 방화벽에서 OpenDeX Remote로 들어오는 연결을 허용하세요.",
+  "pc.screen_only": "이 PC는 창을 하나씩 보여 주지 않습니다. 전체 화면은 열 수 있습니다.",
+  "pc.needs_screen": "화면을 보려면 Mac의 시스템 설정 > 개인정보 보호 및 보안 > 화면 기록에서 OpenDeX Remote를 켜세요."
 }

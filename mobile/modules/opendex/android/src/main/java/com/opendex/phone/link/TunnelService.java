@@ -5,6 +5,7 @@ import android.app.NotificationManager;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
 import android.net.wifi.WifiManager;
 import android.os.Handler;
@@ -15,26 +16,83 @@ import android.util.Log;
 import androidx.annotation.Nullable;
 import com.opendex.phone.files.Notices;
 import com.opendex.phone.lib.R;
+import com.opendex.phone.system.LiveNotice;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 import org.json.JSONObject;
 
 /**
- * Keeps the {@link Tunnel} alive while the app is not on the screen: the phone's windows on the PC run through it. The PC
- * starts it with its adb shell, or through {@link LinkCore} while the app is in front. It ends when the PC stays away.
+ * Keeps the process alive while the app is not on the screen. It does one of two things: it waits until the PC calls
+ * ({@link LinkCore}), which costs no traffic and holds no lock; or it runs the {@link Tunnel}, through which the phone's
+ * windows on the PC go. The PC starts that one with its adb shell, or through {@link LinkCore}. It ends when the PC stays away.
  */
 public final class TunnelService extends Service {
     private static final String TAG = "OpenDeXTunnel";
     private static final int NOTICE = 4;
+    private static final String WAITS = "waits";
 
-    private final Handler ui = new Handler(Looper.getMainLooper());
+    /** Android lets nobody start a service from the background, but this one may be there already. UI thread. */
+    @Nullable private static TunnelService running;
+
+    private static final Handler ui = new Handler(Looper.getMainLooper());
     @Nullable private Tunnel tunnel;
     private PowerManager.WakeLock awake;
     private WifiManager.WifiLock air;
 
+    /** The PC has asked for a tunnel. Any thread. */
     static void start(Context context, JSONObject asked) {
         Intent intent = new Intent(context, TunnelService.class).putExtra("port", asked.optInt("port"))
             .putExtra("addrs", String.join(",", Wire.texts(asked.optJSONArray("addrs"), List.of())));
+        ui.post(() -> {
+            if (running != null) running.take(intent);
+            else launch(context, intent);
+        });
+    }
+
+    /** Any thread. Only from the screen, or where Android allows it: after a start of the phone, after an update. */
+    static void waitForPc(Context context) {
+        ui.post(() -> {
+            if (running == null) launch(context, new Intent(context, TunnelService.class));
+            else running.settle();
+        });
+    }
+
+    /** The user has forgotten these PCs: nothing of theirs may go on, whether they can be told or not. Any thread. */
+    static void endFor(Context context, Set<String> endpoints) {
+        ui.post(() -> {
+            if (running == null || running.tunnel == null || !running.tunnel.leadsToOne(endpoints)) return;
+            Tunnel ended = running.tunnel;
+            ended.end();
+            running.over(ended, true);
+        });
+    }
+
+    /** No PC is paired any more, and {@link #endFor} has ended what was open. */
+    static void stopWaiting(Context context) {
+        ui.post(() -> {
+            if (running != null && running.tunnel == null) running.stopSelf();
+        });
+    }
+
+    /** The user's choice; at first yes. */
+    public static boolean mayWait(Context context) {
+        return stored(context).getBoolean(WAITS, true);
+    }
+
+    public static void setMayWait(Context context, boolean on) {
+        stored(context).edit().putBoolean(WAITS, on).apply();
+        if (on) LinkCore.get(context).keepWaiting();
+        else ui.post(() -> {
+            if (running != null) running.settle();
+        });
+    }
+
+    private static SharedPreferences stored(Context context) {
+        return context.getSharedPreferences("opendex.wait", Context.MODE_PRIVATE);
+    }
+
+    private static void launch(Context context, Intent intent) {
         try {
             context.startForegroundService(intent);
         } catch (IllegalStateException | SecurityException refused) {
@@ -45,38 +103,78 @@ public final class TunnelService extends Service {
     @Override
     @SuppressWarnings("deprecation")   // the newer mode works only while the app is on the screen
     public void onCreate() {
+        running = this;
         awake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "opendex:tunnel");
         air = getSystemService(WifiManager.class).createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "opendex:tunnel");
     }
 
     @Override
     public int onStartCommand(@Nullable Intent intent, int flags, int id) {
-        Notification notice = Notices.builder(this, "line", R.string.opendex_line, NotificationManager.IMPORTANCE_MIN)
-            .setContentTitle(getString(R.string.opendex_line_on)).setOngoing(true).build();
-        startForeground(NOTICE, notice, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
-        int port = intent == null ? 0 : intent.getIntExtra("port", 0);
-        if (port < 1 || port > 65_535) {
-            stopSelf();
-            return START_NOT_STICKY;
-        }
+        show();                                // within seconds of the start, whatever follows
+        if (intent != null) take(intent);
+        settle();
+        return START_STICKY;                   // it outlives the app's place among the recent ones; only "disconnect" ends the session
+    }
+
+    private void take(Intent intent) {
+        int port = intent.getIntExtra("port", 0);
+        if (port < 1 || port > 65_535) return;
         String places = intent.getStringExtra("addrs");
         List<String> addrs = places == null || places.isEmpty() ? List.of()
             : Arrays.stream(places.split(",")).filter(one -> Nearby.ipv4(one) != null).limit(8).toList();
         if (tunnel == null || !tunnel.leadsTo(port, addrs)) {
             if (tunnel != null) tunnel.end();
-            tunnel = new Tunnel(LinkCore.get(this), port, addrs, () -> ui.post(this::stopSelf));
+            Tunnel[] own = new Tunnel[1];
+            own[0] = new Tunnel(LinkCore.get(this), port, addrs, isOff -> ui.post(() -> over(own[0], isOff)));
+            tunnel = own[0];
             tunnel.start();
         }
         if (!awake.isHeld()) awake.acquire();
         if (!air.isHeld()) air.acquire();
-        return START_REDELIVER_INTENT;         // Android may end the process; then it starts this again as it was
+        settle();
+    }
+
+    /** {@code isOff}: OpenDeX was closed without a farewell, or its PC was forgotten. Otherwise it may have gone on over a cable, and still says so. */
+    private void over(Tunnel which, boolean isOff) {
+        if (tunnel != which || running != this) return;
+        tunnel = null;
+        release();
+        if (isOff) LiveNotice.tell(this, 0, "");
+        settle();
+    }
+
+    /** Waits, carries, or has nothing left to do. */
+    private void settle() {
+        boolean waits = mayWait(this);
+        LinkCore.get(this).setWaiting(waits);
+        if (tunnel == null && !waits) stopSelf();
+        else show();
+    }
+
+    private void show() {
+        int text = tunnel == null ? R.string.opendex_line_waits : R.string.opendex_line_on;
+        Notification notice = Notices.builder(this, "line", R.string.opendex_line, NotificationManager.IMPORTANCE_MIN)
+            .setContentTitle(getString(text)).setOngoing(true).build();
+        try {
+            startForeground(NOTICE, notice, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
+        } catch (IllegalStateException | SecurityException refused) {   // begun anew by Android, at a time when it does not allow it
+            Log.w(TAG, "not in front: " + refused.getClass().getSimpleName());
+            stopSelf();
+        }
+    }
+
+    private void release() {
+        if (awake.isHeld()) awake.release();
+        if (air.isHeld()) air.release();
     }
 
     @Override
     public void onDestroy() {
+        running = null;
+        LinkCore.get(this).setWaiting(false);
         if (tunnel != null) tunnel.end();
-        if (awake.isHeld()) awake.release();
-        if (air.isHeld()) air.release();
+        tunnel = null;
+        release();
     }
 
     @Nullable

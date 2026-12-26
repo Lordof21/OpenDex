@@ -30,6 +30,7 @@
     <string name="opendex_disconnecting">डिस्कनेक्ट हो रहा है…</string>
     <string name="opendex_line">एन्क्रिप्टेड लाइन</string>
     <string name="opendex_line_on">आपके PC तक एन्क्रिप्टेड लाइन चालू है</string>
+    <string name="opendex_line_waits">Waiting for your PC to call</string>
     <plurals name="opendex_count">
         <item quantity="one">%1$d फ़ाइल</item>
         <item quantity="other">%1$d फ़ाइलें</item>

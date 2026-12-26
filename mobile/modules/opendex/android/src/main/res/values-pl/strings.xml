@@ -30,6 +30,7 @@
     <string name="opendex_disconnecting">Rozłączanie…</string>
     <string name="opendex_line">Szyfrowana linia</string>
     <string name="opendex_line_on">Szyfrowana linia do komputera jest aktywna</string>
+    <string name="opendex_line_waits">Waiting for your PC to call</string>
     <plurals name="opendex_count">
         <item quantity="one">%1$d plik</item>
         <item quantity="few">%1$d pliki</item>

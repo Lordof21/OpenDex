@@ -30,6 +30,7 @@
     <string name="opendex_disconnecting">正在断开…</string>
     <string name="opendex_line">加密线路</string>
     <string name="opendex_line_on">通往电脑的加密线路已开启</string>
+    <string name="opendex_line_waits">Waiting for your PC to call</string>
     <plurals name="opendex_count">
         <item quantity="other">%1$d 个文件</item>
     </plurals>

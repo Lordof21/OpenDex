@@ -288,6 +288,8 @@
   "set.scroll_way_wheel": "Como uma roda",
   "set.scroll_way_phone_does": "Dedos para cima mostram o que está mais abaixo",
   "set.scroll_way_wheel_does": "Dedos para cima voltam ao começo",
+  "set.waits": "Connect to the PC by itself",
+  "set.waits_how": "Also while the app is closed, when the PC calls. Some phones need your permission for the app to run in the background",
   "gesture.vertical4": "Deslize quatro dedos para baixo ou para cima",
   "gesture.vertical4_does": "Baixo: a área de trabalho. Cima: as janelas abertas",
   "gestures.window": "Sobre uma janela do OpenDeX",
@@ -307,11 +309,11 @@
   "lesson.other": "Isso foi: {{name}}. Tente de novo",
   "lesson.done": "Isso aí, você aprendeu",
   "lesson.next": "Próximo",
-  "reason.needs_input": "Permission needed on the PC",
-  "reason.needs_input_mac": "On the Mac, turn on OpenDeX Remote in System Settings > Privacy & Security > Accessibility.",
-  "reason.needs_input_linux": "Allow the question about remote control on the PC. If it is gone, disconnect and connect again.",
-  "reason.pc_locked_detail_other": "Unlock it on the PC. Remote control does not work on the lock screen.",
-  "reason.firewall_detail_other": "Allow incoming connections for OpenDeX Remote in the PC's firewall.",
-  "pc.screen_only": "This PC does not show single windows. You can open the whole screen.",
-  "pc.needs_screen": "To see the picture, turn on OpenDeX Remote on the Mac in System Settings > Privacy & Security > Screen Recording."
+  "reason.needs_input": "Permissão necessária no PC",
+  "reason.needs_input_mac": "No Mac, ative o OpenDeX Remote em Ajustes do Sistema > Privacidade e Segurança > Acessibilidade.",
+  "reason.needs_input_linux": "Permita no PC o pedido de controle remoto. Se ele sumiu, desconecte e conecte de novo.",
+  "reason.pc_locked_detail_other": "Desbloqueie no PC. O controle remoto não funciona na tela de bloqueio.",
+  "reason.firewall_detail_other": "Permita conexões de entrada para o OpenDeX Remote no firewall do PC.",
+  "pc.screen_only": "Este PC não mostra janelas separadas. Você pode abrir a tela inteira.",
+  "pc.needs_screen": "Para ver a imagem, ative o OpenDeX Remote no Mac em Ajustes do Sistema > Privacidade e Segurança > Gravação de Tela."
 }

@@ -288,6 +288,8 @@
   "set.scroll_way_wheel": "แบบล้อเมาส์",
   "set.scroll_way_phone_does": "เลื่อนนิ้วขึ้นเพื่อดูส่วนที่อยู่ด้านล่าง",
   "set.scroll_way_wheel_does": "เลื่อนนิ้วขึ้นเพื่อกลับไปต้นหน้า",
+  "set.waits": "Connect to the PC by itself",
+  "set.waits_how": "Also while the app is closed, when the PC calls. Some phones need your permission for the app to run in the background",
   "gesture.vertical4": "เลื่อนสี่นิ้วลงหรือขึ้น",
   "gesture.vertical4_does": "ลง: เดสก์ท็อป ขึ้น: หน้าต่างที่เปิดอยู่",
   "gestures.window": "เหนือหน้าต่าง OpenDeX",
@@ -307,11 +309,11 @@
   "lesson.other": "เมื่อกี้คือ: {{name}} ลองอีกครั้ง",
   "lesson.done": "ได้แล้ว คุณทำเป็นแล้ว",
   "lesson.next": "ถัดไป",
-  "reason.needs_input": "Permission needed on the PC",
-  "reason.needs_input_mac": "On the Mac, turn on OpenDeX Remote in System Settings > Privacy & Security > Accessibility.",
-  "reason.needs_input_linux": "Allow the question about remote control on the PC. If it is gone, disconnect and connect again.",
-  "reason.pc_locked_detail_other": "Unlock it on the PC. Remote control does not work on the lock screen.",
-  "reason.firewall_detail_other": "Allow incoming connections for OpenDeX Remote in the PC's firewall.",
-  "pc.screen_only": "This PC does not show single windows. You can open the whole screen.",
-  "pc.needs_screen": "To see the picture, turn on OpenDeX Remote on the Mac in System Settings > Privacy & Security > Screen Recording."
+  "reason.needs_input": "ต้องให้สิทธิ์บน PC",
+  "reason.needs_input_mac": "บน Mac ให้เปิด OpenDeX Remote ที่ การตั้งค่าระบบ > ความเป็นส่วนตัวและความปลอดภัย > การช่วยการเข้าถึง",
+  "reason.needs_input_linux": "อนุญาตคำขอควบคุมระยะไกลบน PC หากคำขอหายไปแล้ว ให้ตัดการเชื่อมต่อแล้วเชื่อมต่อใหม่",
+  "reason.pc_locked_detail_other": "ปลดล็อกบน PC การควบคุมระยะไกลใช้ไม่ได้บนหน้าจอล็อก",
+  "reason.firewall_detail_other": "อนุญาตการเชื่อมต่อขาเข้าสำหรับ OpenDeX Remote ในไฟร์วอลล์ของ PC",
+  "pc.screen_only": "PC เครื่องนี้ไม่แสดงหน้าต่างทีละบาน แต่คุณเปิดทั้งหน้าจอได้",
+  "pc.needs_screen": "หากต้องการดูภาพ ให้เปิด OpenDeX Remote บน Mac ที่ การตั้งค่าระบบ > ความเป็นส่วนตัวและความปลอดภัย > การบันทึกหน้าจอ"
 }

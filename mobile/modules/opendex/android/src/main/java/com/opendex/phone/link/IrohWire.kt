@@ -8,6 +8,7 @@ import computer.iroh.Endpoint
 import computer.iroh.EndpointAddr
 import computer.iroh.EndpointBuilder
 import computer.iroh.EndpointId
+import computer.iroh.Incoming
 import computer.iroh.IrohAndroid
 import computer.iroh.IrohErrorKind
 import computer.iroh.IrohException
@@ -37,6 +38,38 @@ import kotlinx.coroutines.withTimeoutOrNull
 class IrohWire private constructor(private val endpoint: Endpoint) {
     private val closed = AtomicBoolean()
     private val peers = SupervisorJob()   // the connections that still say goodbye
+    private val hearing = SupervisorJob()
+
+    /** The PC has called. iroh has proven who [id] is; `wanted`: it asks this app to come. On a thread of iroh's. */
+    fun interface Caller {
+        fun on(id: ByteArray, wanted: Boolean)
+    }
+
+    /** Waits for the PC's calls without any traffic of its own. The connection goes no further than the names. */
+    private fun hear(caller: Caller) {
+        aside.launch(hearing) {
+            while (true) {
+                val incoming = try {
+                    endpoint.acceptNext() ?: break
+                } catch (closed: IllegalStateException) {
+                    break
+                }
+                quietly { withTimeoutOrNull(CALL) { incoming.use { answer(it, caller) } } }
+            }
+        }
+    }
+
+    private suspend fun answer(incoming: Incoming, caller: Caller) {
+        incoming.accept().use { accepting ->
+            accepting.connect().use { connection ->
+                val id = connection.remoteId().use { it.toBytes() }
+                val wanted = connection.alpn().contentEquals(Wire.WANTED_ALPN.toByteArray())
+                withTimeoutOrNull(FAREWELL) { connection.closed() }   // the PC hangs up; before that it would not know that it was heard
+                quietly { connection.close(0, ByteArray(0)) }
+                caller.on(id, wanted)
+            }
+        }
+    }
 
     /** Waits at most [ms]. [id] is the PC's 32 bytes; an address is `ip:port`. */
     @Throws(Wire.Problem::class)
@@ -55,6 +88,7 @@ class IrohWire private constructor(private val endpoint: Endpoint) {
     /** Returns at once; the connections end first. */
     fun close() {
         if (!closed.compareAndSet(false, true)) return
+        hearing.cancel()
         aside.launch {
             peers.children.toList().joinAll()
             quietly { withTimeoutOrNull(FAREWELL) { endpoint.shutdown() } }
@@ -151,26 +185,28 @@ class IrohWire private constructor(private val endpoint: Endpoint) {
         private const val WINDOW = 196_608UL
         private const val WIDE_WINDOW = 2_097_152UL
         private val FAREWELL = 500.milliseconds
+        private val CALL = 3_000.milliseconds
         private val aside = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         private var installed = false
 
-        /** [secret] is this phone's identity, 32 bytes. Loads the library when it is the first call. */
+        /** [secret] is this phone's identity, 32 bytes; [caller] hears the PC's calls. Loads the library when it is the first call. */
         @JvmStatic
+        @JvmOverloads
         @Throws(Wire.Problem::class)
-        fun bind(app: Context, secret: ByteArray): IrohWire = waiting(0) {
+        fun bind(app: Context, secret: ByteArray, caller: Caller? = null): IrohWire = waiting(0) {
             install(app)
             // One that the PC knows: it knocks there first, because its firewall lets only answers in.
             for (port in Wire.PHONE_UDP_PORTS) {
                 try {
-                    return@waiting bindTo("0.0.0.0:$port", secret)
+                    return@waiting bindTo("0.0.0.0:$port", secret, caller)
                 } catch (taken: IrohException) {   // by this app's last line, or by its other edition
                     taken.destroy()
                 }
             }
-            bindTo(null, secret)
+            bindTo(null, secret, caller)
         }
 
-        private suspend fun bindTo(address: String?, secret: ByteArray): IrohWire =
+        private suspend fun bindTo(address: String?, secret: ByteArray, caller: Caller?): IrohWire =
             EndpointBuilder().use { builder ->
                 builder.applyMinimal()
                 RelayMode.disabled().use(builder::relayMode)
@@ -178,7 +214,8 @@ class IrohWire private constructor(private val endpoint: Endpoint) {
                 builder.keyExchange(KeyExchange.REQUIRE_POST_QUANTUM)
                 builder.secretKey(secret)
                 if (address != null) builder.bindAddr(address)
-                IrohWire(builder.bind())
+                if (caller != null) builder.alpns(listOf(Wire.ALPN.toByteArray(), Wire.WANTED_ALPN.toByteArray()))
+                IrohWire(builder.bind()).also { if (caller != null) it.hear(caller) }
             }
 
         /** The 32 bytes by which the PC knows whoever holds [secret]. */

@@ -288,6 +288,8 @@
   "set.scroll_way_wheel": "Als een muiswiel",
   "set.scroll_way_phone_does": "Vingers omhoog: je ziet wat verder naar beneden staat",
   "set.scroll_way_wheel_does": "Vingers omhoog: je gaat naar het begin",
+  "set.waits": "Connect to the PC by itself",
+  "set.waits_how": "Also while the app is closed, when the PC calls. Some phones need your permission for the app to run in the background",
   "gesture.vertical4": "Schuif vier vingers omlaag of omhoog",
   "gesture.vertical4_does": "Omlaag: het bureaublad. Omhoog: de open vensters",
   "gestures.window": "Boven een OpenDeX-venster",
@@ -307,11 +309,11 @@
   "lesson.other": "Dat was: {{name}}. Probeer opnieuw",
   "lesson.done": "Gelukt, je kunt het",
   "lesson.next": "Volgende",
-  "reason.needs_input": "Permission needed on the PC",
-  "reason.needs_input_mac": "On the Mac, turn on OpenDeX Remote in System Settings > Privacy & Security > Accessibility.",
-  "reason.needs_input_linux": "Allow the question about remote control on the PC. If it is gone, disconnect and connect again.",
-  "reason.pc_locked_detail_other": "Unlock it on the PC. Remote control does not work on the lock screen.",
-  "reason.firewall_detail_other": "Allow incoming connections for OpenDeX Remote in the PC's firewall.",
-  "pc.screen_only": "This PC does not show single windows. You can open the whole screen.",
-  "pc.needs_screen": "To see the picture, turn on OpenDeX Remote on the Mac in System Settings > Privacy & Security > Screen Recording."
+  "reason.needs_input": "Toestemming nodig op de pc",
+  "reason.needs_input_mac": "Zet OpenDeX Remote op de Mac aan in Systeeminstellingen > Privacy en beveiliging > Toegankelijkheid.",
+  "reason.needs_input_linux": "Sta de vraag over bediening op afstand toe op de pc. Is die verdwenen, verbreek dan de verbinding en maak opnieuw verbinding.",
+  "reason.pc_locked_detail_other": "Ontgrendel hem op de pc. Bediening op afstand werkt niet op het vergrendelscherm.",
+  "reason.firewall_detail_other": "Sta inkomende verbindingen voor OpenDeX Remote toe in de firewall van de pc.",
+  "pc.screen_only": "Deze pc toont geen losse vensters. Je kunt wel het hele scherm openen.",
+  "pc.needs_screen": "Zet OpenDeX Remote op de Mac aan in Systeeminstellingen > Privacy en beveiliging > Schermopname om het beeld te zien."
 }

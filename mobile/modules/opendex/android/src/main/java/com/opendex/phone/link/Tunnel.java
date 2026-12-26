@@ -13,6 +13,7 @@ import java.net.Socket;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /**
  * Carries the PC's adb to this phone's own adbd over the encrypted line. One connection always waits at the PC; when
@@ -25,19 +26,22 @@ final class Tunnel extends Thread {
     private static final long[] PAUSES_MS = {300, 1_000, 2_000, 5_000};
     /** Nobody at the PC wants it any more, or the phone has left the house. */
     private static final long GIVE_UP_MS = 180_000;
+    /** The PC is there and says that OpenDeX is not: a restart takes less than this. */
+    private static final long CUT_MS = 10_000;
 
     private final LinkCore core;
-    private final Runnable over;
+    private final Consumer<Boolean> over;
     private final int adbPort;
     private final List<String> told;
     private volatile boolean ended;
     private volatile Line waiting;
     private volatile Line.Streams atPc;        // the connection that waits there, once it has been greeted
+    private volatile String pc = "";           // the wireless identity of the one it leads to
     private long beats;
     private final Set<Line> used = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
-    /** {@code told}: where the PC says it is. {@code over} is called once, on this thread, when it gives up by itself. */
-    Tunnel(LinkCore core, int adbPort, List<String> told, Runnable over) {
+    /** {@code told}: where the PC says it is. {@code over} is called once, on this thread, when it gives up by itself; true: OpenDeX is closed. */
+    Tunnel(LinkCore core, int adbPort, List<String> told, Consumer<Boolean> over) {
         super("opendex-tunnel");
         this.core = core;
         this.adbPort = adbPort;
@@ -47,6 +51,10 @@ final class Tunnel extends Thread {
 
     boolean leadsTo(int port, List<String> addrs) {
         return !ended && isAlive() && adbPort == port && told.equals(addrs);
+    }
+
+    boolean leadsToOne(Set<String> endpoints) {
+        return endpoints.contains(pc);
     }
 
     void end() {
@@ -64,16 +72,27 @@ final class Tunnel extends Thread {
         beating.start();
         int failures = 0;
         long good = SystemClock.elapsedRealtime();
+        long cut = 0;
+        boolean isOff = false;
         try {
             while (!ended && (SystemClock.elapsedRealtime() - good < GIVE_UP_MS || !used.isEmpty())) {
                 try {
                     if (way == null) way = core.ownWay();
                     if (way == null) break;
+                    pc = way.endpoint();
                     serveOne(way);
                     failures = 0;
+                    cut = 0;
                     good = SystemClock.elapsedRealtime();
                 } catch (IOException problem) {
                     if (ended) break;
+                    String code = problem instanceof Wire.Problem said ? said.code : "";
+                    isOff = code.equals("opendex_off");
+                    if (isOff) break;
+                    boolean isCut = code.equals("cut");
+                    if (!isCut) cut = 0;
+                    else if (cut == 0) cut = SystemClock.elapsedRealtime();
+                    else if (SystemClock.elapsedRealtime() - cut > CUT_MS) break;
                     Log.i(TAG, "not at the PC: " + (problem instanceof Wire.Problem named ? named.code : "lost"));
                     if (way != null) way.wire().networkChanged();
                     Thread.sleep(PAUSES_MS[Math.min(failures++, PAUSES_MS.length - 1)]);
@@ -86,7 +105,7 @@ final class Tunnel extends Thread {
             used.forEach(Line::close);
             if (way != null) way.wire().close();
         }
-        if (!ended) over.run();
+        if (!ended) over.accept(isOff);
     }
 
     /** By this the PC knows that the app still lives, for the connections in use as well. */

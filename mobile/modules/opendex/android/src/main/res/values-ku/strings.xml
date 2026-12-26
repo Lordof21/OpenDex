@@ -30,6 +30,7 @@
     <string name="opendex_disconnecting">Tê qutkirin…</string>
     <string name="opendex_line">Xeta şîfrekirî</string>
     <string name="opendex_line_on">Xeta şîfrekirî ya bo PC ya te vekirî ye</string>
+    <string name="opendex_line_waits">Waiting for your PC to call</string>
     <plurals name="opendex_count">
         <item quantity="one">%1$d pel</item>
         <item quantity="other">%1$d pel</item>

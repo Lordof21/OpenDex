@@ -2,6 +2,7 @@ package com.opendex.phone.pad;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.content.res.Configuration;
 import android.os.Bundle;
 import android.view.MotionEvent;
 import android.view.View;
@@ -29,6 +30,13 @@ public final class PadView extends View {
         input = new PadInput(getResources().getDisplayMetrics(), new Haptics(context), this.out, new PadEvents(this));
         access = context.getSystemService(AccessibilityManager.class);
         setWillNotDraw(true);
+    }
+
+    @Override
+    protected void onConfigurationChanged(Configuration now) {
+        super.onConfigurationChanged(now);
+        input.cancel();
+        input.measure(getResources().getDisplayMetrics());
     }
 
     private boolean isPractice() {

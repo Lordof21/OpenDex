@@ -288,6 +288,8 @@
   "set.scroll_way_wheel": "Tekerlek gibi",
   "set.scroll_way_phone_does": "Parmaklarını yukarı götürünce sayfanın aşağısı gelir",
   "set.scroll_way_wheel_does": "Parmaklarını yukarı götürünce sayfanın başına gidilir",
+  "set.waits": "PC'ye kendiliğinden bağlan",
+  "set.waits_how": "Uygulama kapalıyken de PC çağırınca bağlanır. Bazı telefonlarda uygulamaya arka planda çalışma izni vermen gerekir",
   "gesture.vertical4": "Dört parmağı aşağı ya da yukarı kaydır",
   "gesture.vertical4_does": "Aşağı: masaüstü. Yukarı: açık pencereler",
   "gestures.window": "OpenDeX penceresinin üstünde",

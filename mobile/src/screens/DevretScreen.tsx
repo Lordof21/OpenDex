@@ -7,6 +7,7 @@ import { useWork } from '../components/actions';
 import { AppIcon } from '../components/AppIcon';
 import { PILL } from '../components/StatusPill';
 import { CORNER } from '../components/TabBar';
+import { COLUMN } from '../lib/fit';
 import { t } from '../i18n';
 import { reasonText } from '../lib/statusModel';
 import type { DevretItem, Reason } from '../protocol';
@@ -185,5 +186,5 @@ function SlideTip() {
 }
 
 const styles = StyleSheet.create({
-  page: { paddingHorizontal: size.space[3], gap: size.space[2] },
+  page: { width: '100%', maxWidth: COLUMN + 2 * size.space[3], alignSelf: 'center', paddingHorizontal: size.space[3], gap: size.space[2] },
 });

@@ -3,6 +3,7 @@ package com.opendex.phone.screen;
 import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.content.res.Configuration;
 import android.graphics.Rect;
 import android.graphics.Region;
 import android.view.MotionEvent;
@@ -81,6 +82,15 @@ public final class ScreenView extends ViewGroup implements SurfaceHolder.Callbac
         pointer = new PointerView(context);
         addView(picture);
         addView(pointer);
+    }
+
+    @Override
+    protected void onConfigurationChanged(Configuration now) {
+        super.onConfigurationChanged(now);
+        input.cancel();
+        cancelFingers();
+        input.measure(getResources().getDisplayMetrics());
+        grip.setSlop(REST_DP * getResources().getDisplayMetrics().density);
     }
 
     // --- properties ---

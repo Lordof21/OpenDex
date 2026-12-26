@@ -30,6 +30,7 @@
     <string name="opendex_disconnecting">กำลังตัดการเชื่อมต่อ…</string>
     <string name="opendex_line">สายที่เข้ารหัส</string>
     <string name="opendex_line_on">สายที่เข้ารหัสไปยัง PC เปิดอยู่</string>
+    <string name="opendex_line_waits">Waiting for your PC to call</string>
     <plurals name="opendex_count">
         <item quantity="other">%1$d ไฟล์</item>
     </plurals>

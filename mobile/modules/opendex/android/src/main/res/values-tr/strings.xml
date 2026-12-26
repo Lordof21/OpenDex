@@ -30,6 +30,7 @@
     <string name="opendex_disconnecting">Bağlantı kesiliyor…</string>
     <string name="opendex_line">Şifreli hat</string>
     <string name="opendex_line_on">Bilgisayarına giden şifreli hat açık</string>
+    <string name="opendex_line_waits">Bilgisayarının çağırmasını bekliyor</string>
     <plurals name="opendex_count">
         <item quantity="one">%1$d dosya</item>
         <item quantity="other">%1$d dosya</item>

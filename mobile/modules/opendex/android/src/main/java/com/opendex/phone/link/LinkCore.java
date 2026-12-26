@@ -8,6 +8,7 @@ import android.content.pm.PackageManager.NameNotFoundException;
 import android.os.Build;
 import android.os.Handler;
 import android.os.HandlerThread;
+import android.os.PowerManager;
 import android.os.SystemClock;
 import android.util.Log;
 import androidx.annotation.Nullable;
@@ -20,6 +21,7 @@ import com.opendex.phone.link.Wire.Problem;
 import com.opendex.phone.pad.PadInput;
 import java.io.IOException;
 import java.util.ArrayDeque;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -75,6 +77,11 @@ public final class LinkCore implements PadInput.Out {
     private static final long SLOW_WRITE_MS = 1_000;
     private static final long CALL_MS = 2_000;
     private static final long MOVING_MS = 100;
+    /** So long the app looks for a PC that has called it from the background, and stays there without a task. */
+    private static final long VISIT_MS = 20_000;
+    private static final long TAKEN_MS = 3_000;
+    /** A network that has just come has no address yet. */
+    private static final long SETTLE_MS = 1_500;
 
     @Nullable private static LinkCore instance;
 
@@ -114,7 +121,14 @@ public final class LinkCore implements PadInput.Out {
     private final byte[] packet = new byte[Wire.PACKET];
     private final ArrayDeque<Touch> touches = new ArrayDeque<>();   // guarded by itself
 
+    private final PowerManager.WakeLock awake;
+    private boolean waits;                     // TunnelService keeps the process alive, so the PC can call
+    private boolean visited;                   // the PC in this network has been told that the phone is here
+    private boolean parted;                    // the user has disconnected in the app
+
     private final Runnable leave = () -> hangUp("background");
+    private final Runnable visitOver = this::endVisit;
+    private final Runnable arrive = this::arrive;
     private final Runnable graceOver = () -> on(Event.GRACE_OVER, null);
     private final Runnable retry = () -> tryLines(false);
     private final Runnable probe = this::probe;
@@ -128,6 +142,7 @@ public final class LinkCore implements PadInput.Out {
     private volatile boolean connected;
     private volatile boolean front;
     private volatile boolean busy;
+    private volatile boolean visiting;         // called by the PC while the app is in the background
     private volatile String linkJson = "";
     private volatile String stateJson = "null";
     /** What can be adjusted, and when the PC said so: it says it again only when it changes. */
@@ -151,6 +166,8 @@ public final class LinkCore implements PadInput.Out {
         finder = new PcFinder(app, link, this::networkChanged, this::nearer);
         version = versionOf(app);
         pictures = new Pictures(app.getCacheDir());
+        awake = app.getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "opendex:visit");
+        awake.setReferenceCounted(false);
         link.post(() -> {   // the keystore is slow, and nobody on the UI thread may wait for it
             pictures.clear();
             store = new PairStore(app);
@@ -202,6 +219,10 @@ public final class LinkCore implements PadInput.Out {
 
     public void setForeground(boolean isFront) {
         front = isFront;
+        if (isFront) {
+            link.post(() -> parted = false);
+            keepWaiting();
+        }
         stayOrLeave();
     }
 
@@ -214,8 +235,25 @@ public final class LinkCore implements PadInput.Out {
 
     private void stayOrLeave() {
         link.removeCallbacks(leave);
-        if (front || busy) link.post(() -> on(Event.FOREGROUND, null));
+        if (front || busy || visiting) link.post(() -> on(Event.FOREGROUND, null));
         else link.postDelayed(leave, LEAVE_MS);
+    }
+
+    /** Starts the service that waits for the PC, if there is one to wait for and the user has not switched it off. */
+    public void keepWaiting() {
+        link.post(() -> {
+            if (store.current() != null && TunnelService.mayWait(app)) TunnelService.waitForPc(app);
+        });
+    }
+
+    /** Said by the service: from now on the PC may call, or the process may end at any time. */
+    void setWaiting(boolean on) {
+        link.post(() -> {
+            if (waits == on) return;
+            waits = on;
+            restOrHear();
+            watchNetworks();
+        });
     }
 
     /** Whether a finger is moving the pointer at this moment. */
@@ -275,7 +313,10 @@ public final class LinkCore implements PadInput.Out {
 
     /** Until the app comes to the front anew, or the user picks a PC. */
     public void disconnect() {
-        link.post(() -> hangUp("user"));
+        link.post(() -> {
+            parted = true;
+            hangUp("user");
+        });
     }
 
     /**
@@ -286,15 +327,22 @@ public final class LinkCore implements PadInput.Out {
     public void forget(String pc) throws IOException {
         call(() -> {
             Pair before = store.current();
+            Set<String> gone = new HashSet<>();
             try {
                 for (Pair pair : store.list()) {
-                    if (pc.isEmpty() || pc.equals(pair.pc())) store.remove(pair.pc());
+                    if (!pc.isEmpty() && !pc.equals(pair.pc())) continue;
+                    store.remove(pair.pc());
+                    gone.add(pair.endpoint());
                 }
             } finally {   // some of them may be gone all the same
+                TunnelService.endFor(app, gone);
                 if (store.current() != before) {
+                    if (connected) say(Wire.message("bye", "reason", "unpaired"));   // the PC forgets the phone as well
                     on(Event.UNPAIRED, null);
                     if (store.current() != null) on(Event.PAIRED, null);
+                    visited = false;
                 }
+                if (store.current() == null) TunnelService.stopWaiting(app);
                 tell();
             }
             return null;
@@ -338,6 +386,8 @@ public final class LinkCore implements PadInput.Out {
             on(Event.RETRY, null);
             lost();   // a running connection still has the old key, or belongs to another PC
             tell();
+            visited = parted = false;
+            keepWaiting();
             return null;
         });
     }
@@ -577,12 +627,67 @@ public final class LinkCore implements PadInput.Out {
         if (probes()) link.postDelayed(probe, PROBE_MS);
         if (!machine.searching()) link.removeCallbacks(retry);
         if (machine.state() != State.GRACE) link.removeCallbacks(graceOver);
-        finder.watch(machine.searching() || overAir(), machine.searching());
-        if (!connected && !machine.searching() && machine.state() != before) air.execute(this::closeAir);
+        watchNetworks();
+        if (machine.state() != before) restOrHear();
         if (machine.state() != before || !Objects.equals(machine.reason(), why)) tell();
     }
 
+    private void watchNetworks() {
+        finder.watch(waits || machine.searching() || overAir(), machine.searching());
+    }
+
+    // --- in the background: the PC calls (opendex_remote/knock.py), this side only listens ---
+
+    /** Without a connection the wire is closed, or it stays open for the PC's call. */
+    private void restOrHear() {
+        if (connected || machine.searching()) return;
+        if (!waits || store.current() == null) {
+            air.execute(this::closeAir);
+            return;
+        }
+        byte[] secret = store.secret();
+        air.execute(() -> {
+            try {
+                openAir(secret);
+            } catch (IOException noNetwork) {
+                Log.i(TAG, "nobody can call: no wire");       // the next network brings a new attempt
+            }
+        });
+    }
+
+    /** iroh's thread. */
+    private void onCall(byte[] id, boolean wanted) {
+        String caller = Handshake.hex(id);
+        link.post(() -> {
+            Pair pair = store.current();
+            if (pair == null || !caller.equals(pair.endpoint())) return;
+            if (front || busy) nearer();
+            else if (waits && !parted && machine.state() == State.IDLE && (wanted || !visited)) visit();
+        });
+    }
+
+    /** Another network: a PC that is there may be waiting, and does not know yet that the phone has come. */
+    private void arrive() {
+        if (waits && !front && !busy && !parted && machine.state() == State.IDLE && finder.isLocal()) visit();
+    }
+
+    private void visit() {
+        visiting = true;
+        awake.acquire(VISIT_MS + 2 * LEAVE_MS);
+        link.removeCallbacks(visitOver);
+        link.postDelayed(visitOver, VISIT_MS);
+        on(Event.FOREGROUND, null);
+    }
+
+    private void endVisit() {
+        link.removeCallbacks(visitOver);
+        visiting = false;
+        if (!front && !busy) hangUp("background");
+        if (awake.isHeld()) awake.release();
+    }
+
     private boolean probes() {
+        if (!front && !busy) return false;     // the cable has its own way to start the app
         State state = machine.state();
         return state == State.GRACE || state == State.RECONNECTING || unreached();
     }
@@ -599,11 +704,21 @@ public final class LinkCore implements PadInput.Out {
         air.execute(() -> {
             if (wire != null) wire.networkChanged();
         });
+        visited = false;
+        restOrHear();
+        link.removeCallbacks(arrive);
+        link.postDelayed(arrive, SETTLE_MS);
         nearer();
     }
 
     private void nearer() {
         if (unreached()) on(Event.RETRY, null);
+    }
+
+    /** The thread {@code air}. */
+    private IrohWire openAir(byte[] secret) throws IOException {
+        if (wire == null) wire = IrohWire.bind(app, secret, this::onCall);
+        return wire;
     }
 
     private void closeAir() {
@@ -714,8 +829,7 @@ public final class LinkCore implements PadInput.Out {
         if (pair.endpoint().isEmpty() || addrs.isEmpty()) return Found.NOBODY;
         Line line = null;
         try {
-            if (wire == null) wire = IrohWire.bind(app, secret);
-            line = IrohLine.connect(wire, pair.endpoint(), addrs, AIR_MS);
+            line = IrohLine.connect(openAir(secret), pair.endpoint(), addrs, AIR_MS);
             return greet(line, new Handshake.Caller(phone, version, null), may);
         } catch (IOException problem) {
             if (line != null) line.close();
@@ -833,6 +947,7 @@ public final class LinkCore implements PadInput.Out {
         control = streams;
         pcVersion = ready.optString("pc_version");
         farewell = null;
+        visited = true;
         store.update(pair.pc(), ready);
         Log.i(TAG, "connected over " + line.name());
         JSONObject state = ready.optJSONObject("state");
@@ -924,7 +1039,13 @@ public final class LinkCore implements PadInput.Out {
                 sources = new Said(text, SystemClock.uptimeMillis());
                 tellMessage(text);
             }
-            case "tunnel" -> TunnelService.start(app, message);
+            case "tunnel" -> {
+                TunnelService.start(app, message);
+                if (visiting) {                // that was what the PC wanted
+                    link.removeCallbacks(visitOver);
+                    link.postDelayed(visitOver, TAKEN_MS);
+                }
+            }
             case "feel" -> {
                 for (Listener listener : listeners) listener.onFeel(message.optString("kind"));
             }

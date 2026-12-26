@@ -288,6 +288,8 @@
   "set.scroll_way_wheel": "像滾輪",
   "set.scroll_way_phone_does": "手指上移，看到下方的內容",
   "set.scroll_way_wheel_does": "手指上移，回到頁面開頭",
+  "set.waits": "Connect to the PC by itself",
+  "set.waits_how": "Also while the app is closed, when the PC calls. Some phones need your permission for the app to run in the background",
   "gesture.vertical4": "四指向下或向上滑動",
   "gesture.vertical4_does": "向下：桌面。向上：開啟的視窗",
   "gestures.window": "在 OpenDeX 視窗上",
@@ -307,11 +309,11 @@
   "lesson.other": "剛才是：{{name}}。再試一次",
   "lesson.done": "對了，你學會了",
   "lesson.next": "下一個",
-  "reason.needs_input": "Permission needed on the PC",
-  "reason.needs_input_mac": "On the Mac, turn on OpenDeX Remote in System Settings > Privacy & Security > Accessibility.",
-  "reason.needs_input_linux": "Allow the question about remote control on the PC. If it is gone, disconnect and connect again.",
-  "reason.pc_locked_detail_other": "Unlock it on the PC. Remote control does not work on the lock screen.",
-  "reason.firewall_detail_other": "Allow incoming connections for OpenDeX Remote in the PC's firewall.",
-  "pc.screen_only": "This PC does not show single windows. You can open the whole screen.",
-  "pc.needs_screen": "To see the picture, turn on OpenDeX Remote on the Mac in System Settings > Privacy & Security > Screen Recording."
+  "reason.needs_input": "需要在電腦上授權",
+  "reason.needs_input_mac": "請在 Mac 的「系統設定 > 隱私權與安全性 > 輔助使用」中開啟 OpenDeX Remote。",
+  "reason.needs_input_linux": "請在電腦上允許遠端控制的要求。如果要求已消失，請中斷連線後重新連線。",
+  "reason.pc_locked_detail_other": "請在電腦上解鎖。遠端控制在鎖定畫面無法使用。",
+  "reason.firewall_detail_other": "請在電腦的防火牆中允許 OpenDeX Remote 的傳入連線。",
+  "pc.screen_only": "這台電腦無法單獨顯示視窗。你可以開啟整個螢幕。",
+  "pc.needs_screen": "要查看畫面，請在 Mac 的「系統設定 > 隱私權與安全性 > 螢幕錄製」中開啟 OpenDeX Remote。"
 }
