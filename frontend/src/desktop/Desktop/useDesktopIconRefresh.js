@@ -2,12 +2,12 @@ import React, { useState } from 'react';
 
 import { api } from '../../lib/api.js';
 import { t } from '../../i18n/index.js';
+import { iconRenewed } from '../../ui/iconVersions.js';
 import { isOwnTool } from '../../window/mirrorPackage.js';
 
 /** Re-fetching app icons from the phone: one app, or all of them three at a time. */
 export function useDesktopIconRefresh(appsRef, pushToast) {
   const [iconSweep, setIconSweep] = useState(null);   // { done, total } while every icon is re-fetched
-  const [iconVersions, setIconVersions] = useState({});
 
   // Force re-extract app icon from device
   const handleForceReExtractIcon = async (app) => {
@@ -15,7 +15,7 @@ export function useDesktopIconRefresh(appsRef, pushToast) {
     try {
       const res = await api.post(`/api/apps/icon-v2/${encodeURIComponent(app.package)}/refresh`);
       if (res?.ok) {
-        setIconVersions((prev) => ({ ...prev, [app.package]: Date.now() }));
+        iconRenewed(app.package);
         const kb = Math.round(((res.bytes || 0) / 1024) * 10) / 10;
         pushToast(t('desktop.ikon_basarili_display_name_kb_kb', { display_name: app.display_name, kb, value: res.duration_ms || 0 }));
       } else {
@@ -43,7 +43,7 @@ export function useDesktopIconRefresh(appsRef, pushToast) {
         const app = queue.shift();
         try {
           const res = await api.post(`/api/apps/icon-v2/${encodeURIComponent(app.package)}/refresh`);
-          if (res?.ok) setIconVersions((prev) => ({ ...prev, [app.package]: Date.now() }));
+          if (res?.ok) iconRenewed(app.package);
           else failed += 1;
         } catch {
           failed += 1;
@@ -59,5 +59,5 @@ export function useDesktopIconRefresh(appsRef, pushToast) {
       : t('desktop.ikonlar_yenilendi', { ok: list.length }));
   };
 
-  return { iconSweep, iconVersions, handleForceReExtractIcon, handleRefreshAllIcons };
+  return { iconSweep, handleForceReExtractIcon, handleRefreshAllIcons };
 }

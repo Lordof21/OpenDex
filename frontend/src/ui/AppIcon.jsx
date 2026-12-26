@@ -7,6 +7,7 @@ import filesArt from '../assets/icons/files.png';
 import settingsArt from '../assets/icons/settings.png';
 import mirrorArt from '../assets/icons/mirror.png';
 import workspaceArt from '../assets/icons/workspace.png';
+import { useIconVersions } from './iconVersions.js';
 import { useUpdatesStore } from '../updates/updatesStore.js';
 import { hasUpdateBadge } from '../updates/updatesModel.js';
 
@@ -86,7 +87,7 @@ export default function AppIcon({
   size = 'taskbar',
   className = "",
   iconClassName = "",
-  version = 0,
+  version: epoch = 0,
 }) {
   // If an app object with vector icon and skin is provided (like Smooth apps):
   if (app && app.icon && app.skin) {
@@ -123,6 +124,8 @@ export default function AppIcon({
   // DeX-içi kırpma penceresinin paket anahtarı gerçek uygulamanın ikonunu gösterir.
   const targetPkg = realPackageOf(pkg || package_name || app?.package || app?.id);
   const targetName = displayName || app_name || app?.name || app?.display_name;
+  const renewed = useIconVersions((s) => s[targetPkg]);
+  const version = Math.max(renewed || 0, epoch || 0);
   const [error, setError] = useState(false);
   const placeholder = getAppIconPlaceholder(targetPkg, targetName);
 

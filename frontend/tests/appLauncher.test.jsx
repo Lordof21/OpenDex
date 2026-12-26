@@ -209,6 +209,15 @@ describe('klavye gezinmesi (combobox)', () => {
     expect(options()[0]).toHaveAttribute('aria-selected', 'true');
   });
 
+  it('oklarla gezerken çerçeve yalnız seçili uygulamadadır; yazınca arama kutusuna döner', () => {
+    render(<Harness />);
+    expect(input().className).toContain('focus-visible:ring-2');
+    key(input(), 'ArrowDown');
+    expect(input().className).not.toContain('focus-visible:ring-2');
+    fireEvent.change(input(), { target: { value: 'you' } });
+    expect(input().className).toContain('focus-visible:ring-2');
+  });
+
   it('↓ ↑ bitişik satıra gider (satır konumları görünür kutulardan)', () => {
     const spy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function rect() {
       const els = [...document.querySelectorAll('[data-launcher-option]')];

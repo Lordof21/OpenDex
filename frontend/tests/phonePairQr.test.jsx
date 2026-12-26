@@ -3,7 +3,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 const post = vi.fn();
-vi.mock('../src/lib/api.js', async (importOriginal) => ({ ...(await importOriginal()), api: { post: (...a) => post(...a) } }));
+const get = vi.fn();
+vi.mock('../src/lib/api.js', async (importOriginal) => ({ ...(await importOriginal()), api: { post: (...a) => post(...a), get: (...a) => get(...a) } }));
 const invokeShell = vi.fn().mockResolvedValue(true);
 vi.mock('../src/lib/tauriShell.js', async (importOriginal) => ({ ...(await importOriginal()), invokeShell: (...a) => invokeShell(...a) }));
 const toDataURL = vi.fn();
@@ -29,6 +30,7 @@ const open = async () => {
 
 beforeEach(() => {
   vi.useFakeTimers();
+  get.mockReset().mockRejectedValue(new Error('no answer'));
   post.mockReset().mockImplementation(async (url) => (url === QR ? { url: 'opendex://pair?d=x', seconds: 120 } : null));
   toDataURL.mockReset().mockImplementation(async (text) => `data:${text}`);
   useCompanionStore.setState(useCompanionStore.getInitialState(), true);
@@ -100,4 +102,13 @@ it('says why there is no code', async () => {
   post.mockRejectedValue(new ApiError(409, 'x', { code: 'no_network' }));
   await open();
   expect(document.body.textContent).toContain('ağa bağlı değil');
+});
+
+it('asks for the number also when the news of the phone never came', async () => {
+  get.mockResolvedValue({ pairing: { model: 'POCO X7' }, phones: [], state: null });
+  await open();
+  expect(screen.queryByRole('textbox')).toBeNull();
+  await pass(2_000);
+  expect(screen.getByRole('textbox')).toBeTruthy();
+  expect(asked()).toBe(1);
 });

@@ -17,6 +17,7 @@ import { useDeviceHubStore } from '../devices/deviceHubStore.js';
 import { useCompanionStore } from '../devices/companionStore.js';
 import { useDevices } from '../devices/useDevices.js';
 import { WAY_APP, wayOf } from '../devices/deviceModel.js';
+import AddedPhone from '../devices/AddedPhone.jsx';
 import PhonePairQr from '../devices/PhonePairQr.jsx';
 import { useWifiSafetyStore } from '../devices/wifiSafety/wifiSafetyStore.js';
 import { isPlainTcpPort } from '../devices/wifiSafety/wifiSafetyModel.js';
@@ -486,19 +487,22 @@ export function AppMethod() {
   const { all } = useDevices();
   const busy = useDeviceHubStore((s) => s.busy);
   const [again, setAgain] = useState(false);
+  const [added, setAdded] = useState(null);      // the phone that was added just now, and is on its way here
   // One that was added by QR code and never seen over adb is not known to be any phone here; it only matters while it is alone.
   const named = (phones ?? []).filter((phone) => phone.android_id);
-  const paired = named.length ? named : (phones ?? []).slice(0, 1);
+  const newcomers = (phones ?? []).filter((phone) => !phone.android_id && phone.connected);
+  const paired = newcomers.length + named.length ? [...newcomers, ...named] : (phones ?? []).slice(0, 1);
   const isOn = all.some((g) => g.active && g.androidId && wayOf(g.activeLink) === WAY_APP && named.some((phone) => phone.android_id === g.androidId));
+  if (added) return <div className={CARD}><AddedPhone key={added.phone} phone={added} onOther={() => { setAdded(null); setAgain(true); }} /></div>;
   return (
     <>
     {paired.length > 0 && <ul className="flex flex-col gap-1.5">
       {paired.map((phone) => {
         const group = all.find((g) => phone.android_id && g.androidId === phone.android_id)
-          || { key: `id:${phone.android_id}`, androidId: phone.android_id, active: false, links: [] };
+          || { key: `id:${phone.android_id || phone.phone}`, androidId: phone.android_id, active: false, links: [] };
         const on = group.active && wayOf(group.activeLink) === WAY_APP;
         const live = group.links.some((link) => link.state === 'device');
-        const can = Boolean(phone.android_id) && !on && (live || phone.connected);
+        const can = !on && (phone.connected || (Boolean(phone.android_id) && live));
         const working = busy?.key === group.key && busy.action === 'switch-app';
         return (
           <li key={phone.phone} className={cn(CARD, 'flex items-center gap-3 p-3')}>
@@ -510,7 +514,7 @@ export function AppMethod() {
               <p className={HELP}>{on ? t('pair.app_on') : can ? t('pair.app_ready') : phone.android_id ? t('devices.app_open_it') : t('pair.app_step_cable')}</p>
             </div>
             {can && (
-              <button type="button" disabled={Boolean(busy)} onClick={() => useDeviceHubStore.getState().connectByApp(group)} className={INK}>
+              <button type="button" disabled={Boolean(busy)} onClick={() => (phone.android_id ? useDeviceHubStore.getState().connectByApp(group) : setAdded({ phone: phone.phone, model: phone.model, known: false }))} className={INK}>
                 {working ? <Spinner /> : null}{working ? t('common.baglaniyor') : t('common.baglan')}
               </button>
             )}
@@ -527,7 +531,7 @@ export function AppMethod() {
         </div>
         <button type="button" onClick={() => setAgain(true)} className={SOFT}>{t('pair.again')}</button>
       </div>
-    ) : <div className={cn(CARD, 'p-3')}><PhonePairQr inline /></div>}
+    ) : <div className={cn(CARD, 'p-3')}><PhonePairQr inline onAdded={setAdded} /></div>}
     </>
   );
 }

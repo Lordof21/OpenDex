@@ -69,6 +69,7 @@ export const AppLauncher = forwardRef(function AppLauncher({
 
   const [view, setView] = useState('all');
   const [activeKey, setActiveKey] = useState(null);
+  const [isRoving, setRoving] = useState(false);          // the keys walk through the apps: the frame is theirs, not the search box's
   const [menu, setMenu] = useState(null);                  // { app, anchor }
   const [refreshing, setRefreshing] = useState(false);
   const [flash, setFlash] = useState(null);                // { key, n } — harf dizininden atlanan uygulamanın vurgusu
@@ -125,6 +126,7 @@ export const AppLauncher = forwardRef(function AppLauncher({
   // Arama sonucu değişince en iyi sonuç seçili gelir; arama yoksa seçim yok (Enter rastgele bir şeyi açmasın).
   useEffect(() => {
     rovingRef.current = false;
+    setRoving(false);
     setActiveKey(searching && results[0] ? optionKey('res', results[0]) : null);
   }, [query, view]); // eslint-disable-line react-hooks/exhaustive-deps -- sonuçlar sorgudan türer
 
@@ -217,11 +219,14 @@ export const AppLauncher = forwardRef(function AppLauncher({
     let key = activeKey;
     for (let i = 0; i < rows; i += 1) key = els[stepFrom(els, rects, key, dir)].dataset.key;
     setActiveKey(key);
+    setRoving(true);
   };
 
   const jumpTo = (last) => {
     const els = optionEls();
-    if (els.length) setActiveKey(els[last ? els.length - 1 : 0].dataset.key);
+    if (!els.length) return;
+    setActiveKey(els[last ? els.length - 1 : 0].dataset.key);
+    setRoving(true);
   };
 
   const activeApp = () => appForKey(activeKey) || (searching ? results[0] : null);
@@ -397,10 +402,14 @@ export const AppLauncher = forwardRef(function AppLauncher({
                 aria-activedescendant={activeKey ? optionDomId(activeKey) : undefined}
                 value={query}
                 onChange={(event) => onQuery?.(event.target.value)}
+                onPointerDown={() => setRoving(false)}
                 placeholder={t('taskbar.uygulamalarda_ara')}
                 autoComplete="off"
                 spellCheck={false}
-                className="h-10 w-full rounded-full bg-muted pl-10 pr-16 text-[12.5px] text-foreground outline-none transition-shadow duration-150 placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                className={cn(
+                  'h-10 w-full rounded-full bg-muted pl-10 pr-16 text-[12.5px] text-foreground outline-none transition-shadow duration-150 placeholder:text-muted-foreground',
+                  !isRoving && 'focus-visible:ring-2 focus-visible:ring-ring',
+                )}
               />
               {query ? (
                 <button

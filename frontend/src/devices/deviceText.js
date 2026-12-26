@@ -1,6 +1,6 @@
 // Cihaz yöneticisinin metinleri: durum satırı, eylem etiketleri, kapalı eylemin nedeni. Tek yerde ki panel, pencere ve bağlam
 // menüsü aynı cümleyi kursun.
-import { LINK_WIFI, WAY_APP, WAY_PAIRED, WAY_PLAIN, knownAddress } from './deviceModel.js';
+import { LINK_WIFI, WAY_APP, WAY_PAIRED, WAY_PLAIN, savedWay } from './deviceModel.js';
 import { activeLocale, t } from '../i18n/index.js';
 
 export const linkLabel = (link) => (link === LINK_WIFI ? 'Wi-Fi' : 'USB');
@@ -52,7 +52,8 @@ export function statusLine(group, now = Date.now()) {
     return { text, tone: 'info' };
   }
   const seen = lastSeenText(group.known?.last_seen_at, now);
-  const where = group.known?.last_transport === 'usb' ? 'USB' : knownAddress(group.known) || 'Wi-Fi';
+  const way = savedWay(group);                          // its name stands on the chip beside the phone's
+  const where = way === null ? 'USB' : way === WAY_PLAIN ? t('devices.unencrypted') : t('devices.encrypted');
   return { text: seen ? t('devices.status_saved_seen', { where, when: seen }) : t('devices.status_saved', { where }), tone: 'muted' };
 }
 
@@ -82,6 +83,13 @@ export const WAY_TEXT = {
   [WAY_APP]: () => [t('devices.way_app'), t('devices.way_app_desc')],
   [WAY_PAIRED]: () => [t('devices.way_paired'), t('devices.way_paired_desc')],
   [WAY_PLAIN]: () => [t('devices.way_plain'), t('devices.way_plain_desc')],
+};
+
+/** The way back to a saved phone, on its chip: [name, what it means]. */
+export const SAVED_WAY_TEXT = {
+  [WAY_APP]: () => [t('common.uygulama'), t('devices.way_app_desc')],
+  [WAY_PAIRED]: () => ['Wi-Fi', t('devices.way_paired')],
+  [WAY_PLAIN]: () => ['5555', t('devices.way_plain_desc')],
 };
 
 /** Süren eylemin fiili ("Bağlanıyor…"). */

@@ -169,7 +169,22 @@ export function connectRoute(group) {
   if (!group) return null;
   if (usable(group.usbLink)) return { kind: 'bind', serial: group.usbLink.serial, transport: LINK_USB };
   if (usable(group.wifiLink)) return { kind: 'bind', serial: group.wifiLink.serial, transport: LINK_WIFI };
-  if (!group.live && group.known && group.known.last_transport === 'wireless') return { kind: 'known', androidId: group.known.android_id };
+  if (group.live || !group.known) return null;
+  if (group.known.app_paired) return { kind: 'app', androidId: group.known.android_id };
+  return addressRoute(group);
+}
+
+/** Back to a saved phone at its last address: Android's own pairing, or the password-less port. Null: it was only ever on a cable. */
+export function addressRoute(group) {
+  if (group?.live || group?.known?.last_transport !== 'wireless') return null;
+  return { kind: 'known', androidId: group.known.android_id };
+}
+
+/** The way "reconnect" takes to a saved phone; null for a cable, which has to be plugged in. */
+export function savedWay(group) {
+  const route = connectRoute(group);
+  if (route?.kind === 'app') return WAY_APP;
+  if (route?.kind === 'known') return group.known.wireless_debugging_paired ? WAY_PAIRED : WAY_PLAIN;
   return null;
 }
 
@@ -184,7 +199,7 @@ export function primaryAction(group) {
   if (group.status === 'offline') return { hint: 'offline' };
   const route = connectRoute(group);
   if (route?.kind === 'bind') return { action: 'connect' };
-  if (route?.kind === 'known') return { action: 'reconnect' };
+  if (route) return { action: 'reconnect' };
   return { hint: 'plug-usb' };
 }
 
@@ -230,6 +245,10 @@ export function deviceMenu(group, { busy = false } = {}) {
   } else {
     const primary = primaryAction(group);
     if (primary?.action) items.push({ id: primary.action, disabled: busy });
+    // Beside the app's line, the address stays as the second way (the app was removed from the phone, or cannot reach this PC).
+    if (savedWay(group) === WAY_APP && group.known.last_known_ip && group.known.last_known_port) {
+      items.push({ id: group.known.wireless_debugging_paired ? 'connect-paired' : 'connect-plain', disabled: busy });
+    }
   }
   sep();
   if (group.known) items.push({ id: 'rename' });

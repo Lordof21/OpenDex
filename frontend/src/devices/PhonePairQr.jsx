@@ -12,6 +12,7 @@ import { useCompanionStore } from './companionStore.js';
 import { useDeviceHubStore } from './deviceHubStore.js';
 
 const RENEW_BEFORE_S = 10;
+const ASK_MS = 2_000;                // the news that a phone has read it can be missed, and then nobody could type the number
 const PATIENCE_MS = 5 * 60_000;     // nobody has read it for this long: nobody is there
 
 const answer = (accept, number) => api.post('/api/companion/qr/answer', accept ? { accept, number } : { accept });
@@ -41,13 +42,13 @@ function NumberForm({ pairing, busy, tries, onAccept, onRefuse }) {
   );
 }
 
-/** `inline`: a part of the connect window, beside its own words: the picture on the left, no title and nothing to close. */
-export default function PhonePairQr({ onClose, inline = false }) {
+/** `inline`: a part of the connect window, beside its own words: the picture on the left, no title and nothing to close. That window goes on
+ * with the phone (`onAdded`). */
+export default function PhonePairQr({ onClose, onAdded, inline = false }) {
   const pairing = useCompanionStore((s) => s.status?.pairing ?? null);
   const [code, setCode] = useState(null);           // { picture, seconds }
   const [over, setOver] = useState(null);           // why there is no code any more
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState(null);         // what has come of it, in words
   const [tries, setTries] = useState(null);         // how many are left after a wrong number
   const started = useRef(0);
   const read = useRef(false);                       // a phone has used the present code up
@@ -96,10 +97,17 @@ export default function PhonePairQr({ onClose, inline = false }) {
 
   useEffect(() => { if (pairing) read.current = true; }, [pairing]);
 
+  const isShown = Boolean(code) && !pairing;
+  useEffect(() => {
+    if (!isShown) return undefined;
+    const timer = setInterval(() => useCompanionStore.getState().load(), ASK_MS);
+    return () => clearInterval(timer);
+  }, [isShown]);
+
   useEffect(() => { if (!pairing) setTries(null); }, [pairing]);
 
   const say = async (accept, number) => {
-    const words = t(pairing?.known ? 'pair.again_done' : 'pair.app_added');
+    const phone = pairing;
     setBusy(true);
     try {
       const left = (await answer(accept, number))?.tries ?? null;
@@ -108,7 +116,7 @@ export default function PhonePairQr({ onClose, inline = false }) {
         if (left > 0) return;
         setCode(null);
         setOver('pair_closed');
-      } else if (accept && inline) setDone(words);
+      } else if (accept && inline) onAdded(phone);
       else if (accept) onClose();
     } catch (err) {
       setCode(null);
@@ -123,10 +131,10 @@ export default function PhonePairQr({ onClose, inline = false }) {
     return (
       <section aria-label={t('companion.qr_title')} className="flex min-h-[176px] items-center gap-4">
         <span className="grid size-[176px] shrink-0 place-items-center overflow-hidden rounded-[20px] bg-white ring-1 ring-border/70">
-          {code && <img src={code.picture} alt={t('companion.qr_alt')} className={cn('block size-[164px] transition-opacity', (waiting || over || done) && 'opacity-15')} />}
+          {code && <img src={code.picture} alt={t('companion.qr_alt')} className={cn('block size-[164px] transition-opacity', (waiting || over) && 'opacity-15')} />}
         </span>
         <div role="status" className="flex min-w-0 flex-1 flex-col items-start gap-2 text-[12.5px] leading-[18px] text-foreground">
-          {done ? <p className="font-semibold">{done}</p> : waiting ? (
+          {waiting ? (
             <NumberForm pairing={pairing} busy={busy} tries={tries} onAccept={(number) => say(true, number)} onRefuse={() => say(false)} />
           ) : over ? <p className="font-semibold">{why(over)}</p> : (
             <>
@@ -134,7 +142,7 @@ export default function PhonePairQr({ onClose, inline = false }) {
               <p className="text-[11.5px] leading-[16px] text-muted-foreground">{t('pair.app_scan_help')}</p>
             </>
           )}
-          {(done || over) && <Button size="sm" variant="outline" onClick={() => { setDone(null); begin(); }}>{t('companion.qr_again')}</Button>}
+          {over && <Button size="sm" variant="outline" onClick={begin}>{t('companion.qr_again')}</Button>}
         </div>
       </section>
     );

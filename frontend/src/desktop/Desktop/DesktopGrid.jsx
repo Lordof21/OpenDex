@@ -21,7 +21,7 @@ function GridBox({ boxRef, ...props }) {
 /** The slot grid with its icons (or the loading skeleton while the layout is being read). */
 export default function DesktopGrid({
   loading, deviceLabel, spin, gridRef, layout, resolve, iconDrag, openMenu, handleItemClick, handleItemDoubleClick, selected, scale,
-  iconVersions, iconEpoch, editingId, setEditingId, editingName, setEditingName, handleSaveRename,
+  iconEpoch, editingId, setEditingId, editingName, setEditingName, handleSaveRename,
 }) {
   const dragging = iconDrag.draggingCell;
   const target = iconDrag.overCell;
@@ -80,7 +80,7 @@ export default function DesktopGrid({
                             pkg={entry.app.package}
                             displayName={entry.app.display_name}
                             size={44}
-                            version={iconVersions[entry.app.package] || iconEpoch}
+                            version={iconEpoch}
                           />
                           <OpeningRing pkg={entry.app.package} />
                         </div>

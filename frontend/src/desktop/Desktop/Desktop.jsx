@@ -45,7 +45,7 @@ export default function Desktop() {
     editingId, setEditingId, editingName, setEditingName, activeFolder, setActiveFolder, showAddAppPicker, setShowAddAppPicker,
     folderAppSearch, setFolderAppSearch, startRename, handleSaveRename, renameFolder, addAppToFolder, removeAppFromFolder,
   } = useDesktopFolders({ resolve, setCustom, pushToast });
-  const { iconSweep, iconVersions, handleForceReExtractIcon, handleRefreshAllIcons } = useDesktopIconRefresh(appsRef, pushToast);
+  const { iconSweep, handleForceReExtractIcon, handleRefreshAllIcons } = useDesktopIconRefresh(appsRef, pushToast);
   const rootRef = useRef(null);
   const { menu, setMenu, submenu, menuRef, submenuRef, closeMenu, openMenu, toggleSubmenu } = useDesktopMenu(rootRef);
 
@@ -293,7 +293,7 @@ export default function Desktop() {
 
       <DesktopGrid
         {...{ loading, deviceLabel, spin, gridRef, layout, resolve, iconDrag, openMenu, handleItemClick, handleItemDoubleClick, selected, scale,
-          iconVersions, iconEpoch, editingId, setEditingId, editingName, setEditingName, handleSaveRename }}
+          iconEpoch, editingId, setEditingId, editingName, setEditingName, handleSaveRename }}
       />
 
       <DesktopContextMenu

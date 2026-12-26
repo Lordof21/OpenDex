@@ -5,8 +5,8 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { AlertCircle, Check, Info, Loader2, LockKeyhole, LockKeyholeOpen, Pencil, Smartphone, Tablet, Usb, Wifi } from 'lucide-react';
 import { cn } from '../lib/utils.js';
 import { pushEscapeHandler } from '../lib/escapeStack.js';
-import { LINK_USB, LINK_WIFI, WAY_PLAIN } from './deviceModel.js';
-import { REASON_TEXT, TONE_DOT, WAY_TEXT, linkLabel, statusLine } from './deviceText.js';
+import { LINK_USB, LINK_WIFI, WAY_PLAIN, savedWay } from './deviceModel.js';
+import { REASON_TEXT, SAVED_WAY_TEXT, TONE_DOT, WAY_TEXT, linkLabel, statusLine } from './deviceText.js';
 import { DEFAULT_TCP_PORT } from './deviceHubStore.js';
 import { t } from '../i18n/index.js';
 import { isImeKey } from '../lib/ime.js';
@@ -62,6 +62,20 @@ export function LinkChip({ link, className }) {
     >
       <Icon className="size-2.5" strokeWidth={2.2} />
       {linkLabel(link.transport)}
+    </span>
+  );
+}
+
+/** The way "reconnect" takes to a saved phone: a closed lock is an encrypted one. */
+export function SavedWayChip({ group }) {
+  const way = savedWay(group);
+  if (!way) return null;
+  const [name, meaning] = SAVED_WAY_TEXT[way]();
+  const Icon = way === WAY_PLAIN ? LockKeyholeOpen : LockKeyhole;
+  return (
+    <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-foreground/[0.06] px-1.5 py-px text-[11px] font-semibold text-foreground/75" title={meaning}>
+      <Icon className="size-2.5" strokeWidth={2.2} />
+      {name}
     </span>
   );
 }

@@ -13,7 +13,7 @@ import Button from '../ui/Button.jsx';
 import { useDeviceHubStore } from './deviceHubStore.js';
 import { primaryAction } from './deviceModel.js';
 import { BUSY_TEXT, HINT_TEXT, PRIMARY_LABEL, TONE_TEXT, statusLine } from './deviceText.js';
-import { COLLAPSE, DeviceGlyph, EASE, InlineNote, LinkChip } from './DeviceParts.jsx';
+import { COLLAPSE, DeviceGlyph, EASE, InlineNote, LinkChip, SavedWayChip } from './DeviceParts.jsx';
 import { useDeviceInteractions } from './DeviceInteractions.jsx';
 import { t } from '../i18n/index.js';
 import { isImeKey } from '../lib/ime.js';
@@ -203,6 +203,7 @@ export const DeviceRow = forwardRef(function DeviceRow({ group, className }, ref
           <span className="flex min-w-0 items-center gap-1.5">
             <DeviceName group={group} className="min-w-0 text-[12px] leading-4 text-foreground" />
             {!renaming && group.links.map((link) => <LinkChip key={link.serial} link={link} />)}
+            {!renaming && <SavedWayChip group={group} />}
           </span>
           <span className={cn('mt-0.5 block truncate text-[11px] leading-[14px]', TONE_TEXT[status.tone])}>
             {working ? BUSY_TEXT[busy.action]?.() || status.text : status.text}

@@ -15,8 +15,9 @@ import { api } from '../src/lib/api.js';
 import { useSystemStore } from '../src/state/systemStore.js';
 import { useCompanionStore } from '../src/devices/companionStore.js';
 import { resetDeviceHubStore, useDeviceHubStore } from '../src/devices/deviceHubStore.js';
-import { groupDevices, linkOf, wayOf, wifiWays } from '../src/devices/deviceModel.js';
-import { WayList } from '../src/devices/DeviceParts.jsx';
+import { deviceMenu, groupDevices, linkOf, savedWay, wayOf, wifiWays } from '../src/devices/deviceModel.js';
+import { SavedWayChip, WayList } from '../src/devices/DeviceParts.jsx';
+import { statusLine } from '../src/devices/deviceText.js';
 import { useWifiSafetyStore } from '../src/devices/wifiSafety/wifiSafetyStore.js';
 import { AppMethod } from '../src/wireless/QrPairing.jsx';
 
@@ -90,6 +91,38 @@ describe('switching', () => {
   });
 });
 
+describe('a saved phone', () => {
+  const record = (more) => ({ android_id: 'A1', model: 'Phone', last_transport: 'wireless', last_known_ip: '192.168.1.5', last_known_port: 5555, ...more });
+  const saved = (more) => groupDevices({ known: [record(more)] }).saved[0];
+
+  it.each([[{ app_paired: true }, 'app'], [{ app_paired: true, last_transport: 'usb' }, 'app'], [{}, 'plain'],
+    [{ wireless_debugging_paired: true }, 'paired'], [{ last_transport: 'usb' }, null]])('%j goes back by %s', (more, way) => {
+    expect(savedWay(saved(more))).toBe(way);
+  });
+
+  it('takes the encrypted line of its app and does not ask about 5555', async () => {
+    await hub().connect(saved({ app_paired: true }));
+    expect(api.post.mock.calls).toEqual([['/api/device/app-line', { android_id: 'A1' }]]);
+    expect(useWifiSafetyStore.getState().decide).not.toHaveBeenCalled();
+  });
+
+  it('has 5555 in the menu, with its question', async () => {
+    const group = saved({ app_paired: true });
+    expect(deviceMenu(group).map((item) => item.id)).toContain('connect-plain');
+    expect(deviceMenu(saved()).map((item) => item.id)).not.toContain('connect-plain');
+    await hub().connect(group, { byAddress: true });
+    expect(useWifiSafetyStore.getState().decide).toHaveBeenCalled();
+    expect(api.post).toHaveBeenCalledWith('/api/devices/known/A1/connect');
+  });
+
+  it('says which way it is', () => {
+    render(<SavedWayChip group={saved({ app_paired: true })} />);
+    expect(screen.getByText('Uygulama').title).toBe('Uçtan uca şifreli');
+    expect(statusLine(saved({ app_paired: true })).text).toContain('Şifreli');
+    expect(statusLine(saved()).text).toContain('Şifresiz');
+  });
+});
+
 describe('what is on the screen', () => {
   it('the list names the way in use and changes it with one press', () => {
     const onPick = vi.fn();
@@ -117,11 +150,13 @@ describe('what is on the screen', () => {
 
   it('the four digits are typed in place', async () => {
     api.post.mockImplementation((path) => Promise.resolve(path === '/api/companion/qr' ? { url: 'opendex://pair?d=x', seconds: 120 } : { tries: null }));
-    useCompanionStore.setState({ status: { supported: true, phones: [], pairing: { model: 'Phone' } } });
+    useCompanionStore.setState({ status: { supported: true, phones: [], pairing: { phone: '2'.repeat(16), model: 'Phone' } } });
     render(<AppMethod />);
     fireEvent.change(screen.getByLabelText('Telefondaki sayı'), { target: { value: '0427' } });
     fireEvent.click(screen.getByRole('button', { name: 'Onayla' }));
     expect(await screen.findByText('Telefon eklendi')).toBeTruthy();
+    expect(await screen.findByText('Bağlı')).toBeTruthy();
+    expect(api.post).toHaveBeenCalledWith('/api/companion/connect', { phone: '2'.repeat(16) });
     expect(api.post).toHaveBeenCalledWith('/api/companion/qr/answer', { accept: true, number: '0427' });
   });
 
@@ -138,6 +173,21 @@ describe('what is on the screen', () => {
     fireEvent.change(screen.getByLabelText('Telefondaki sayı'), { target: { value: '0427' } });
     fireEvent.click(screen.getByRole('button', { name: 'Onayla' }));
     expect(await screen.findByText('Yeniden bağlandı')).toBeTruthy();
+  });
+
+  it.each([
+    ['needs_cable', 'Kabloyu bir kez tak'], ['allow_on_phone', 'Telefonda izin verilmedi'], ['open_app', 'Telefonda OpenDeX uygulamasını aç.'],
+  ])('an added phone that cannot come yet says the one thing to do: %s', async (code, words) => {
+    api.post.mockImplementation((path) => (path === '/api/companion/connect' ? Promise.reject(Object.assign(new Error('x'), { code })) : Promise.resolve({ url: 'opendex://pair?d=x', seconds: 120 })));
+    const [phone] = status().phones;
+    useCompanionStore.setState({ status: { supported: true, phones: [{ ...phone, android_id: '', connected: true }] } });
+    render(<AppMethod />);
+    fireEvent.click(screen.getByRole('button', { name: 'Bağlan' }));
+    expect(await screen.findByText(words)).toBeTruthy();
+    expect(screen.queryByAltText('Eşleme için QR kodu')).toBeNull();
+    api.post.mockResolvedValue({});
+    fireEvent.click(screen.getByRole('button', { name: 'Yeniden dene' }));
+    expect(await screen.findByText('Bağlı')).toBeTruthy();
   });
 
   it('an old pairing without a phone does not stand beside the real one', () => {

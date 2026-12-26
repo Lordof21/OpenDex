@@ -7,8 +7,9 @@
 // pencerenin açık/kapalı durumu tutulur.
 import { create } from 'zustand';
 import { api } from '../lib/api.js';
+import { invokeShell } from '../lib/tauriShell.js';
 import { useSystemStore } from '../state/systemStore.js';
-import { LINK_USB, LINK_WIFI, WAY_APP, WAY_PAIRED, appLine, connectRoute, linkChoices, wifiWays } from './deviceModel.js';
+import { LINK_USB, LINK_WIFI, WAY_APP, WAY_PAIRED, addressRoute, appLine, connectRoute, linkChoices, wifiWays } from './deviceModel.js';
 import { useCompanionStore } from './companionStore.js';
 import { usePortExitStore } from './wifiSafety/portExitStore.js';
 import { resetWifiSafety, useWifiSafetyStore } from './wifiSafety/wifiSafetyStore.js';
@@ -41,8 +42,9 @@ const APP_LINE_TEXT = {
   needs_cable: () => t('devices.app_needs_cable'),
   no_network: () => t('companion.why_no_network'),
   remote_off: () => t('companion.why_remote_off'),
+  other_phone: () => t('pair.added_other_phone'),
 };
-const appLineText = (code) => (APP_LINE_TEXT[code] || (() => t('devices.app_failed')))();
+export const appLineText = (code) => (APP_LINE_TEXT[code] || (() => t('devices.app_failed')))();
 
 const noteTimers = new Map();
 let watchers = 0;
@@ -171,9 +173,17 @@ export const useDeviceHubStore = create((set, get) => {
       if (get().dialog.open) set({ dialog: { open: false, reason: null } });
     },
 
-    /** Bir cihaza bağlan: canlı hattı varsa onu seçer (USB öncelikli), yoksa kayıtlı kablosuz adresine bağlanır. */
-    async connect(group) {
-      const route = connectRoute(group);
+    /**
+     * Bir cihaza bağlan: canlı hattı varsa onu seçer (USB öncelikli), yoksa eşli uygulamanın şifreli hattı, o da yoksa kayıtlı
+     * kablosuz adres. `byAddress`: kullanıcı menüden uygulama yerine adresi seçti.
+     */
+    async connect(group, { byAddress = false } = {}) {
+      const route = (byAddress && addressRoute(group)) || connectRoute(group);
+      if (route?.kind === 'app') {
+        if (get().busy) return false;
+        await invokeShell('ensure_remote');   // the app's line ends in the control process
+        return get().connectByApp(group);
+      }
       if (!route) {
         note(group.key, 'info', group.known?.last_transport === 'usb' ? t('devices.note_plug_usb') : t('devices.note_no_route'));
         return false;
@@ -208,6 +218,19 @@ export const useDeviceHubStore = create((set, get) => {
       }, { success: t('devices.toast_on_app'), failure: t('devices.app_failed') });
       if (ok) get().fetchKnown();
       return ok;
+    },
+
+    /** A phone that was just added by QR code comes here by itself. Null once it is, otherwise the code of what is in the way: the page says it
+     * in place (AddedPhone.jsx), so there is no toast. */
+    async connectAdded(phone) {
+      await invokeShell('ensure_remote');
+      try {
+        await api.post('/api/companion/connect', { phone });
+      } catch (err) {
+        return err?.code ?? 'failed';
+      }
+      get().fetchKnown();
+      return null;
     },
 
     /** One of the rows under Wi-Fi was pressed (deviceModel.wifiWays). */

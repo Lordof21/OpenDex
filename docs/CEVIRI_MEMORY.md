@@ -50,8 +50,10 @@ Geliştirirken buraya satır ekle; çeviri turundan sonra sil. (`npm run i18n:to
 
 | Anahtar(lar) | Nerede (dosya / ekran) | Not |
 |---|---|---|
-| `companion.autostart@other`, `start.autostart@other`, `start.watch_hint@other`, `start.watch_note@other` | `frontend`, Ayarlar › Başlangıç ve Telefon | Yalnız macOS ve Linux'ta görünür; 18 dilde İngilizce yer tutucu (2026-12-26) |
-| `reason.needs_input`, `reason.needs_input_mac`, `reason.needs_input_linux`, `reason.pc_locked_detail_other`, `reason.firewall_detail_other`, `pc.screen_only`, `pc.needs_screen` | `mobile/src/locales`, durum satırı ve PC sekmesi | macOS'un ayar adları o dilin kendi sistemindeki gibi yazılmalı (Privacy & Security, Accessibility, Screen Recording) (2026-12-26) |
+| `devices.encrypted`, `devices.unencrypted`, `devices.action_connect_plain` | `frontend`, Cihaz bağla › Kayıtlı Cihazlar | Satırdaki bağlantı türü ve ⋯ menüsü (2026-12-26) |
+| `pair.added_*` (9 anahtar) | `frontend`, Cihaz bağla › Kablosuz › Uygulama ile | QR ile eklenen telefonun kendiliğinden bağlanması (2026-12-26) |
+| `set.waits`, `set.waits_how` | `mobile/src/locales`, Ayarlar | Uygulama kapalıyken PC çağırınca bağlanma (2026-12-26) |
+| `opendex_line_waits` | `mobile/modules/opendex/…/res/values-*/strings.xml` | Bekleyicinin sessiz bildirimi (2026-12-26) |
 
 ## Metni değişenler (çeviri eskidi, otomatik bulunamaz)
 
@@ -59,6 +61,7 @@ Var olan anahtarın **Türkçe metni değiştiğinde** ekle; çeviri turunda o a
 
 | Anahtar | Eski → yeni (özet) | Tarih |
 |---|---|---|
+| `pair.app_scan_help` | “…kabloyu bir kez de takman gerekir” → “Gerisi kendiliğinden olur” | 2026-12-26 |
 
 ## Son çeviri turları
 
@@ -79,6 +82,7 @@ Var olan anahtarın **Türkçe metni değiştiğinde** ekle; çeviri turunda o a
 | 2026-12-25 | 131 anahtar × 18 dil masaüstünde (`companion.*`, `reply.*`, `errors.*`'ın yanıt kısmı, `shell.remote_*`), 262 anahtar × 18 dil telefonda (`--phone`), 25 yazı × 18 dil Android'in kendi gösterdikleri (`values-*/strings.xml`) | Opus 5.6 (elle, dil dil; yer tutucular ve sıra betikle denetlendi) |
 | 2026-12-25 | 261 anahtar × 18 dil masaüstünde, 51 anahtar × 18 dil telefonda (metni değişenler dahil), 6 Android yazısı × 18 dil: kurulum ve eşleşme, kapatma/başlatma, bildirim seçimi, şifreli hat, sayı yazarak eşleşme, pad hareketleri, büyütme; bekleyen kalmadı | Opus 5.6 (elle, dil dil; yer tutucular betikle doğrulandı) |
 | 2026-12-25 | 4 anahtar × 18 dil masaüstünde (footprint.three_fingers_*), 9 anahtar × 18 dil telefonda (gesture.unknown, lesson.*); bekleyen kalmadı | Opus 5.6 (elle, dil dil; yer tutucular betikle doğrulandı) |
+| 2026-12-26 | 4 anahtar × 18 dil masaüstünde (`*@other`: Mac/Linux'ta açılış), 7 anahtar × 18 dil telefonda (izin, kilit, güvenlik duvarı, PC ekranı); macOS ayar adları o dilin sistemindeki gibi, Kurmancî'de İngilizce (macOS'ta Kürtçe yok); bekleyen kalmadı | Opus 5.6 (elle, dil dil) |
 
 ## Notlar
 

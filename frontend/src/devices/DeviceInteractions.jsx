@@ -21,11 +21,13 @@ import { t } from '../i18n/index.js';
 
 const MENU_WIDTH = 240;
 // Odağı kendi alanına alan eylemler (yeniden adlandırma kutusu, onay şeridi): menü kapanınca odak tetikleyiciye dönmez.
-const FOCUS_TAKERS = new Set(['rename', 'forget', 'disconnect', 'connect', 'reconnect']);
+const FOCUS_TAKERS = new Set(['rename', 'forget', 'disconnect', 'connect', 'reconnect', 'connect-paired', 'connect-plain']);
 
 const ITEM = {
   connect: { icon: Link2, label: () => t('common.baglan') },
   reconnect: { icon: RotateCw, label: () => t('devices.action_reconnect') },
+  'connect-paired': { icon: Wifi, label: () => t('devices.way_paired') },
+  'connect-plain': { icon: Wifi, label: () => t('devices.action_connect_plain') },
   'switch-usb': { icon: Usb, label: () => t('devices.action_switch_usb') },
   'switch-wifi': { icon: Wifi, label: () => t('devices.action_switch_wifi') },
   disconnect: { icon: Unplug, label: () => t('taskbar.baglantiyi_kes') },
@@ -48,7 +50,7 @@ export function DeviceInteractionProvider({ groups, active, children }) {
   const windowCount = useWindowStore((s) => s.windows.length);
   const [menu, setMenu] = useState(null); // { key, anchor, returnFocus }
   const [renaming, setRenaming] = useState(null); // key
-  const [confirm, setConfirm] = useState(null); // { key, kind }
+  const [confirm, setConfirm] = useState(null); // { key, kind, byAddress? }
   const store = useDeviceHubStore;
 
   const byKey = useCallback((key) => groups.find((g) => g.key === key) || null, [groups]);
@@ -59,10 +61,14 @@ export function DeviceInteractionProvider({ groups, active, children }) {
     switch (id) {
       case 'connect':
       case 'reconnect':
+      case 'connect-paired':
+      case 'connect-plain': {
+        const byAddress = id.startsWith('connect-');
         // Başka bir telefona geçiş bu telefonun pencerelerini kapatır: varsa önce sorulur.
-        if (active && active.key !== group.key && windowCount > 0) setConfirm({ key: group.key, kind: 'switch-device' });
-        else hub.connect(group);
+        if (active && active.key !== group.key && windowCount > 0) setConfirm({ key: group.key, kind: 'switch-device', byAddress });
+        else hub.connect(group, { byAddress });
         break;
+      }
       case 'switch-usb':
       case 'switch-wifi':
         hub.switchLink(group, id === 'switch-usb' ? 'usb' : 'wifi');
@@ -99,7 +105,7 @@ export function DeviceInteractionProvider({ groups, active, children }) {
     setConfirm(null);
     if (!group) return;
     if (confirm.kind === 'disconnect') hub.disconnect(group);
-    else if (confirm.kind === 'switch-device') hub.connect(group);
+    else if (confirm.kind === 'switch-device') hub.connect(group, { byAddress: confirm.byAddress });
     else if (confirm.kind === 'forget') hub.forget(group);
   }, [confirm, byKey, store]);
 
