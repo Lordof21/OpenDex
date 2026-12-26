@@ -237,5 +237,10 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SIGNED: ${{ needs.sign.result == 'success' }}
         run: |
+          # A release that is out already was published by hand from the maintainer's build: its notes and files stay.
+          if [ "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer ${GITHUB_TOKEN}" "${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/releases/tags/${GITHUB_REF_NAME}")" = "200" ]; then
+            echo "::notice::${GITHUB_REF_NAME} is published already; nothing is replaced"
+            exit 0
+          fi
           if [ "$SIGNED" = "true" ]; then kind="signed by the SignPath Foundation"; else kind="UNSIGNED"; fi
           python scripts/release_github.py --draft --notes "Draft built by GitHub Actions from ${GITHUB_SHA} (${kind}). Write the release notes here, then publish."

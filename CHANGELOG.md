@@ -47,6 +47,12 @@ is in `git log` (mostly in Turkish).
 
 ### Fixed
 
+- Scrolling with two fingers on the touchpad throws an OpenDeX window's page as far as the fingers did. The phone measured the speed from when the movements arrived over the network, so the same gesture stopped at once or shot away.
+- At the touchpad's edge a drag that goes on by itself moves slower.
+- The phone app's texts and widths follow when the density of its window changes; texts stayed small or were cut off, also after coming back to the phone.
+- A window that comes back from the phone fills its frame. Another open desktop page could ask for an older size just after, until the window was resized by hand.
+- OpenDeX's button on the Windows taskbar is light on a dark taskbar and dark on a light one, also beside an installed OpenDeX. A button pinned from the Start menu keeps the shortcut's picture.
+- After a change of language the phone's apps are no longer listed twice in Windows search.
 - The phone's keyboard comes only when the click or tap went into the text box. It also came when a text box on the PC merely had the focus, after scrolling, and when a screen was opened after an earlier click.
 - When the pairing is removed on the phone, the session that ran through the app ends within seconds. It used to stay "lost", also with the cable plugged in, and the phone's notice went on waiting for a PC that was forgotten.
 - The notice on the phone speaks the language that was chosen for the app, and the clock can be read on the app's first screen.
@@ -60,6 +66,22 @@ is in `git log` (mostly in Turkish).
 - When OpenDeX ends without a farewell the phone no longer goes on saying that it is connected.
 - An icon that was fetched anew is new everywhere, not only on the desktop. In the launcher the arrow keys move one frame, not two.
 - Battery, volume and Wi-Fi no longer show made-up values before the phone has answered.
+- **Dark colours were swallowed on their way to the window.** WebView2 takes an HEVC stream's BT.709 (or BT.601) transfer label for gamma 2.2, and the canvas then draws dark tones too dark (13 became 5, 30 became 24). The phone encodes its sRGB screen without converting it, so the label is changed to sRGB before the picture is decoded; nothing is re-encoded. H.264 and AV1 were right before and are labelled alike.
+- **Sharpening left dark scenes with bands.** The SVG filters worked in 8-bit linear light, which keeps only a few dark steps (0, 13, 22, 28, 34 ...). They work in sRGB.
+- **Every engine gets a codec that it can decode.** `isConfigSupported` says yes to codecs whose decoder is missing; one small picture per codec is decoded at the start, the backend asks the phone only for what worked, and a codec that fails later is dropped for the next one. Engines that take H.264 / H.265 only as avc / hvc1 get the stream repacked.
+- *Fit*, *Stretch* and *Crop* mean the same in the Hub, the settings and the window. The 1.25x and 1.5x zooms, which only cropped, became *Crop*.
+- **An app from the Workspace landed on the phone in a corner, over black.** HyperOS' 0.70 window scale stayed on the task's surface. The task lands behind and is opened by a system transition.
+- Media that can be brought back is reloaded after a change of density (YouTube at the same second); its layout stayed broken. Playing music is left alone.
+- The Workspace waits for the phone's resize animation before it trusts a scale, and shows the last good frame meanwhile. Windows grew for a moment, and a wrong scale could stay.
+- A window that is being moved into the Workspace is no longer taken for "closed on the phone".
+- An app that was opened from a link inside a window fills that window. HyperOS opened it as a phone-sized box with its lower half off the screen.
+- **A locked app stays in its window.** While its lock was waiting, the window was closed as "closed on the phone". *Ask again* asks again, the lock page can be opened on the phone, and *Your phone is locked* appears only over apps behind the app lock.
+- Mouse look travels to the window's edge before the finger is put down anew; at the edge of a small circle movement was lost (simulated: 99 % arrives, before 34 %).
+- HyperOS' three-finger shortcuts rest while the phone app's touchpad is in front, and the phone itself puts the user's values back, also when the connection drops.
+- The QR listener no longer ends without a word after 120 seconds, and connecting no longer cancels the listener that started it. A phone that waits for the USB permission is no longer shown as "no phone".
+- Only one place starts the adb server; two could fight over the USB port.
+- A button clicked with the mouse no longer shows its focus ring and tooltip at the next key.
+- The encrypted line costs about 4 ms a round trip, not 10: iroh's threads stay attached to Java.
 
 ## [0.9.5] - 2026-12
 
