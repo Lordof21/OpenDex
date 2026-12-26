@@ -10,7 +10,6 @@ import com.opendex.tools.Log;
 
 import org.json.JSONObject;
 import java.io.File;
-import java.lang.reflect.Method;
 import java.util.*;
 import java.util.concurrent.*;
 
@@ -36,7 +35,7 @@ public final class DisplayControl {
     public static final File SCREEN_BLANKED_MARKER = new File("/data/local/tmp/opendex-screen-blanked");
 
     // Screen fail-safe state — guarded by SCREEN_LOCK. True ONLY while the panel is blanked by one of OUR raw paths
-    // (IDisplayManager.requestDisplayPower / SurfaceControl power mode): PowerManager still believes the device is
+    // (PanelPower / IDisplayManager.requestDisplayPower): PowerManager still believes the device is
     // awake, so nothing in Android would ever light it again, and the phone looks dead. A real sleep through
     // KEYCODE_SLEEP is NOT tracked — PowerManager owns it and the power button undoes it.
     public static final Object SCREEN_LOCK = new Object();
@@ -128,10 +127,7 @@ public final class DisplayControl {
         restoreScreenIfOurs("left blanked by a previous daemon");
     }
 
-    /** 3-tier fallback: direct Binder call, then SurfaceControl (an explicit
-     * power-mode SET — unlike a raw keyevent toggle, which can leave the
-     * display in the wrong state if it was already off), then keyevent as
-     * the last resort. */
+    /** The panel alone first, then the whole display, then the phone's own sleep (which locks it): see applyDisplayPower. */
     public static boolean setDisplayPower(int displayId, boolean on) {
         synchronized (SCREEN_LOCK) {
             cancelScreenRestoreLocked();
@@ -142,35 +138,37 @@ public final class DisplayControl {
         }
     }
 
-    /** Returns the path that applied the state: "display_manager", "surface_control" or "keyevent". */
+    /**
+     * Returns the path that applied the state: "panel", "display_manager" or "keyevent".
+     * requestDisplayPower (Android 15+) turns the display itself off: a mirror of the phone's screen freezes on its last picture
+     * (scrcpy #5530, NectarLink #683). So it only comes after the panel, and its answer counts, not just that it did not throw.
+     */
     public static String applyDisplayPower(int displayId, boolean on) {
-        Object dm = Binders.service("display", "android.hardware.display.IDisplayManager$Stub");
-        if (dm != null) {
-            boolean success = invokeVoid(dm, "requestDisplayPower", new Class[]{int.class, int.class}, displayId, on ? 2 : 1);
-            if (success) {
-                if (on) execCommand("input keyevent 224");
-                return "display_manager";
-            }
+        boolean panel = displayId == 0 && PanelPower.set(on);
+        if (panel && !on) {
+            displayOffByUs = false;
+            return "panel";
         }
-
-        try {
-            Class<?> scClass = Class.forName("android.view.SurfaceControl");
-            Method getIds = scClass.getMethod("getPhysicalDisplayIds");
-            long[] ids = (long[]) getIds.invoke(null);
-            if (ids != null && ids.length > 0) {
-                Method getToken = scClass.getMethod("getPhysicalDisplayToken", long.class);
-                IBinder token = (IBinder) getToken.invoke(null, ids[0]);
-                Method setPower = scClass.getMethod("setDisplayPowerMode", IBinder.class, int.class);
-                setPower.invoke(null, token, on ? 2 : 0);
-                if (on) execCommand("input keyevent 224");
-                return "surface_control";
-            }
-        } catch (Throwable ignored) {}
-
+        // Lit again by the way it was darkened; after a restart nobody knows which one that was, so by both.
+        if (!panel || displayOffByUs) {
+            boolean display = requestDisplayPower(displayId, on);
+            if (display) displayOffByUs = !on;
+            if (display && !on) return "display_manager";
+            panel |= display;
+        }
         // KEYCODE_POWER (26) is a TOGGLE: with the panel already dark it would turn it ON. WAKEUP (224) and
         // SLEEP (223) are absolute, so a repeated command can never flip the state.
         execCommand(on ? "input keyevent 224" : "input keyevent 223");
-        return "keyevent";
+        return panel ? "panel" : "keyevent";
+    }
+
+    private static boolean displayOffByUs = true;       // unknown at the start: the first "on" also lights the display
+
+    private static boolean requestDisplayPower(int displayId, boolean on) {
+        Object dm = Binders.service("display", "android.hardware.display.IDisplayManager$Stub");
+        Object done = invokeReturn(dm, "requestDisplayPower", new Class[]{int.class, int.class}, displayId, on ? 2 : 1);
+        if (done == null) done = invokeReturn(dm, "requestDisplayPower", new Class[]{int.class, boolean.class}, displayId, on);     // Android 15
+        return Boolean.TRUE.equals(done);
     }
 
     public static boolean setDisplayDensity(int displayId, int density) {

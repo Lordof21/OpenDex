@@ -43,7 +43,8 @@ def capture(tmp_path_factory):
 
     def run(*settings, harness="AudioCaptureHarness"):
         classpath = os.pathsep.join(map(str, (fakes, ours, FRAMEWORK)))      # the fakes first: they hide the native classes
-        out = subprocess.run(["java", "-cp", classpath, f"com.opendex.tools.{harness}", *settings],
+        phone = [s for s in settings if s.startswith("-D")]
+        out = subprocess.run(["java", *phone, "-cp", classpath, f"com.opendex.tools.{harness}", *(s for s in settings if s not in phone)],
                              capture_output=True, text=True, timeout=60)
         line = next((ln for ln in out.stdout.splitlines() if ln.startswith("RESULT ")), None)
         assert line is not None, out.stdout + out.stderr
