@@ -18,7 +18,8 @@ import java.util.List;
  *
  * Start playback in the app(s) first. Several packages at once show whether N policies coexist in one process. Raw PCM
  * (s16le, stereo, 48 kHz) lands in /data/local/tmp/opendex-audio-probe-<pkg>.pcm; ONE JSON line is printed:
- *   {"ok", "sdk", "results": [{"package", "uid", "registered", "bytes", "peak", "unregister", "error"}]}
+ *   {"ok", "sdk", "results": [{"package", "uid", "registered", "way", "bytes", "peak", "unregister", "error"}]}
+ *   way = which of {@link MixRecorder}'s ways opened the record; error lists what each way was refused with.
  *   registered = the policy was accepted under the shell identity, unregister = how it was released (method name, or
  *   "failed: …"), audible capture = peak > 0.
  * After the probe exits, the app must be audible on the phone again (the policy was really released).
@@ -111,7 +112,8 @@ public final class AudioProbe {
         public void onEnd(int id) {}
 
         synchronized JSONObject json() {
-            return Json.obj("package", pkg, "uid", uid, "registered", capture != null, "bytes", bytes,
+            return Json.obj("package", pkg, "uid", uid, "registered", capture != null,
+                    "way", capture != null ? capture.openedBy : null, "bytes", bytes,
                     "peak", peak, "unregister", capture != null ? capture.unregisterPath : null, "error", error);
         }
     }

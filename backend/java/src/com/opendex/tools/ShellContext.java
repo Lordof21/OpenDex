@@ -36,6 +36,7 @@ public final class ShellContext extends ContextWrapper {
             Context base = SystemContext.get();
             if (base == null) return null;
             instance = new ShellContext(base);
+            SystemContext.adoptApplication(instance);
         }
         return instance;
     }

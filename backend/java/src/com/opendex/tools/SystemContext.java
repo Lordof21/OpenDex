@@ -58,6 +58,30 @@ public final class SystemContext {
         return context;
     }
 
+    /**
+     * Makes {@code shell} this process's Application. An app_process has none, and framework code that takes no context asks
+     * ActivityThread.currentApplication() who is calling (AudioRecord behind AudioPolicy.createAudioRecordSink does). With none it
+     * takes the FIRST package of uid 2000, which need not be the shell, and Android 16 refuses the record: "AudioRecord not
+     * initialized". Set once, best effort: on an Android where this fails everything is as it was before.
+     */
+    static void adoptApplication(Context shell) {
+        try {
+            Class<?> atClass = Class.forName("android.app.ActivityThread");
+            Object thread = atClass.getMethod("currentActivityThread").invoke(null);
+            if (thread == null) return;
+            android.app.Application app = new android.app.Application();
+            // attachBaseContext and not Application.attach: that one looks for a LoadedApk, which the shell has not.
+            Method attach = android.content.ContextWrapper.class.getDeclaredMethod("attachBaseContext", Context.class);
+            attach.setAccessible(true);
+            attach.invoke(app, shell);
+            Field initial = atClass.getDeclaredField("mInitialApplication");
+            initial.setAccessible(true);
+            initial.set(thread, app);
+        } catch (Throwable t) {
+            Log.warn("SystemContext", "no application for this process: " + Json.reason(t));
+        }
+    }
+
     public static String lastError() {
         return lastError;
     }

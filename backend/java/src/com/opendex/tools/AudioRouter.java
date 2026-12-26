@@ -167,7 +167,9 @@ final class AudioRouter {
         } catch (Throwable t) {
             // start() released whatever it had registered — nothing half-built survives.
             Log.warn("AudioRouter", "capture start failed pkg=" + pkg + ": " + t);
-            return failure(pkg, "capture_failed: " + rootMessage(t));
+            return t instanceof MixRecorder.Refused
+                    ? Json.put(failure(pkg, "record_refused: " + t.getMessage()), "sdk", Build.VERSION.SDK_INT)
+                    : failure(pkg, "capture_failed: " + rootMessage(t));
         }
         captures.put(pkg, capture);
         return result(pkg, capture, route);
@@ -293,7 +295,7 @@ final class AudioRouter {
         return Json.obj("type", "audio_result", "ok", false, "package", pkg, "error", error);
     }
 
-    private static String rootMessage(Throwable t) {
+    static String rootMessage(Throwable t) {
         Throwable root = t;
         while (root.getCause() != null && root.getCause() != root) root = root.getCause();
         String msg = root.getMessage();
@@ -332,6 +334,8 @@ final class AudioRouter {
         private boolean stopped;
         /** How the policy was released (reported by {@link AudioProbe}); null while registered / never was. */
         volatile String unregisterPath;
+        /** The way that opened the record (see {@link MixRecorder}); null while there is none. */
+        volatile String openedBy;
         /** ≥ 0: "both" with the phone copy presented this many ms after capture; < 0: the app's own playback. */
         private final int phoneTargetMs;
         /** The daemon's own phone playback; non-null only while it is really running (else the app plays natively). */
@@ -439,18 +443,17 @@ final class AudioRouter {
             if (rc != 0) throw new IllegalStateException("registerAudioPolicy() returned " + rc);
             policy = built;
 
-            AudioRecord r = (AudioRecord) policyCls.getMethod("createAudioRecordSink", mixCls).invoke(policy, mix);
-            if (r == null) throw new IllegalStateException("createAudioRecordSink returned null");
+            MixRecorder.Opened opened = MixRecorder.open(policy, mix, ctx, format());
+            AudioRecord r = opened.record;
             record = r;
-            if (r.getState() != AudioRecord.STATE_INITIALIZED) throw new IllegalStateException("AudioRecord not initialized");
-            r.startRecording();
+            openedBy = opened.way;
             running = true;
             state = "live";
             reader = new Thread(() -> pump(r), "OpenDex-Audio-" + streamId);
             reader.setDaemon(true);
             reader.start();
             Log.info("AudioRouter", "capture started pkg=" + pkg + " uid=" + uid + " route=" + route.wire()
-                    + " stream=" + streamId);
+                    + " stream=" + streamId + " way=" + openedBy);
         }
 
         /** Reads with its OWN AudioRecord reference: stop() may clear the field concurrently. */
