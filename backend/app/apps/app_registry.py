@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import logging
 import re
+import secrets
 import time
 from typing import Callable
 
@@ -25,6 +26,7 @@ from ..device.adb import Adb
 from ..schemas import AppInfo, AppLayoutEntry, RegistryDiff
 from ..storage import settings_db
 from ..windows.mirror_packages import PHONE_APP_PACKAGES
+from ..windows.scrcpy_launcher import device_copy
 
 log = logging.getLogger(__name__)
 
@@ -141,13 +143,10 @@ class AppRegistry:
         self._cache_time: dict[str, float] = {}
 
     async def _list_via_scrcpy(self, serial: str) -> list[AppInfo]:
-        await self._adb.push(
-            str(self._settings.SCRCPY_SERVER_PATH),
-            self._settings.SCRCPY_DEVICE_SERVER_PATH,
-            serial=serial,
-        )
+        server = device_copy(self._settings.SCRCPY_DEVICE_SERVER_PATH, f"list{secrets.randbits(31):08x}")   # it deletes its file at once
+        await self._adb.push(str(self._settings.SCRCPY_SERVER_PATH), server, serial=serial)
         out = await self._adb.shell(
-            f"CLASSPATH={self._settings.SCRCPY_DEVICE_SERVER_PATH} "
+            f"CLASSPATH={server} "
             f"app_process / com.genymobile.scrcpy.Server "
             f"{self._settings.SCRCPY_CLIENT_VERSION} list_apps=true log_level=info",
             serial=serial,

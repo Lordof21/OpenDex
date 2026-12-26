@@ -71,7 +71,7 @@ its own virtual display. [README → Features](../README.md#features) shows what
 | File manager shell token | `~/.opendex/shell-token` |
 | Settings, window layouts, saved devices, file-manager favourites | `~/.opendex/settings.db` (SQLite) |
 | Logs | `logs/` next to the backend (rotating, 10 MB × 5; at start, files older than 7 days are deleted and the folder is trimmed to 150 MB) — `OPENDEX_LOG_DIR` moves them |
-| On the phone | `/data/local/tmp/opendex-tools.jar`, `/data/local/tmp/opendex-scrcpy-server.jar`, `/data/local/tmp/opendex-daemon.log` (and a small `opendex-screen-blanked` marker while the panel is switched off by OpenDeX) — nothing else; remove them with `adb shell rm` if you ever want a clean phone |
+| On the phone | `/data/local/tmp/opendex-tools.jar`, `/data/local/tmp/opendex-scrcpy-server-….jar` (one per window, gone a moment after it has opened), `/data/local/tmp/opendex-daemon.log` (and a small `opendex-screen-blanked` marker while the panel is switched off by OpenDeX) — nothing else; remove them with `adb shell rm` if you ever want a clean phone |
 
 Everything is local, with two things that reach the internet and only on your say-so: the **new-version check** (below) and the boot screen's one-click
 adb install (Google's platform-tools, only when you press it). No telemetry, no accounts. (Your computer

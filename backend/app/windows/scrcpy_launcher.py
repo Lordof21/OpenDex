@@ -256,6 +256,14 @@ class ScrcpySockets:
     control: ControlSocket | None = None
 
 
+def device_copy(path: str, tag: str) -> str:
+    """The server's file on the phone, one per start. A scrcpy server deletes its own jar shortly AFTER it has started (its clean-up
+    process does, a JVM of its own that takes a moment to come up): with one shared name it deleted the copy that the next server had
+    just been given, and that one died with a bare "Aborted" and no window."""
+    stem, dot, suffix = path.rpartition(".")
+    return f"{stem}-{tag}{dot}{suffix}" if dot else f"{path}-{tag}"
+
+
 class ScrcpyServer:
     def __init__(self, adb: Adb, settings: Settings, serial: str, daemon: Any = None) -> None:
         self._adb = adb
@@ -265,6 +273,8 @@ class ScrcpyServer:
         # scid MUST fit in 31 bits: the server parses it with Integer.parseInt
         # (signed) and dies instantly on high-bit values (field bug).
         self.scid = f"{secrets.randbits(31):08x}"
+        self.device_path = device_copy(settings.SCRCPY_DEVICE_SERVER_PATH, self.scid)
+        self._own_copy = False                # device_path may be there and no server has run that would delete it
         self.local_port: int | None = None
         self.display_id: str | None = None
         self._process: asyncio.subprocess.Process | None = None
@@ -305,9 +315,10 @@ class ScrcpyServer:
         return f"scrcpy_{self.scid}"
 
     async def push_server(self) -> None:
+        self._own_copy = True
         await self._adb.push(
             str(self._settings.SCRCPY_SERVER_PATH),
-            self._settings.SCRCPY_DEVICE_SERVER_PATH,
+            self.device_path,
             serial=self._serial,
         )
 
@@ -412,7 +423,7 @@ class ScrcpyServer:
             opts.append(f"linger_ms={DISPLAY_LINGER_MS}")
         hold = "trap '' HUP; " if keep else ""
         return (
-            f"{hold}CLASSPATH={self._settings.SCRCPY_DEVICE_SERVER_PATH} "
+            f"{hold}CLASSPATH={self.device_path} "
             f"app_process / com.genymobile.scrcpy.Server "
             f"{self._settings.SCRCPY_CLIENT_VERSION} " + " ".join(opts)
         )
@@ -642,6 +653,7 @@ class ScrcpyServer:
             result.audio_codec = codec_raw.decode(errors="replace").strip("\x00")
 
         self._sockets = result
+        self._own_copy = False                # it runs: it deletes its copy itself
         return result
 
     @property
@@ -697,6 +709,10 @@ class ScrcpyServer:
         lingers = self.supports("display_linger") and not await self._say_goodbye()
         if lingers:
             _LINGERING.add(self.scid)
+        if self._own_copy:
+            self._own_copy = False
+            with contextlib.suppress(Exception):
+                await self._adb.shell(f"rm -f {self.device_path}", serial=self._serial, timeout_s=3.0)
         if self._sockets:
             for pair in (self._sockets.video, self._sockets.audio):
                 if pair is not None:
