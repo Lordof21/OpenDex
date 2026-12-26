@@ -50,6 +50,12 @@ BACKEND_ROOT = resolve_backend_root(
     file=__file__,
 )
 
+def adb_server_port() -> int:
+    """The port every adb program of this user takes: ANDROID_ADB_SERVER_PORT, read as adb reads it; 5037 without a usable value."""
+    raw = os.environ.get("ANDROID_ADB_SERVER_PORT", "").strip()
+    return int(raw) if raw.isascii() and raw.isdigit() and 0 < int(raw) <= 65535 else 5037
+
+
 # vendor/ lies next to the backend on Windows and in the source tree. In a macOS bundle (Contents/Resources) and a Linux package
 # (/usr/lib/<app>) it does not: the desktop shell, which knows its bundle, says where (src-tauri/src/sidecar.rs).
 VENDOR_DIR = Path(os.environ.get("OPENDEX_VENDOR_DIR") or BACKEND_ROOT / "vendor")
@@ -166,7 +172,9 @@ class Settings(BaseSettings):
     FS_EXTRA_ROOTS: list[Path] = Field(default_factory=list)
     # Where adb's server listens: the file transfers open their own streams on it (fs/adb_sync.py).
     FS_ADB_HOST: str = "127.0.0.1"
-    FS_ADB_PORT: int = Field(5037, ge=1, le=65535)        # the adb server's port
+    # The adb server's port. adb itself follows ANDROID_ADB_SERVER_PORT, so what talks to its server directly has to as well
+    # (device/device_tracker.py, fs/adb_sync.py): on another port the phone list and the file transfers found nobody.
+    FS_ADB_PORT: int = Field(default_factory=lambda: adb_server_port(), ge=1, le=65535)
     FS_TRANSFER_WORKERS: int = Field(3, ge=1, le=8)       # files in flight per job
     FS_MAX_JOBS: int = Field(2, ge=1, le=4)               # jobs running at once; the rest wait, queued
     FS_CACHE_DIR: Path = Path.home() / ".opendex" / "cache" / "fs"   # the OLD on-disk preview cache: only ever cleaned up

@@ -54,7 +54,7 @@ Every tunable of the backend is an environment variable with the prefix `OPENDEX
 | `OPENDEX_FS_PC_ACCESS` | `Literal['folders', 'home', 'all']` | `folders` | How much of THIS PC the file manager may touch: "folders" (Desktop/Documents/Downloads/Pictures/Music/Videos and folders the user adds), "home" (the whole user profile) or "all" (every drive). OpenDeX's own data folder and the usual credential stores stay closed in every mode (fs/roots.py). |
 | `OPENDEX_FS_EXTRA_ROOTS` | `list[Path]` | `[]` | Extra PC folders the file manager may browse, in addition to its defaults. |
 | `OPENDEX_FS_ADB_HOST` | `str` | `127.0.0.1` | Where adb's server listens: the file transfers open their own streams on it (fs/adb_sync.py). |
-| `OPENDEX_FS_ADB_PORT` | `int` | `5037` | the adb server's port |
+| `OPENDEX_FS_ADB_PORT` | `int` | `5037` | The adb server's port. adb itself follows ANDROID_ADB_SERVER_PORT, so what talks to its server directly has to as well (device/device_tracker.py, fs/adb_sync.py): on another port the phone list and the file transfers found nobody. |
 | `OPENDEX_FS_TRANSFER_WORKERS` | `int` | `3` | files in flight per job |
 | `OPENDEX_FS_MAX_JOBS` | `int` | `2` | jobs running at once; the rest wait, queued |
 | `OPENDEX_FS_CACHE_DIR` | `Path` | `~/.opendex/cache/fs` | the OLD on-disk preview cache: only ever cleaned up |
