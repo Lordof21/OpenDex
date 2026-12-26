@@ -41,9 +41,9 @@ def capture(tmp_path_factory):
     ours = _javac(build / "ours", [stubs, FRAMEWORK], (JAVA / "src").rglob("*.java"))
     fakes = _javac(build / "fakes", [ours, FRAMEWORK], (JAVA / "test" / "capture").rglob("*.java"))
 
-    def run(*settings):
+    def run(*settings, harness="AudioCaptureHarness"):
         classpath = os.pathsep.join(map(str, (fakes, ours, FRAMEWORK)))      # the fakes first: they hide the native classes
-        out = subprocess.run(["java", "-cp", classpath, "com.opendex.tools.AudioCaptureHarness", *settings],
+        out = subprocess.run(["java", "-cp", classpath, f"com.opendex.tools.{harness}", *settings],
                              capture_output=True, text=True, timeout=60)
         line = next((ln for ln in out.stdout.splitlines() if ln.startswith("RESULT ")), None)
         assert line is not None, out.stdout + out.stderr
@@ -80,3 +80,9 @@ def test_a_phone_that_refuses_every_way_says_why_and_is_left_clean(capture):
     line = capture("busy=99")
     assert "heard=false" in line and "error=sink: not initialized; sink_again: not initialized; context: " in line
     assert "left_open=0 policies=1/1" in line            # no record held, the policy released: the app is audible on the phone
+
+
+@pytest.mark.parametrize("before", [[], ["gone"], ["no_descriptor"], ["gone", "no_descriptor", "gone"]])
+def test_one_bad_connection_does_not_end_the_audio_channel(capture, before):
+    """The accept loop used to end with the first exception: no app was heard again until the daemon was started anew."""
+    assert capture(*before, harness="AudioChannelHarness") == "RESULT heard=true"

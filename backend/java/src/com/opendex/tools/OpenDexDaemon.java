@@ -464,13 +464,12 @@ public class OpenDexDaemon {
         }));
 
         try (LocalServerSocket server = new LocalServerSocket(socketName)) {
-            while (true) {
-                LocalSocket client = server.accept();
+            AcceptLoop.run("Daemon", server::accept, client -> {
                 Credentials creds = client.getPeerCredentials();
                 if (creds.getUid() != TRUSTED_ROOT && creds.getUid() != TRUSTED_SHELL) {
                     Log.warn("Daemon", "Rejected untrusted UID: " + creds.getUid());
                     client.close();
-                    continue;
+                    return;
                 }
 
                 new Thread(() -> {
@@ -581,9 +580,10 @@ public class OpenDexDaemon {
                         Log.info("Daemon", "Client disconnected.");
                     }
                 }, "OpenDex-ClientThread").start();
-            }
+            });
         } catch (Throwable t) {
             Log.error("Daemon", "Fatal: " + t.getMessage());
         }
+        System.exit(1);                 // nobody can reach this process any more: the backend starts a new one
     }
 }

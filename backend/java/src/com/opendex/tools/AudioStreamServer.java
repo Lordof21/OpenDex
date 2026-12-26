@@ -49,37 +49,41 @@ final class AudioStreamServer {
 
     static void startAcceptLoop() {
         Thread t = new Thread(() -> {
-            try (LocalServerSocket server = new LocalServerSocket(SOCKET_NAME)) {
-                while (true) {
-                    LocalSocket s = server.accept();
-                    Credentials creds = s.getPeerCredentials();
-                    if (creds.getUid() != TRUSTED_ROOT && creds.getUid() != TRUSTED_SHELL) {
-                        Log.warn("AudioStream", "Rejected untrusted UID: " + creds.getUid());
-                        try { s.close(); } catch (Throwable ignored) {}
-                        continue;
-                    }
-                    Consumer next = new Consumer(s, s.getOutputStream());
-                    Consumer previous;
-                    synchronized (lock) {
-                        previous = consumer;
-                        consumer = next;
-                    }
-                    if (previous != null) previous.close();      // its unwritten ENDs land in unreportedEnds
-                    List<Integer> missed;
-                    synchronized (lock) {
-                        missed = new ArrayList<>(unreportedEnds);
-                        unreportedEnds.clear();
-                    }
-                    for (int streamId : missed) next.offer(frame(streamId, FLAG_END, System.nanoTime() / 1000, null, 0));
-                    next.start();
-                    Log.info("AudioStream", "PC audio consumer connected");
+            while (!Thread.currentThread().isInterrupted()) {        // a listening socket that is gone is made anew
+                try (LocalServerSocket server = new LocalServerSocket(SOCKET_NAME)) {
+                    AcceptLoop.run("AudioStream", server::accept, AudioStreamServer::take);
+                } catch (Throwable t2) {
+                    Log.error("AudioStream", "no listening socket: " + t2);
                 }
-            } catch (Throwable t2) {
-                Log.error("AudioStream", "accept loop died: " + t2);
+                try { Thread.sleep(1000); } catch (InterruptedException e) { return; }
             }
         }, "OpenDex-AudioAccept");
         t.setDaemon(true);
         t.start();
+    }
+
+    private static void take(LocalSocket s) throws java.io.IOException {
+        Credentials creds = s.getPeerCredentials();
+        if (creds.getUid() != TRUSTED_ROOT && creds.getUid() != TRUSTED_SHELL) {
+            Log.warn("AudioStream", "Rejected untrusted UID: " + creds.getUid());
+            s.close();
+            return;
+        }
+        Consumer next = new Consumer(s, s.getOutputStream());
+        Consumer previous;
+        synchronized (lock) {
+            previous = consumer;
+            consumer = next;
+        }
+        if (previous != null) previous.close();      // its unwritten ENDs land in unreportedEnds
+        List<Integer> missed;
+        synchronized (lock) {
+            missed = new ArrayList<>(unreportedEnds);
+            unreportedEnds.clear();
+        }
+        for (int streamId : missed) next.offer(frame(streamId, FLAG_END, System.nanoTime() / 1000, null, 0));
+        next.start();
+        Log.info("AudioStream", "PC audio consumer connected");
     }
 
     /** Enqueues one frame for the current consumer; audio is dropped silently when the PC is not reading. Never blocks. */
