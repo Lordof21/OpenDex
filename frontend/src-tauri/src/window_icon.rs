@@ -10,8 +10,8 @@
 // A window that shows a phone app (app_links.rs) keeps that app's icon instead.
 //
 // The mark has no ground of its own. The exe's icon is the cream one, for a dark taskbar; where the ground is light a window and the tray
-// take the dark one (icons/icon-ink.ico), and change it the moment the user changes the theme (`follow_theme`). Shortcuts, a pinned button
-// and the button of an INSTALLED OpenDeX show the shortcut's icon, which is one picture for both themes: the cream one.
+// take the dark one (icons/icon-ink.ico), and change it the moment the user changes the theme (`follow_theme`). Shortcuts and a pinned
+// button show the shortcut's icon, which is one picture for both themes: the cream one (app_links.rs, claim_shell_identity).
 
 use tauri::{
     plugin::{Builder, TauriPlugin},

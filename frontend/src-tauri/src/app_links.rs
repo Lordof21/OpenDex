@@ -32,19 +32,49 @@ pub const DESKTOP_ID: &str = "com.opendex.desktop";
 
 const ID_PREFIX: &str = "OpenDeX.App.";
 
-/// OpenDeX's own identity: the bundle identifier, which is also what the installer's shortcut carries. Without one, a run
-/// started from a phone app's shortcut takes that shortcut's identity, and the DeX window wears the app's icon on the
-/// taskbar. App windows still set their own (identify_app_window). A development build is another program: under the installed one's
-/// identity its button would show that one's shortcut icon.
+/// OpenDeX's own identity. Without one, a run started from a phone app's shortcut takes that shortcut's identity, and the DeX window wears
+/// the app's icon on the taskbar. App windows still set their own (identify_app_window).
+///
+/// Windows draws a button whose identity belongs to a Start menu shortcut with THAT shortcut's picture: one for both themes, and an older
+/// installation's shortcut shows an older picture. So the button gets an identity no shortcut carries, and shows the window's own icon,
+/// which follows the theme (window_icon.rs). Only where the user pinned the installer's shortcut does it take the installer's identity
+/// (the bundle identifier): the window must light up the pinned button, not open a second one. A development build is another program.
 pub fn claim_shell_identity() {
     #[cfg(windows)]
     unsafe {
         use windows::core::w;
         use windows::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID;
-        let id = if cfg!(debug_assertions) { w!("com.opendex.desktop.dev") } else { w!("com.opendex.desktop") };
+        let id = if cfg!(debug_assertions) {
+            w!("com.opendex.desktop.dev")
+        } else if pinned() {
+            w!("com.opendex.desktop")
+        } else {
+            w!("com.opendex.desktop.window")
+        };
         let _ = SetCurrentProcessExplicitAppUserModelID(id);
     }
 }
+
+/// Is the installer's shortcut pinned to the taskbar? A pin is a copy of the shortcut, identity included.
+#[cfg(windows)]
+fn pinned() -> bool {
+    let Some(data) = std::env::var_os("APPDATA") else { return false };
+    let folder = Path::new(&data).join(r"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar");
+    let Ok(entries) = std::fs::read_dir(folder) else { return false };
+    entries.flatten().any(|entry| {
+        entry.path().extension().is_some_and(|kind| kind.eq_ignore_ascii_case("lnk"))
+            && std::fs::read(entry.path()).is_ok_and(|bytes| carries_identity(&bytes, "com.opendex.desktop"))
+    })
+}
+
+/// Does the shortcut file hold exactly this identity? It is kept as UTF-16 text that ends with a zero; paths that merely contain the same
+/// words, and longer identities, go on after it.
+#[cfg(windows)]
+fn carries_identity(shortcut: &[u8], id: &str) -> bool {
+    let text: Vec<u8> = id.encode_utf16().chain([0]).flat_map(u16::to_le_bytes).collect();
+    shortcut.windows(text.len()).any(|part| part == text)
+}
+
 /// The AppUserModelID limit.
 const ID_MAX: usize = 128;
 const NAME_MAX: usize = 80;
@@ -312,6 +342,19 @@ fn search_targets<'a>(folder: &Path, apps: &'a [SearchApp]) -> Vec<(PathBuf, &'a
     out
 }
 
+/// Entries added by hand whose app has another file name now (OpenDeX's language changed, or the app's name): each is taken out of `kept`
+/// and returned, and the list writes the app under its present name. Left alone, the Start menu showed every such app twice.
+fn renamed(kept: &mut Vec<Written>, folder: &Path, targets: &[(PathBuf, &SearchApp)]) -> Vec<Written> {
+    let names: HashMap<String, String> = targets.iter().map(|(path, app)| (app_id(&app.package), path_key(path))).collect();
+    let folder = path_key(folder);
+    let (gone, stay) = std::mem::take(kept).into_iter().partition(|w| {
+        w.path.parent().is_some_and(|parent| path_key(parent) == folder)
+            && w.app_id.as_ref().and_then(|id| names.get(id)).is_some_and(|name| *name != path_key(&w.path))
+    });
+    *kept = stay;
+    gone
+}
+
 /// Makes the Start menu (which is what Windows search reads) list exactly `apps`, as far as OpenDeX's own shortcuts go: the
 /// missing ones are written, the ones of apps that are gone are removed, an empty list removes them all. A shortcut the user
 /// added by hand, and any file OpenDeX did not write, are never touched. Returns how many are in place.
@@ -323,6 +366,9 @@ pub fn sync_app_search(app: AppHandle, apps: Vec<SearchApp>) -> Result<usize, St
     let (old, mut kept): (Vec<Written>, Vec<Written>) = load_registry(&app).into_iter().partition(|w| w.auto);
     let targets = search_targets(&folder, &apps);
     let wanted: std::collections::HashSet<String> = targets.iter().map(|(path, _)| path_key(path)).collect();
+    for entry in renamed(&mut kept, &folder, &targets) {
+        delete(&entry.path);
+    }
     let mut ours = HashMap::new();
     for entry in old {
         if wanted.contains(&path_key(&entry.path)) {
@@ -692,6 +738,36 @@ mod tests {
             .collect();
         let wanted = ["YouTube (Telefon)", "Notlar (Telefon)", "Notlar (Telefon) com.miui.notes"].map(|n| format!("{n}.{SHORTCUT}"));
         assert_eq!(names, wanted);
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    #[test]
+    fn an_entry_under_the_other_languages_name_is_replaced() {
+        let written = |path: PathBuf, package: &str| Written {
+            path, arguments: String::new(), icon: None, app_id: Some(app_id(package)), auto: false, title: String::new(),
+        };
+        let folder = Path::new("menu");
+        let apps = [SearchApp { package: "com.a.b".into(), name: "A".into(), title: "A (Phone)".into() }];
+        let targets = search_targets(folder, &apps);
+        let mut kept = vec![
+            written(folder.join(format!("A (Telefon).{SHORTCUT}")), "com.a.b"),
+            written(targets[0].0.clone(), "com.a.b"),
+            written(Path::new("desktop").join("A (Telefon).lnk"), "com.a.b"),
+            written(folder.join("B (Telefon).lnk"), "com.not.listed"),
+        ];
+        let gone = renamed(&mut kept, folder, &targets);
+        assert_eq!(gone.len(), 1);
+        assert!(gone[0].path.ends_with(format!("A (Telefon).{SHORTCUT}")));
+        assert_eq!(kept.len(), 3); // its present name, the Windows desktop's, and an app that is not listed stay
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn only_the_installers_own_shortcut_counts_as_pinned() {
+        let file = |text: &str| [&[1u8, 2, 3][..], &text.encode_utf16().flat_map(u16::to_le_bytes).collect::<Vec<u8>>()].concat();
+        assert!(carries_identity(&file("com.opendex.desktop\0"), "com.opendex.desktop"));
+        assert!(!carries_identity(&file("com.opendex.desktop.dev\0"), "com.opendex.desktop"));
+        assert!(!carries_identity(&file("C:\\x\\com.opendex.desktop\\app-icons\\com.a.ico\0"), "com.opendex.desktop"));
     }
 
     #[test]
