@@ -7,7 +7,8 @@ import { logger } from '../../lib/logger.js';
 import { newOpId } from '../../lib/opId.js';
 import { resolveAppDisplayName } from '../../desktop/appRegistry.js';
 import { t as tt } from '../../i18n/index.js';
-import { prelandingModeOf } from '../windowModel.js';
+import { modeOf, prelandingModeOf } from '../windowModel.js';
+import { viewportCtx } from './geometry/common.js';
 import { isPipWebview } from '../pip/pipBridge.js';
 import { isInPip } from '../pip/pipRegistry.js';
 
@@ -17,6 +18,28 @@ const STEALTH_VEIL_DEFAULT_MS = 2800;
 
 /** Telefondan dönen pencerenin akışı, backend'in geri yüklediği geometriyle gelip yerleşsin diye uzlaştırma bu kadar sonra bakar. */
 const RECLAIM_RECONCILE_DELAY_MS = 700;
+
+/** What decides the window's stream size apart from the settings: its box and mode (a filled window: the desktop's size). */
+export function boxSignature(win) {
+  const mode = modeOf(win);
+  if (mode === 'maximized' || mode === 'fullscreen') {
+    const ctx = viewportCtx();
+    const box = mode === 'fullscreen' ? ctx.full : ctx.work;
+    return `${mode}:${box.w}x${box.h}`;
+  }
+  return `${mode}:${win.w}x${win.h}`;
+}
+
+/** The window as it looked when it left for the phone; kept as it is while the window stays there. */
+export const departed = (win, isHandoff) =>
+  isHandoff && !win.handoffToPhone ? { departureBox: boxSignature(win), pendingDisplay: null } : {};
+
+/**
+ * Did this page change the window while its app was on the phone? The backend already brings the display back at the size it left with, so
+ * an unchanged window asks for nothing. Every open desktop page hears the return, and one whose copy of the window is old (it was sized
+ * in another page) used to ask for ITS size 0.7 s later: the picture then did not fill the window until the user resized it.
+ */
+const changedWhileAway = (win) => !win.departureBox || Boolean(win.pendingDisplay) || win.departureBox !== boxSignature(win);
 
 /** How long the "optimizing" veil may stay up without a `live` event: a phase that knows it takes longer (the handoff's
  * pre-landing rebuilds the app behind it) announces its own `deadline_ms`; anything else keeps the short default. */
@@ -102,7 +125,7 @@ export function createContinuitySlice(set, get) {
           windows: s.windows.map((w) => {
           const patched =
             w.package === packageOrId || w.id === packageOrId
-              ? { ...w, handoffToPhone: isHandoff, handoffMessage: message }
+              ? { ...w, ...departed(w, isHandoff), handoffToPhone: isHandoff, handoffMessage: message }
               : w;
           // Eco Workspace üyeleri top-level windows[] değil container.tasks[] içinde yaşar —
           // önceden bu yüzden telefona aktarılan görev çerçevesi donuk kalıyordu (zombi).
@@ -120,6 +143,8 @@ export function createContinuitySlice(set, get) {
       });
       for (const id of returning) {
         setTimeout(() => {
+          const win = get().windows.find((w) => w.id === id);
+          if (!win || win.handoffToPhone || !changedWhileAway(win)) return;
           get().applyDynamicResolutionToOpenWindows({ onlyId: id }).catch(() => {});
         }, RECLAIM_RECONCILE_DELAY_MS);
       }

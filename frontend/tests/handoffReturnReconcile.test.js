@@ -58,4 +58,52 @@ describe('telefondan dönüşte uzlaştırma', () => {
     vi.advanceTimersByTime(5000);
     expect(reconcile).toHaveBeenCalled();
   });
+
+  describe('yokluğunda değişmeyen pencere', () => {
+    const leave = (over = {}) => {
+      useWindowStore.setState({ windows: [{ ...WIN, handoffToPhone: false, ...over }] });
+      useWindowStore.getState().setHandoff('w1', true);
+      useWindowStore.getState().setHandoff('w1', true); // tıklama + arka ucun olayı: ikinci haber ilk kaydı bozmaz
+    };
+    const comeBack = () => {
+      useWindowStore.getState().setHandoff('w1', false);
+      vi.advanceTimersByTime(5000);
+    };
+
+    it('istek göndermez: bayat kutulu ikinci bir sayfa boyutu bozamaz', () => {
+      leave();
+      comeBack();
+      expect(reconcile).not.toHaveBeenCalled();
+    });
+
+    it('telefondayken boyutlandıysa uzlaştırılır', () => {
+      leave();
+      useWindowStore.getState().setLocalGeometry('w1', { w: 1000 });
+      comeBack();
+      expect(reconcile).toHaveBeenCalledWith({ onlyId: 'w1' });
+    });
+
+    it('telefondayken kaplandıysa uzlaştırılır', () => {
+      leave();
+      useWindowStore.getState().setLocalGeometry('w1', { maximized: true });
+      comeBack();
+      expect(reconcile).toHaveBeenCalled();
+    });
+
+    it('telefondayken yalnız yoğunluğu değiştiyse (bekleyen ekran) uzlaştırılır', () => {
+      leave();
+      useWindowStore.getState().setLocalGeometry('w1', { pendingDisplay: { w: 800, h: 600, dpi: 240 } });
+      comeBack();
+      expect(reconcile).toHaveBeenCalled();
+    });
+
+    it('hemen yeniden telefona gittiyse uzlaştırma düşer', () => {
+      leave();
+      useWindowStore.getState().setLocalGeometry('w1', { w: 1000 });
+      useWindowStore.getState().setHandoff('w1', false);
+      useWindowStore.getState().setHandoff('w1', true);
+      vi.advanceTimersByTime(5000);
+      expect(reconcile).not.toHaveBeenCalled();
+    });
+  });
 });

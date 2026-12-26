@@ -32,6 +32,7 @@ import {
 import { normalizeFitMode } from '../fitModes.js';
 import { createEcoWorkspaceContainer, maybeWarnSmallAppWindow } from './helpers.js';
 import { closeTracker } from './closeTracker.js';
+import { departed } from './continuitySlice.js';
 import { isFrontendOnlyWindow } from '../frontendOnly.js';
 import { FILES_DEFAULT_SIZE, buildFilesWindow, isFilesPackage, isFilesWindow, nextFilesId } from '../filesWindow.js';
 import { UPDATES_DEFAULT_SIZE, UPDATES_PACKAGE, buildUpdatesWindow, isUpdatesPackage, isUpdatesWindow } from '../updatesWindow.js';
@@ -412,6 +413,7 @@ export function createLifecycleSlice(set, get) {
               if (!bw) return w;
               return {
                 ...w,
+                ...departed(w, bw.handoff_to_phone ?? w.handoffToPhone),
                 frozen: bw.frozen ?? w.frozen,
                 minimized: bw.minimized ?? w.minimized,
                 handoffToPhone: bw.handoff_to_phone ?? w.handoffToPhone,

@@ -713,6 +713,7 @@ describe('telefondan dönen pencere kendi güncel kutusuna göre uzlaştırılı
     api.post.mockResolvedValueOnce(mockOpenResponse('w1'));
     const id = await useWindowStore.getState().openWindow(APP_A);
     useWindowStore.getState().setHandoff(id, true, 'telefonda');
+    useWindowStore.getState().setLocalGeometry(id, { maximized: false, w: 700, h: 500 }); // telefondayken pencere küçültüldü
     return id;
   }
 
