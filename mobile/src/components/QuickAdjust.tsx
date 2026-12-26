@@ -1,7 +1,5 @@
 import Check from 'lucide-react-native/icons/check';
-import Pause from 'lucide-react-native/icons/pause';
-import Play from 'lucide-react-native/icons/play';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   BackHandler, Pressable, StyleSheet, View, type NativeSyntheticEvent,
 } from 'react-native';
@@ -23,8 +21,8 @@ import {
   useMedia, type Item, type Kind,
 } from '../state/media';
 import { count } from '../state/tips';
-import { colors, size } from '../theme';
-import { Button } from '../ui/Button';
+import { pill, settle, size, useTheme } from '../theme';
+import { PlayPause } from '../ui/moving';
 import { Txt } from '../ui/Txt';
 import { useWork } from './actions';
 import { rowsFor, stackOf, type Stack } from '../lib/stack';
@@ -35,7 +33,7 @@ const CLOSE_MS = 8_000;
 const RING_MS = 3_000;           // the last of them can be seen running out
 const TOP_MM = 14;                // the list of the sources, on a phone that stands and on one that lies
 const TOP_SIDE_MM = 4;
-const GONE_MS = 200;
+const READY_MS = 900;            // after the panel of the dock (Dock.tsx), so that the two do not come in one frame
 const PILL_HEIGHT = 2 * size.row + 2 * size.space[0];
 const ABOVE_DP = 12;             // the way out stays that far above the system's area
 
@@ -62,8 +60,11 @@ export function useQuickAdjust({ isUsable, isSpoken, corner, origin = TOP }: Opt
   // The pad and the live picture both have it, and it is open on the one that can be used.
   const kind = useMedia((media) => (isUsable ? shownKind(media) : null));
   const isOpen = kind !== null;
-  const source = useMedia((media) => (kind === null ? null : chosen(kind)(media)));
-  const items = useMedia(useShallow((media) => (kind === null ? [] : listOf(kind)(media))));
+  // Also while it is closed: what is there already need not be made in the moment in which it opens.
+  const about = useRef<Kind>('volume');
+  if (kind !== null) about.current = kind;
+  const source = useMedia(chosen(about.current));
+  const items = useMedia(useShallow(listOf(about.current)));
   const isListOpen = useMedia((media) => media.isListOpen);
   const [aim, setAim] = useState<number | null>(null);      // the row under a finger that has not lifted
   const place = items.findIndex((item) => item.id === source?.id);
@@ -161,7 +162,9 @@ export function useQuickAdjust({ isUsable, isSpoken, corner, origin = TOP }: Opt
       rows: isSpoken || items.length < 2 ? undefined : rowsFor(stack, place, origin),
     })), [kind, source, place, stack, items.length, floor, isSpoken, origin.x, origin.y]);
   return {
-    kind, source, items, stack, aim, isSpoken, isSliding, refused, said: work.said, readout, ring, adjust, onAdjust,
+    /** The fingers are at work, and the way out or the list needs the panel's place. */
+    isAway: isSliding || aim !== null,
+    isUsable, about: about.current, kind, source, items, stack, aim, isSpoken, isSliding, refused, said: work.said, readout, ring, adjust, onAdjust,
     open: openQuick,
     touch: () => setTouched((times) => times + 1),
     run: work.run,
@@ -249,89 +252,73 @@ function useAutoClose(isCounting: boolean, touched: number): SharedValue<number>
   return left;
 }
 
-type Props = {
-  quick: Quick;
-  corner: { bottom: number; side: number };
-  mirrored: boolean;
-};
-
-/** Goes back to where it came from before it is gone, and shows until then what it showed last. */
-export function QuickAdjust({ quick: now, corner, mirrored }: Props) {
-  const isOpen = now.kind !== null;
-  const last = useRef(now);
-  if (isOpen) last.current = now;
+/** What it adjusts and how far. The dock has the choices. It is there before it opens, and not seen. */
+export function QuickAdjust({ quick }: { quick: Quick }) {
+  const isOpen = quick.kind !== null;
   const [isThere, setThere] = useState(isOpen);
   useEffect(() => {
     if (isOpen) {
       setThere(true);
       return undefined;
     }
-    const timer = setTimeout(() => setThere(false), GONE_MS);
+    const timer = setTimeout(() => setThere(true), READY_MS);
     return () => clearTimeout(timer);
   }, [isOpen]);
-  const quick = last.current;
-  const { kind, source, aim, isSliding, readout } = quick;
-  if (kind === null || !(isOpen || isThere)) return null;
+  const { about: kind, source, aim, isSliding, readout } = quick;
+  if (!isOpen && !(isThere && quick.isUsable)) return null;
   return (
     <>
       <SourceStack isOpen={isOpen} kind={kind} items={quick.items} chosen={source?.id ?? null} stack={quick.stack} aim={aim} isAway={isSliding}
         refused={quick.refused} said={quick.said} isSpoken={quick.isSpoken} onPick={quick.pick} />
       {isOpen && isSliding && source && <AdjustBlock kind={kind} source={source} readout={readout} />}
       {isOpen && isSliding && kind === 'video' && <CancelPill readout={readout} />}
-      <Pill isOpen={isOpen} quick={quick} kind={kind} isAway={isSliding || aim !== null}
-        place={{ bottom: corner.bottom, [mirrored ? 'left' : 'right']: corner.side }} />
     </>
   );
 }
 
-type PillProps = {
-  isOpen: boolean;
-  quick: Quick;
-  kind: Kind;
-  /** The fingers are at work, and the way out or the list needs its place. */
-  isAway: boolean;
-  place: object;
-};
-
-function Pill({ isOpen, quick, kind, isAway, place }: PillProps) {
-  // Grows out of the button that it stands in for.
-  const come = useSharedValue(0);
-  const gone = useSharedValue(0);
-  useEffect(() => {
-    come.value = isOpen ? withSpring(1, { duration: 420, dampingRatio: 0.78 }) : withTiming(0, { duration: GONE_MS });
-  }, [isOpen, come]);
-  useEffect(() => {
-    gone.value = withTiming(isAway ? 1 : 0, { duration: 120 });
-  }, [isAway, gone]);
-  const seen = useAnimatedStyle(() => ({
-    opacity: Math.min(1, come.value * 2) * (1 - gone.value), transform: [{ scale: 0.3 + 0.7 * come.value }],
-  }));
+/** What the dock becomes: which of the two, the way out, and the three buttons that need no slide. */
+export function AdjustPanel({ quick }: { quick: Quick }) {
   const video = useMedia(chosen('video'));
   const choose = (next: Kind) => {
     setQuick(next);
     quick.touch();
   };
   return (
-    <View pointerEvents={isAway || !isOpen ? 'none' : 'auto'} style={[styles.place, place]}>
-      <Animated.View style={[styles.pill, { transformOrigin: 'left' in place ? 'left bottom' : 'right bottom' }, seen]}>
-        <View style={styles.row}>
-          <View accessibilityRole="radiogroup" style={styles.row}>
-            <Choice label={t('quick.volume')} isOn={kind === 'volume'} onPress={() => choose('volume')} />
-            {video && <Choice label={t('quick.video')} isOn={kind === 'video'} onPress={() => choose('video')} />}
-          </View>
-          <Pressable accessibilityRole="button" accessibilityLabel={t('quick.done')} onPress={closeQuick}
-            style={[styles.choice, styles.done]}>
-            <Ring left={quick.ring} />
-            <Txt onPad role="second">{t('quick.done')}</Txt>
-          </Pressable>
+    <View style={styles.panel}>
+      <View style={styles.row}>
+        <View accessibilityRole="radiogroup" style={styles.row}>
+          <Choice label={t('quick.volume')} isOn={quick.about === 'volume'} onPress={() => choose('volume')} />
+          {video && <Choice label={t('quick.video')} isOn={quick.about === 'video'} onPress={() => choose('video')} />}
         </View>
-        {video && <Player video={video} quick={quick} />}
-      </Animated.View>
+        <Give label={t('quick.done')} onPress={closeQuick} style={[styles.choice, styles.done]}>
+          <Ring left={quick.ring} />
+          <Txt role="second">{t('quick.done')}</Txt>
+        </Give>
+      </View>
+      {video && <Player video={video} quick={quick} />}
     </View>
   );
 }
 
+type GiveProps = { label: string; disabled?: boolean; onPress: () => void; style: object; children: ReactNode };
+
+/** A button that gives way under the finger. */
+function Give({ label, disabled = false, onPress, style, children }: GiveProps) {
+  const down = useSharedValue(0);
+  const give = useAnimatedStyle(() => ({ transform: [{ scale: 1 - 0.12 * down.value }] }));
+  const move = (to: number) => () => {
+    down.value = withSpring(to, settle(pill.front));
+  };
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} disabled={disabled}
+      onPress={onPress} onPressIn={move(1)} onPressOut={move(0)} style={disabled && styles.off}>
+      <Animated.View style={[style, give]}>{children}</Animated.View>
+    </Pressable>
+  );
+}
+
 function Choice({ label, isOn, onPress }: { label: string; isOn: boolean; onPress: () => void }) {
+  const theme = useTheme();
   const lit = useSharedValue(isOn ? 1 : 0);
   useEffect(() => {
     lit.value = withSpring(isOn ? 1 : 0, { duration: 300, dampingRatio: 0.85 });
@@ -340,8 +327,8 @@ function Choice({ label, isOn, onPress }: { label: string; isOn: boolean; onPres
   return (
     <Pressable accessibilityRole="radio" accessibilityState={{ checked: isOn }} onPress={onPress}
       style={styles.choice}>
-      <Animated.View style={[StyleSheet.absoluteFill, styles.chosen, mark]} />
-      <Txt onPad role="second" tone={isOn ? 'onText' : 'text'}>{label}</Txt>
+      <Animated.View style={[StyleSheet.absoluteFill, styles.chosen, { backgroundColor: theme.text }, mark]} />
+      <Txt role="second" tone={isOn ? 'onText' : 'text'}>{label}</Txt>
     </Pressable>
   );
 }
@@ -356,12 +343,15 @@ function Player({ video: { id: src, playing, video }, quick: { run, touch } }: {
     void run(work);
   };
   const jump = (by: typeof JUMP | typeof BACK) => ask(() => request({ t: 'media', src, act: 'jump', by }));
+  const theme = useTheme();
   return (
-    <View style={styles.row}>
-      <Button onPad small kind="ghost" label="-10" says={t('quick.back')} disabled={!video?.seekable} onPress={jump(BACK)} />
-      <Button onPad small kind="ghost" label="" says={t(playing ? 'quick.pause' : 'quick.play')} icon={playing ? Pause : Play}
-        onPress={ask(() => request({ t: 'media', src, act: 'toggle' }))} />
-      <Button onPad small kind="ghost" label="+10" says={t('quick.forward')} disabled={!video?.seekable} onPress={jump(JUMP)} />
+    <View style={[styles.row, styles.player]}>
+      <Give label={t('quick.back')} disabled={!video?.seekable} onPress={jump(BACK)} style={styles.choice}><Txt role="second">-10</Txt></Give>
+      <Give label={t(playing ? 'quick.pause' : 'quick.play')} style={styles.choice}
+        onPress={ask(() => request({ t: 'media', src, act: 'toggle' }))}>
+        <PlayPause size={20} color={theme.text} playing={playing} />
+      </Give>
+      <Give label={t('quick.forward')} disabled={!video?.seekable} onPress={jump(JUMP)} style={styles.choice}><Txt role="second">+10</Txt></Give>
     </View>
   );
 }
@@ -372,27 +362,29 @@ const Arc = Animated.createAnimatedComponent(Circle);
 
 /** Runs out before it closes by itself. */
 function Ring({ left }: { left: SharedValue<number> }) {
+  const { text } = useTheme();
   const props = useAnimatedProps(() => ({ strokeDashoffset: AROUND * (1 - left.value) }));
   return (
     <View style={styles.ring}>
       <Svg width={22} height={22} style={styles.arc}>
-        <Arc cx={11} cy={11} r={RADIUS} fill="none" stroke={colors.pad.text} strokeWidth={1.5} strokeDasharray={AROUND}
+        <Arc cx={11} cy={11} r={RADIUS} fill="none" stroke={text} strokeWidth={1.5} strokeDasharray={AROUND}
           animatedProps={props} />
       </Svg>
-      <Check size={12} color={colors.pad.text} />
+      <Check size={12} color={text} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  place: { position: 'absolute' },
-  pill: { padding: size.space[0], borderRadius: size.row / 2 + size.space[0], backgroundColor: colors.pad.card },
+  panel: { padding: size.space[0] },
+  player: { justifyContent: 'space-around' },
+  off: { opacity: 0.4 },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
   choice: {
     minWidth: size.row, minHeight: size.row, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
     gap: size.space[1], paddingHorizontal: size.space[3], borderRadius: size.row / 2,
   },
-  chosen: { borderRadius: size.row / 2, backgroundColor: colors.pad.text },
+  chosen: { borderRadius: size.row / 2 },
   done: { paddingLeft: size.space[2] },
   ring: { width: 22, height: 22, alignItems: 'center', justifyContent: 'center' },
   arc: { position: 'absolute', transform: [{ rotate: '-90deg' }] },

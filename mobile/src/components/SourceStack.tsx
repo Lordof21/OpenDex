@@ -57,13 +57,13 @@ export function SourceStack({ isOpen, kind, items, chosen, stack, aim, isAway, r
 
   // The programs' icons come with the list of the windows.
   useEffect(() => {
-    if (usePcStore.getState().windows === null) send({ t: 'win.list', thumbs: false, w: FEWEST_PIXELS });
-  }, []);
+    if (isOpen && usePcStore.getState().windows === null) send({ t: 'win.list', thumbs: false, w: FEWEST_PIXELS });
+  }, [isOpen]);
 
   const { left, width, first, shown, hasMore, tops } = stack;
   const rows = items.slice(first, first + shown);
   return (
-    <Animated.View testID="sources" pointerEvents={isSpoken && isOpen && !isAway ? 'box-none' : 'none'}
+    <Animated.View testID="sources" importantForAccessibility={isOpen ? 'auto' : 'no-hide-descendants'} pointerEvents={isSpoken && isOpen && !isAway ? 'box-none' : 'none'}
       style={[styles.stack, { left, width }, seen]}>
       {rows.map((item, row) => (
         <SourceRow key={item.id} isOpen={isOpen} kind={kind} item={item} row={row} top={tops[row]!} isChosen={item.id === chosen} aim={aim}
@@ -141,7 +141,7 @@ function SourceRow({ isOpen, kind, item, row, top, isChosen, aim, said, onPress 
               <View style={styles.words}>
                 <Txt onPad role="second" tone={said ? 'warning' : 'muted'} numberOfLines={2}
                   accessibilityLiveRegion={said ? 'polite' : 'none'}>{said ?? name}</Txt>
-                <Resting kind={kind} source={item} />
+                <Resting kind={kind} source={item} isSeen={isOpen} />
               </View>
               {item.playing && <Playing size={18} color={colors.pad.connected} />}
             </View>

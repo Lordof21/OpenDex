@@ -3,6 +3,7 @@
     python scripts/build_mobile.py            # backend/vendor/opendex-mobile.apk and .json; does nothing when both are current
     python scripts/build_mobile.py --upload   # and into the draft release that release.yml fetches the .apk from
     python scripts/build_mobile.py --dev      # a debug build beside the installed app; not signed by us, not put into vendor/
+    python scripts/build_mobile.py --dev --fast    # the same place and name, but as fast as the real app: to judge animations
 
 Needs Node.js, a JDK 21 and the Android SDK (docs/BUILD_AND_RELEASE.md). The signing key never enters the repository or CI:
     OPENDEX_KEYSTORE        path of the keystore
@@ -176,7 +177,7 @@ allprojects {{ project ->
     return ["--no-daemon", "--init-script", str(script)]       # one that stays would hold on to the folder
 
 
-def build(dev: bool) -> pathlib.Path:
+def build(dev: bool, fast: bool = False) -> pathlib.Path:
     place = short_copy(keep=dev) if WINDOWS else MOBILE_DIR
     extra = long_paths(place) if WINDOWS else []       # before the slow part
     npm, npx = ("npm.cmd", "npx.cmd") if WINDOWS else ("npm", "npx")
@@ -191,7 +192,7 @@ def build(dev: bool) -> pathlib.Path:
     pinned = place / "gradle" / "verification-metadata.xml"
     if pinned.is_file():                 # the checksums of every library that Gradle fetches
         shutil.copy2(pinned, project / "gradle")
-    kind = "debug" if dev else "release"
+    kind = "debug" if dev and not fast else "release"
     run(project / ("gradlew.bat" if WINDOWS else "gradlew"), *extra, f":app:assemble{kind.capitalize()}", cwd=project, **variant)
     return project / "app" / "build" / "outputs" / "apk" / kind / f"app-{kind}.apk"
 
@@ -257,10 +258,12 @@ def upload(about: dict) -> None:
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--dev", action="store_true", help="a debug build beside the installed app")
+    parser.add_argument("--fast", action="store_true", help="with --dev: compiled like the real app. Android runs a debug build's code "
+                        "uncompiled, so only this one shows how smooth it is; without the development server")
     parser.add_argument("--upload", action="store_true", help="put the .apk into its draft release on GitHub")
     given = parser.parse_args(argv)
     if given.dev:
-        print(f"[mobile] hazır: {build(dev=True)}")
+        print(f"[mobile] hazır: {build(dev=True, fast=given.fast)}")
         return
 
     from app.companion_key import CERT_SHA256

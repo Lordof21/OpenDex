@@ -83,6 +83,7 @@ $env:OPENDEX_KEYSTORE_PASS = Read-Host -MaskInput
 python scripts\build_mobile.py            # the .apk and its .json into backend/vendor/; commit the .json
 python scripts\build_mobile.py --upload   # the .apk into the draft release `mobile-<version code>`, for GitHub's build
 python scripts\build_mobile.py --dev      # a debug build beside the installed app; needs no key
+python scripts\build_mobile.py --dev --fast    # the same, as fast as the real app: to judge animations; without the development server
 ```
 
 * **Windows' 260 characters.** The script copies the sources to `C:\odx` (`OPENDEX_MOBILE_BUILD_DIR` names another short, empty folder) and compiles

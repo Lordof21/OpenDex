@@ -6,7 +6,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { t } from '../i18n';
 import { useWindowSize } from '../lib/window';
-import { size, useTheme } from '../theme';
+import { OnPad, size, useTheme } from '../theme';
 import { Txt } from '../ui/Txt';
 
 /** One thing behind a tab, that can be reached without going there first. */
@@ -63,11 +63,12 @@ export function TabPeek({ items, isOpen, from, side, bar, onPad, over, onClose }
   const cross = useAnimatedStyle(() => ({ opacity: shade.value, transform: [{ scale: 0.7 + 0.3 * shade.value }] }));
   const lowest = bar.bottom + bar.height + size.space[2];
   return (
+    <OnPad.Provider value={onPad}>
     <View testID="peek" accessibilityViewIsModal pointerEvents={isOpen ? 'auto' : 'none'} style={StyleSheet.absoluteFill}>
       <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: theme.background }, veil]} />
       <Pressable accessibilityLabel={t('action.close')} accessibilityRole="button" onPress={onClose} style={StyleSheet.absoluteFill} />
       {items.map((item, index) => (
-        <Item key={item.key} item={item} index={index} isOpen={isOpen} over={over} onPad={onPad} side={side}
+        <Item key={item.key} item={item} index={index} isOpen={isOpen} over={over} side={side}
           bottom={lowest + index * STEP} aside={from - { left: size.space[3], center: width / 2, right: width - size.space[3] }[side]} />
       ))}
       <Animated.View pointerEvents="none"
@@ -75,18 +76,19 @@ export function TabPeek({ items, isOpen, from, side, bar, onPad, over, onClose }
         <Close size={22} color={theme.text} />
       </Animated.View>
     </View>
+    </OnPad.Provider>
   );
 }
 
 type ItemProps = {
-  item: PeekItem; index: number; isOpen: boolean; over: SharedValue<number>; onPad: boolean; side: Props['side'];
+  item: PeekItem; index: number; isOpen: boolean; over: SharedValue<number>; side: Props['side'];
   bottom: number;
   /** How far the tab is from where the item stands, sideways. */
   aside: number;
 };
 
-function Item({ item, index, isOpen, over, onPad, side, bottom, aside }: ItemProps) {
-  const theme = useTheme(onPad);
+function Item({ item, index, isOpen, over, side, bottom, aside }: ItemProps) {
+  const theme = useTheme();
   const { width } = useWindowSize();
   const out = useSharedValue(0);
   useEffect(() => {
@@ -114,8 +116,8 @@ function Item({ item, index, isOpen, over, onPad, side, bottom, aside }: ItemPro
         <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: theme.secondary }, held]} />
         {item.lead}
         <View style={styles.words}>
-          <Txt role="second" onPad={onPad} numberOfLines={1}>{item.title}</Txt>
-          {item.under && <Txt role="small" tone="muted" onPad={onPad} numberOfLines={1}>{item.under}</Txt>}
+          <Txt role="second" numberOfLines={1}>{item.title}</Txt>
+          {item.under && <Txt role="small" tone="muted" numberOfLines={1}>{item.under}</Txt>}
         </View>
       </Pressable>
     </Animated.View>

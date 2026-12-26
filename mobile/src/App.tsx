@@ -1,6 +1,3 @@
-import Exchange from 'lucide-react-native/icons/arrow-right-left';
-import Monitor from 'lucide-react-native/icons/monitor';
-import Touchpad from 'lucide-react-native/icons/touchpad';
 import { useCallback, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { AppState, Linking, StatusBar, StyleSheet, useColorScheme, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -22,6 +19,7 @@ import { LanguageSheet } from './sheets/LanguageSheet';
 import { SettingsSheet } from './sheets/SettingsSheet';
 import { StatusSheet } from './sheets/StatusSheet';
 import { WindowSheet } from './sheets/WindowSheet';
+import { useDrifting } from './lib/drift';
 import { covered, page, useShaded } from './lib/shade';
 import { hasNews, hydrateFiles, useFiles } from './state/files';
 import { hydrateLanguage, useLanguage } from './state/language';
@@ -34,6 +32,7 @@ import { hydrateTab, onPadUrl, setTab, shownTab, useBack, useTab, type Tab } fro
 import { askNoticesOnce, askTileOnce, hydrateTips, noteOpened, saveCounts } from './state/tips';
 import { OnPad, pill, settle } from './theme';
 import { closeView, hydrateViews, isLooking, useView } from './state/view';
+import { Exchange, Monitor, Touchpad } from './ui/moving';
 
 hydrateLanguage();
 hydrateSettings();
@@ -216,6 +215,7 @@ function Screens({ tab, isCovered, isLive, openSheet }: {
   tab: Tab; isCovered: boolean; isLive: boolean; openSheet: (name: 'settings' | 'gestures') => void;
 }) {
   useBack();
+  useDrifting();
   const isWhole = tab === 'pad' || isLive;
   const mirrored = useSettings((settings) => settings.sideStrip === 'left');
   const active = SCREENS.findIndex((screen) => screen.tab === tab);
@@ -243,7 +243,7 @@ function Screens({ tab, isCovered, isLive, openSheet }: {
   const behind = useAnimatedStyle(() => ({
     transform: [{ scale: 1 - (1 - BEHIND) * depth.value }],
     filter: isLive || depth.value === 0 ? [] : [{ blur: BLUR * depth.value }],
-  }), [isLive]);
+  }));
   const change = (next: Tab) => {
     if (isLive) closeView();             // the PC's tab leads from a window back to the list
     if (next !== tab) setTab(next);

@@ -57,9 +57,9 @@ export function AdjustBlock({ kind, source, readout }: { kind: Kind; source: Ite
 }
 
 /** With no finger on the glass. */
-export function Resting({ kind, source }: { kind: Kind; source: Item }) {
+export function Resting({ kind, source, isSeen = true }: { kind: Kind; source: Item; isSeen?: boolean }) {
   const { level, video, playing } = source;
-  useSecond(kind === 'video' && playing);
+  useSecond(isSeen && kind === 'video' && playing);
   if (kind === 'volume') {
     return level === null
       ? <Txt onPad tone="muted">{t('quick.unknown')}</Txt>
@@ -128,7 +128,7 @@ export function Bar({ kind, source, value }: { kind: Kind; source: Item; value?:
   const style = useAnimatedStyle(() => {
     const share = most > 0 ? Math.min(1, (value ? value.value : now) / most) : 0;
     return { transform: [{ translateX: `${(share - 1) * 100}%` }] };
-  }, [most, now]);
+  });
   if (most === 0) return null;
   return <View pointerEvents="none" style={styles.rail}><Animated.View style={[styles.fill, style]} /></View>;
 }

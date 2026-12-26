@@ -1,5 +1,5 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
-import { View } from 'react-native';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
+import { StyleSheet, View } from 'react-native';
 import { initialWindowMetrics } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { fireGestureHandler, getByGestureTestId } from 'react-native-gesture-handler/jest-utils';
@@ -92,7 +92,7 @@ jest.mock('../src/native/NativeOpenDex', () => ({
     request: (type: string, json: string) => mockNative.request(type, json),
     forgetPc: (id: string) => mockNative.forgetPc(id),
     pairFromLink: (url: string) => mockNative.pairFromLink(url),
-    snapshot: () => JSON.stringify({ screen: { xdpi: 400, ydpi: 400 }, app: { version: 1, sdk: 36, brand: 'POCO', model: 'X7', off_home: true }, link: null, state: null, pictures: {}, locked: false, motion: { count: 12, p50: 100, p95: 2_500 } }),
+    snapshot: () => JSON.stringify({ screen: { xdpi: 400, ydpi: 400 }, app: { version: 1, sdk: 36, brand: 'POCO', model: 'X7', off_home: true, waits: true }, link: null, state: null, pictures: {}, locked: false, motion: { count: 12, p50: 100, p95: 2_500 } }),
     setMode: (json: string) => mockNative.setMode(JSON.parse(json)),
     addTile: () => mockNative.addTile(),
     addShortcut: () => mockNative.addShortcut(),
@@ -164,7 +164,11 @@ beforeEach(async () => {
   hydrateViews();
   await render(<App />);
 });
-afterEach(() => jest.useRealTimers());
+afterEach(async () => {
+  await cleanup();
+  jest.advanceTimersByTime(100);                             // what moved lets go only in the next frame, and would run on in every later test
+  jest.useRealTimers();
+});
 
 test('the pad takes fingers only while the PC may be controlled', async () => {
   expect(screen.getByTestId('pad').props.enabled).toBe(false);
@@ -1015,6 +1019,14 @@ test('the sound is turned with two fingers also over a picture that takes touche
   expect(screen.getByTestId('live').props).toMatchObject({ input: 'touch', adjust: '' });
   await press('Ses');
   expect(screen.getByTestId('live').props).toMatchObject({ input: 'mouse', adjust: expect.stringContaining('"volume"') });
+  // Both panels are there all the time, one over the other: what is open must not lie under the ground of the other.
+  await act(() => jest.advanceTimersByTimeAsync(1_000));
+  const isSeen = (text: string) => screen.getAllByText(text, { includeHiddenElements: true }).some((found) => {
+    let at: typeof found | null = found;
+    while (at && !('zIndex' in (StyleSheet.flatten(at.props.style) ?? {}))) at = at.parent;
+    return StyleSheet.flatten(at!.props.style).opacity === 1;
+  });
+  expect([isSeen('Bitti'), isSeen('Çevir')]).toEqual([true, false]);
   await press('Bitti');
   expect(screen.getByTestId('live').props).toMatchObject({ input: 'touch', adjust: '' });
 });
@@ -1134,6 +1146,19 @@ test('a held tab shows what is behind it, and one of that is a touch or a slide 
   await act(() => jest.advanceTimersByTime(1_000));
   expect(screen.queryByTestId('peek')).toBeNull();
   expect(onChange).not.toHaveBeenCalled();
+});
+
+test('the round button is drawn like the bar, and coming back to where one is changes nothing', async () => {
+  const onChange = jest.fn();
+  await render(<Bar compact onChange={onChange} />);
+  const draw = (...at: number[]) => act(() => fireGestureHandler(getByGestureTestId('tabs.drag'), [
+    { absoluteX: cell(2.2) }, ...at.map((index) => ({ absoluteX: cell(index), translationY: -50 })),
+  ]));
+  await draw(2, 1);
+  expect(onChange).toHaveBeenLastCalledWith('pc');
+  await draw(1, 0);
+  expect(onChange).toHaveBeenCalledTimes(1);
+  expect(screen.getByTestId('dot.pad')).toBeTruthy();       // folded again
 });
 
 test('which of the things over the bar is under the finger', () => {

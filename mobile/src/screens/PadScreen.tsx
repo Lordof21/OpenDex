@@ -3,17 +3,19 @@ import { StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import { setMode } from '../bridge';
+import { Dock, useDock } from '../components/Dock';
 import { KeyboardPanel, useKeyboard } from '../components/KeyboardPanel';
 import { Lens, useLensGesture } from '../components/Lens';
-import { PadChrome, useButtonAreas } from '../components/PadChrome';
+import { PadChrome } from '../components/PadChrome';
 import { MirrorNote, useMirrorNote } from '../components/MirrorNote';
-import { QuickAdjust, useQuickAdjust } from '../components/QuickAdjust';
+import { AdjustPanel, QuickAdjust, useQuickAdjust } from '../components/QuickAdjust';
 import PadView from '../native/PadViewNativeComponent';
 import { reasonOf } from '../protocol';
 import { canControl, useLink } from '../state/link';
 import { usePadProps } from '../state/settings';
 import { currentTip, noteGesture, noteShortcut, useTips } from '../state/tips';
 import { useLens } from '../state/view';
+import { Keyboard, Sliders } from '../ui/moving';
 
 // Behind a condition and not an import: the release bundle then has neither the bar nor what it needs. In a development build it is
 // there only when asked for (EXPO_PUBLIC_TRIAL=1 npx expo start), because it covers what a user would see.
@@ -39,9 +41,10 @@ export function PadScreen({ isActive, isCovered, reserved }: ScreenProps) {
   const pad = usePadProps();
   const keyboard = useKeyboard(isActive);
   const mirrored = pad.sideStrip === 'left';
-  const { areas, corner, text } = useButtonAreas({ mirrored, reserved });
+  const dock = useDock({ mirrored, reserved });
+  const [pressed, setPressed] = useState({ keyboard: 0, adjust: 0 });
   const [isSpoken, setSpoken] = useState(false);
-  const quick = useQuickAdjust({ isUsable: enabled && !keyboard.panel.open, isSpoken, corner });
+  const quick = useQuickAdjust({ isUsable: enabled && !keyboard.panel.open, isSpoken, corner: dock.corner });
   const mirror = useMirrorNote();
   const isAdjusting = quick.kind !== null;
   const { progress } = useReanimatedKeyboardAnimation();
@@ -60,8 +63,10 @@ export function PadScreen({ isActive, isCovered, reserved }: ScreenProps) {
     noteLens(name);
   };
   const onButton = (id: string) => {
+    const isKeyboard = id === 'keyboard';
     noteGesture(id);
-    if (id === 'keyboard') keyboard.show();
+    setPressed((was) => (isKeyboard ? { ...was, keyboard: was.keyboard + 1 } : { ...was, adjust: was.adjust + 1 }));
+    if (isKeyboard) keyboard.show();
     else quick.open();
   };
   const onNotice = (code: string) => {
@@ -75,7 +80,7 @@ export function PadScreen({ isActive, isCovered, reserved }: ScreenProps) {
         {...pad}
         enabled={enabled}
         typing={keyboard.panel.open}
-        buttons={keyboard.panel.open ? '' : text}
+        buttons={keyboard.panel.open ? '' : dock.text}
         adjust={quick.adjust}
         onAdjust={quick.onAdjust}
         onPadButton={(event) => onButton(event.nativeEvent.id)}
@@ -88,10 +93,15 @@ export function PadScreen({ isActive, isCovered, reserved }: ScreenProps) {
       {isThere && (
         <Animated.View pointerEvents={keyboard.panel.open ? 'none' : 'box-none'} style={[StyleSheet.absoluteFill, chrome]}
           importantForAccessibility={keyboard.panel.open ? 'no-hide-descendants' : 'auto'}>
-          <PadChrome areas={areas} isSpoken={isSpoken} isAdjusting={isAdjusting} onButton={onButton} />
+          <PadChrome isSpoken={isSpoken} isAdjusting={isAdjusting} />
+          <Dock dock={dock} isAway={quick.isAway} panels={[{ key: 'adjust', isOpen: isAdjusting, node: <AdjustPanel quick={quick} /> }]}
+            cells={[
+              { id: 'keyboard', name: 'pad.keyboard', icon: Keyboard, count: pressed.keyboard, onPress: isSpoken ? () => onButton('keyboard') : undefined },
+              { id: 'adjust', name: 'pad.adjust', icon: Sliders, count: pressed.adjust, onPress: isSpoken ? () => onButton('adjust') : undefined },
+            ]} />
         </Animated.View>
       )}
-      <QuickAdjust quick={quick} corner={corner} mirrored={mirrored} />
+      <QuickAdjust quick={quick} />
       <Lens />
       {mirror.isShown && <MirrorNote />}
       <TrialBar />

@@ -15,7 +15,7 @@ import { Poster } from '../components/Poster';
 import { PILL } from '../components/StatusPill';
 import { CORNER } from '../components/TabBar';
 import { t } from '../i18n';
-import { around, type Place } from '../lib/fit';
+import { around, type Place, columns } from '../lib/fit';
 import { misses, offers, systemOf } from '../lib/pcSystem';
 import { useWindowSize } from '../lib/window';
 import type { PcWindow } from '../protocol';
@@ -47,7 +47,7 @@ export function PcScreen({ isActive, reserved }: ScreenProps) {
       <View importantForAccessibility={isLive ? 'no-hide-descendants' : 'auto'} style={styles.screen}>
         <WindowList isActive={isActive && !isLive} />
       </View>
-      {isLive && <LiveScreen isActive={isActive} reserved={reserved} area={area} />}
+      <LiveScreen isLive={isLive} isActive={isActive} reserved={reserved} area={area} />
       <Poster area={area} />
     </View>
   );
@@ -77,8 +77,7 @@ function WindowList({ isActive }: { isActive: boolean }) {
   const [isAsking, setAsking] = useState(false);
 
   // Beside each other on a phone that lies, or the screen of the PC alone would fill the glass.
-  const isWide = width > height;
-  const hero = isWide ? Math.round((width - 2 * SIDE - GAP) * 0.46) : width - 2 * SIDE;
+  const { isWide, side, hero } = columns({ width, height }, SIDE, GAP);
   const pixels = Math.min(MOST_PIXELS, PixelRatio.getPixelSizeForLayoutSize(hero));
 
   const refresh = useCallback(() => send({ t: 'win.list', thumbs: true, w: pixels }), [pixels]);
@@ -106,7 +105,7 @@ function WindowList({ isActive }: { isActive: boolean }) {
   };
   return (
     <ScrollView
-      contentContainerStyle={{ padding: SIDE, paddingTop: top + PILL, paddingBottom: bottom + CORNER + size.space[4] }}
+      contentContainerStyle={{ paddingHorizontal: side, paddingTop: top + PILL, paddingBottom: bottom + CORNER + size.space[4] }}
       refreshControl={<RefreshControl refreshing={isAsking} enabled={isThere} onRefresh={pull} progressViewOffset={top + PILL}
         colors={[theme.text]} progressBackgroundColor={theme.card} />}
       accessibilityActions={isThere ? [{ name: 'refresh', label: t('pc.refresh') }] : undefined}

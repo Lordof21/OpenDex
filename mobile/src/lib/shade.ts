@@ -6,6 +6,9 @@ export const page = makeMutable(0);
 /** 1 while a live picture covers the page: black like the pad. */
 export const covered = makeMutable(0);
 
+/** 1 while the tabs are a bar, 0 while they are one round button; what stands on that button draws back into the bar. */
+export const bar = makeMutable(0);
+
 /** From 1 on the black pad, which is the first screen, to 0 on a page. */
 export function darkness(at: number, cover: number): number {
   'worklet';
@@ -21,12 +24,12 @@ export function wordsDarkness(dark: number): number {
   return Math.min(1, Math.max(0, (dark - 0.42) / 0.16));
 }
 
-/** A colour between that of the pad and that of a page, frame by frame, and never a jump when the slide is over. */
-export function useShaded(what: 'color' | 'backgroundColor', paint: keyof Palette) {
+/** `isQuick`: as words change; for what would be lost in the grey half way. A colour between that of the pad and that of a page, frame by frame, and never a jump when the slide is over. */
+export function useShaded(what: 'color' | 'backgroundColor', paint: keyof Palette, isQuick = what === 'color') {
   const light = useTheme()[paint];
   const dark = colors.pad[paint];
   return useAnimatedStyle(() => {
     const at = darkness(page.value, covered.value);
-    return { [what]: interpolateColor(what === 'color' ? wordsDarkness(at) : at, [0, 1], [light, dark]) };
+    return { [what]: interpolateColor(isQuick ? wordsDarkness(at) : at, [0, 1], [light, dark]) };
   }, [light, dark, what]);
 }

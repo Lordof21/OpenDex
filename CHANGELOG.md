@@ -20,6 +20,7 @@ is in `git log` (mostly in Turkish).
 
 ### Changed
 
+- The buttons on the phone's pad and on a live picture are one body: the upper one becomes the panel that it opens, and all of it draws back into the tabs when those open, which are one bar in the middle for every screen. Nothing is laid out or drawn anew while it moves. The icons move by their own lines, and what is on or pressed is light with a dark icon.
 - The first connection is one screen: only what is wrong with the setup, two notes about the phone, and *Open your first app*. A new version and the 2.4 GHz hint wait for the next session.
 - The tray menu, start-up messages and the app lock's messages follow the interface's language; the backend sends reasons, not sentences.
 - Settings are named after what they do: *Dynamic DP* is *Fit content*, *Flex DP lock* is *Keep text size while resizing*, *Pre-landing* is *Resize before moving to the phone*.
@@ -28,6 +29,14 @@ is in `git log` (mostly in Turkish).
 ### Fixed
 
 - The PC's screen on the phone opens in the packaged app as well: the process that captures it was started under a name that exists only in development.
+- **The phone connects without its app being opened**: the PC calls it, also on a network that Windows calls public, and the app comes from the background. *Reconnect* on a saved phone takes the app's encrypted line and says which way it goes; port 5555 is in the row's menu.
+- OpenDeX's own app in a window has the right size at every density, goes to the phone and back without starting anew, and is no longer restarted by OpenDeX, which could end the wireless session that runs through it.
+- *Forget* in the phone app ends the encrypted line at once and tells the PC, which forgets the phone as well. Before, the windows went on over a line whose pairing was gone.
+- **A phone that was added by QR code connects by itself.** It used to end at "Phone added". Now the windows come through the app at once; where the phone has to allow it, or needs the cable once after a restart, the window says exactly that, and with the cable in the session moves on into the encrypted line by itself.
+- The box for the phone's four digits comes also when the news that the code was read did not reach the window.
+- The phone app's round button can be drawn from screen to screen like the open bar, and the bar stands still while the screens move: on the way to the pad it used to slide off to its corner.
+- When OpenDeX ends without a farewell the phone no longer goes on saying that it is connected.
+- An icon that was fetched anew is new everywhere, not only on the desktop. In the launcher the arrow keys move one frame, not two.
 - Battery, volume and Wi-Fi no longer show made-up values before the phone has answered.
 
 ## [0.9.5] - 2026-12
