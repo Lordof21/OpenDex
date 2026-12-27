@@ -1,6 +1,6 @@
 /** Where a window goes: saved per-app geometry, cascade positions, and the PiP window's own boxes. */
 import { isCropPackage } from '../cropPackage.js';
-import { PIXEL_EXACT_SLACK_PX } from './fitBox.js';
+import { PIXEL_EXACT_SLACK_PX, TITLEBAR_H_PX } from './fitBox.js';
 
 // Local storage geometry persistence helpers
 export function saveAppGeometry(pkg, geom) {
@@ -27,6 +27,23 @@ export function getSavedAppGeometry(pkg) {
 
 export function clampDragY(y) {
   return Math.max(0, y);
+}
+
+/** This much of the title bar stays on the desktop, so that there is always something to grab. */
+export const REACH_PX = 120;
+
+/**
+ * Where a window must stand to be reachable on a desktop of this size. A place chosen by hand is kept, partly over an edge or
+ * not; it only changes when the title bar would be out of reach: the desktop got smaller (another monitor, a lower resolution,
+ * OpenDeX's own window made small) since the window was put there. `area` is the work area, without the taskbar.
+ */
+export function reachablePosition({ x, y, w }, area) {
+  const width = w > 0 ? w : REACH_PX;
+  const grip = Math.min(REACH_PX, width, area.w);
+  return {
+    x: Math.min(Math.max(x, grip - width), area.w - grip),
+    y: Math.min(Math.max(y, 0), Math.max(0, area.h - TITLEBAR_H_PX)),
+  };
 }
 
 const CASCADE_BASE = { x: 80, y: 60 };

@@ -1,8 +1,11 @@
 import { api } from '../../../lib/api.js';
-import { clampDragY, saveAppGeometry } from '../../windowMath/index.js';
-import { planArrowMove, planDragRestore, planFullscreenToggle, planMaximizeToggle, planSnap } from '../../windowModel.js';
+import { clampDragY, reachablePosition, saveAppGeometry } from '../../windowMath/index.js';
+import { modeOf, planArrowMove, planDragRestore, planFullscreenToggle, planMaximizeToggle, planSnap, snapBoxFor } from '../../windowModel.js';
 import { isFrontendOnlyWindow } from '../../frontendOnly.js';
 import { viewportCtx } from './common.js';
+
+// A desktop smaller than this is no desktop: nothing is arranged for it.
+const DESKTOP_MIN = { w: 320, h: 240 };
 
 /** The window's box and mode: snap, maximize, fullscreen, pin, dragging and local geometry writes. */
 export function createModeSlice(set, get, { patchWindow, nextSeq, runBoxTransition }) {
@@ -90,6 +93,32 @@ export function createModeSlice(set, get, { patchWindow, nextSeq, runBoxTransiti
       set((s) => ({
         windows: s.windows.map((w) => (w.id === id ? { ...w, x, y: clampedY, snapZone: null } : w)),
       }));
+    },
+
+    /**
+     * The desktop changed size. Snapped windows follow their zone (the frame then asks the phone for the new size by itself, as
+     * after any resize: useWindowAutoResize), the others stay where they are unless their title bar went out of reach. The box a
+     * maximized window goes back to is looked after too. Nothing is saved: on the big monitor again, a window opens where it was left.
+     */
+    fitWindowsToDesktop() {
+      const { full, work } = viewportCtx();
+      if (full.w < DESKTOP_MIN.w || full.h < DESKTOP_MIN.h) return; // OpenDeX minimized: the webview may report next to nothing
+      let moved = false;
+      const windows = get().windows.map((w) => {
+        const patch = {};
+        const snapped = modeOf(w) === 'snapped' ? snapBoxFor(w.snapZone, work) : null;
+        if (snapped) Object.assign(patch, snapped);
+        else if (Number.isFinite(w.x) && Number.isFinite(w.y)) Object.assign(patch, reachablePosition(w, work));
+        if (w._prevW > 0) {
+          const back = reachablePosition({ x: w._prevX ?? 80, y: w._prevY ?? 60, w: w._prevW }, work);
+          patch._prevX = back.x;
+          patch._prevY = back.y;
+        }
+        if (Object.keys(patch).every((key) => patch[key] === w[key])) return w;
+        moved = true;
+        return { ...w, ...patch };
+      });
+      if (moved) set({ windows });
     },
 
     setLocalSize(id, w, h) {

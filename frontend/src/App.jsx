@@ -20,6 +20,7 @@ import { useUpdatesStore } from './updates/updatesStore.js';
 import { useDeviceHubStore } from './devices/deviceHubStore.js';
 import Toasts from './ui/Toasts.jsx';
 import ToastContainer from './notifications/ToastContainer.jsx';
+import { useDesktopFit } from './window/useDesktopFit.js';
 import { useWindowStore } from './window/windowStore.js';
 import { useSystemStore } from './state/systemStore.js';
 import { connectEventStream } from './events/eventStream.js';
@@ -153,6 +154,7 @@ export default function App() {
   useDesktopHost(isMainWindow && backendHealthy);      // the tray panel's windows and commands
   useAway(isMainWindow && backendHealthy, settings?.panic_hotkey, settings?.show_hotkey);   // lock, sleep, the system-wide keys
   useInterfaceSize(isMainWindow);
+  useDesktopFit(isMainWindow);                         // windows stay reachable when the desktop gets smaller
   const dropOver = useAppDrop(isMainWindow && backendHealthy);        // APKs and files dragged from Explorer
   useAppSearchSync(isMainWindow && backendHealthy ? settings?.windows_search_apps : undefined, connectionState === 'connected');
   useWindowsToasts(isMainWindow && backendHealthy, settings?.windows_notifications, settings?.windows_notifications_hide_content,

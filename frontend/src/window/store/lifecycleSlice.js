@@ -13,6 +13,7 @@ import {
   clearResizeBucket,
   getSavedAppGeometry,
   isFixedMode,
+  reachablePosition,
   saveAppGeometry,
 } from '../windowMath/index.js';
 import {
@@ -98,7 +99,7 @@ export function createLifecycleSlice(set, get) {
         const cascade = cascadePosition(s.windows.length);
         const w = Math.min(saved?.w ?? FILES_DEFAULT_SIZE.w, Math.max(360, viewport.w - 24));
         const h = Math.min(saved?.h ?? FILES_DEFAULT_SIZE.h, Math.max(420, viewport.h - 24));
-        const box = { x: saved?.x ?? cascade.x, y: saved?.y ?? cascade.y, w, h };
+        const box = { ...reachablePosition({ x: saved?.x ?? cascade.x, y: saved?.y ?? cascade.y, w }, viewport), w, h };
         return {
           nextZ: z,
           windows: [
@@ -129,7 +130,7 @@ export function createLifecycleSlice(set, get) {
         const cascade = cascadePosition(s.windows.length);
         const w = Math.min(saved?.w ?? UPDATES_DEFAULT_SIZE.w, Math.max(360, viewport.w - 24));
         const h = Math.min(saved?.h ?? UPDATES_DEFAULT_SIZE.h, Math.max(420, viewport.h - 24));
-        const box = { x: saved?.x ?? cascade.x, y: saved?.y ?? cascade.y, w, h };
+        const box = { ...reachablePosition({ x: saved?.x ?? cascade.x, y: saved?.y ?? cascade.y, w }, viewport), w, h };
         const win = buildUpdatesWindow({ zIndex: z, box, maximized: Boolean(saved?.maximized) });
         id = win.id;
         return { nextZ: z, windows: [...s.windows.map((x) => ({ ...x, focused: false })), win] };
@@ -268,6 +269,8 @@ export function createLifecycleSlice(set, get) {
           const cascade = cascadePosition(s.windows.length);
           const initX = savedGeom?.x ?? (isMirror ? Math.max(20, Math.floor((viewport.w - initW) / 2)) : cascade.x);
           const initY = savedGeom?.y ?? (isMirror ? Math.max(20, Math.floor((viewport.h - initH) / 2)) : cascade.y);
+          // The place it was left at may lie outside today's desktop: a smaller monitor than last time.
+          const place = reachablePosition({ x: initX, y: initY, w: initW }, appViewportBox());
 
           return {
             nextZ: z,
@@ -277,8 +280,8 @@ export function createLifecycleSlice(set, get) {
                 id: handle.window_id,
                 package: app.package,
                 title: app.display_name || resolveAppDisplayName(app.package, isMirror ? tt('common.telefon_ekranini_yansit') : app.package),
-                x: initX,
-                y: initY,
+                x: place.x,
+                y: place.y,
                 w: initW,
                 h: initH,
                 zIndex: z,
