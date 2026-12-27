@@ -50,12 +50,31 @@ export function resolveKeyEvent(event) {
   return null; // modifier-only presses etc. — nothing to inject
 }
 
+/** A key that waited this long behind an unanswered one is dropped: it must not land on the phone after a lost link comes back. */
+const STALE_MS = 2000;
+const lines = new Map();   // window id → the last key on its way
+
+/**
+ * One key after the other, per window. Each key is a request of its own, and requests sent side by side may overtake each
+ * other: "wifi" typed fast arrived as "wfii" (device 2026-12-27).
+ */
+function sendKey(windowId, body) {
+  const asked = Date.now();
+  const send = () => (Date.now() - asked > STALE_MS ? undefined : api.post('/api/input/key', { window_id: windowId, ...body }));
+  const before = lines.get(windowId);
+  const mine = before ? before.then(send, send) : send();
+  lines.set(windowId, mine);
+  const leave = () => { if (lines.get(windowId) === mine) lines.delete(windowId); };
+  Promise.resolve(mine).then(leave, leave);
+  return mine;
+}
+
 export async function sendKeycode(windowId, key) {
-  await api.post('/api/input/key', { window_id: windowId, kind: 'keycode', key });
+  await sendKey(windowId, { kind: 'keycode', key });
 }
 
 export async function sendChar(windowId, char) {
-  await api.post('/api/input/key', { window_id: windowId, kind: 'char', char });
+  await sendKey(windowId, { kind: 'char', char });
 }
 
 export async function sendSpecialChar(windowId, char) {
@@ -65,13 +84,11 @@ export async function sendSpecialChar(windowId, char) {
 
 /** Finished text of an input method or of Windows (phoneTextField.js). */
 export async function sendText(windowId, text) {
-  await api.post('/api/input/key', { window_id: windowId, kind: 'text', text });
+  await sendKey(windowId, { kind: 'text', text });
 }
 
 export async function sendShortcut(windowId, modifiers, key) {
-  await api.post('/api/input/key', {
-    window_id: windowId, kind: 'shortcut', modifiers, key,
-  });
+  await sendKey(windowId, { kind: 'shortcut', modifiers, key });
 }
 
 /** Routes a DOM keydown to the right injection call. Real-time: one call per

@@ -222,12 +222,13 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
     canvasRef,
     touchRef,
     targetId: win.id,
-    enabled: !win.frozen,
+    // While the app is on the phone nothing listens here: what is typed would go to an empty screen.
+    enabled: !win.frozen && !win.handoffToPhone,
     // Every open window listens on the main window: only the focused one takes the keys there (a popped-out window owns its own).
     owns: (host) => host !== window || Boolean(win.focused),
     blocked: () => editorBlocksInput,
     // Oyun kipinde (aktif tuş düzeni var) Ctrl+W / Ctrl+M oyuna gider: fareyi serbest bırakmak için basılı Ctrl + W ile ilerlemek oyunu kapatmasın.
-    game: () => ({ game: keymapNodes.length > 0, layout: hasLayout(win.id, win.package) }),
+    game: () => ({ game: keymapNodes.length > 0, layout: hasLayout(win.id, win.package), fullscreen: Boolean(win.fullscreen) }),
     keymap: (e, isDown) => keymapNodes.length > 0
       && handleKeymapperInput(e, isDown, win.id, keymapNodes, touchRef.current, win.deviceW, win.deviceH),
   });
@@ -440,7 +441,7 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
   useReleaseWhenHidden(canvasRef, releaseAllInput);
 
   // Same for the app-level cases: another window took the focus, this one was frozen/minimized, or the key editor opened.
-  const inputLive = Boolean(win.focused) && !win.frozen && !win.minimized && !editorBlocksInput;
+  const inputLive = Boolean(win.focused) && !win.frozen && !win.minimized && !win.handoffToPhone && !editorBlocksInput;
   useEffect(() => {
     if (!inputLive) releaseAllRef.current();
   }, [inputLive]);
@@ -496,7 +497,7 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
     deviceW: win.deviceW,
     shouldSkip: () => editorBlocksInput,
     // Ctrl + wheel zooms (a pinch around the mouse tip) only outside game mode; in game mode Ctrl frees the mouse and the wheel just scrolls.
-    shouldSkipPinch: () => isGameMode(win.id, win.package),
+    inGame: () => isGameMode(win.id, win.package),
     getDeviceCoords: pointToPhone,
     deps: [win.id, win.package, win.deviceW, win.deviceH, effectiveFitMode, editorBlocksInput],
   });
@@ -600,6 +601,7 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
             phase={win.appLockPhase || 'waiting'}
             pkg={win.package}
             title={win.title}
+            windowId={win.id}
             {...appLockHandlers(win)}
           />
         )}

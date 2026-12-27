@@ -10,6 +10,8 @@ vi.mock('../src/lib/api.js', () => ({
   wsUrl: (p) => `ws://test${p}`,
 }));
 
+import { api } from '../src/lib/api.js';
+import { appLockHandlers } from '../src/window/canvas-overlays/appLockActions.js';
 import { handleEvent } from '../src/events/eventStream.js';
 import { useWindowStore } from '../src/window/windowStore.js';
 import { useSystemStore } from '../src/state/systemStore.js';
@@ -294,5 +296,48 @@ describe('PhoneLockedOverlay', () => {
     expect(locked()).toBe(true);
     handleEvent({ type: 'device_lost', payload: { reason: 'transport' } });
     expect(locked()).toBe(false);
+  });
+});
+
+
+describe('a card that comes up by itself', () => {
+  const show = () => render(<><input aria-label="ad" /><HandoffOverlay winId="w1" pkg="com.a" title="A" /></>);
+  const primary = () => screen.getByRole('button', { name: /PC/ });
+
+  it('takes the keyboard in the window the user is in, and nowhere else', () => {
+    useWindowStore.setState((s) => ({ windows: s.windows.map((w) => ({ ...w, focused: true })) }));
+    show();
+    expect(primary()).toHaveFocus();
+    cleanup();
+    useWindowStore.setState((s) => ({ windows: s.windows.map((w) => ({ ...w, focused: false })) }));
+    show();
+    expect(primary()).not.toHaveFocus();
+  });
+
+  it('does not interrupt what is being typed', () => {
+    useWindowStore.setState((s) => ({ windows: s.windows.map((w) => ({ ...w, focused: true })) }));
+    const field = document.body.appendChild(document.createElement('input'));
+    field.focus();
+    show();
+    expect(field).toHaveFocus();
+    field.remove();
+  });
+
+  it('cannot be pressed while the app is still on its way to the phone', () => {
+    useWindowStore.setState((s) => ({ windows: s.windows.map((w) => ({ ...w, movingToPhone: true })) }));
+    show();
+    expect(primary()).toBeDisabled();
+  });
+});
+
+describe('"I have unlocked it, go on"', () => {
+  it('the card stays when the app could not be taken back', async () => {
+    const win = useWindowStore.getState().windows[0];
+    useWindowStore.getState().setAppLock('com.a', true, '', 'timeout');
+    api.post.mockRejectedValueOnce(new Error('meşgul'));
+    await appLockHandlers(win).onReclaim();
+    expect(useWindowStore.getState().windows[0].appLockPending).toBe(true);
+    await appLockHandlers(win).onReclaim();
+    expect(useWindowStore.getState().windows[0].appLockPending).toBe(false);
   });
 });

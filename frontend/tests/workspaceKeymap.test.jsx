@@ -210,3 +210,20 @@ describe('Workspace — hover (Ctrl basılıyken fare üstte)', () => {
     expect(touch).toEqual([]);
   });
 });
+
+
+describe('when the Workspace loses the input', () => {
+  it('a key held down is let go: the character stops walking', () => {
+    const view = mount();
+    act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', bubbles: true })); });
+    expect(touch.at(-1)[0]).toBe('down');
+    view.rerender(<WorkspaceCanvas win={eco({ focused: false })} />);
+    expect(touch.at(-1)[0]).toBe('up');
+  });
+
+  it('keys go nowhere while the task in front is on the phone', () => {
+    mount(eco({ tasks: [{ ...TASK, handoffToPhone: true }, FULL_TASK] }));
+    act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'x', bubbles: true })); });
+    expect(injectDomKeyEvent).not.toHaveBeenCalled();
+  });
+});

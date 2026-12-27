@@ -3,6 +3,8 @@ import React, { useRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useMouseLook } from '../src/keymapper/useMouseLook.js';
+import { useWheelKineticScroll } from '../src/window/useWheelKineticScroll.js';
+import { useWindowStore } from '../src/window/windowStore.js';
 import MouseLookBadge from '../src/keymapper/MouseLookBadge.jsx';
 import { LOOK_POINTER_ID, FIRST_TAP_POINTER_ID, releaseKeymapperInput } from '../src/keymapper/keymapperEngine.js';
 
@@ -286,5 +288,50 @@ describe('useMouseLook — tuş düzenleyicisi açıkken yakalama olmaz', () => 
     act(() => useKeymapStore.getState().setEditWindowId(null));
     expect(screen.getByRole('status').dataset.mouseLook).toBe('idle');
     useKeymapStore.setState({ editWindowId: null });
+  });
+});
+
+
+// The canvas listens to the wheel and the right button too (useWheelKineticScroll): in the app both hooks are on it at once.
+describe('together with the canvas\'s own wheel', () => {
+  function Both({ nodes, inGame = () => true }) {
+    const canvasRef = useRef(null);
+    const touchRef = useRef(touch);
+    const look = useMouseLook({ canvasRef, targetId: 'w1', nodes, enabled: true, active: true, sensitivity: 1, getFrame: () => FRAME, getTouch: () => touch, getScale: () => ({ sx: 1, sy: 1 }) });
+    useWheelKineticScroll({ canvasRef, touchRef, getDeviceCoords: () => ({ x: 1, y: 1 }), backTargetId: 'w1', inGame });
+    return <canvas ref={canvasRef} data-testid="canvas" onPointerDown={(e) => look.claimPointer(e)} />;
+  }
+  let back;
+  beforeEach(() => {
+    touch.scroll = vi.fn();
+    back = vi.fn();
+    useWindowStore.setState({ handleAndroidBack: back });
+  });
+
+  it('a wheel notch bound to a point presses it instead of scrolling', () => {
+    render(<Both nodes={[LOOK, { id: 'next', type: 'tap', key: 'WheelUp', rx: 0.5, ry: 0.5 }]} />);
+    const canvas = screen.getByTestId('canvas');
+    lockViaClick(canvas);
+    fireEvent.wheel(canvas, { deltaY: -100 });
+    expect(touch.calls[0]?.slice(0, 3)).toEqual(['down', 500, 250]);
+    expect(touch.scroll).not.toHaveBeenCalled();
+    fireEvent.wheel(canvas, { deltaY: 100 });                    // nothing is bound to that way: it scrolls
+    expect(touch.scroll).toHaveBeenCalled();
+  });
+
+  it('the right button is no "Back" in a game; outside one, or with Ctrl held, it is', () => {
+    const view = render(<Both nodes={[LOOK]} />);
+    const canvas = screen.getByTestId('canvas');
+    fireEvent.contextMenu(canvas);
+    lockViaClick(canvas);
+    fireEvent.contextMenu(canvas);
+    expect(back).not.toHaveBeenCalled();
+    act(() => { document.exitPointerLock(); });
+    fireEvent.contextMenu(canvas, { ctrlKey: true });
+    expect(back).toHaveBeenCalledTimes(1);
+    view.unmount();
+    render(<Both nodes={[]} inGame={() => false} />);
+    fireEvent.contextMenu(screen.getByTestId('canvas'));
+    expect(back).toHaveBeenCalledTimes(2);
   });
 });

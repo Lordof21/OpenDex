@@ -28,11 +28,11 @@ async function operation(name, fields, run, onError) {
 export function appLockHandlers(win) {
   const fields = { windowId: win.id, package: win.package };
   return {
-    onReclaim: () => {
+    // The card goes when the app is back, not before: a refusal would leave a black window with nothing to press.
+    onReclaim: () => operation('reclaim', fields, async (log, opId) => {
+      await api.post('/api/windows/reclaim', { window_id: win.id }, { opId });
       useWindowStore.getState().setAppLock(win.package, false);
-      return operation('reclaim', fields, (log, opId) => api.post('/api/windows/reclaim', { window_id: win.id }, { opId }),
-        (err) => toast(t('window.geri_alinamadi_value', { value: err?.message || 'bilinmeyen hata' })));
-    },
+    }, (err) => toast(t('window.geri_alinamadi_value', { value: err?.message || t('common.bilinmeyen_hata') }))),
     onWakeDevice: () => operation('wake', fields, (log, opId) => api.post('/api/device/unlock', undefined, { opId }),
       () => toast(t('window.telefon_ekrani_uyandirilamadi'))),
     // "Kilidi yeniden iste": backend uygulamayı zorla durdurup taze başlatır → kilit yeniden sorulur.
@@ -45,7 +45,7 @@ export function appLockHandlers(win) {
         log.warn('applock', 'retry_rejected', { ...fields, res });
         toast(t('window.kilit_yeniden_istenemedi_pencereyi'));
       }
-    }, (err) => toast(`⚠️ Kilit yeniden istenemedi: ${err?.message || 'bilinmeyen hata'}`)),
+    }, () => toast(t('window.kilit_yeniden_istenemedi_pencereyi'))),
     // The lock's own page moves to the phone's screen, where a PIN can be typed; the app comes back to the window once it is unlocked.
     onEnterOnPhone: () => operation('on_phone', fields, async (log, opId) => {
       const res = await api.post('/api/windows/applock/retry', { window_id: win.id, on_phone: true }, { opId });

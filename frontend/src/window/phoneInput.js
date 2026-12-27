@@ -16,6 +16,19 @@ const isOwnTextField = (target) => Boolean(target?.closest?.('input, textarea, s
 /** What keeps the keyboard when the phone's window gets it: a text field of ours, an open menu or dialog. */
 const KEEPS_FOCUS = 'input, textarea, select, [contenteditable], [role="menu"], [role="dialog"], [role="alertdialog"]';
 
+const OWN_BOX = '[role="menu"], [role="dialog"], [role="alertdialog"]';
+const FRAME = '[data-window-frame-id]';   // a window of ours calls itself a dialog too; it is no box that asks for keys
+
+/** Does this element take its keys itself: a text field, or anything inside an open menu, dialog or card? */
+export const keepsItsKeys = (el) => {
+  if (isOwnTextField(el)) return true;
+  const box = el?.closest?.(OWN_BOX);
+  return Boolean(box) && !box.matches(FRAME);
+};
+
+/** A question over everything (not one inside a window, as the preview in Files) is open: no key goes past it. */
+const modalOpen = (doc) => [...doc.querySelectorAll('[aria-modal="true"]')].some((box) => !box.closest(FRAME));
+
 const ownerWindowOf = (canvasRef) => canvasRef.current?.ownerDocument?.defaultView || window;
 
 /**
@@ -141,7 +154,7 @@ export function usePhoneKeyboard({ canvasRef, touchRef, targetId, enabled = true
   useEffect(() => {
     if (!enabled || !targetId) return undefined;
     const host = ownerWindowOf(canvasRef);
-    const accepts = (e) => !isOwnTextField(e.target) && !latest.current.blocked() && latest.current.owns(host);
+    const accepts = (e) => !keepsItsKeys(e.target) && !modalOpen(host.document) && !latest.current.blocked() && latest.current.owns(host);
 
     const field = createPhoneTextField(host.document, (text) => {
       // Never the text itself: passwords are typed here too.
@@ -167,8 +180,9 @@ export function usePhoneKeyboard({ canvasRef, touchRef, targetId, enabled = true
       e.preventDefault();
       injectDomKeyEvent(latest.current.targetId, e).catch((err) => console.error('[Keyboard:ERR ❌] Failed to inject:', err));
     };
+    // Let go is let go, also when a menu opened meanwhile: the layout lifts only what it holds.
     const onKeyUp = (e) => {
-      if (accepts(e)) latest.current.keymap?.(e, false);
+      if (!latest.current.blocked() && latest.current.owns(host)) latest.current.keymap?.(e, false);
     };
     const onPaste = (e) => {
       if (!accepts(e)) return;

@@ -1,4 +1,4 @@
-import { describe, test, expect, vi, beforeEach } from 'vitest';
+import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   isWindowManagerShortcut,
   resolveKeyEvent,
@@ -90,4 +90,41 @@ describe('keyboardInject', () => {
     expect(logger.dump()).toEqual([]);
   });
 
+  describe('fast typing', () => {
+    const chars = () => api.post.mock.calls.map(([, body]) => body.char).join('');
+    const answers = [];
+    beforeEach(() => {
+      answers.length = 0;
+      api.post.mockImplementation(() => new Promise((ok, no) => answers.push({ ok, no })));
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+      api.post.mockReset().mockResolvedValue({ status: 'ok' });
+    });
+    const settle = async () => { for (let i = 0; i < 6; i += 1) await Promise.resolve(); };
+
+    test('a key waits for the one before it, also after a failed one; another window does not wait', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const typed = [...'wif'].map((key) => injectDomKeyEvent('fast', { key }).catch(() => 'failed'));
+      injectDomKeyEvent('other', { key: 'z' });
+      expect(chars()).toBe('wz');
+      answers[0].no(new Error('x')); await settle();
+      expect(chars()).toBe('wzi');
+      answers[2].ok(); await settle();
+      expect(chars()).toBe('wzif');
+      answers[3].ok(); answers[1].ok();
+      expect(await Promise.all(typed)).toEqual(['failed', true, true]);
+    });
+
+    test('keys held up by a lost link are not typed later', async () => {
+      vi.useFakeTimers();
+      injectDomKeyEvent('gone', { key: 'a' });
+      const late = injectDomKeyEvent('gone', { key: 'b' });
+      vi.advanceTimersByTime(5000);
+      answers[0].ok(); await late;
+      expect(chars()).toBe('a');
+      injectDomKeyEvent('gone', { key: 'c' });
+      expect(chars()).toBe('ac');
+    });
+  });
 });

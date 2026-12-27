@@ -201,3 +201,26 @@ describe('VideoCanvas — oyun kipinde Ctrl+W pencere kısayolu değil, oyun tu�
     expect(api.post).not.toHaveBeenCalled();                                    // kapatma App.jsx'in genel dinleyicisindedir
   });
 });
+
+
+describe('keys that are not the app\'s', () => {
+  const typed = () => api.post.mock.calls.filter(([path]) => path === '/api/input/key');
+  beforeEach(() => useKeymapStore.setState({ presets: {} }));
+
+  it('nothing is typed into the empty screen of an app that is on the phone', () => {
+    const win = { ...WIN, handoffToPhone: true };
+    useWindowStore.setState({ windows: [win] });
+    render(<VideoCanvas win={win} />);
+    hold('a');
+    expect(typed()).toHaveLength(0);
+  });
+
+  it('Esc leaves full screen and is not pressed on the phone as well', () => {
+    const view = render(<VideoCanvas win={{ ...WIN, fullscreen: true }} />);
+    hold('Escape');
+    expect(typed()).toHaveLength(0);
+    view.rerender(<VideoCanvas win={WIN} />);
+    hold('Escape');
+    expect(typed()).toHaveLength(1);
+  });
+});

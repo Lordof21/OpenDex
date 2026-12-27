@@ -17,6 +17,7 @@ export const WM_ACTIONS = Object.freeze({
   closeWindow: 'close-window',
   minimizeWindow: 'minimize-window',
   fullscreen: 'fullscreen',
+  leaveFullscreen: 'leave-fullscreen',
   workspaceArrow: 'workspace-arrow',
   dexQuickPanel: 'dex-quick-panel',
   showDesktop: 'show-desktop',
@@ -29,7 +30,8 @@ export const WM_ACTIONS = Object.freeze({
 });
 
 /**
- * Olay bir WM kısayoluysa eylem kimliğini, değilse null döner. (Esc durum gerektirdiği için burada yok.)
+ * Olay bir WM kısayoluysa eylem kimliğini, değilse null döner. `fullscreen`: odaktaki pencere tam ekranda; Esc
+ * ancak o zaman bizimdir (tam ekrandan çıkarır), yoksa telefona gider.
  *
  * `game`: odaktaki pencere OYUN KİPİNDE (aktif tuş düzeni var). Oyuncu Ctrl'ü fareyi serbest bırakmak için basılı tutup W ile ilerler:
  * Ctrl+W oyunu KAPATIR (uygulama da telefonda öldürülür — 2026-10-16 00:23 olayı). Oyun kipinde yalnız bu iki "Ctrl + tek tuş" kısayolu
@@ -38,13 +40,14 @@ export const WM_ACTIONS = Object.freeze({
  * `layout`: odaktaki pencerenin/görevin KAYITLI bir tuş düzeni var (açık ya da kapalı). Ctrl+G ancak o zaman düzeni açıp kapatır; düzeni
  * olmayan pencerede Ctrl+G uygulamanındır (Chrome'da "sonrakini bul").
  */
-export function matchWmShortcut(event, { game = false, layout = false } = {}) {
+export function matchWmShortcut(event, { game = false, layout = false, fullscreen = false } = {}) {
   const e = pcKeys(event);
   if (!e || typeof e.key !== 'string') return null;
   const key = e.key.toLowerCase();
 
   // Ctrl+Tab / Ctrl+Shift+Tab → pencereler arası geçiş. Alt+Tab da tanınır, ama Windows onu uygulamaya iletmez.
   if (e.key === 'Tab' && !e.metaKey && (e.altKey || (!game && e.ctrlKey))) return WM_ACTIONS.switchWindow;
+  if (fullscreen && key === 'escape' && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey) return WM_ACTIONS.leaveFullscreen;
   // F1 → kısayol listesi
   if (!game && e.key === 'F1' && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey) return WM_ACTIONS.help;
   // Ctrl+W → odaktaki paneli kapat

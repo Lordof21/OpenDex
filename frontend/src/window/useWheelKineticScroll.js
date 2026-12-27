@@ -22,7 +22,7 @@ export function useWheelKineticScroll({
   deviceW,
   active = true,
   shouldSkip,
-  shouldSkipPinch,
+  inGame,   // () → true while a key layout is on: Ctrl frees the mouse there (no zoom), and the right button belongs to the game
   deps = [],
 }) {
   const kineticRef = useRef({ vx: 0, vy: 0, x: 0, y: 0, raf: null });
@@ -70,7 +70,7 @@ export function useWheelKineticScroll({
 
       // Laptop Touchpad Pinch-to-Zoom (browser emits wheel event with ctrlKey=true on pinch or Ctrl+wheel).
       // In game mode Ctrl is the key that frees the mouse: scrolling with it held is a scroll (a game menu), never a zoom.
-      if (e.ctrlKey && !shouldSkipPinch?.()) {
+      if (e.ctrlKey && !inGame?.()) {
         stopKinetic();
 
         const pr = pinchRef.current;
@@ -163,6 +163,8 @@ export function useWheelKineticScroll({
       e.preventDefault();
       stopKinetic();
       stopPinch();
+      // In a game the right button aims or shoots; a Back on top of it would ask "leave the game?". With Ctrl held the mouse is free.
+      if (canvas.ownerDocument.pointerLockElement === canvas || (inGame?.() && !e.ctrlKey)) return;
       // Laptop Touchpad 2-finger tap or right click triggers Android Back / Context action
       useWindowStore.getState().handleAndroidBack(backTargetId);
     };

@@ -17,6 +17,7 @@ import {
   OverlayPanel,
   OverlayText,
   OverlayTitle,
+  mayTakeFocus,
   useActionSize,
   useBusyAction,
   useOverlaySize,
@@ -26,6 +27,8 @@ function Body({ winId, pkg, title }) {
   const size = useOverlaySize();
   const app = resolveAppDisplayName(pkg, title) || t('overlay.bu_uygulama');
   const [reclaim, reclaiming] = useBusyAction(() => useWindowStore.getState().reclaimWindow(winId));
+  // Until the app has arrived there is nothing to take back: a second click of "send to phone" lands on this card.
+  const moving = useWindowStore((s) => Boolean(s.windows.find((w) => w.id === winId)?.movingToPhone));
   const primarySize = useActionSize(true);
   const actionSize = useActionSize();
 
@@ -48,7 +51,7 @@ function Body({ winId, pkg, title }) {
       </div>
 
       <OverlayActions>
-        <Button size={primarySize} loading={reclaiming} onClick={reclaim} startIcon={<PcReturnIcon className="size-3.5" />} autoFocus>
+        <Button size={primarySize} loading={reclaiming} disabled={moving} onClick={reclaim} startIcon={<PcReturnIcon className="size-3.5" />} autoFocus={mayTakeFocus(winId)}>
           {reclaiming ? t('window.masaustune_aktariliyor') : t('window.pc_ye_geri_al')}
         </Button>
         {size !== 'xs' && (

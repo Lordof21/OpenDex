@@ -14,6 +14,7 @@ import {
   OverlayPanel,
   OverlayText,
   OverlayTitle,
+  mayTakeFocus,
   useActionSize,
   useBusyAction,
   useOverlaySize,
@@ -34,7 +35,7 @@ function Body({ windowId, pkg, title, onClose }) {
         <OverlayText id="app-closed-text" hideOnXs>{t('overlay.kapatildi_aciklama')}</OverlayText>
       </div>
       <OverlayActions>
-        <Button size={primarySize} className="flex-1" loading={reopening} onClick={reopen} startIcon={<RotateCcw className="size-3.5" />} autoFocus>
+        <Button size={primarySize} className="flex-1" loading={reopening} onClick={reopen} startIcon={<RotateCcw className="size-3.5" />} autoFocus={mayTakeFocus(windowId)}>
           {reopening ? t('window.aciliyor') : t('common.yeniden_ac')}
         </Button>
         <Button size={actionSize} variant="outline" className="flex-1" onClick={onClose} startIcon={<X className="size-3.5" />}>

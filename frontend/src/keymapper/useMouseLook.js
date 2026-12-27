@@ -121,7 +121,10 @@ export function useMouseLook({ canvasRef, targetId, nodes, enabled, active, sens
       if (!isLocked()) return;
       const L = latest.current;
       const frame = L.getFrame();
-      if (frame && handleKeymapperWheel(e.deltaY, L.targetId, L.nodes, L.getTouch(), frame.w, frame.h, frame)) e.preventDefault();
+      if (frame && handleKeymapperWheel(e.deltaY, L.targetId, L.nodes, L.getTouch(), frame.w, frame.h, frame)) {
+        e.preventDefault();
+        e.stopPropagation();   // a layout key, not a scroll: the canvas's own wheel listener must not see it
+      }
     };
     // Geri/ileri fare düğmeleri tarayıcıda sayfa gezintisidir: yakalıyken oyun düğmesidir, sayfayı geri götürmemeli.
     const onSideButton = (e) => {
@@ -160,7 +163,8 @@ export function useMouseLook({ canvasRef, targetId, nodes, enabled, active, sens
     doc.addEventListener('mousemove', onMouseMove);
     doc.addEventListener('pointerdown', onDown);
     doc.addEventListener('pointerup', onUp);
-    doc.addEventListener('wheel', onWheel, { passive: false });
+    // While capturing: the canvas's own listener (useWheelKineticScroll) keeps the event to itself, it would never come up to here.
+    doc.addEventListener('wheel', onWheel, { passive: false, capture: true });
     doc.addEventListener('mouseup', onSideButton);
     doc.addEventListener('auxclick', onSideButton);
     doc.addEventListener('pointerlockchange', onLockChange);
@@ -174,7 +178,7 @@ export function useMouseLook({ canvasRef, targetId, nodes, enabled, active, sens
       doc.removeEventListener('mousemove', onMouseMove);
       doc.removeEventListener('pointerdown', onDown);
       doc.removeEventListener('pointerup', onUp);
-      doc.removeEventListener('wheel', onWheel);
+      doc.removeEventListener('wheel', onWheel, { capture: true });
       doc.removeEventListener('mouseup', onSideButton);
       doc.removeEventListener('auxclick', onSideButton);
       doc.removeEventListener('pointerlockchange', onLockChange);

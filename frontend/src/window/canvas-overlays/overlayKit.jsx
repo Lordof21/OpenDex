@@ -16,6 +16,9 @@ import React, { createContext, useContext, useEffect, useLayoutEffect, useRef, u
 import { motion, useReducedMotion } from 'framer-motion';
 import { Monitor, Smartphone } from 'lucide-react';
 import { cn } from '../../lib/utils.js';
+import { keepsItsKeys } from '../phoneInput.js';
+import { isPipWebview } from '../pip/pipBridge.js';
+import { useWindowStore } from '../windowStore.js';
 import { DURATION_ENTER, DURATION_EXIT, easeInExit, easeOutEnter } from '../../ui/motion.js';
 
 // ───────────────────────────────────────────────────────────────── boyut sınıfı
@@ -280,6 +283,16 @@ export function useActionSize(primary = false) {
  * Bir eylemi "çalışıyor" durumuyla sarar: çalışırken tekrar tetiklenmez, bittiğinde (hata olsa da) açılır. `holdMs`: eylem çok
  * hızlı biterse düğmenin yanıp sönmemesi için en az bu kadar "çalışıyor" gösterilir. Katman kapanmışsa durum yazılmaz.
  */
+/**
+ * May a card that has just come up take the keyboard for its first button? Only in the window the user is in, and never out of a text
+ * field or a dialog: a card comes up by itself (the phone took the app), in the middle of what is being typed elsewhere.
+ */
+export function mayTakeFocus(windowId) {
+  if (keepsItsKeys(document.activeElement)) return false;
+  const win = useWindowStore.getState().windows.find((w) => w.id === windowId);
+  return !win || Boolean(win.focused) || isPipWebview();
+}
+
 export function useBusyAction(action, holdMs = 0) {
   const [busy, setBusy] = useState(false);
   const alive = useRef(true);

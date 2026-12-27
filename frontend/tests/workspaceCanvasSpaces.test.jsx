@@ -32,6 +32,7 @@ vi.mock('../src/input/touchInject.js', () => ({
     move(x, y) { touchCalls.move.push([x, y]); }
     up(x, y) { touchCalls.up.push([x, y]); }
     scroll() {}
+    releaseAll() {}
     sendClipboard() {}
   },
   mapClickToDeviceCoords: (...args) => mapSpy(...args),

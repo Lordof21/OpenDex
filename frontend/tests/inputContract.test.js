@@ -25,7 +25,7 @@ function* sourceFiles(dir) {
 /** `api.post('/api/input/key', { … kind: 'x', key: 'y' … })` gövdelerindeki sabit değerler. */
 export function scanKeyRequests(text) {
   const found = [];
-  for (const m of text.matchAll(/api\.post\(\s*['"`]\/api\/input\/key['"`]\s*,\s*\{([^}]*)\}/g)) {
+  for (const m of text.matchAll(/(?:api\.post\(\s*['"`]\/api\/input\/key['"`]|\bsendKey\(\s*\w+)\s*,\s*\{([^}]*)\}/g)) {
     const body = m[1];
     const kind = body.match(/\bkind:\s*['"`](\w+)['"`]/)?.[1];
     const key = body.match(/\bkey:\s*['"`]([^'"`]+)['"`]/)?.[1];

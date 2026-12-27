@@ -161,9 +161,10 @@ export default function WorkspaceCanvas({ win }) {
     touchRef,
     targetId: anchorId,
     enabled: !win.frozen && hasLiveTasks,
-    owns: (host) => host !== window || Boolean(win.focused),
+    // The task in front may be on the phone: its keys must not reach whichever task Android has in focus here instead.
+    owns: (host) => (host !== window || Boolean(win.focused)) && !tasksNow.some((task) => task.windowId === win.focusedTaskId && task.handoffToPhone),
     blocked: () => keymapRef.current.editing,
-    game: () => ({ game: keymapRef.current.nodes.length > 0, layout: hasLayout(keymapRef.current.taskId, keymapRef.current.package) }),
+    game: () => ({ game: keymapRef.current.nodes.length > 0, layout: hasLayout(keymapRef.current.taskId, keymapRef.current.package), fullscreen: Boolean(win.fullscreen) }),
     keymap: (e, isDown) => {
       const km = keymapRef.current;
       const frame = km.taskId && km.nodes.length > 0 ? km.getFrame() : null;
@@ -247,7 +248,7 @@ export default function WorkspaceCanvas({ win }) {
     backTargetId: anchorId,
     deviceH: vdH,
     deviceW: vdW,
-    shouldSkipPinch: () => keymapRef.current.nodes.length > 0,   // game mode: Ctrl frees the mouse, the wheel only scrolls
+    inGame: () => keymapRef.current.nodes.length > 0,   // game mode: Ctrl frees the mouse, the wheel only scrolls
     getDeviceCoords: (e) => toStreamCoords(e.clientX, e.clientY),
     deps: [anchorId, hasLiveTasks, win.streamW, win.streamH, vdW, vdH],
   });
@@ -288,11 +289,18 @@ export default function WorkspaceCanvas({ win }) {
   const hover = useHoverInject({ touchRef, enabled: !keymapEditing && keymapNodes.length === 0 });
   const gesture = usePhoneGesture({ canvasRef, touchRef, toPhone: toStreamCoords, hover, fps: win.fps });
 
-  useReleaseWhenHidden(canvasRef, () => {
+  const releaseAllInput = () => {
     gesture.end(null);
     if (focusedTaskId) releaseKeymapperInput(focusedTaskId, touchRef.current);
     touchRef.current?.releaseAll();
-  });
+  };
+  const releaseAllRef = useRef(releaseAllInput);
+  releaseAllRef.current = releaseAllInput;
+  useReleaseWhenHidden(canvasRef, releaseAllInput);
+  // The same when the window itself loses the input: another one took the focus, this one was minimised, the key editor opened.
+  useEffect(() => {
+    if (!inputLive) releaseAllRef.current();
+  }, [inputLive]);
 
   const onPointerDown = (e) => {
     if (e.button !== 0) return;
@@ -328,7 +336,7 @@ export default function WorkspaceCanvas({ win }) {
   };
 
   useEffect(() => {
-    if (!canvasRef.current) return;
+    if (!canvasRef.current || !logger.isTraced('hizalama')) return undefined;   // a measurement for whoever looks for a misaligned frame
     const raf = requestAnimationFrame(() => {
       const canvasRect = canvasRef.current.getBoundingClientRect();
       win.tasks?.forEach((task) => {

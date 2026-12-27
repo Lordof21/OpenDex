@@ -197,7 +197,7 @@ describe('useWheelKineticScroll — Ctrl + tekerlek', () => {
     }));
 
   it('oyun kipinde Ctrl + tekerlek yakınlaştırmaz: parmak basılmaz, tekerlek normal kaydırma olur', () => {
-    mount({ shouldSkipPinch: () => true });
+    mount({ inGame: () => true });
     const e = wheel({ deltaY: 100 });
     expect(touchRef.current.pinch).not.toHaveBeenCalled();
     expect(touchRef.current.scroll).toHaveBeenCalled();
@@ -205,7 +205,7 @@ describe('useWheelKineticScroll — Ctrl + tekerlek', () => {
   });
 
   it('oyun kipi kapalıyken (varsayılan) yakınlaştırır', () => {
-    mount({ shouldSkipPinch: () => false });
+    mount({ inGame: () => false });
     wheel();
     expect(touchRef.current.pinch).toHaveBeenCalledWith(expect.any(Number), 800, 500, expect.any(Number), 0.25);
   });

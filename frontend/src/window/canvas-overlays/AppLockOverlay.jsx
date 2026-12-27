@@ -17,12 +17,13 @@ import {
   OverlayStatus,
   OverlayText,
   OverlayTitle,
+  mayTakeFocus,
   useActionSize,
   useBusyAction,
   useOverlaySize,
 } from './overlayKit.jsx';
 
-function Body({ phase, pkg, title, onReclaim, onWakeDevice, onRetryPrompt, onEnterOnPhone, onDismiss }) {
+function Body({ phase, pkg, title, windowId, onReclaim, onWakeDevice, onRetryPrompt, onEnterOnPhone, onDismiss }) {
   const size = useOverlaySize();
   const app = resolveAppDisplayName(pkg, title) || t('overlay.bu_uygulama');
   const [wake, waking] = useBusyAction(onWakeDevice, 800);
@@ -62,7 +63,7 @@ function Body({ phase, pkg, title, onReclaim, onWakeDevice, onRetryPrompt, onEnt
           loading={retrying}
           onClick={retry}
           startIcon={<RotateCw className="size-3.5" />}
-          autoFocus={!waiting}
+          autoFocus={!waiting && mayTakeFocus(windowId)}
         >
           {phase === 'timeout' ? t('overlay.tekrar_dene') : t('overlay.kilidi_yeniden_iste')}
         </Button>

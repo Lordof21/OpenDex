@@ -68,7 +68,7 @@ export function createShortcutsSlice(set, get) {
 
       const layout = Boolean(gameTarget) && hasLayout(gameTarget.windowId, gameTarget.package);
 
-      switch (matchWmShortcut(domEvent, { game, layout })) {
+      switch (matchWmShortcut(domEvent, { game, layout, fullscreen: Boolean(focusedNow?.fullscreen) })) {
         case WM_ACTIONS.switchWindow:
           domEvent.preventDefault();
           get().stepSwitcher(domEvent.shiftKey ? -1 : 1, domEvent.altKey ? 'Alt' : domEvent.metaKey ? 'Meta' : 'Control');
@@ -130,6 +130,7 @@ export function createShortcutsSlice(set, get) {
           return true;
         }
 
+        case WM_ACTIONS.leaveFullscreen:
         case WM_ACTIONS.fullscreen: {
           domEvent.preventDefault();
           const focused = focusedWindow();
@@ -181,16 +182,6 @@ export function createShortcutsSlice(set, get) {
 
         default:
           break;
-      }
-
-      // Escape → exit absolute fullscreen for the active fullscreen window (durum gerektirdiği için tabloda değil).
-      if (domEvent.key?.toLowerCase() === 'escape') {
-        const fsWin = windows.find((w) => w.fullscreen && !w.minimized);
-        if (fsWin) {
-          domEvent.preventDefault();
-          get().toggleFullscreen(fsWin.id);
-          return true;
-        }
       }
 
       return false;
