@@ -63,6 +63,11 @@ export async function sendSpecialChar(windowId, char) {
   await sendChar(windowId, char);
 }
 
+/** Finished text of an input method or of Windows (phoneTextField.js). */
+export async function sendText(windowId, text) {
+  await api.post('/api/input/key', { window_id: windowId, kind: 'text', text });
+}
+
 export async function sendShortcut(windowId, modifiers, key) {
   await api.post('/api/input/key', {
     window_id: windowId, kind: 'shortcut', modifiers, key,

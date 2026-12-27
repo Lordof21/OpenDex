@@ -4,12 +4,17 @@
 // typing, pasting and lifting everything when input can no longer reach it are the same everywhere.
 
 import { useEffect, useRef } from 'react';
-import { injectDomKeyEvent, isWindowManagerShortcut } from '../input/keyboardInject.js';
+import { injectDomKeyEvent, isWindowManagerShortcut, sendText } from '../input/keyboardInject.js';
 import { isSystemKey } from '../input/macKeys.js';
+import { createPhoneTextField } from '../input/phoneTextField.js';
+import { isImeKey } from '../lib/ime.js';
 import { setWindowThumbnail, thumbnailWanted } from '../state/windowThumbnailCache.js';
 
 /** The app's own text fields keep their keys and paste. */
 const isOwnTextField = (target) => Boolean(target?.closest?.('input, textarea, select, [contenteditable]'));
+
+/** What keeps the keyboard when the phone's window gets it: a text field of ours, an open menu or dialog. */
+const KEEPS_FOCUS = 'input, textarea, select, [contenteditable], [role="menu"], [role="dialog"], [role="alertdialog"]';
 
 const ownerWindowOf = (canvasRef) => canvasRef.current?.ownerDocument?.defaultView || window;
 
@@ -118,6 +123,7 @@ export function usePhoneGesture({ canvasRef, touchRef, toPhone, blocked = () => 
 /**
  * Keys and paste go to the phone (`targetId`'s input socket) while this surface owns the keyboard. A key the surface's key layout
  * maps (`keymap(event, isDown)` → true) becomes a touch instead. Window-manager shortcuts (Ctrl+W, …) and Ctrl+K stay with the app.
+ * Composed text (Korean, Japanese, Chinese, the emoji panel) comes through a field of its own, except in a game: there a key is a key.
  *
  * @param enabled     the effect runs at all (a live stream, not frozen)
  * @param owns(host)  → true when this surface owns the keyboard now; `host` is the window the canvas lives in
@@ -127,14 +133,33 @@ export function usePhoneGesture({ canvasRef, touchRef, toPhone, blocked = () => 
 export function usePhoneKeyboard({ canvasRef, touchRef, targetId, enabled = true, owns, blocked = () => false, keymap = null, game = () => undefined }) {
   const latest = useRef(null);
   latest.current = { owns, blocked, keymap, game, targetId };
+  const fieldRef = useRef(null);
+  const wroteRef = useRef(false);
+
+  const writes = (host) => latest.current.owns(host) && !latest.current.blocked() && !latest.current.game()?.game;
 
   useEffect(() => {
     if (!enabled || !targetId) return undefined;
     const host = ownerWindowOf(canvasRef);
     const accepts = (e) => !isOwnTextField(e.target) && !latest.current.blocked() && latest.current.owns(host);
 
+    const field = createPhoneTextField(host.document, (text) => {
+      // Never the text itself: passwords are typed here too.
+      sendText(latest.current.targetId, text).catch((err) => console.error('[Keyboard:ERR ❌] Failed to send text:', err?.name));
+    });
+    fieldRef.current = field;
+    const onPointerDown = (e) => {
+      if (e.target !== canvasRef.current || !writes(host)) return;
+      field.moveTo(e.clientX, e.clientY);
+      // After the browser's own handling of the press, which takes the focus away.
+      setTimeout(() => { if (fieldRef.current === field && writes(host)) field.take(); }, 0);
+    };
+    host.addEventListener('pointerdown', onPointerDown);
+
     const onKeyDown = (e) => {
       if (!accepts(e)) return;
+      if (isImeKey(e)) return;                                                 // the input method's: its text follows
+      if (host.document.activeElement === host.document.body && writes(host)) field.take();   // for the keys after this one
       if (isWindowManagerShortcut(e, latest.current.game())) return;
       if (isSystemKey(e)) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') return;
@@ -160,8 +185,24 @@ export function usePhoneKeyboard({ canvasRef, touchRef, targetId, enabled = true
       host.removeEventListener('keydown', onKeyDown);
       host.removeEventListener('keyup', onKeyUp);
       host.removeEventListener('paste', onPaste);
+      host.removeEventListener('pointerdown', onPointerDown);
+      fieldRef.current = null;
+      wroteRef.current = false;
+      field.remove();
     };
   }, [enabled, targetId]); // eslint-disable-line react-hooks/exhaustive-deps -- the rest is read fresh through `latest`
+
+  // The window came to the front, or left it: `owns` has no event of its own, so it is looked at after every render.
+  useEffect(() => {
+    const field = fieldRef.current;
+    if (!field) return;
+    const host = ownerWindowOf(canvasRef);
+    const now = Boolean(writes(host));
+    if (now === wroteRef.current) return;
+    wroteRef.current = now;
+    if (!now) field.release();
+    else if (!host.document.activeElement?.closest?.(KEEPS_FOCUS)) field.take();
+  });
 }
 
 /**
