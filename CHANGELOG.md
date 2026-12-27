@@ -63,10 +63,40 @@ is in `git log` (mostly in Turkish).
 - **The API token is never part of an address.** Pictures load signed addresses that open only themselves and run out after a day; WebSockets offer the token in the handshake.
 - A damaged scrcpy server or phone helper is noticed (SHA-256) and not sent to the phone.
 - A log that is pasted into a bug report names neither the user's account nor the phone's serial, its Android ID or its address on the internet.
+- *Delete for good* never leaves the folder it was allowed in: a path ending in `..` was taken for the folder itself and led one level up. The interface does not send such a path.
+- A program on the phone cannot pass the "not opened from here" rule by a dot or a space at the end of its name.
+- The check for updates follows a redirect only to another `https` address.
+- A pairing code is used up only by a phone that has proved that it has read it.
 - **A pairing link asks on the phone first.** Any web page and any app can open such a link, and the computer behind it could have confirmed the four digits by itself. Only a code that the app's own camera has read goes on without the question.
 
 ### Fixed
 
+- **A window of the PC that the phone looks at stays itself.** When another window came over it, the phone showed that one, and a finger reached it; while it was dragged, what lay behind it was seen. The phone now keeps the last picture of the window, says that it is behind another one, and the first touch brings it to the front.
+- **A notification's button does what it says.** OpenDeX only told Android that it had been pressed, removed the notification and said "done". Its own action is sent now, and when that does not work the notification stays and OpenDeX says so.
+- **The Workspace comes back after a break of the connection.** It could stay "frozen", never open again, or run empty after an app that did not start; changing the quality broke it, and each of its apps counted as a window of its own.
+- **After "Disconnect" a phone can always be connected again.** Now and then the disconnect stopped half way, and no phone could be connected until OpenDeX was restarted.
+- **Workspace windows keep their size.** Each change of the frame rate or the quality made them smaller than their frames, because the scale of the phone was read from the wrong layer.
+- **Letters arrive in the order they were typed.** Typed fast, "wifi" could become "wfii" on the phone.
+- **No tiny lock screen left on the phone.** The app lock of a window that had closed stayed on the phone, drawn for the window's display.
+- **"Disconnect" puts everything back in order.** The helper on the phone was ended first, so windows, sound and keyboard could not be handed back properly. A PC that stopped reading could hold that up for ever.
+- **Keys stay where they belong.** Enter, the arrows and Tab in a dialog, a menu or a card also reached the phone; Enter in a phone window opened the icon that was chosen on the desktop; Esc in full screen was pressed in the app as well.
+- In a game with mouse look the right button no longer presses "Back", and the wheel can be given to a point of the layout.
+- Two snaps within half a second no longer leave the window in its old box. A window whose app is on the phone still says so after it was minimised.
+- **Files**: something deleted that could not be is no longer called deleted; a line that breaks no longer starts a copy or a deletion twice; long lists of photos can be searched and copied; a folder can be copied beside itself; a transfer whose phone does not answer ends.
+- **One window that hangs while it opens no longer holds up all the others**, and an app on the phone is heard again after a short break of the connection.
+- The browser: a form that was filled in is not reloaded when its window moves, and a link that works only once (a confirmation from an e-mail) is not asked for a second time.
+- A window that leaves the Workspace comes back at its own place, density and header; a new app brings the Workspace to the front; *Send to Workspace* says so when it failed.
+- A press on *Send to phone* counts once. The second click of a double-click fell on *Bring back to PC*, which came to the same place.
+- Closing an app from the taskbar closes the window of its own that it had been moved to. Files and Updates stay open when the phone is disconnected.
+- The badge on the taskbar counts unread notifications only, and the focus timer tells when it is over.
+- Words that were still Turkish in every language ("deleted", "file", "size", "min") are translated.
+- Two messages with the same words are both told, and a message is no longer kept quiet because of a word in it.
+- Volume and switches show what the phone really did. A refused switch goes back and says so. Wi-Fi that was turned on in airplane mode is shown as on.
+- Settings changed at the same moment in two places are both kept. The Wi-Fi password no longer appears in the measurement panel.
+- A cover that is only a web address no longer holds up focus, window changes and the screen's timer while it loads. A second session of the same player is followed as well.
+- HEIC and GIF files have a preview on a phone set to Turkish.
+- On Android 17 the helper hears of a new player at once. It could not listen for them there and looked every 1.2 seconds.
+- **"Disconnect" on the PC ends the phone's touchpad as well.** It closed the phone's windows only, and the phone went on moving the pointer of a PC that called it not connected. A phone that is there only as a remote is now named in the device center, with a button that ends it.
 - **The encrypted line comes back by itself.** Xiaomi's HyperOS froze the phone app while another app was opening and sometimes left it frozen, until the user opened it. OpenDeX now takes its own app out of battery saving (what *No restrictions* does in the phone's settings), and its helper on the phone looks after it as well. Two more faults stood behind it: the app gave up at once when a line broke that had stood for more than three minutes, and it had two ends of the same identity in the network, so the PC's call went to the one that does not listen. After a hard break the PC's call replaces the dead line at once (14 s instead of 28 in our test), and the app is started again after an update.
 - **Turning on the phone's Wi-Fi asks first when the PC is on the phone's hotspot.** The phone closed the hotspot, and OpenDeX and the PC's internet went with it. The same for turning off the Wi-Fi that both are on.
 - A fixed DPI is a choice like the others and no longer tells you to "turn on fit to content".

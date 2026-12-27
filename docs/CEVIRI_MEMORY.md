@@ -50,7 +50,10 @@ Geliştirirken buraya satır ekle; çeviri turundan sonra sil. (`npm run i18n:to
 
 | Anahtar(lar) | Nerede (dosya / ekran) | Not |
 |---|---|---|
-| `panel.*` (17), `guard.*` (9) | Paneller: karo ve grup adları, başlık çubuğu seçenekleri, ölçüm düğmesi; `RadioGuardDialog.jsx`: Wi-Fi açılırsa / kapanırsa bağlantı kopar sorusu | Karo adları kısa olmalı (en çok ~16 harf) |
+| `common.bilinmeyen_hata`, `common.gizli_bildirim` | Hata mesajları; gizlilik açıkken bildirim kartı | 2026-12-27 |
+| `files.silindi`, `kesildi`, `silinemedi_neden`, `dosya_adet`, `hata_adet`, `is_telefona`, `is_bilgisayara`, `hiz`, `sure_sn`, `sure_dk`, `sure_dk_sn`, `sure_sa`, `sure_sa_dk` | Dosyalar: aktarım satırı, süre ve hız | 2026-12-27; `is_*` içindeki `{{verb}}` = `files.silindi`/`kesildi` gibi fiil |
+| `window.calisma_alanindan_cikarilamadi`, `desktop.yerlesim_kaydedilemedi`, `state.telefon_isindi`, `state.ayar_degismedi` | Kısa hata mesajları | 2026-12-27 |
+| `errors.notification_action_failed`, `errors.button_needs_unlock`, `errors.notification_not_found` | Bildirim düğmesi basılamayınca | 2026-12-27 |
 
 ## Metni değişenler (çeviri eskidi, otomatik bulunamaz)
 
@@ -81,6 +84,7 @@ Var olan anahtarın **Türkçe metni değiştiğinde** ekle; çeviri turunda o a
 | 2026-12-26 | 4 anahtar × 18 dil masaüstünde (`*@other`: Mac/Linux'ta açılış), 7 anahtar × 18 dil telefonda (izin, kilit, güvenlik duvarı, PC ekranı); macOS ayar adları o dilin sistemindeki gibi, Kurmancî'de İngilizce (macOS'ta Kürtçe yok); bekleyen kalmadı | Opus 5.6 (elle, dil dil) |
 | 2026-12-26 | 13 anahtar × 18 dil masaüstünde (kayıtlı cihazın bağlantı türü, `pair.added_*`, metni değişen `pair.app_scan_help`), 2 anahtar ve 1 Android yazısı × 18 dil telefonda (PC çağırınca bağlanma); bekleyen kalmadı | Opus 5.6 (elle, dil dil) |
 | 2026-12-27 | 50 anahtar × 18 dil masaüstünde (`pad.*`: oyun kolu; `keymapper.*`: yeni düzenleyici), 1 anahtar × 18 dil telefonda (`live.controls`); yeni düzenleyiciyle kullanılmaz kalan `keymapper.*` anahtarları silindi; bekleyen kalmadı | Opus 5.6 (elle, dil dil; yer tutucular `i18n:apply` ile doğrulandı) |
+| 2026-12-27 | 29 anahtar × 18 dil masaüstünde (`panel.*`, `guard.*`, `devices.remote_*`, 3 `keymapper.*`), 5 anahtar × 18 dil telefonda (`quick.on_both/where`, `live.behind*`, `reason.route_failed`); bekleyen kalmadı | Opus 5.6 (elle, dil dil; yer tutucular betikle doğrulandı) |
 
 ## Notlar
 
