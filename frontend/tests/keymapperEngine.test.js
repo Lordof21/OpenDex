@@ -359,7 +359,6 @@ import { vi } from 'vitest';
 import {
   getKeymapActivity,
   handleKeymapperWheel,
-  nodesForKey,
   subscribeKeymapActivity,
 } from '../src/keymapper/keymapperEngine.js';
 
@@ -453,16 +452,6 @@ describe('canlı etkinlik (rozetlerin yanması)', () => {
   });
 });
 
-describe('nodesForKey (test modu: telefona hiçbir şey gitmeden hangi düğüm yanar)', () => {
-  it('tuşa bağlı düğümleri ve joystick yönünü bulur', () => {
-    const nodes = [JOYSTICK, FIRE, { ...JUMP, key: 'Space' }];
-    expect(nodesForKey(nodes, 'f').map((m) => m.node.id)).toEqual(['f']);
-    expect(nodesForKey(nodes, 'space').map((m) => m.node.id)).toEqual(['sp']);
-    expect(nodesForKey(nodes, 'a')).toEqual([{ node: JOYSTICK, direction: 'left' }]);
-    expect(nodesForKey(nodes, 'q')).toEqual([]);
-  });
-});
-
 describe('devre dışı düğümler motorda yok sayılır', () => {
   it('devre dışı tuş basışa tepki vermez ve tuşu tüketmez; devre dışı joystick yön tuşlarını bırakır', () => {
     const off = { ...FIRE, enabled: false };
@@ -473,11 +462,10 @@ describe('devre dışı düğümler motorda yok sayılır', () => {
     expect(press([{ ...JOYSTICK, enabled: true }], s, 'w')).toBe(true);
   });
 
-  it('fare düğmesi / tekerlek / test modu / bakış alanı da devre dışı düğümü atlar', () => {
+  it('fare düğmesi / tekerlek / bakış alanı da devre dışı düğümü atlar', () => {
     const mouse = { id: 'm', type: 'tap', key: 'MouseLeft', rx: 0.8, ry: 0.5, enabled: false };
     expect(handleKeymapperMouseButton(0, true, W, [mouse], s, DEVICE.w, DEVICE.h)).toBe(false);
     expect(handleKeymapperWheel(-100, W, [{ ...mouse, key: 'WheelUp' }], s, DEVICE.w, DEVICE.h)).toBe(false);
-    expect(nodesForKey([{ ...FIRE, enabled: false }], 'f')).toEqual([]);
     expect(lookRegion([{ type: 'look', rx: 0.1, ry: 0.1, radius: 0.1, enabled: false }], 1000, 500)).toEqual({ cx: 720, cy: 250, radius: 90 });   // varsayılan sağ yarı
     expect(s.calls).toEqual([]);
   });

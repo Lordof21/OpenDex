@@ -127,10 +127,21 @@ export class WindowTouchSocket {
     this.ws = null;
     this.destroyed = false;
     this.reconnectTimer = null;
+    this._aim = null;
   }
 
   connect() {
-    openSocket(this, wsUrl(`/ws/input/${this.windowId}`), { quickRetryMs: 300 });
+    openSocket(this, wsUrl(`/ws/input/${this.windowId}`), {
+      quickRetryMs: 300,
+      // The backend forgot it with the old socket, and a pointer that rests would not tell it again.
+      onOpen: () => { if (this._aim) this._tell(this._aim); },
+      onMessage: (event) => {
+        try {
+          const { pad } = JSON.parse(event.data);
+          if (pad) this.onPadAnswer?.(pad);
+        } catch { /* not for us */ }
+      },
+    });
     return this;
   }
 
@@ -182,10 +193,12 @@ export class WindowTouchSocket {
   /** The mouse pointer is over this window's picture, at (x, y); `scale`: phone pixels in one CSS pixel. The touchpad of the phone app
    *  puts its fingers there (backend app/input/pad_hand.py). */
   aim(x, y, scale) {
-    this._tell({ type: 'aim', x, y, s: scale });
+    this._aim = { type: 'aim', x, y, s: scale };
+    this._tell(this._aim);
   }
 
   aimOff() {
+    this._aim = null;
     this._tell({ type: 'aim_off' });
   }
 
@@ -196,6 +209,15 @@ export class WindowTouchSocket {
 
   pinchEnd() {
     this._tell({ type: 'pinch_end' });
+  }
+
+  /** The whole state of the game controller (gamepad/padModel.js). The phone's answer to the first one comes to `onPadAnswer`. */
+  pad(state) {
+    this._tell({ type: 'pad', ...state });
+  }
+
+  padOff() {
+    this._tell({ type: 'pad_off' });
   }
 
   scroll(x, y, hscroll, vscroll) {

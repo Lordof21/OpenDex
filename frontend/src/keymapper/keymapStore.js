@@ -8,11 +8,12 @@
 //                   (ikinci bir pencere ya da başka bir oyun aynı uygulamanın düzenini paylaşmak zorunda değil). En çok 40 pencere tutulur.
 //   userTemplates : [{ id, name, nodes, createdAt }] — kullanıcının kendi hazır şablonları (en çok 30)
 //   layoutOff     : { [pkg]: true } — düzeni geçici KAPATILMIŞ uygulamalar (sohbet yazarken gibi); düzen silinmez, motor/HUD yok sayar
+//   padChoice     : { [pkg]: 'native' | 'touch' | 'off' } — oyun kolunun yolu (gamepad/padModel.routeOf); yazmayan uygulama 'auto'
 //   history[pkg]  : { past, future } — düzenleme oturumu boyunca bellekte; Ctrl+Z / Ctrl+Y
 
 import { t } from '../i18n/index.js';
 import { create } from 'zustand';
-import { activeNodes, newNodeId, sanitizeLayout, sanitizeNode } from './model.js';
+import { activeNodes, fillPad, newNodeId, sanitizeLayout, sanitizeNode } from './model.js';
 import { buildTemplate } from './templates.js';
 
 const STORAGE_KEY = 'opendex_keymap_presets';
@@ -21,6 +22,7 @@ const UI_KEY = 'opendex_keymap_ui';
 const OFF_KEY = 'opendex_keymap_off';
 const OWN_KEY = 'opendex_keymap_own';
 const TEMPLATES_KEY = 'opendex_keymap_templates';
+const PAD_KEY = 'opendex_keymap_pad';
 export const WINDOW_KEY_PREFIX = 'win:';
 export const WINDOW_LAYOUT_LIMIT = 40;
 export const USER_TEMPLATE_LIMIT = 30;
@@ -138,6 +140,12 @@ function loadLayoutOff() {
   return raw && typeof raw === 'object' ? Object.fromEntries(Object.entries(raw).filter(([, off]) => off === true)) : {};
 }
 
+export const PAD_CHOICES = Object.freeze(['auto', 'native', 'touch', 'off']);
+function loadPadChoice() {
+  const raw = readJson(PAD_KEY);
+  return raw && typeof raw === 'object' ? Object.fromEntries(Object.entries(raw).filter(([, choice]) => choice !== 'auto' && PAD_CHOICES.includes(choice))) : {};
+}
+
 const pushPast = (history, pkg, nodes) => {
   const entry = history[pkg] || { past: [], future: [] };
   return { ...history, [pkg]: { past: [...entry.past, nodes].slice(-HISTORY_LIMIT), future: [] } };
@@ -155,6 +163,7 @@ export const useKeymapStore = create((set, get) => ({
   uiPrefs: sanitizeUiPrefs(readJson(UI_KEY)),
   history: {},
   layoutOff: loadLayoutOff(),
+  padChoice: loadPadChoice(),
   editWindowId: null, // window_id currently in Keymapper Edit Mode
   livePlayWindowId: null, // düzenleyici AÇIKKEN gerçekten oynanan pencere/görev ("Oyna"): tuş ve fare telefona gider
   activePresetPackage: null,
@@ -253,6 +262,24 @@ export const useKeymapStore = create((set, get) => ({
 
   resetPackageToDefault: (pkg) => get().savePackageKeymap(pkg, []),
   clearPackageKeymap: (pkg) => get().savePackageKeymap(pkg, []),
+
+  /** Oyun kolunun bu uygulamadaki yolu. Düzene değil uygulamaya aittir: düzeni olmayan oyunda da seçilir. */
+  setPadChoice: (pkg, choice) => {
+    const next = { ...get().padChoice };
+    if (choice === 'auto' || !PAD_CHOICES.includes(choice)) delete next[pkg];
+    else next[pkg] = choice;
+    writeJson(PAD_KEY, next);
+    set({ padChoice: next });
+  },
+
+  /** Kol girişi boş noktaları alışılmış düğmelerle doldurur. Kaç noktanın dolduğunu döner. */
+  fillPadFor: (pkg) => {
+    const current = get().getKeymapForPackage(pkg);
+    const next = fillPad(current);
+    const filled = next.filter((node, i) => node.pad !== current[i].pad).length;
+    if (filled) get().savePackageKeymap(pkg, next);
+    return filled;
+  },
 
   // ─────────────────────────────────────────────────────────────────────────────────────────────── Geri al / yinele
   undoKeymap: (pkg) => {
@@ -411,7 +438,7 @@ export const useKeymapStore = create((set, get) => ({
 // Düzen deposu başka bir pencerede değişmiş olabilir. Tauri'de her ayrı pencere (PiP, ayrı OS penceresi) kendi webview'i ve
 // kendi bellek kopyasıyla çalışır: kopya bayatsa bir sonraki yazım diskteki yeni düzenin ÜSTÜNE eski hâli yazar ve sol/sağ tık ya da
 // bakış düğümleri sessizce kaybolur. Bu yüzden depo başka bir pencerede değişince bu pencere kendi kopyasını diskten yeniden okur.
-const SHARED_KEYS = [STORAGE_KEY, PREFS_KEY, UI_KEY, OFF_KEY, OWN_KEY, TEMPLATES_KEY];
+const SHARED_KEYS = [STORAGE_KEY, PREFS_KEY, UI_KEY, OFF_KEY, OWN_KEY, TEMPLATES_KEY, PAD_KEY];
 
 export function reloadKeymapFromStorage() {
   const owned = loadWindowOwned();
@@ -420,6 +447,7 @@ export function reloadKeymapFromStorage() {
     presets: loadPresetsFromStorage(owned),
     windowOwned: owned,
     layoutOff: loadLayoutOff(),
+    padChoice: loadPadChoice(),
     userTemplates: loadUserTemplates(),
     prefs: sanitizeMousePrefs(readJson(PREFS_KEY)),
     uiPrefs,

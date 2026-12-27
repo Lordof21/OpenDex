@@ -1,120 +1,114 @@
-> **Language note:** Turkish (translation is on the [roadmap](../ROADMAP.md)). Design of the game key-mapping editor ('Game Station').
+> **Language note:** Turkish (translation is on the [roadmap](../ROADMAP.md)). Design of the game controls: keyboard, mouse and game controller in one layout.
 
-# Oyun Tuş Düzeni — "Game Station" Tasarım Planı
+# Oyun kumandası: tuş düzeni ve oyun kolu, tek sistem
 
-Durum: 2026-10-15 · Sahibi: ürün · Kapsam: `frontend/src/keymapper/*` (+ `useMouseLook`, `VideoCanvas`, `WorkspaceTaskFrame`)
+Durum: 2026-12-27 · Kapsam: `frontend/src/keymapper/*`, `frontend/src/gamepad/*`, `backend/app/input/gamepad.py`
 
-## 1. Kim için, ne için
+## 1. Söz
 
-PC'de telefon oyunu oynayan kullanıcı (PUBG/CoD Mobile, Genshin, Brawl Stars, MOBA, yarış). Beklentisi: **konsol/emülatör
-kalitesinde bir tuş eşleme**. Tuşa bastığında parmağın *tam* istediği noktaya inmesi, fare hızlı da yavaş da aynı
-hassasiyetle bakması, bir kez kurduğu düzeni kaybetmemesi, başka oyuna kopyalayabilmesi.
+> Oyunu aç, tuşa ya da kola bas, oyna. Bir düğmeyi ayarlamak için ona dokun; ayarı yanı başında açılır.
 
-| İhtiyaç | Bugün | Hedef |
+## 2. Tek fikir: nokta bir tane, girişi iki tane
+
+Ekrandaki her **nokta** oyunun bir düğmesidir (Zıpla). Bir noktanın iki **girişi** vardır: klavye/fare ve kol. İkisi aynı noktaya basar.
+Bu yüzden kol için ayrı bir düzen, ayrı bir düzenleyici ya da ayrı bir şablon yoktur.
+
+| Nokta | Klavye / fare | Kol |
 |---|---|---|
-| "Tuş nereye vuruyor?" net olsun | Tuş kutusunun *ortası* vuruş noktası; büyük yazı kutuyu genişletiyor, ortası belirsiz | Vuruş noktası artı + halka olarak çizilir; etiket noktadan AYRI, kenarda |
-| Çizilen yer = gerçek yer | Kaplama kabın tamamına yaslı; video harf kutulu/yakınlaştırılmış ise **kayma** | Kaplama videonun gerçekten çizildiği dikdörtgene oturur; cihaz pikseli okunur |
-| Joystick boyutu | Çizim 96 px sabit, gerçek menzil (`radius`) ayrı → görünen ≠ gerçek | Çizilen halka = gerçek menzil; sürgüyle ayarlanır |
-| Hızlı fare | Hareket bakış alanı yarıçapına KIRPILIYOR, kalanı kayboluyor | Hareket parçalanır, hiçbir piksel kaybolmaz |
-| Hassasiyet | Tek genel çarpan | Genel + düzene özel X/Y ayrı + Y ters |
-| Tuş atama | 16 tuşluk sabit liste | "Bir tuşa bas" ile her tuş, fare düğmesi (yan tuşlar dahil), tekerlek |
-| Hata güvenliği | Geri alma yok | Geri al/yinele, otomatik kayıt, çakışma uyarısı |
-| Hazır başlangıç | Boş tuval | Tür şablonları (nişancı, MOBA, platform, yarış) |
-| Paylaşım/taşıma | Yok | Dışa/içe aktar, başka uygulamadan kopyala |
-| Oyun hissi | Statik rozet | Basılı tuş yanar, joystick yönü canlı gösterilir, test modu |
+| Düğme | bir tuş, fare düğmesi ya da tekerlek | bir düğme ya da tetik |
+| Hareket | WASD / ESDF / oklar, yavaş yürü tuşu | bir çubuk; itme miktarı yürüyüş hızıdır |
+| Bakış | fare | bir çubuk; itme miktarı dönüş hızıdır |
 
-## 2. Bugünkü durumun kanıtlı sorunları
+**Rozetler eldeki aracı gösterir.** Son dokunulan klavyeyse `Space`, kolsa `A` (PlayStation kolunda `✕`) yazar. Ayarı yoktur.
 
-1. **Kayma (en önemlisi).** `KeymapperOverlay` düğümleri kabın `%`'sine koyar; motor `rx × deviceW` ile vurur. Tuval
-   `object-contain/cover` + yakınlaştırmayla çizildiğinde (`fitModes.js`, `VideoCanvas.mapPointerToDevice` bunu
-   hesaba katar) iki eşleme ayrışır: rozet bir yerde, parmak başka yerde.
-2. **Belirsiz vuruş noktası.** Tuş rozeti `-translate-1/2` ile ortalanır, rozet genişliği yazıya göre değişir.
-3. **Joystick görünen ≠ gerçek.** Çizim `h-24 w-24` sabit; motor `radius × min(w,h)` kullanır. Tek joystick, yalnız WASD.
-4. **Hızlı harekette kayıp.** `moveLook`: yarıçap aşılınca `reach = min(len, radius)` — bir karedeki hareket yarıçaptan
-   büyükse fazlası atılır (hız tavanı = yarıçap/kare). Her kenar geçişinde `up→down` ayrıca oyun kamerasını sıfırlar.
-   Kesirli piksel her karede yuvarlanıp kaybolur.
-5. **Atama dar.** `AVAILABLE_KEYS` 16 tuş; Ctrl yasak ama Shift/Alt serbest; yan fare tuşu ve tekerlek yok.
-6. **Tek tip davranış.** Sürekli basılı tutma tek seçenek; "bas-aç/bas-kapa" (koşu kilidi), "yürü" (Shift ile yarım itme) yok.
+## 3. Kol iki yoldan gider
 
-## 3. Tasarım ilkeleri
-
-1. **Gördüğün yere vurur.** Her çizim, motorun kullandığı değerin birebir aynasıdır (konum, menzil, piksel).
-2. **Önce basarak öğren.** Tuş seçmek liste taramak değil, o tuşa basmaktır.
-3. **Hassas ve hızlı.** Sürükle + yapış (ızgara, merkez, komşu hizası) ve sayısal giriş + ok tuşlarıyla ince ayar.
-4. **Geri alınabilir.** Her değişiklik geri alınır; kayıt otomatik.
-5. **Oynarken sessiz, düzenlerken zengin.** Oyun sırasında hafif, saydam, basınca canlanan; düzenlerken tam kontrol.
-6. **Doğrulanabilir.** Test modu: tuşa bas, düğüm yansın; telefona hiçbir şey gitmez.
-
-## 4. Özellik seti
-
-### 4.1 Düğüm türleri (v2)
-
-| Tür | Alanlar | Not |
+| | Gerçek kol | Dokunuş |
 |---|---|---|
-| `tap` Tuş | `key`, `size` (görsel halka), `mode` (`hold`/`toggle`), `label` | Vuruş noktası = merkez. `toggle`: bas-aç, bas-kapa (koşu kilidi) |
-| `dpad` Joystick | `scheme` (`wasd`/`esdf`/`arrows`), `radius` (gerçek menzil), `walkKey`+`walkScale` | Ok tuşları her zaman ek; yürü tuşu itmeyi ölçekler |
-| `look` Bakış | `radius`, `sensX`, `sensY`, `invertY` | Tek; yoksa sağ yarı varsayılan |
+| Telefon ne görür | takılı bir Xbox kolu | ekrana basan parmaklar |
+| Hangi oyun | kol destekleyen | hepsi |
+| Düzen gerekir mi | hayır | evet |
+| Koşul | Android 15+ ve telefonun izni | yok |
 
-Tuş adları: harf/rakam/F1..F12/ok/Space/Shift/Alt/Tab/CapsLock, `MouseLeft|Right|Middle|Back|Forward`,
-`WheelUp|WheelDown`. Yasak: Ctrl (fareyi bırakır), Esc, Meta.
+**Otomatik** (varsayılan): düzende kola atanmış bir nokta varsa dokunuş, yoksa gerçek kol. Uygulama başına değiştirilebilir:
+Otomatik / Gerçek kol / Dokunuş / Kapalı. Telefon gerçek kola izin vermezse bir kez söylenir ve dokunuş kullanılır.
 
-### 4.2 Atölye (düzenleme modu)
+**Sanal kol.** Kolu olmayan ekrandaki kolu fareyle kullanır. Aynı yoldan gider, aynı ayara uyar. Kol takılıysa ekrandaki onun aynasıdır:
+basılan yanar. "Kol mu bozuk, oyun mu desteklemiyor" sorusunun cevabı budur; ayrı bir deneme ekranı yoktur.
 
-- **Üst çubuk:** Geri al · Yinele · Test · Yapış (ızgara/hiza) · Şablonlar · Aktar ▾ · Bitti.
-- **Sol palet:** `+ Tuş`, `+ Joystick`, `+ Bakış` — akıllı yerleşim (boş yer), tuş eklenince atama dinlemesi başlar.
-- **Tuval:** videonun gerçek dikdörtgeni; ızgara (isteğe bağlı), merkez çizgileri, hiza çizgileri, seçilen düğümde
-  cihaz pikseli (`x 1024 · y 512 px`).
-- **Sağ denetçi (Inspector):** seçili düğümün her alanı — tuş (bas-ve-ata), ad, boyut, konum (X/Y %, ok tuşu),
-  mod, yürü tuşu, duyarlılık, sil/çoğalt; seçim yokken düzen özeti: duyarlılık, saydamlık, ölçek, çakışmalar.
-- **Kısayollar:** ok = 0,5 %, Shift+ok = 0,1 %, Del = sil, Ctrl+D = çoğalt, Ctrl+Z/Y = geri al/yinele, Esc = bitti.
-- **Çakışma:** aynı tuş iki düğümde → uyarı rozeti + denetçide açıklama.
+## 4. Düzenleyici
 
-### 4.3 Oyun içi HUD
+Telefon uygulamasındaki kapsülün dili: **tek gövde**. Eskiden üç yüzen pencere (çubuk, palet, denetçi), 14 düğme ve üç kip vardı.
 
-Tuş kapakları (keycap): küçük halka + kenarda etiket, ölçek ve saydamlık ayarlı; basılınca yanar; joystick basılı yönü
-gösterir; bakış alanı yalnız düzenlerken görünür; Ctrl serbest/yakalı durumu rozetle (mevcut).
+### Kapsül (altta, ortada, 48 px)
 
-### 4.4 Fare bakışı
+```
+( ↶  ↷ │ ＋ Düğme   ✥ Hareket   ◎ Bakış │ ▶ Dene │ ⋯ │ Bitti )
+```
 
-- Hareket **parçalanır** (adım ≤ 0,8 × yarıçap); kenara varılırsa parmak merkeze alınır, **kalan hareket merkezden sürer**.
-- Kesirli piksel birikir (taşınır), yavaş harekette duraksama olmaz.
-- Duyarlılık = genel × düzen X/Y; `invertY`.
-- Tekerlek ve yan düğmeler tuş olarak atanabilir.
+- Hareket ve Bakış birer tanedir: varken düğmesi onu seçer.
+- Dar pencerede yazılar kalkar, simgeler kalır (adları ipucunda ve ekran okuyucuda).
+- Boş düzende kapsülün üstünde tek cümle ve iki düğme: `Şablon seç` · `Düğme ekle`.
 
-## 5. Veri modeli ve geçiş
+### Bir noktaya basınca kapsül o noktanın paneline büyür
 
-`presets[package]` düğüm dizisi olarak kalır (geri uyumlu). `sanitizeNode` eksik alanları doldurur; eski `tap` düğümlerinin
-`radius: 0.1` yan değeri yok sayılır, görsel boyut yeni `size` alanındadır. Arayüz tercihleri (ızgara, yapış, HUD ölçeği)
-ayrı anahtarda (`opendex_keymap_ui`). Geri al/yinele bellekte, düzenleme oturumu boyunca.
+```
+Zıpla ✎                                    ⧉   🗑   ✕
+[ ⌨  Space            ]  [ 🎮  A                  ]
+( Basılı tut │ Bas-aç )
+Ayrıntı ⌄      konum, halka, etkin
+```
 
-## 6. Doğruluk ölçütleri (kabul)
+- Panel seçilen noktanın üstüne gelecekse kapsül üst kenara geçer. Sürüklerken kapsül solar: parmak neredeyse orası görünür.
+- **Dinleme tektir.** Yeni bir nokta hemen dinler: klavyeye basılırsa klavye girişi, kola basılırsa kol girişi dolar. İkisi art arda
+  basılabilir. Hangi girişe tıklandığı önemli değildir. `Esc` bitirir.
+- Girişe basınca kendi sayfası açılır: neyin değiştiği, şimdiki değer, tek yapılacak iş (bas ya da listeden seç). Seçince noktaya döner.
+  Sol tık yalnız listeden atanır; boş yere sol tık "geri" demektir.
+- Her panelin sol üstünde yuvarlak geri düğmesi vardır. Gövde kaydırılmaz; içerik yalnız alçak pencerede, başlığın altında kayar.
+- Çakışma, girişin altında tek satırdır ve öteki noktayı adıyla söyler: `Space, "Koş" noktasında da var`. Satıra basmak oraya götürür.
 
-1. `fit/fill/cover/zoom` her modunda düğüm merkezi ile motorun vurduğu cihaz pikseli aynı (birim testi: `fitRect` ↔ `mapClickToDeviceCoords`).
-2. Bir karede yarıçapın 10 katı fare hareketi gönderildiğinde toplam parmak yer değiştirmesi = girilen hareket (kayıp 0, ±1 px).
-3. Yarıçap 90 px iken 1 px'lik 200 ardışık hareket duraksamadan toplam 200 px verir (kesir taşıması).
-4. Joystick çizim yarıçapı = motorun hedef noktası uzaklığı.
-5. Her düzenleme geri alınır/yinelenir; çakışma uyarısı tuş değişince güncellenir.
-6. Tüm değişiklikler `npm test` içinde yeşil; yeni metinler 20 dilde bulunur.
+### ⋯ düzenin tamamı
 
-## 7. Fazlar ve durum
+Dört başlık, bir seferde biri açık: **Şablonlar** · **Kol** (yol, sanal kol, boş girişleri doldur) · **Görünüm** (rozet boyutu,
+saydamlık, adlar, bakış alanı, ızgara, hizaya yapış) · **Düzen** (açık/kapalı, bu pencereye özel, dışa/içe aktar, kopyala, temizle).
 
-| Faz | İçerik | Durum |
-|---|---|---|
-| 0 | Bu belge | ✅ |
-| 1 | Veri modeli (`model.js`), motor: bakış parçalama + kesir taşıma, duyarlılık X/Y, joystick şeması/yürü, bas-aç, tekerlek + yan düğmeler, etkinlik yayını | ✅ (testli) |
-| 2 | Atölye: gerçek video dikdörtgeni, denetçi, bas-ve-ata, yapış/hiza, geri al, test modu, şablonlar, aktar | ✅ (testli; **arayüz görsel olarak sende denenecek**) |
-| 3 | Oyun içi HUD: basınca yanma, ölçek/saydamlık | ✅ |
-| 4 (öneri) | Profiller (aynı oyunda birden çok düzen + kısayolla geçiş), topluluk şablonları | — |
+### Dene
 
-## 8. Uygulama notları (2026-10-15)
+Tek kip. Tuşlar, fare ve kol gerçekten telefona gider, basılan nokta yanar, kapsülde yalnız `Denemeyi bitir` kalır. Eski "Test"
+(telefona gitmeyen) kaldırıldı: iki kip arasındaki farkı anlatmak, faydasından pahalıydı.
 
-- Dosyalar: `keymapper/{model,keymapStore,templates,keycaps,keymapperEngine,useMouseLook}.js`, `keymapper/editor/{Workbench,Inspector,NodeView,KeyCapture,dialogs}.jsx`, `editor/{snapping,useVideoFrame,useKeymapActivity}.js`.
-- Testler: `keymapModel`, `keymapStore`, `keymapperEngine` (kayıpsız bakış, şema, yürü, bas-aç, tekerlek, etkinlik), `mouseLookHook`, `keymapEditor` (38 senaryo). Toplam FE 2203 test yeşil.
-- Kaplamanın hizası `fitRect` ile kanıtlanır: her `object-fit` + yakınlaştırma modunda çizilen nokta = `mapClickToDeviceCoords` çıktısı (±2 px).
-- Yeni 127 metin 20 dilde var; **tr** kaynak, diğer 19 dilde şimdilik **İngilizce** (çeviri bekliyor).
-- Workspace görevlerinde cihaz boyutu bilinmediğinden cihaz-piksel gösterimi gizlenir (oranlar aynı).
-- Faz 4 (profiller) yapılmadı.
-- Etkin / devre dışı: her düğümde `enabled` (devre dışı düğüm düzende kalır, motor+HUD yok sayar); uygulama başına düzen anahtarı `layoutOff` (sohbet yazarken geçici kapat). Atölyede güç düğmesi + denetçi anahtarları, Hub'da (pencere + Workspace görevi) hızlı aç/kapa. Eski ekran-üstü "Yön tuşları" D-pad'i (VisualControls) kaldırıldı; yerindeki hub döşemesi "Tuş düzeni" aç/kapa.
-- İpuçları uygulamanın `data-tooltip` sistemiyle (düz `title` yok); sol palet için yeni `data-tooltip-position="right"`.
-- Pencereye özel düzen: `layoutKey` (pencerenin kendi düzeni `win:<id>`, yoksa uygulama paketi); atölyede "Bu pencereye özel düzen" anahtarı, "Uygulama düzeni olarak kaydet". Kendi şablonlarım: `userTemplates` (ad, kaydet/uygula/yeniden adlandır/sil, en çok 30).
-- Oyun kipi güvenliği: aktif tuş düzeni varken Ctrl+W (kapat) ve Ctrl+M (küçült) pencere kısayolu OLMAZ, oyuna gider (2026-10-16 00:23 olayı); kapatma kaynağı günlüğe yazılır.
+## 5. Hareket dili
+
+Kapsülden panele geçiş tek yaydır (`springSnappy`), yalnız `transform`, `opacity` ve `clip-path` oynar. Dinleyen giriş nefes alır,
+dolunca bir kez vurur. Az hareket isteyen sistemde hepsi solmaya iner.
+
+## 6. Hatalar
+
+| Durum | Davranış |
+|---|---|
+| Pencere öne ya da arkaya geçti, sayfa odağı kaybetti | basılı her şey bırakılır, çubuklar ortalanır |
+| Pencereden pencereye geçiş | telefondaki kol silinmez, boşa alınır: oyun "kol koptu" demez |
+| Kol söküldü | her şey bırakılır, *"… bağlantısı kesildi"* |
+| Telefon izin vermedi (`/dev/uhid`) | sunucuya kol hiç gönderilmez: sunucu bu hatada bütün pencereyi kapatırdı |
+| Android 14 ve altı | "Gerçek kol" seçilemez, nedeni yazar (kol pencereye bağlanamaz, telefonun ekranına giderdi) |
+| Düzenleyici açık | kol oyuna gitmez, yalnız atamaya yarar ("Dene" hariç) |
+| İki kol | son dokunulan geçerlidir |
+| Standart olmayan kol | düğmeler sıra numarasıyla okunur; dokunuş yolunda tek tek atanır |
+| Çubuk kayıyor | %12 ölü bölge, dışındaki aralık yeniden 0–1'e yayılır |
+| Klavye ve kol aynı noktaya basıyor | nokta, ikisi de bırakılınca kalkar |
+
+## 7. Veri
+
+Nokta: `{ id, type, key, pad, label, rx, ry, enabled, … }`. `pad`: düğmede `PadA` … `PadRight`, harekette ve bakışta
+`left` / `right` (çubuk); yoksa `null`. Eski kayıtlar `pad: null` ile açılır, davranışları değişmez. Yeni noktalar ve şablonlar kol
+girişiyle gelir. Seçilen yol `opendex_keymap_pad` içinde, uygulama paketine göre.
+
+Telefona giden: `/ws/input` üstünde `{type: "pad", b, x, y, rx, ry, lt, rt}` ve `{type: "pad_off"}`; yanıt `{"pad": "ready" | "denied" | "old_android"}`.
+
+## 8. Korunan kurallar
+
+1. **Gördüğün yere vurur.** Kaplama videonun gerçekten çizildiği dikdörtgene oturur (`fitRect`); çizilen halka gerçek menzildir.
+2. Fare bakışında hareket kaybolmaz: parçalanır, kesir taşınır, kenarda parmak yeniden konur.
+3. Her değişiklik geri alınır; kayıt otomatiktir. Bir sürükleme tek adımdır.
+4. Her parmağın kendi numarası vardır (joystick 2, düğmeler 3–8, bakış 9).
+5. Oyun kipinde Ctrl+W / Ctrl+M oyuna gider. Ctrl fareyi bırakır, bu yüzden Ctrl, Esc ve Meta atanamaz.

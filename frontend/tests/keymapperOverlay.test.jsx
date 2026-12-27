@@ -41,17 +41,21 @@ describe('KeymapperOverlay — Esc', () => {
     expect(bubbled).not.toHaveBeenCalled();
   });
 
-  it('tuş dinleniyorsa önce dinleme biter, düzenleyici açık kalır; ikinci Esc düzenleyiciyi kapatır', async () => {
+  it('Esc her basışta bir adım geri gider: önce dinleme, sonra noktanın paneli, en son düzenleyici', async () => {
     const onClose = vi.fn();
     render(<KeymapperOverlay win={WIN} isEditing onCloseEdit={onClose} />);
 
     fireEvent.pointerDown(document.querySelector('[data-node-id="n1"]'), { button: 0 });   // düğümü seç → denetçide tuş alanı
-    fireEvent.click(screen.getByRole('button', { name: 'Tuş ata' }));
-    expect(screen.getByRole('status')).toHaveTextContent(/Bir tuşa bas/);
+    fireEvent.click(document.querySelector('[data-input="key"]'));
+    expect(screen.getByRole('status')).toHaveTextContent(/tuşa bas/);
 
     esc();
     await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
     expect(onClose).not.toHaveBeenCalled();
+
+    esc();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole('toolbar')).toBeInTheDocument();
 
     esc();
     expect(onClose).toHaveBeenCalledTimes(1);

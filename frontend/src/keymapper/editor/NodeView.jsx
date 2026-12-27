@@ -9,18 +9,22 @@ import { MousePointer2, TriangleAlert } from 'lucide-react';
 import { cn } from '../../lib/utils.js';
 import { t } from '../../i18n/index.js';
 import { DPAD_SCHEMES, nodeRadiusPx, LIMITS } from '../model.js';
+import { padCap } from '../../gamepad/padModel.js';
+import { usePadStore } from '../../gamepad/padSource.js';
 import { directionCap, keyCapLabel, keyFullName } from '../keycaps.js';
 import { tip } from './tip.js';
 
 const LIT_GLOW = 'shadow-[0_0_14px_color-mix(in_oklab,var(--primary)_75%,transparent)]';
 
-function KeyCap({ children, lit = false, edit = false, className, style, tooltip }) {
+/** `round`: a button of the controller; a key is a rounded square. */
+function KeyCap({ children, lit = false, edit = false, round = false, className, style, tooltip }) {
   return (
     <span
       {...tip(tooltip)}
       style={style}
       className={cn(
-        'inline-flex h-6 min-w-6 items-center justify-center whitespace-nowrap rounded-md border px-1.5 font-mono text-[11px] font-bold leading-none shadow-sm select-none transition-colors duration-75',
+        'inline-flex h-6 min-w-6 items-center justify-center whitespace-nowrap border px-1.5 text-[11px] font-bold leading-none shadow-sm select-none transition-colors duration-75',
+        round ? 'rounded-full' : 'rounded-lg',
         lit
           ? `border-primary bg-primary text-primary-foreground ${LIT_GLOW}`
           : edit
@@ -85,6 +89,12 @@ export default function NodeView({
   const halfH = Math.max(minRing, radius * sy);
   // Devre dışı düğüm (ya da kapatılmış düzen) düzenlerken soluk ve renksiz görünür: orada ama çalışmıyor. Oyunda hiç çizilmez.
   const off = edit && (node.enabled === false || dimmed);
+  // In play a badge says what the hand is on: the key, or the button of the controller. The editor shows both.
+  const hand = usePadStore((s) => s.hand);
+  const brand = usePadStore((s) => s.connected?.brand);
+  const showPad = Boolean(node.pad) && (edit || hand === 'pad' || (node.type === 'tap' && !node.key));
+  const showKey = edit || hand !== 'pad' || !node.pad;
+  const stickName = node.pad === 'left' ? 'L' : 'R';
   const isOn = (id) => Boolean(active?.has(id));
   const pressed = isOn(node.id);
 
@@ -139,7 +149,7 @@ export default function NodeView({
           {showLabel && (
             <span className="max-w-28 truncate rounded px-1 text-[11px] font-semibold text-scrim-foreground [text-shadow:0_1px_3px_rgb(0_0_0/0.85)]">{node.label}</span>
           )}
-          {coordsText && <span className="whitespace-nowrap rounded bg-popover/95 px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">{coordsText}</span>}
+          {coordsText && <span className="whitespace-nowrap rounded bg-popover/95 px-1.5 py-0.5 text-[11px] tabular-nums text-muted-foreground">{coordsText}</span>}
         </span>
       )}
     </div>
@@ -173,7 +183,10 @@ export default function NodeView({
             style={{ left: `${50 + (dirX / len) * 50 * reach}%`, top: `${50 + (dirY / len) * 50 * reach}%`, transform: 'translate(-50%, -50%)' }}
           />
         )}
-        {caps.map(([direction, left, top]) => (
+        {showPad && (
+          <KeyCap round edit={edit} lit={pressed && hand === 'pad'} className="!absolute left-1/2 top-[30%]" style={{ transform: `translate(-50%, -50%) scale(${hud.scale})` }}>{stickName}</KeyCap>
+        )}
+        {showKey && caps.map(([direction, left, top]) => (
           <KeyCap
             key={direction}
             edit={edit}
@@ -204,28 +217,34 @@ export default function NodeView({
         <span aria-hidden="true" className="absolute inset-0 rounded-full border-2 border-dashed border-primary bg-primary/10" />
         <HitMark lit={pressed} edit />
         <span className="pointer-events-none absolute left-1/2 top-[30%] flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full bg-popover/95 px-2 py-0.5 text-[11px] font-bold text-primary" style={capScale}>
-          <MousePointer2 className="size-3" aria-hidden="true" />
+          {node.pad ? <span className="font-bold">{stickName}</span> : <MousePointer2 className="size-3" aria-hidden="true" />}
           {t('keymapper.bakis_etiketi')}
         </span>
       </>,
     );
   }
 
-  // tap
+  // tap. The badges stand at the upper right; a point at an edge has them on the other side, where there is room.
+  const leftward = node.rx > 0.88;
+  const downward = node.ry < 0.08;
+  const beside = {
+    [leftward ? 'right' : 'left']: 'calc(100% - 4px)',
+    [downward ? 'top' : 'bottom']: downward ? '60%' : 'calc(100% - 4px)',
+    transformOrigin: `${downward ? 'top' : 'bottom'} ${leftward ? 'right' : 'left'}`,
+  };
   return root(
     <>
       <span aria-hidden="true" className={cn('absolute inset-0 rounded-full border-2', edit ? 'border-primary bg-primary/10' : 'border-scrim-foreground/40 bg-scrim/15', pressed && 'border-primary bg-primary/25')} />
       <HitMark lit={pressed} edit={edit} />
-      <KeyCap
-        edit={edit}
-        lit={pressed}
-        tooltip={edit ? keyFullName(node.key) : undefined}
-        className="!absolute"
-        style={{ left: 'calc(100% - 4px)', bottom: 'calc(100% - 4px)', transformOrigin: 'bottom left', transform: `scale(${hud.scale})` }}
-      >
-        {keyCapLabel(node.key)}
-        {node.mode === 'toggle' && <span aria-hidden="true" className="ml-1 text-[11px] opacity-70">⇄</span>}
-      </KeyCap>
+      <span className="absolute flex gap-0.5" style={{ ...beside, transform: `scale(${hud.scale})` }}>
+        {showKey && (node.key || !node.pad) && (
+          <KeyCap edit={edit} lit={pressed} tooltip={edit && node.key ? keyFullName(node.key) : undefined}>
+            {keyCapLabel(node.key)}
+            {node.mode === 'toggle' && <span aria-hidden="true" className="ml-1 text-[11px] opacity-70">⇄</span>}
+          </KeyCap>
+        )}
+        {showPad && <KeyCap round edit={edit} lit={pressed}>{padCap(node.pad, brand)}</KeyCap>}
+      </span>
     </>,
   );
 }

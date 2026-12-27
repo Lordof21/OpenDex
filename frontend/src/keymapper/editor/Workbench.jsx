@@ -1,148 +1,102 @@
-// Atölye: tuş düzenini DÜZENLEME modu. Videonun gerçek dikdörtgeninin üstünde sürükle-bırak, sağda denetçi, solda palet, üstte araç çubuğu.
-// Tasarım ve kabul ölçütleri: docs/design/KEYMAPPER.md
+// The layout editor, over the picture itself: the points are dragged where the game has its buttons, and everything else is in one body at the
+// lower edge (Capsule.jsx). Design: docs/design/KEYMAPPER.md
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import {
-  Check,
-  Crosshair,
-  Gamepad2,
-  Grid3x3,
-  LayoutTemplate,
-  Magnet,
-  Move,
-  MoreHorizontal,
-  Power,
-  PanelRight,
-  PlayCircle,
-  Play,
-  Redo2,
-  ScanEye,
-  Undo2,
-} from 'lucide-react';
+import { Crosshair, Ellipsis, Move, Play, Redo2, ScanEye, Undo2 } from 'lucide-react';
 import { cn } from '../../lib/utils.js';
 import { pushEscapeHandler } from '../../lib/escapeStack.js';
 import { t } from '../../i18n/index.js';
+import VirtualPad from '../../gamepad/VirtualPad.jsx';
+import Button from '../../ui/Button.jsx';
 import { isWindowKey, useKeymapStore } from '../keymapStore.js';
-import { nodesForKey } from '../keymapperEngine.js';
-import { LIMITS, MOUSE_KEYS, findConflicts, hitPoint, normalizeKeyName, roundPosition } from '../model.js';
-import FloatingPanel from './FloatingPanel.jsx';
+import { LIMITS, findConflicts, hitPoint, roundPosition } from '../model.js';
+import { Capsule } from './Capsule.jsx';
+import InputPage from './InputPage.jsx';
+import LayoutPanel from './LayoutPanel.jsx';
+import NodePanel from './NodePanel.jsx';
 import NodeView from './NodeView.jsx';
-import { LayoutInspector, NodeInspector } from './Inspector.jsx';
-import { isCapturingKey } from './KeyCapture.jsx';
-import { CopyFromDialog, ImportDialog, TemplatesDialog } from './dialogs.jsx';
+import { CopyFromDialog, ImportDialog } from './dialogs.jsx';
 import { freeSpot, snapPosition } from './snapping.js';
 import { useKeymapActivity } from './useKeymapActivity.js';
+import { isWaitingForKey } from './useListen.js';
 import { tip } from './tip.js';
 
 const EMPTY = Object.freeze([]);
-const NARROW_PX = 620;
+const NARROW_PX = 560;
 const NUDGE = 0.005;
 const NUDGE_FINE = 0.001;
-const MOUSE_NAME_BY_BUTTON = Object.fromEntries(Object.entries(MOUSE_KEYS).map(([name, button]) => [button, name]));
 const SIZE_FIELD = { tap: ['size', LIMITS.tapSize], dpad: ['radius', LIMITS.dpadRadius], look: ['radius', LIMITS.lookRadius] };
 const isTyping = (target) => Boolean(target?.closest?.('input, textarea, select, [contenteditable="true"]'));
 
-// `label` erişilebilir ad; ipucu varsayılan olarak aynı metindir (`tipText` ile kısaltılır). Uygulamanın kendi ipucu sistemi kullanılır.
-function ToolButton({ icon: Icon, label, tipText, tipPosition = 'bottom', tipAlign, toggle = false, active = false, disabled = false, onClick, children, className, ...rest }) {
+/** 40 px, round; with room it says its name. */
+function CapsuleButton({ icon: Icon, label, short, showName = false, on = false, className, ...rest }) {
   return (
     <button
       type="button"
-      {...tip(tipText || label, tipPosition, tipAlign)}
       aria-label={label}
-      aria-pressed={toggle ? Boolean(active) : undefined}
-      disabled={disabled}
-      onClick={onClick}
+      {...(showName ? null : tip(label))}
       className={cn(
-        'flex h-8 items-center gap-1.5 rounded-full px-2 text-[11px] font-semibold transition-colors cursor-pointer disabled:cursor-default disabled:opacity-40',
-        active ? 'bg-primary text-primary-foreground' : 'text-foreground hover:bg-accent',
+        'flex h-10 min-w-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full text-[12px] font-semibold outline-none transition-[background-color,color,transform] duration-150 hover:bg-accent active:scale-95 focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-35',
+        showName && 'px-3',
+        on && 'bg-muted',
         className,
       )}
       {...rest}
     >
-      <Icon className="size-4 shrink-0" aria-hidden="true" />
-      {children && <span className="hidden sm:inline">{children}</span>}
+      {Icon && <Icon className="size-4 shrink-0" aria-hidden="true" />}
+      {showName && <span>{short}</span>}
     </button>
   );
 }
-
-const Divider = () => <span aria-hidden="true" className="mx-0.5 h-5 w-px shrink-0 bg-border/70" />;
+const Divider = () => <span aria-hidden="true" className="mx-0.5 h-5 w-px shrink-0 bg-border" />;
 
 export default function Workbench({ win, layoutKeyId, device, deviceKnown = true, frame, isHeaderOpen = false, onClose }) {
-  // `pkg` = düzenin saklandığı anahtar: pencerenin kendi düzeni varsa `win:<id>`, yoksa uygulama paketi (win.package).
+  // Where the layout is kept: the window's own (`win:<id>`) or the app's.
   const pkg = layoutKeyId || win.package;
   const ownLayout = isWindowKey(pkg);
   const nodes = useKeymapStore((s) => s.presets[pkg]) ?? EMPTY;
   const uiPrefs = useKeymapStore((s) => s.uiPrefs);
-  const mousePrefs = useKeymapStore((s) => s.prefs);
+  const mouseLook = useKeymapStore((s) => s.prefs.mouseLook);
   const canUndo = useKeymapStore((s) => (s.history[pkg]?.past.length ?? 0) > 0);
   const canRedo = useKeymapStore((s) => (s.history[pkg]?.future.length ?? 0) > 0);
-  const setMousePrefs = useKeymapStore((s) => s.setMousePrefs);
-  const setUiPrefs = useKeymapStore((s) => s.setUiPrefs);
-  const userTemplates = useKeymapStore((s) => s.userTemplates);
   const layoutEnabled = useKeymapStore((s) => !s.layoutOff[pkg]);
-  const setLayoutEnabled = useCallback((enabled) => useKeymapStore.getState().setLayoutEnabled(pkg, enabled), [pkg]);
 
   const frameRef = useRef(null);
   const [selectedId, setSelectedId] = useState(null);
-  const [preview, setPreview] = useState(null); // { id, patch, guides } — sürükleme/boyutlandırma sırasında canlı gösterim
-  const [testing, setTesting] = useState(false);
-  // "Oyna": düzenleyici açıkken tuş ve fare GERÇEKTEN telefona gider (test modu gibi sahte değil); düğümler tutulmaz, denetçi açık kalır.
-  const livePlay = useKeymapStore((s) => s.livePlayWindowId === win.id);
-  const setLivePlay = useCallback((on) => useKeymapStore.getState().setLivePlayWindowId(on ? win.id : null), [win.id]);
-  const passive = testing || livePlay;
-  const [testActive, setTestActive] = useState(() => new Set());
-  const [dialog, setDialog] = useState(null); // 'templates' | 'import' | 'copy'
-  const [moreOpen, setMoreOpen] = useState(false);
-  const [clearArmed, setClearArmed] = useState(false);
+  const [preview, setPreview] = useState(null);        // { id, patch, guides } while something is dragged
+  const [page, setPage] = useState(null);              // the layout panel's page, or null: closed
+  const [dialog, setDialog] = useState(null);          // 'import' | 'copy'
   const [notice, setNotice] = useState(null);
-  const [autoCaptureId, setAutoCaptureId] = useState(null);
+  const [listenFor, setListenFor] = useState(null);    // a new point waits for its inputs at once
+  const [input, setInput] = useState(null);            // { id, side }: the page of one input of that point
+  // "Try it": keys, mouse and controller really go to the phone, and the points light up. The editor's body stays.
+  const trying = useKeymapStore((s) => s.livePlayWindowId === win.id);
+  const setTrying = useCallback((on) => useKeymapStore.getState().setLivePlayWindowId(on ? win.id : null), [win.id]);
   const narrow = frame.box.w > 0 && frame.box.w < NARROW_PX;
-  // Dar pencerede (telefon boyutu) denetçi alt şerit olarak gelir; artık hep görünür (eskiden seçim yokken kayboluyordu) — sürüklenir ve
-  // küçültülür, böylece düzenlenen noktaların üstünde engel olmaz.
-  const [panelOpen, setPanelOpen] = useState(true);
-  const panelVisible = !testing && panelOpen;
 
-  const shown = useMemo(
-    () => (preview ? nodes.map((n) => (n.id === preview.id ? { ...n, ...preview.patch } : n)) : nodes),
-    [nodes, preview],
-  );
+  const shown = useMemo(() => (preview ? nodes.map((n) => (n.id === preview.id ? { ...n, ...preview.patch } : n)) : nodes), [nodes, preview]);
   const shownRef = useRef(shown);
   shownRef.current = shown;
   const conflicts = useMemo(() => findConflicts(shown), [shown]);
   const selected = shown.find((n) => n.id === selectedId) || null;
   const activity = useKeymapActivity(win.id);
-  const hud = useMemo(
-    () => ({ scale: uiPrefs.hudScale, opacity: uiPrefs.hudOpacity, showLabels: true }),
-    [uiPrefs.hudScale, uiPrefs.hudOpacity],
-  );
+  const hud = useMemo(() => ({ scale: uiPrefs.hudScale, opacity: uiPrefs.hudOpacity, showLabels: true }), [uiPrefs.hudScale, uiPrefs.hudOpacity]);
 
+  const select = useCallback((id) => {
+    setInput(null);
+    setSelectedId(id);
+    if (id) setPage(null);
+  }, []);
   useEffect(() => {
     if (selectedId && !nodes.some((n) => n.id === selectedId)) setSelectedId(null);
   }, [nodes, selectedId]);
-
-  // Bildirim (kısa süreli ipucu) ve "temizle" onayı kendiliğinden söner.
   useEffect(() => {
     if (!notice) return undefined;
     const timer = setTimeout(() => setNotice(null), 2200);
     return () => clearTimeout(timer);
   }, [notice]);
-  useEffect(() => {
-    if (!clearArmed) return undefined;
-    const timer = setTimeout(() => setClearArmed(false), 3000);
-    return () => clearTimeout(timer);
-  }, [clearArmed]);
 
-  // Menü dışına basmak menüyü kapatır.
-  useEffect(() => {
-    if (!moreOpen) return undefined;
-    const close = (e) => {
-      if (!e.target?.closest?.('[data-more-menu]')) setMoreOpen(false);
-    };
-    window.addEventListener('pointerdown', close, true);
-    return () => window.removeEventListener('pointerdown', close, true);
-  }, [moreOpen]);
-
-  // ───────────────────────────────────────────────────────────────────────────────────────────── Düzen işlemleri
+  // ───────────────────────────────────────────────────────────────────────────────────────────── The layout
   const actions = useMemo(() => ({
     update: (patch, coalesce) => useKeymapStore.getState().updateNodeInPackage(pkg, selectedId, patch, coalesce ? { coalesce } : undefined),
     remove: () => {
@@ -158,48 +112,35 @@ export default function Workbench({ win, layoutKeyId, device, deviceKnown = true
   const addNode = useCallback((type) => {
     const store = useKeymapStore.getState();
     const current = store.getKeymapForPackage(pkg);
-    const existing = current.find((n) => n.type === type);
-    if (type !== 'tap' && existing) {
-      setSelectedId(existing.id); // joystick/bakıştan tek tane olur: var olanı seç
+    const existing = type !== 'tap' && current.find((n) => n.type === type);
+    if (existing) {
+      select(existing.id);                              // there is one of each: it is the one that is meant
       return;
     }
+    const free = (stick, other) => (current.some((n) => n.pad === stick) ? other : stick);
     const defaults = {
-      tap: { key: 'Space', label: '', ...freeSpot(current) },
-      dpad: { key: 'WASD', label: t('keymapper.hareket_wasd'), ...freeSpot(current, { rx: 0.2, ry: 0.68 }) },
-      look: { key: 'Mouse', label: t('keymapper.fareyle_bakis_alani'), ...freeSpot(current, { rx: 0.72, ry: 0.45 }) },
+      tap: { key: '', ...freeSpot(current) },
+      dpad: { pad: free('left', 'right'), ...freeSpot(current, { rx: 0.2, ry: 0.68 }) },
+      look: { pad: free('right', 'left'), ...freeSpot(current, { rx: 0.72, ry: 0.45 }) },
     };
     const id = store.addNodeToPackage(pkg, { type, ...defaults[type] });
-    if (id) {
-      setSelectedId(id);
-      setPanelOpen(true);
-      if (type === 'tap') setAutoCaptureId(id); // hemen "bir tuşa bas"
-    }
-  }, [pkg]);
-
-  // Pencereye özel düzen: açınca uygulamanın düzeni KOPYALANIR ve bundan sonra yalnız bu pencereyi etkiler; kapatınca pencere düzeni silinir.
-  const toggleOwnLayout = useCallback((owned) => {
-    useKeymapStore.getState().setWindowLayoutOwned(win.id, win.package, owned);
-    setSelectedId(null);
-  }, [win.id, win.package]);
-  const promoteLayout = useCallback(() => {
-    if (useKeymapStore.getState().promoteWindowLayout(win.id, win.package)) setNotice(t('keymapper.uygulama_duzeni_guncellendi'));
-  }, [win.id, win.package]);
+    if (!id) return;
+    if (type === 'tap') setListenFor(id);
+    select(id);
+  }, [pkg, select]);
 
   const runUndo = useCallback(() => useKeymapStore.getState().undoKeymap(pkg), [pkg]);
   const runRedo = useCallback(() => useKeymapStore.getState().redoKeymap(pkg), [pkg]);
-
   const exportLayout = async () => {
-    setMoreOpen(false);
-    const text = useKeymapStore.getState().exportLayout(pkg);
     try {
-      await navigator.clipboard.writeText(text);
+      await navigator.clipboard.writeText(useKeymapStore.getState().exportLayout(pkg));
       setNotice(t('keymapper.duzen_panoya_kopyalandi'));
     } catch {
       setNotice(t('keymapper.pano_kullanilamadi'));
     }
   };
 
-  // ───────────────────────────────────────────────────────────────────────────────────────── Sürükle / boyutlandır
+  // ───────────────────────────────────────────────────────────────────────────────────────────── Drag and resize
   const beginGesture = useCallback((e, node, compute) => {
     const el = frameRef.current;
     if (!el) return;
@@ -229,11 +170,11 @@ export default function Workbench({ win, layoutKeyId, device, deviceKnown = true
   }, [pkg]);
 
   const onNodePointerDown = useCallback((e, node) => {
-    if (passive || e.button !== 0) return;
+    if (trying || e.button !== 0) return;
     if (e.target.closest?.('[data-resize-handle]')) return;
     e.preventDefault();
     e.stopPropagation();
-    setSelectedId(node.id);
+    select(node.id);
     const rect = frameRef.current?.getBoundingClientRect();
     if (!rect) return;
     const grabX = e.clientX - (rect.left + node.rx * rect.width);
@@ -245,10 +186,10 @@ export default function Workbench({ win, layoutKeyId, device, deviceKnown = true
       );
       return { patch: { rx: roundPosition(snapped.rx), ry: roundPosition(snapped.ry) }, guides: snapped.guides };
     });
-  }, [beginGesture, passive, uiPrefs.grid, uiPrefs.snap]);
+  }, [beginGesture, trying, select, uiPrefs.grid, uiPrefs.snap]);
 
   const onResizeStart = useCallback((e, node) => {
-    if (passive || e.button !== 0) return;
+    if (trying || e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
     const [field, limits] = SIZE_FIELD[node.type];
@@ -259,13 +200,13 @@ export default function Workbench({ win, layoutKeyId, device, deviceKnown = true
       const value = Math.min(limits.max, Math.max(limits.min, devicePx / short));
       return { patch: { [field]: Math.round(value * 10000) / 10000 }, guides: { x: null, y: null } };
     });
-  }, [beginGesture, device.h, device.w, passive]);
+  }, [beginGesture, device.h, device.w, trying]);
 
-  // ──────────────────────────────────────────────────────────────────────────────────────────────────── Kısayollar
+  // ───────────────────────────────────────────────────────────────────────────────────────────────── Shortcuts
   useEffect(() => {
-    if (passive || dialog) return undefined;
+    if (trying || dialog) return undefined;
     const onKeyDown = (e) => {
-      if (isCapturingKey() || isTyping(e.target)) return;
+      if (isWaitingForKey() || isTyping(e.target)) return;
       const mod = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
       if (mod && key === 'z') {
@@ -298,90 +239,52 @@ export default function Workbench({ win, layoutKeyId, device, deviceKnown = true
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [actions, dialog, runRedo, runUndo, selectedId, passive]);
+  }, [actions, dialog, runRedo, runUndo, selectedId, trying]);
 
-  // Esc önce "Oyna"dan çıkarır (test modu gibi): düzenleyici açık kalır.
+  // Esc takes one step back at a time: out of trying, then the open panel, and last the editor (KeymapperOverlay.jsx).
+  const open = page !== null || selectedId !== null;
   useEffect(() => {
-    if (!livePlay) return undefined;
-    return pushEscapeHandler(() => setLivePlay(false));
-  }, [livePlay, setLivePlay]);
-
-  // ───────────────────────────────────────────────────────────────────────────────────────────────── Test modu
-  // Tuşa / fare düğmesine / tekerleğe basınca ilgili düğüm yanar; telefona HİÇBİR ŞEY gitmez. Esc önce test modundan çıkarır.
-  useEffect(() => {
-    if (!testing) return undefined;
-    const light = (matches, on) => setTestActive((prev) => {
-      const next = new Set(prev);
-      for (const { node, direction, walk } of matches) {
-        const ids = [node.id, direction && `${node.id}:${direction}`, walk && `${node.id}:walk`].filter(Boolean);
-        for (const id of ids) {
-          if (on) next.add(id);
-          else next.delete(id);
-        }
+    if (!trying && !open) return undefined;
+    return pushEscapeHandler(() => {
+      if (trying) {
+        setTrying(false);
+        return;
       }
-      return next;
+      setPage(null);
+      setSelectedId(null);
     });
-    const onKey = (on) => (e) => {
-      if (isTyping(e.target)) return;
-      const matches = nodesForKey(shownRef.current, normalizeKeyName(e.key));
-      if (matches.length === 0) return;
-      e.preventDefault();
-      e.stopPropagation();
-      light(matches, on);
-    };
-    const onDown = onKey(true);
-    const onUp = onKey(false);
-    const onPointer = (on) => (e) => {
-      const name = MOUSE_NAME_BY_BUTTON[e.button];
-      if (!name || e.target?.closest?.('[data-workbench-chrome]')) return;
-      const matches = nodesForKey(shownRef.current, normalizeKeyName(name));
-      if (matches.length === 0) return;
-      e.preventDefault();
-      light(matches, on);
-    };
-    const onWheel = (e) => {
-      const matches = nodesForKey(shownRef.current, normalizeKeyName(e.deltaY < 0 ? 'WheelUp' : 'WheelDown'));
-      if (matches.length === 0) return;
-      e.preventDefault();
-      light(matches, true);
-      setTimeout(() => light(matches, false), 140);
-    };
-    const pointerDown = onPointer(true);
-    const pointerUp = onPointer(false);
-    window.addEventListener('keydown', onDown, true);
-    window.addEventListener('keyup', onUp, true);
-    window.addEventListener('pointerdown', pointerDown, true);
-    window.addEventListener('pointerup', pointerUp, true);
-    window.addEventListener('wheel', onWheel, { capture: true, passive: false });
-    const popEscape = pushEscapeHandler(() => setTesting(false));
-    return () => {
-      window.removeEventListener('keydown', onDown, true);
-      window.removeEventListener('keyup', onUp, true);
-      window.removeEventListener('pointerdown', pointerDown, true);
-      window.removeEventListener('pointerup', pointerUp, true);
-      window.removeEventListener('wheel', onWheel, true);
-      popEscape();
-      setTestActive(new Set());
-    };
-  }, [testing]);
+  }, [trying, open, setTrying]);
 
-  // ───────────────────────────────────────────────────────────────────────────────────────────────────── Çizim
   const guides = preview?.guides;
-  const pressed = testing ? testActive : activity;
-  const sources = dialog === 'copy' ? useKeymapStore.getState().packagesWithLayouts(pkg) : EMPTY;
+  const side = selected && input?.id === selected.id ? input.side : null;
+  const view = trying ? 'try' : page ? 'layout' : selected ? `node:${selected.id}${side ? `:${side}` : ''}` : 'capsule';
+  // Of the point that is selected; it stays where it was while it is dragged.
+  const at = nodes.find((n) => n.id === selectedId);
+  const spot = useMemo(
+    () => (at && !page ? { x: frame.rect.left + at.rx * frame.rect.width, y: frame.rect.top + at.ry * frame.rect.height } : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [at?.rx, at?.ry, page, frame.rect],
+  );
+  const points = useMemo(
+    () => nodes.map((n) => ({ x: frame.rect.left + n.rx * frame.rect.width, y: frame.rect.top + n.ry * frame.rect.height })),
+    [nodes, frame.rect],
+  );
+  const has = (type) => nodes.some((n) => n.type === type);
 
   return (
     <>
-      {/* Çerçeve: videonun gerçekten çizildiği dikdörtgen. Düğümler bunun yüzdesidir. */}
+      {/* The rectangle in which the picture is really drawn. Points are shares of it. */}
       <div
         ref={frameRef}
         data-keymap-frame=""
         data-testid="keymap-frame"
         style={{ position: 'absolute', ...frame.style }}
         onPointerDown={(e) => {
-          if (e.target === e.currentTarget) setSelectedId(null);
+          if (e.target !== e.currentTarget) return;
+          setSelectedId(null);
+          setPage(null);
         }}
-        className={cn('outline-1 outline-dashed outline-primary/50', livePlay && 'pointer-events-none')}
+        className={cn('outline-1 outline-dashed outline-primary/50', trying && 'pointer-events-none')}
       >
         {uiPrefs.grid && (
           <span
@@ -407,289 +310,137 @@ export default function Workbench({ win, layoutKeyId, device, deviceKnown = true
               frame={{ w: frame.rect.width, h: frame.rect.height }}
               device={device}
               mode="edit"
-              selected={node.id === selectedId && !passive}
-              active={pressed}
+              selected={node.id === selectedId && !trying}
+              active={activity}
               conflict={conflicts.has(node.id)}
               dimmed={!layoutEnabled}
               hud={hud}
-              coordsText={node.id === selectedId && !passive ? (deviceKnown ? `${point.x} × ${point.y} px` : `${(node.rx * 100).toFixed(1)}% · ${(node.ry * 100).toFixed(1)}%`) : null}
-              onPointerDown={passive ? undefined : onNodePointerDown}
+              coordsText={node.id === selectedId && !trying ? (deviceKnown ? `${point.x} × ${point.y} px` : `${(node.rx * 100).toFixed(1)}% · ${(node.ry * 100).toFixed(1)}%`) : null}
+              onPointerDown={trying ? undefined : onNodePointerDown}
               onResizeStart={onResizeStart}
             />
           );
         })}
       </div>
 
-      {/* Boş düzen: nereden başlanacağını söyler. */}
-      {nodes.length === 0 && !passive && (
-        <div data-workbench-chrome="" className="pointer-events-none absolute inset-0 grid place-items-center">
-          <div className="pointer-events-auto max-w-xs space-y-2 rounded-2xl border border-border/80 bg-popover/95 p-4 text-center shadow-2xl liquid-edge">
-            <Gamepad2 className="mx-auto size-6 text-primary" aria-hidden="true" />
-            <p className="text-xs font-bold text-foreground">{t('keymapper.duzen_bos')}</p>
-            <p className="text-[11px] leading-snug text-muted-foreground">{t('keymapper.bos_duzen_ipucu')}</p>
-            <div className="flex justify-center gap-2 pt-1">
-              <button type="button" onClick={() => setDialog('templates')} className="flex h-8 items-center gap-1.5 rounded-full bg-primary px-3 text-[11px] font-semibold text-primary-foreground hover:bg-primary/90 cursor-pointer">
-                <LayoutTemplate className="size-3.5" aria-hidden="true" />
-                {t('keymapper.sablonlar')}
-              </button>
-              <button type="button" onClick={() => addNode('tap')} className="flex h-8 items-center gap-1.5 rounded-full border border-border/70 bg-muted px-3 text-[11px] font-semibold text-foreground hover:bg-accent cursor-pointer">
-                {t('keymapper.tus_ekle')}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Üst çubuk */}
-      <FloatingPanel
-        id="toolbar"
-        as={motion.div}
-        data-workbench-chrome=""
-        data-testid="keymap-toolbar"
-        title={t('keymapper.tus_duzenleyici')}
-        icon={Gamepad2}
-        initial={{ opacity: 0, y: -10 }}
-        animate={{ opacity: 1, y: 0 }}
-        // Ortalama: framer-motion satır içi `transform` yazar, Tailwind 3'ün -translate-x-1/2'sini ezer (çubuk ortalanmayıp sağa taşardı).
-        // Genişliği belli (w-max) mutlak öğe `inset-x-0 mx-auto` ile ortalanır. Üst geçişi yalnız başlık açılıp kapanınca: sürüklerken gecikme yapmasın.
-        defaultClassName={cn('inset-x-0 mx-auto transition-[top] duration-300', isHeaderOpen ? 'top-12' : 'top-2')}
-        className="absolute z-50 w-max max-w-[calc(100%-8px)] overflow-visible rounded-2xl border border-border/80 bg-popover/95 text-xs shadow-2xl liquid-edge select-none"
-        bodyClassName="flex flex-wrap items-center justify-center gap-0.5 overflow-visible p-1 pt-0"
-        onPointerDown={(e) => e.stopPropagation()}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <span className="flex items-center gap-1 px-2 text-xs font-bold text-primary">
-          <Gamepad2 className="size-4 shrink-0" aria-hidden="true" />
-          <span className="hidden md:inline">{t('keymapper.tus_duzenleyici')}</span>
-          {ownLayout && <span data-testid="own-layout-badge" className="rounded-full bg-primary/15 px-1.5 py-0.5 text-[11px] font-semibold text-primary">{t('keymapper.bu_pencereye_ozel')}</span>}
-        </span>
-        <Divider />
-        <ToolButton icon={Undo2} label={t('keymapper.geri_al_ctrl_z')} disabled={!canUndo || testing} onClick={runUndo} />
-        <ToolButton icon={Redo2} label={t('keymapper.yinele_ctrl_y')} disabled={!canRedo || testing} onClick={runRedo} />
-        <Divider />
-        <ToolButton icon={Power} toggle label={t('keymapper.duzen_acik_kapali')} active={layoutEnabled} data-testid="layout-toggle" onClick={() => setLayoutEnabled(!layoutEnabled)} />
-        <ToolButton icon={PlayCircle} toggle label={t('keymapper.test_modu_tuslara_bas_telefona_gitmez')} tipText={t('keymapper.test_modu_kisa')} active={testing} disabled={livePlay} onClick={() => setTesting((on) => !on)}>{t('keymapper.test')}</ToolButton>
-        <ToolButton icon={Play} toggle label={t('keymapper.oyna_ipucu')} active={livePlay} disabled={testing} data-testid="live-play-toggle" onClick={() => setLivePlay(!livePlay)}>{t('keymapper.oyna')}</ToolButton>
-        <ToolButton icon={Magnet} toggle label={t('keymapper.hizaya_yapis')} active={uiPrefs.snap} onClick={() => setUiPrefs({ snap: !uiPrefs.snap })} />
-        <ToolButton icon={Grid3x3} toggle label={t('keymapper.izgarayi_goster_ve_yapis')} active={uiPrefs.grid} onClick={() => setUiPrefs({ grid: !uiPrefs.grid })} />
-        <Divider />
-        <ToolButton icon={LayoutTemplate} label={t('keymapper.sablonlar')} disabled={testing} onClick={() => setDialog('templates')}>{t('keymapper.sablonlar')}</ToolButton>
-        <div className="relative" data-more-menu="">
-          <ToolButton icon={MoreHorizontal} label={t('keymapper.daha_fazla')} active={moreOpen} disabled={testing} onClick={() => setMoreOpen((open) => !open)} />
+      <Capsule view={view} wide={view !== 'capsule' && view !== 'try'} box={frame.box} points={points} point={spot} headerOpen={isHeaderOpen} away={Boolean(preview)}
+        lead={(
           <AnimatePresence>
-            {moreOpen && (
-              <motion.ul
-                role="menu"
-                initial={{ opacity: 0, y: -4 }}
+            {view === 'capsule' && nodes.length === 0 && (
+              <motion.div
+                key="empty"
+                data-workbench-chrome=""
+                data-testid="keymap-empty"
+                initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -4 }}
-                className="absolute right-0 top-full z-50 mt-1 w-56 space-y-0.5 rounded-2xl border border-border/70 bg-popover p-1 shadow-2xl"
+                exit={{ opacity: 0 }}
+                className="pointer-events-auto flex max-w-xs flex-col items-center gap-3 rounded-[26px] border border-border/70 p-4 text-center text-popover-foreground shadow-window frost"
               >
-                {[
-                  [t('keymapper.disa_aktar_panoya'), exportLayout, 'export'],
-                  [t('keymapper.ice_aktar'), () => { setMoreOpen(false); setDialog('import'); }, 'import'],
-                  [t('keymapper.baska_uygulamadan_kopyala'), () => { setMoreOpen(false); setDialog('copy'); }, 'copy'],
-                ].map(([text, run, id]) => (
-                  <li key={id} role="none">
-                    <button type="button" role="menuitem" data-menu={id} onClick={run} className="w-full rounded-xl px-2.5 py-1.5 text-left text-[11px] font-medium text-foreground transition-colors hover:bg-accent cursor-pointer">{text}</button>
-                  </li>
-                ))}
-                <li role="none">
-                  <button
-                    type="button"
-                    role="menuitem"
-                    data-menu="clear"
-                    onClick={() => {
-                      if (!clearArmed) {
-                        setClearArmed(true);
-                        return;
-                      }
-                      useKeymapStore.getState().clearPackageKeymap(pkg);
-                      setClearArmed(false);
-                      setMoreOpen(false);
-                      setSelectedId(null);
-                      setNotice(t('keymapper.duzen_temizlendi_geri_alabilirsin'));
-                    }}
-                    className={cn('w-full rounded-xl px-2.5 py-1.5 text-left text-[11px] font-semibold transition-colors cursor-pointer', clearArmed ? 'bg-destructive text-destructive-foreground' : 'text-destructive hover:bg-destructive/10')}
-                  >
-                    {clearArmed ? t('keymapper.emin_misin_tekrar_tikla') : t('keymapper.tum_tuslari_temizle')}
-                  </button>
-                </li>
-              </motion.ul>
+                <p className="text-[12.5px] font-semibold">{t('keymapper.duzen_bos')}</p>
+                <p className="text-[11px] leading-snug text-muted-foreground">{t('keymapper.bos_duzen_nasil')}</p>
+                <Button size="lg" onClick={() => setPage('templates')}>{t('keymapper.sablon_sec')}</Button>
+              </motion.div>
             )}
           </AnimatePresence>
-        </div>
-        <ToolButton icon={PanelRight} toggle label={t('keymapper.denetci')} active={panelOpen} disabled={testing} onClick={() => setPanelOpen((open) => !open)} />
-        <Divider />
-        <button
-          type="button"
-          onClick={onClose}
-          {...tip(t('keymapper.duzenlemeyi_kapat_esc'), 'bottom', 'end')}
-          className="flex h-8 items-center gap-1.5 rounded-full bg-primary px-3 text-[11px] font-bold text-primary-foreground shadow-sm hover:bg-primary/90 cursor-pointer"
-        >
-          <Check className="size-4" aria-hidden="true" />
-          <span>{t('keymapper.bitti')}</span>
-        </button>
-      </FloatingPanel>
-
-      {/* Palet: küçük, sürüklenebilir, küçültülebilir */}
-      {!passive && (
-        <FloatingPanel
-          id="palette"
-          data-workbench-chrome=""
-          data-testid="keymap-palette"
-          title={t('keymapper.tus_duzenleyici')}
-          icon={Gamepad2}
-          handleTipPosition="right"
-          compact
-          defaultClassName="left-2 top-1/2 -translate-y-1/2"
-          className="absolute z-40 w-14 overflow-visible rounded-2xl border border-border/80 bg-popover/95 shadow-2xl liquid-edge select-none"
-          bodyClassName="flex flex-col gap-0.5 overflow-visible px-1 pb-1"
-          onPointerDown={(e) => e.stopPropagation()}
-        >
-          <ToolButton icon={Crosshair} label={t('keymapper.tus_ekle')} tipPosition="right" data-add="tap" onClick={() => addNode('tap')} className="h-auto flex-col gap-0 px-1 py-1 text-[11px]">{t('keymapper.tus')}</ToolButton>
-          <ToolButton icon={Move} label={t('keymapper.joystick_ekle')} tipPosition="right" data-add="dpad" onClick={() => addNode('dpad')} className="h-auto flex-col gap-0 px-1 py-1 text-[11px]">{t('keymapper.joystick')}</ToolButton>
-          <ToolButton icon={ScanEye} label={t('keymapper.bakis_alani_ekle')} tipPosition="right" data-add="look" onClick={() => addNode('look')} className="h-auto flex-col gap-0 px-1 py-1 text-[11px]">{t('keymapper.bakis')}</ToolButton>
-        </FloatingPanel>
-      )}
-
-      {/* Oyna bandı */}
-      {livePlay && (
-        <div data-workbench-chrome="" data-testid="live-play-band" className="absolute bottom-3 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full border border-primary/60 bg-popover/95 px-3 py-1.5 text-[11px] font-semibold text-primary shadow-2xl liquid-edge">
-          <Play className="size-4" aria-hidden="true" />
-          {t('keymapper.oyna_kipi_bandi')}
-          <button type="button" onClick={() => setLivePlay(false)} className="rounded-full bg-primary px-2.5 py-0.5 text-primary-foreground cursor-pointer">{t('keymapper.oynamayi_bitir')}</button>
-        </div>
-      )}
-
-      {/* Test modu bandı */}
-      {testing && (
-        <div data-workbench-chrome="" className="absolute bottom-3 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full border border-primary/60 bg-popover/95 px-3 py-1.5 text-[11px] font-semibold text-primary shadow-2xl liquid-edge">
-          <PlayCircle className="size-4" aria-hidden="true" />
-          {t('keymapper.test_modu_tuslara_bas_telefona_gitmez')}
-          <button type="button" onClick={() => setTesting(false)} className="rounded-full bg-primary px-2.5 py-0.5 text-primary-foreground cursor-pointer">{t('keymapper.testi_bitir')}</button>
-        </div>
-      )}
-
-      {/* Denetçi */}
-      <AnimatePresence>
-        {panelVisible && (
-          <FloatingPanel
-            key="inspector"
-            id="inspector"
-            as={motion.aside}
-            data-workbench-chrome=""
-            data-testid="keymap-inspector"
-            title={t('keymapper.denetci')}
-            initial={{ opacity: 0, x: 16 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: 16 }}
-            className="absolute z-40 w-64 rounded-2xl border border-border/80 bg-popover/95 shadow-2xl liquid-edge select-none"
-            defaultClassName={cn(narrow ? 'inset-x-2 bottom-2 max-h-[45%] w-auto' : 'bottom-2 right-2', !narrow && (isHeaderOpen ? 'top-24' : 'top-14'))}
-            collapsedClassName={narrow ? undefined : '!bottom-auto'}
-            bodyClassName="px-3 pb-3"
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <button
-              type="button"
-              data-testid="inspector-live-play"
-              aria-pressed={livePlay}
-              onClick={() => setLivePlay(!livePlay)}
-              className={cn(
-                'mb-3 flex w-full items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold cursor-pointer transition-colors',
-                livePlay ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground hover:bg-accent',
-              )}
-            >
-              <Play className="size-3.5" aria-hidden="true" />
-              {livePlay ? t('keymapper.oynamayi_bitir') : t('keymapper.pencerede_oyna')}
-            </button>
-            {selected ? (
-              <NodeInspector
-                node={selected}
-                device={device}
-                deviceKnown={deviceKnown}
-                actions={actions}
-                conflicts={conflicts}
-                autoCapture={autoCaptureId === selected.id}
-                onAutoCaptured={() => setAutoCaptureId(null)}
-              />
-            ) : (
-              <LayoutInspector
-                nodes={shown}
-                conflicts={conflicts}
-                prefs={mousePrefs}
-                setMousePrefs={setMousePrefs}
-                uiPrefs={uiPrefs}
-                setUiPrefs={setUiPrefs}
-                onSelect={setSelectedId}
-                layoutEnabled={layoutEnabled}
-                setLayoutEnabled={setLayoutEnabled}
-                ownLayout={ownLayout}
-                onToggleOwn={toggleOwnLayout}
-                onPromote={ownLayout ? promoteLayout : undefined}
-              />
-            )}
-          </FloatingPanel>
         )}
-      </AnimatePresence>
+      >
+        {view === 'capsule' && (
+          <div role="toolbar" aria-label={t('window.tus_duzeni')} className="flex items-center gap-0.5">
+            <CapsuleButton icon={Undo2} label={t('keymapper.geri_al_ctrl_z')} disabled={!canUndo} onClick={runUndo} />
+            <CapsuleButton icon={Redo2} label={t('keymapper.yinele_ctrl_y')} disabled={!canRedo} onClick={runRedo} />
+            <Divider />
+            <CapsuleButton icon={Crosshair} data-add="tap" label={t('keymapper.tus_ekle')} short={t('keymapper.nokta_dugme')} showName={!narrow} onClick={() => addNode('tap')} />
+            <CapsuleButton icon={Move} data-add="dpad" label={t('keymapper.joystick_ekle')} short={t('keymapper.nokta_hareket')} showName={!narrow} on={has('dpad')} onClick={() => addNode('dpad')} />
+            <CapsuleButton icon={ScanEye} data-add="look" label={t('keymapper.bakis_alani_ekle')} short={t('keymapper.bakis_etiketi_kisa')} showName={!narrow} on={has('look')} onClick={() => addNode('look')} />
+            <Divider />
+            <CapsuleButton icon={Play} data-testid="live-play-toggle" label={t('keymapper.dene_ne')} short={t('keymapper.dene')} showName={!narrow} disabled={nodes.length === 0 || !layoutEnabled} onClick={() => setTrying(true)} />
+            <CapsuleButton icon={Ellipsis} label={t('keymapper.daha_fazla')} onClick={() => setPage(nodes.length ? 'pad' : 'templates')} />
+            <Button size="lg" className="px-5" onClick={onClose}>{t('keymapper.bitti')}</Button>
+          </div>
+        )}
+        {view === 'try' && (
+          <div data-testid="live-play-band" className="flex items-center gap-3 pl-3">
+            <span aria-hidden="true" className="size-2 shrink-0 animate-pulse rounded-full bg-status-active" />
+            <span className="min-w-0 truncate text-[12px] font-semibold">{t(narrow ? 'keymapper.dene' : 'keymapper.deniyorsun')}</span>
+            <Button size="lg" onClick={() => setTrying(false)}>{t('keymapper.denemeyi_bitir')}</Button>
+          </div>
+        )}
+        {view === 'layout' && (
+          <LayoutPanel
+            page={page}
+            setPage={setPage}
+            onBack={() => setPage(null)}
+            appPkg={win.package}
+            layoutPkg={pkg}
+            nodes={nodes}
+            own={ownLayout}
+            enabled={layoutEnabled}
+            onNotice={setNotice}
+            onApplied={() => { setPage(null); setNotice(t('keymapper.sablon_uygulandi')); }}
+            onOwn={(own) => { useKeymapStore.getState().setWindowLayoutOwned(win.id, win.package, own); }}
+            onPromote={() => { if (useKeymapStore.getState().promoteWindowLayout(win.id, win.package)) setNotice(t('keymapper.uygulama_duzeni_guncellendi')); }}
+            onExport={exportLayout}
+            onImport={() => setDialog('import')}
+            onCopy={() => setDialog('copy')}
+            onClear={() => {
+              useKeymapStore.getState().clearPackageKeymap(pkg);
+              setPage(null);
+              setNotice(t('keymapper.duzen_temizlendi_geri_alabilirsin'));
+            }}
+          />
+        )}
+        {side && view.startsWith('node:') && <InputPage side={side} node={selected} update={actions.update} onBack={() => setInput(null)} />}
+        {selected && !side && view.startsWith('node:') && (
+          <NodePanel
+            node={selected}
+            nodes={shown}
+            device={device}
+            deviceKnown={deviceKnown}
+            actions={actions}
+            mouseLook={mouseLook}
+            setMouseLook={(on) => useKeymapStore.getState().setMousePrefs({ mouseLook: on })}
+            onSelect={select}
+            onClose={() => setSelectedId(null)}
+            onOpenInput={(which) => setInput({ id: selected.id, side: which })}
+            autoListen={listenFor === selected.id}
+            onListening={() => setListenFor(null)}
+          />
+        )}
+      </Capsule>
+      <VirtualPad className={trying ? 'bottom-20' : undefined} />
 
       <AnimatePresence>
         {notice && (
           <motion.div
             key="notice"
             role="status"
-            data-workbench-chrome=""
-            initial={{ opacity: 0, y: 8 }}
+            data-testid="keymap-notice"
+            initial={{ opacity: 0, y: -8 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 8 }}
-            className="absolute bottom-12 left-1/2 z-50 -translate-x-1/2 rounded-full border border-border/80 bg-popover/95 px-3 py-1.5 text-[11px] font-medium text-foreground shadow-2xl"
+            exit={{ opacity: 0, y: -8 }}
+            className={cn('pointer-events-none absolute inset-x-0 z-50 flex justify-center', isHeaderOpen ? 'top-12' : 'top-3')}
           >
-            {notice}
+            <span className="rounded-full bg-primary px-4 py-2 text-[11.5px] font-semibold text-primary-foreground shadow-window">{notice}</span>
           </motion.div>
         )}
       </AnimatePresence>
 
-      <TemplatesDialog
-        open={dialog === 'templates'}
-        onClose={() => setDialog(null)}
-        hasLayout={nodes.length > 0}
-        onApply={(id) => {
-          useKeymapStore.getState().applyTemplate(pkg, id);
-          setSelectedId(null);
-          setDialog(null);
-        }}
-        userTemplates={userTemplates}
-        canSave={nodes.length > 0}
-        onSave={(name) => {
-          const id = useKeymapStore.getState().saveUserTemplate(pkg, name);
-          if (id) setNotice(t('keymapper.sablon_kaydedildi'));
-          return Boolean(id);
-        }}
-        onApplyUser={(id) => {
-          useKeymapStore.getState().applyUserTemplate(pkg, id);
-          setSelectedId(null);
-          setDialog(null);
-        }}
-        onRenameUser={(id, name) => useKeymapStore.getState().renameUserTemplate(id, name)}
-        onDeleteUser={(id) => useKeymapStore.getState().deleteUserTemplate(id)}
-      />
       <ImportDialog
         open={dialog === 'import'}
         onClose={() => setDialog(null)}
         onImport={(text) => {
           const result = useKeymapStore.getState().importLayout(pkg, text);
-          if (result.ok) setSelectedId(null);
+          if (result.ok) setPage(null);
           return result;
         }}
       />
       <CopyFromDialog
         open={dialog === 'copy'}
         onClose={() => setDialog(null)}
-        sources={sources}
+        sources={dialog === 'copy' ? useKeymapStore.getState().packagesWithLayouts(pkg) : EMPTY}
         onCopy={(from) => {
           useKeymapStore.getState().copyLayout(from, pkg);
-          setSelectedId(null);
+          setPage(null);
           setDialog(null);
         }}
       />

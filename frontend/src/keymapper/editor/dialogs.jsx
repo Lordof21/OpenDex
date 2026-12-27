@@ -1,12 +1,12 @@
-// Düzenleyici iletişim kutuları: tür şablonu, içe aktar, başka uygulamadan kopyala.
+// Şablon sayfası (düzen panelinde) ve iki iletişim kutusu: içe aktar, başka uygulamadan kopyala.
 import React, { useMemo, useState } from 'react';
-import { Check, Copy, Download, LayoutTemplate, Pencil, Trash2 } from 'lucide-react';
+import { Check, Copy, Download, Pencil, Trash2 } from 'lucide-react';
 import { Dialog } from '../../ui/Dialog.jsx';
 import Button from '../../ui/Button.jsx';
 import { cn } from '../../lib/utils.js';
 import { t } from '../../i18n/index.js';
 import { TEMPLATES, buildTemplate } from '../templates.js';
-import { TEMPLATE_NAME_MAX, USER_TEMPLATE_LIMIT } from '../keymapStore.js';
+import { TEMPLATE_NAME_MAX, USER_TEMPLATE_LIMIT, useKeymapStore } from '../keymapStore.js';
 import { tip } from './tip.js';
 import { isImeKey } from '../../lib/ime.js';
 
@@ -42,7 +42,7 @@ function UserTemplateCard({ template, onApply, onRename, onDelete }) {
     setRenaming(false);
   };
   return (
-    <div data-user-template={template.id} className="space-y-2 rounded-xl border border-border/70 bg-background/60 p-2">
+    <div data-user-template={template.id} className="space-y-2 rounded-2xl bg-muted p-2">
       <button type="button" aria-label={template.name} onClick={() => onApply(template.id)} className="block w-full cursor-pointer">
         <TemplatePreview nodes={template.nodes} />
       </button>
@@ -88,72 +88,63 @@ function UserTemplateCard({ template, onApply, onRename, onDelete }) {
   );
 }
 
-export function TemplatesDialog({ open, onClose, onApply, hasLayout, userTemplates = [], canSave = false, onSave, onApplyUser, onRenameUser, onDeleteUser }) {
-  const previews = useMemo(() => (open ? Object.fromEntries(TEMPLATES.map(({ id }) => [id, buildTemplate(id) || []])) : {}), [open]);
+/** A pressed template becomes the layout (Ctrl+Z brings the old one back). The player's own ones come first once there are any. */
+export function TemplatesPage({ layoutPkg, hasLayout, onNotice, onApplied }) {
+  const previews = useMemo(() => Object.fromEntries(TEMPLATES.map(({ id }) => [id, buildTemplate(id) || []])), []);
+  const userTemplates = useKeymapStore((s) => s.userTemplates);
   const [name, setName] = useState('');
   const full = userTemplates.length >= USER_TEMPLATE_LIMIT;
-  const save = () => {
-    if (onSave?.(name)) setName('');
+  const store = useKeymapStore.getState();
+  const save = (e) => {
+    e.preventDefault();
+    if (!store.saveUserTemplate(layoutPkg, name)) return;
+    setName('');
+    onNotice(t('keymapper.sablon_kaydedildi'));
   };
   return (
-    <Dialog open={open} onClose={onClose} label={t('keymapper.sablonlar')} overlayClassName="pointer-events-auto" className="max-w-xl p-4">
-      <div className="mb-3 flex items-center gap-2">
-        <LayoutTemplate className="size-4 text-primary" aria-hidden="true" />
-        <h3 className="text-sm font-bold text-foreground">{t('keymapper.sablonlar')}</h3>
-      </div>
-      <p className="mb-3 text-[11px] leading-snug text-muted-foreground">
+    <div className="space-y-3">
+      <p className="px-1 text-[11px] leading-snug text-muted-foreground">
         {hasLayout ? t('keymapper.sablon_mevcut_duzenin_yerine_gecer_geri_alinabilir') : t('keymapper.sablon_baslangic_noktasidir')}
       </p>
-
-      <h4 className="mb-1.5 text-[11.5px] font-semibold text-muted-foreground">{t('keymapper.benim_sablonlarim')}</h4>
-      {userTemplates.length === 0 ? (
-        <p className="mb-2 rounded-xl border border-dashed border-border/70 px-3 py-2.5 text-[11px] leading-snug text-muted-foreground">{t('keymapper.henuz_sablonun_yok')}</p>
-      ) : (
-        <div className="mb-2 grid grid-cols-2 gap-3">
-          {userTemplates.map((template) => (
-            <UserTemplateCard key={template.id} template={template} onApply={onApplyUser} onRename={onRenameUser} onDelete={onDeleteUser} />
-          ))}
-        </div>
-      )}
-      <form
-        className="mb-4 flex gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          save();
-        }}
-      >
-        <input
-          value={name}
-          maxLength={TEMPLATE_NAME_MAX}
-          onChange={(e) => setName(e.target.value)}
-          placeholder={t('keymapper.sablon_adi')}
-          aria-label={t('keymapper.sablon_adi')}
-          className="h-9 min-w-0 flex-1 rounded-full border border-border/70 bg-muted/60 px-2.5 text-[11px] text-foreground outline-none placeholder:text-muted-foreground focus:border-primary"
-        />
-        <Button type="submit" size="sm" disabled={!canSave || !name.trim() || full}>{t('keymapper.mevcut_duzeni_kaydet')}</Button>
-      </form>
-      {full && <p className="-mt-3 mb-3 text-[11px] text-muted-foreground">{t('keymapper.sablon_siniri', { count: USER_TEMPLATE_LIMIT })}</p>}
-
-      <h4 className="mb-1.5 text-[11.5px] font-semibold text-muted-foreground">{t('keymapper.hazir_sablonlar')}</h4>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 gap-2">
+        {userTemplates.map((template) => (
+          <UserTemplateCard
+            key={template.id}
+            template={template}
+            onApply={(id) => { store.applyUserTemplate(layoutPkg, id); onApplied(); }}
+            onRename={(id, next) => store.renameUserTemplate(id, next)}
+            onDelete={(id) => store.deleteUserTemplate(id)}
+          />
+        ))}
         {TEMPLATES.map(({ id, name: templateName, description }) => (
           <button
             key={id}
             type="button"
             data-template={id}
-            onClick={() => onApply(id)}
-            className="space-y-2 rounded-xl border border-border/70 bg-background/60 p-2 text-left transition-colors hover:border-primary hover:bg-accent/50 cursor-pointer"
+            {...tip(description())}
+            onClick={() => { store.applyTemplate(layoutPkg, id); onApplied(); }}
+            className="cursor-pointer space-y-1.5 rounded-2xl bg-muted p-2 text-left transition-[background-color,transform] duration-150 hover:bg-accent active:scale-[0.98]"
           >
-            <TemplatePreview nodes={previews[id] || []} />
-            <div>
-              <p className="text-xs font-bold text-foreground">{templateName()}</p>
-              <p className="text-[11px] leading-snug text-muted-foreground">{description()}</p>
-            </div>
+            <TemplatePreview nodes={previews[id]} />
+            <span className="block truncate px-1 text-[12px] font-semibold">{templateName()}</span>
           </button>
         ))}
       </div>
-      <Button variant="outline" size="sm" className="mt-3 w-full" onClick={onClose}>{t('common.vazgec')}</Button>
-    </Dialog>
+      {hasLayout && (
+        <form className="flex h-10 items-center gap-1 rounded-full bg-muted p-1 pl-3" onSubmit={save}>
+          <input
+            value={name}
+            maxLength={TEMPLATE_NAME_MAX}
+            onChange={(e) => setName(e.target.value)}
+            placeholder={t('keymapper.duzenini_sablon_yap')}
+            aria-label={t('keymapper.sablon_adi')}
+            className="min-w-0 flex-1 bg-transparent text-[11.5px] outline-none placeholder:text-muted-foreground"
+          />
+          <Button type="submit" size="sm" disabled={!name.trim() || full}>{t('keymapper.kaydet')}</Button>
+        </form>
+      )}
+      {full && <p className="px-1 text-[11px] text-muted-foreground">{t('keymapper.sablon_siniri', { count: USER_TEMPLATE_LIMIT })}</p>}
+    </div>
   );
 }
 

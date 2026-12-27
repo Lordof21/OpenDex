@@ -1,11 +1,14 @@
-// Tuş düzeni veri modeli (v2) ve saf yardımcılar — bileşensiz; motor, mağaza ve düzenleyici aynı tanımı kullanır.
+// Tuş düzeni veri modeli ve saf yardımcılar — bileşensiz; motor, mağaza ve düzenleyici aynı tanımı kullanır.
+// Bir nokta oyunun bir düğmesidir ve iki girişi vardır: `key` (klavye / fare) ve `pad` (oyun kolu). İkisi aynı yere basar.
 //
 // Düğüm: { id, type: 'tap' | 'dpad' | 'look', key, label, rx, ry, … }   (rx, ry: cihaz boyutuna oranlanmış merkez, [0, 1])
-//   tap  : key (klavye / fare düğmesi / tekerlek), size (görsel halka), mode ('hold' | 'toggle')
-//   dpad : scheme ('wasd' | 'esdf' | 'arrows'), radius (GERÇEK menzil), walkKey + walkScale (yürü: itmeyi ölçekler)
-//   look : radius, sensX, sensY, invertY
+//   tap  : key (klavye / fare düğmesi / tekerlek; '' = yok), pad (kol düğmesi 'PadA' … ya da null), size (görsel halka), mode ('hold' | 'toggle')
+//   dpad : scheme ('wasd' | 'esdf' | 'arrows'), pad (kolun çubuğu: 'left' | 'right' | null), radius (GERÇEK menzil), walkKey + walkScale (yürü: itmeyi ölçekler)
+//   look : pad (çubuk, dpad gibi), radius, sensX, sensY, invertY
 //   her düğüm: enabled (varsayılan açık) — devre dışı düğüm düzende KALIR ama motor ve HUD onu yok sayar (geçici kapatmak için)
 // Tasarım: docs/design/KEYMAPPER.md
+
+import { STICKS, canAssign } from '../gamepad/padModel.js';
 
 export const NODE_TYPES = Object.freeze(['tap', 'dpad', 'look']);
 
@@ -69,11 +72,12 @@ export function sanitizeNode(raw) {
     rx: clamp(num(raw.rx, 0.5), LIMITS.position.min, LIMITS.position.max),
     ry: clamp(num(raw.ry, 0.5), LIMITS.position.min, LIMITS.position.max),
     enabled: raw.enabled !== false,
+    pad: (raw.type === 'tap' ? canAssign(raw.pad) : STICKS.includes(raw.pad)) ? raw.pad : null,
   };
   if (raw.type === 'tap') {
     return {
       ...base,
-      key: base.key || 'Space',
+      key: typeof raw.key === 'string' ? raw.key : 'Space',   // '' : yalnız kolla basılan (ya da henüz atanmamış) nokta
       size: clamp(num(raw.size, LIMITS.tapSize.def), LIMITS.tapSize.min, LIMITS.tapSize.max),
       mode: raw.mode === 'toggle' ? 'toggle' : 'hold',
     };
@@ -181,12 +185,43 @@ export const roundPosition = (value) => round(clamp(value, LIMITS.position.min, 
 
 /** Bir düğümün dinlediği (normalize) tuşlar. */
 export function keysOf(node) {
-  if (node.type === 'tap') return node.key ? [normalizeKeyName(node.key)] : [];
+  const pad = node.pad ? [`pad:${node.pad}`] : [];          // kol düğmesi ya da çubuk: klavye tuşlarıyla karışmaz
+  if (node.type === 'tap') return node.key ? [normalizeKeyName(node.key), ...pad] : pad;
   if (node.type === 'dpad') {
     const scheme = DPAD_SCHEMES[node.scheme] || DPAD_SCHEMES.wasd;
-    return [...Object.values(scheme), ...Object.keys(ARROW_DIRECTIONS)].filter((k, i, all) => all.indexOf(k) === i);
+    return [...new Set([...Object.values(scheme), ...Object.keys(ARROW_DIRECTIONS)]), ...pad];
   }
-  return [];
+  return pad;
+}
+
+/** Bu girişi (`side`: 'key' | 'pad') başka bir etkin nokta da dinliyorsa o nokta. */
+export function rivalOf(nodes, node, side) {
+  if (node.enabled === false) return null;
+  const mine = keysOf(node).filter((key) => key.startsWith('pad:') === (side === 'pad'));
+  return nodes.find((other) => other.id !== node.id && other.enabled !== false && keysOf(other).some((key) => mine.includes(key))) || null;
+}
+
+// Kola alışılmış yerler: klavyede bu tuşa konan iş, kolda bu düğmededir.
+const USUAL_PAD = Object.freeze({
+  mouseleft: 'PadRT', mouseright: 'PadLT', space: 'PadA', r: 'PadX', c: 'PadB', f: 'PadY', e: 'PadRB', q: 'PadLB', z: 'PadDown', g: 'PadRight', shift: 'PadLS',
+  1: 'PadLeft', 2: 'PadUp', 3: 'PadRight', 4: 'PadDown', m: 'PadBack', tab: 'PadBack', arrowup: 'PadRT', arrowdown: 'PadLT', arrowleft: 'PadLeft', arrowright: 'PadRight',
+});
+const PAD_ORDER = Object.freeze(['PadA', 'PadB', 'PadX', 'PadY', 'PadRB', 'PadLB', 'PadRT', 'PadLT', 'PadUp', 'PadRight', 'PadDown', 'PadLeft', 'PadLS', 'PadRS', 'PadStart', 'PadBack']);
+
+/** Kol girişi boş olan noktalara birer tane verir; dolu olanlara dokunmaz. Kolun düğmeleri biterse kalanlar boş kalır. */
+export function fillPad(nodes) {
+  const used = new Set(nodes.map((n) => n.pad).filter(Boolean));
+  const take = (names) => {
+    const name = names.find((n) => n && !used.has(n)) || null;
+    if (name) used.add(name);
+    return name;
+  };
+  const usual = new Map(nodes.filter((n) => n.type === 'tap' && !n.pad).map((n) => [n.id, take([USUAL_PAD[normalizeKeyName(n.key)]])]));
+  return nodes.map((n) => {
+    if (n.pad) return n;
+    if (n.type !== 'tap') return { ...n, pad: take(n.type === 'dpad' ? ['left', 'right'] : ['right', 'left']) };
+    return { ...n, pad: usual.get(n.id) || take(PAD_ORDER) };
+  });
 }
 
 /**

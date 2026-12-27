@@ -1,6 +1,5 @@
 // Real-time Keymapper Input Engine.
-// Intercepts DOM keydown/keyup events and translates them into touchscreen gestures
-// over the window's WindowTouchSocket.
+// Turns keys, mouse buttons and the game controller into touchscreen gestures over the window's WindowTouchSocket.
 
 import {
   ARROW_DIRECTIONS,
@@ -12,11 +11,13 @@ import {
   isWheelKey,
   normalizeKeyName,
 } from './model.js';
+import { changes } from '../gamepad/padModel.js';
+import { setHand } from '../gamepad/padSource.js';
 
 export { MOUSE_KEYS, isMouseKey, isWheelKey };
 
 const activeDpadState = new Map(); // windowId -> { up, left, down, right, walk, isDown, lastX, lastY }
-// windowId -> Map(node id -> { x, y, pid }: the tap that is currently held and the finger it uses). A key's `up` is its keyup;
+// windowId -> Map(node id -> { x, y, pid, by }: the tap that is currently held, the finger it uses and who holds it: 'keys', 'pad' or both). A key's `up` is its keyup;
 // when the page loses focus while it is held, that keyup never comes — `releaseKeymapperInput` lifts what is recorded here.
 const heldTaps = new Map();
 
@@ -97,6 +98,8 @@ function dpadDirectionOf(node, keyName) {
   return ARROW_DIRECTIONS[keyName] || null;
 }
 
+const newDpadState = () => ({ up: false, left: false, down: false, right: false, walk: false, stickX: 0, stickY: 0, isDown: false, lastX: 0, lastY: 0 });
+
 function handleDpad(dpadNode, keyName, isKeyDown, windowId, touchSocket, deviceW, deviceH, origin) {
   const direction = dpadDirectionOf(dpadNode, keyName);
   const walkKey = dpadNode.walkKey ? normalizeKeyName(dpadNode.walkKey) : null;
@@ -105,7 +108,7 @@ function handleDpad(dpadNode, keyName, isKeyDown, windowId, touchSocket, deviceW
 
   let state = activeDpadState.get(windowId);
   if (!state) {
-    state = { up: false, left: false, down: false, right: false, walk: false, isDown: false, lastX: 0, lastY: 0 };
+    state = newDpadState();
     activeDpadState.set(windowId, state);
   }
   if (direction) {
@@ -116,14 +119,20 @@ function handleDpad(dpadNode, keyName, isKeyDown, windowId, touchSocket, deviceW
     state.walk = isKeyDown;
     setActive(windowId, `${dpadNode.id}:walk`, isKeyDown);
   }
+  steer(dpadNode, state, windowId, touchSocket, deviceW, deviceH, origin);
+  return true;
+}
 
+/** Puts the joystick's finger where the keys or the stick say. A stick that is pushed wins: it knows the angle and how far. */
+function steer(dpadNode, state, windowId, touchSocket, deviceW, deviceH, origin) {
   const cx = Math.round(origin.x + dpadNode.rx * deviceW);
   const cy = Math.round(origin.y + dpadNode.ry * deviceH);
-  const walkScale = state.walk ? dpadNode.walkScale ?? LIMITS.walkScale.def : 1;
+  const byStick = state.stickX !== 0 || state.stickY !== 0;
+  const walkScale = byStick ? Math.min(1, Math.hypot(state.stickX, state.stickY)) : state.walk ? dpadNode.walkScale ?? LIMITS.walkScale.def : 1;
   const radiusPx = Math.round((dpadNode.radius || LIMITS.dpadRadius.def) * Math.min(deviceW, deviceH) * walkScale);
 
-  const dx = (state.right ? 1 : 0) - (state.left ? 1 : 0);
-  const dy = (state.down ? 1 : 0) - (state.up ? 1 : 0);
+  const dx = byStick ? state.stickX : (state.right ? 1 : 0) - (state.left ? 1 : 0);
+  const dy = byStick ? state.stickY : (state.down ? 1 : 0) - (state.up ? 1 : 0);
 
   if (dx === 0 && dy === 0) {
     if (state.isDown) {
@@ -145,7 +154,6 @@ function handleDpad(dpadNode, keyName, isKeyDown, windowId, touchSocket, deviceW
     state.lastY = targetY;
     setActive(windowId, dpadNode.id, true);
   }
-  return true;
 }
 
 /**
@@ -169,6 +177,7 @@ export function handleKeymapperInput(domEvent, isKeyDown, windowId, keymapNodes,
   if (pressTapNodes(keyName, isKeyDown, Boolean(domEvent.repeat), windowId, keymapNodes, touchSocket, deviceW, deviceH, origin)) handled = true;
 
   if (handled) {
+    setHand('keys');
     domEvent.preventDefault();
   }
   return handled;
@@ -176,34 +185,40 @@ export function handleKeymapperInput(domEvent, isKeyDown, windowId, keymapNodes,
 
 // ───────────────────────────────────────────────────────────────────────────────────────────────────────── Tuşlar
 
-function pressNode(node, windowId, touchSocket, px, py) {
+function pressNode(node, windowId, touchSocket, px, py, by) {
   const held = heldTapsOf(windowId);
-  if (held.has(node.id)) return;
+  if (held.has(node.id)) {
+    held.get(node.id).by.add(by);
+    return;
+  }
   const pid = freeTapPointer(held);
   if (pid === null) return;
   touchSocket.down(px, py, pid);
-  held.set(node.id, { x: px, y: py, pid });
+  held.set(node.id, { x: px, y: py, pid, by: new Set([by]) });
   setActive(windowId, node.id, true);
 }
 
-function liftNode(node, windowId, touchSocket) {
+/** `by`: who let go. Held with the key and the controller, it stays down until both have. Without it, the finger goes up in any case. */
+function liftNode(node, windowId, touchSocket, by) {
   // Only a tap this engine pressed is lifted, with the finger it pressed with. A keyup for a press that was already
   // released (focus left and came back with the key still held) must not send an `up` — it would lift whatever
   // finger is down at that moment.
   const held = heldTaps.get(windowId);
   const tap = held?.get(node.id);
   if (!tap) return;
+  if (by) tap.by.delete(by);
+  if (by && tap.by.size) return;
   held.delete(node.id);
   touchSocket.up(tap.x, tap.y, tap.pid);
   setActive(windowId, node.id, false);
 }
 
-/** Bir tuşa (klavye, fare düğmesi ya da tekerlek) bağlı her dokunma noktasına bas / bırak. Bağlı nokta varsa true. */
-function pressTapNodes(keyName, isKeyDown, isRepeat, windowId, keymapNodes, touchSocket, deviceW, deviceH, origin) {
+/** Bir tuşa (klavye, fare düğmesi, tekerlek; `by` 'pad' ise kol düğmesi) bağlı her dokunma noktasına bas / bırak. Bağlı nokta varsa true. */
+function pressTapNodes(keyName, isKeyDown, isRepeat, windowId, keymapNodes, touchSocket, deviceW, deviceH, origin, by = 'keys') {
   let handled = false;
   for (const node of keymapNodes) {
     if (node.type !== 'tap' || node.enabled === false) continue;
-    if (normalizeKeyName(node.key) !== keyName) continue;
+    if ((by === 'pad' ? node.pad : normalizeKeyName(node.key)) !== keyName) continue;
     const px = Math.round(origin.x + node.rx * deviceW);
     const py = Math.round(origin.y + node.ry * deviceH);
 
@@ -211,12 +226,12 @@ function pressTapNodes(keyName, isKeyDown, isRepeat, windowId, keymapNodes, touc
       // Bas-aç, bas-kapa (koşu kilidi): yalnız basış çalışır, bırakış yok sayılır; basılı tutmanın tekrarı tekrar çevirmez.
       if (isKeyDown && !isRepeat) {
         if (heldTapsOf(windowId).has(node.id)) liftNode(node, windowId, touchSocket);
-        else pressNode(node, windowId, touchSocket, px, py);
+        else pressNode(node, windowId, touchSocket, px, py, by);
       }
     } else if (isKeyDown) {
-      if (!isRepeat) pressNode(node, windowId, touchSocket, px, py);
+      if (!isRepeat) pressNode(node, windowId, touchSocket, px, py, by);
     } else {
-      liftNode(node, windowId, touchSocket);
+      liftNode(node, windowId, touchSocket, by);
     }
     handled = true;
   }
@@ -230,7 +245,9 @@ function pressTapNodes(keyName, isKeyDown, isRepeat, windowId, keymapNodes, touc
 export function handleKeymapperMouseButton(button, isDown, windowId, keymapNodes, touchSocket, deviceW, deviceH, origin = WHOLE) {
   const keyName = MOUSE_KEY_BY_BUTTON[button];
   if (!keyName || !keymapNodes || keymapNodes.length === 0 || !touchSocket) return false;
-  return pressTapNodes(keyName, isDown, false, windowId, keymapNodes, touchSocket, deviceW, deviceH, origin);
+  const handled = pressTapNodes(keyName, isDown, false, windowId, keymapNodes, touchSocket, deviceW, deviceH, origin);
+  if (handled) setHand('keys');
+  return handled;
 }
 
 /**
@@ -248,21 +265,6 @@ export function handleKeymapperWheel(deltaY, windowId, keymapNodes, touchSocket,
     for (const node of nodes) liftNode(node, windowId, touchSocket);
   }, WHEEL_PULSE_MS);
   return true;
-}
-
-/** `keyName` (normalize) tuşuna bağlı düğümler — düzenleyicinin test modu bununla "hangi düğüm yanmalı" der; telefona hiçbir şey gitmez. */
-export function nodesForKey(keymapNodes, keyName) {
-  const out = [];
-  for (const node of keymapNodes || []) {
-    if (node.enabled === false) continue;
-    if (node.type === 'tap' && normalizeKeyName(node.key) === keyName) out.push({ node });
-    else if (node.type === 'dpad') {
-      const direction = dpadDirectionOf(node, keyName);
-      if (direction) out.push({ node, direction });
-      else if (node.walkKey && normalizeKeyName(node.walkKey) === keyName) out.push({ node, walk: true });
-    }
-  }
-  return out;
 }
 
 // ───────────────────────────────────────────────────────────────────────────────────────────────────── Fareyle bakış
@@ -374,6 +376,55 @@ export function releaseLook(windowId, touchSocket, lookId = 'look') {
   lookStates.delete(windowId);
   if (state?.down) touchSocket?.up(state.x, state.y, LOOK_POINTER_ID);
   setActive(windowId, lookId, false);
+}
+
+// ───────────────────────────────────────────────────────────────────────────────────────────────────────── Oyun kolu
+//
+// Aynı noktalar, ikinci giriş (`node.pad`). Düğmeler tuşlar gibidir. Sol çubuk joystick parmağını açısı ve itme miktarıyla taşır. Sağ çubuk
+// bakışı çevirir: fare "şu kadar", çubuk "şu hızla" der; bu yüzden itili durduğu sürece her karede `turnByStick` çağrılır.
+
+/** How far a fully pushed stick turns in a second, in heights of the window. With the curve, half a push turns a third as fast: aiming. */
+const TURN_PER_SECOND = 1.7;
+const TURN_CURVE = 1.6;
+
+/** `state` / `before`: gamepad/padModel.js. */
+export function handlePadInput(state, before, windowId, keymapNodes, touchSocket, deviceW, deviceH, origin = WHOLE) {
+  if (!keymapNodes?.length || !touchSocket) return;
+  const { down, up } = changes(before, state);
+  for (const name of up) pressTapNodes(name, false, false, windowId, keymapNodes, touchSocket, deviceW, deviceH, origin, 'pad');
+  for (const name of down) pressTapNodes(name, true, false, windowId, keymapNodes, touchSocket, deviceW, deviceH, origin, 'pad');
+
+  const node = keymapNodes.find((n) => n.type === 'dpad' && n.pad && n.enabled !== false);
+  if (!node) return;
+  const [x, y] = stickOf(state, node.pad);
+  const known = activeDpadState.get(windowId);
+  if (!known && x === 0 && y === 0) return;
+  const dpad = known || newDpadState();
+  activeDpadState.set(windowId, dpad);
+  if (dpad.stickX === x && dpad.stickY === y) return;
+  dpad.stickX = x;
+  dpad.stickY = y;
+  steer(node, dpad, windowId, touchSocket, deviceW, deviceH, origin);
+  // The badge shows eight directions, as it does for the keys.
+  const near = 0.38 * Math.hypot(x, y);
+  for (const [direction, on] of [['left', x < -near], ['right', x > near], ['up', y < -near], ['down', y > near]]) {
+    setActive(windowId, `${node.id}:${direction}`, on || dpad[direction]);
+  }
+}
+
+const stickOf = (state, stick) => (stick === 'left' ? [state.x, state.y] : [state.rx, state.ry]);
+
+/** Turns the view for `ms` of a pushed stick. True: call it again next frame. */
+export function turnByStick(state, ms, windowId, keymapNodes, touchSocket, deviceW, deviceH, origin = WHOLE, sensitivity = 1) {
+  const node = keymapNodes?.find((n) => n.type === 'look' && n.pad && n.enabled !== false);
+  if (!node || !touchSocket) return false;
+  const [x, y] = stickOf(state, node.pad);
+  const push = Math.min(1, Math.hypot(x, y));
+  const step = push ? (push ** TURN_CURVE / push) * TURN_PER_SECOND * deviceH * (Math.min(ms, 50) / 1000) * sensitivity : 0;
+  const frame = { x: origin.x, y: origin.y, w: deviceW, h: deviceH };
+  const waiting = moveLook(windowId, touchSocket, lookRegion(keymapNodes, deviceW, deviceH, origin),
+    x * step * node.sensX, y * step * node.sensY * (node.invertY ? -1 : 1), frame, node.id);
+  return push > 0 || waiting;
 }
 
 export const isLookHeld = (windowId) => Boolean(lookStates.get(windowId)?.down);
