@@ -46,7 +46,6 @@ const openHub = (win) => {
 };
 /** What does not fit in the Hub's row is behind "Diğer", in the same row. */
 const showRest = () => { const more = screen.queryByTestId('hub-more'); if (more) fireEvent.click(more); };
-const toasts = () => (useSystemStore.getState().toasts || []).map((t) => (typeof t === 'string' ? t : t.message ?? t.text));
 
 let pushToast;
 beforeEach(() => {

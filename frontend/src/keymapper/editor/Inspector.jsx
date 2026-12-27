@@ -1,7 +1,6 @@
 // Denetçi: seçili düğümün TÜM alanları (tuş, ad, boyut, konum, mod …); seçim yokken düzen özeti (duyarlılık, HUD, yapışma, çakışmalar).
 import React, { useEffect, useState } from 'react';
 import { Copy, Crosshair, MousePointer2, Move, ScanEye, Trash2, TriangleAlert } from 'lucide-react';
-import { cn } from '../../lib/utils.js';
 import { t } from '../../i18n/index.js';
 import { PrecisionSlider } from '../../ui/PrecisionSlider.jsx';
 import { SegmentedControl } from '../../ui/SegmentedControl.jsx';

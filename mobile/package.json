@@ -9,6 +9,7 @@
     "android": "expo run:android",
     "prebuild": "expo prebuild --platform android",
     "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
     "test": "jest",
     "test:java": "cd android && ./gradlew :opendex-native:testDebugUnitTest"
   },
@@ -36,10 +37,14 @@
     "@testing-library/react-native": "^14.1.1",
     "@types/jest": "^30.0.0",
     "@types/react": "~19.3.4",
+    "eslint": "^9.39.5",
+    "eslint-plugin-react": "^7.37.5",
+    "eslint-plugin-react-hooks": "^5.2.0",
     "expo-dev-client": "~58.0.0",
     "jest": "^30.5.2",
     "jest-expo": "~58.0.0",
-    "typescript": "~6.0.3"
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.77.0"
   },
   "reanimated": {
     "staticFeatureFlags": {
@@ -49,8 +54,13 @@
   "jest": {
     "preset": "jest-expo",
     "resolver": "react-native-reanimated/jest/resolver.js",
-    "roots": ["<rootDir>/tests"],
-    "setupFiles": ["react-native-gesture-handler/jestSetup", "<rootDir>/tests/env.js"],
+    "roots": [
+      "<rootDir>/tests"
+    ],
+    "setupFiles": [
+      "react-native-gesture-handler/jestSetup",
+      "<rootDir>/tests/env.js"
+    ],
     "moduleNameMapper": {
       "^lucide-react-native/icons/(.*)$": "<rootDir>/node_modules/lucide-react-native/dist/cjs/icons/$1.js"
     }

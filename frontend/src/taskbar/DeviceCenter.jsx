@@ -234,7 +234,6 @@ const NoDeviceCard = forwardRef(function NoDeviceCard({ paused, onConnect }, ref
 
 const ActiveDeviceCard = forwardRef(function ActiveDeviceCard({ group }, ref) {
   const embedded = useContext(EmbeddedPanel);
-  const reduce = useReducedMotion();
   const ui = useDeviceInteractions();
   const busy = useDeviceHubStore((s) => s.busy);
   const note = useDeviceHubStore((s) => s.notes[group.key]);

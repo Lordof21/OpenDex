@@ -13,7 +13,7 @@ vi.mock('../src/lib/downscale.js', async (importOriginal) => ({ ...(await import
 import { drawDownscaled, downscaleSteps } from '../src/lib/downscale.js';
 import { clearWindowThumbnail, getWindowThumbnail, setWindowThumbnail, subscribeThumbnail } from '../src/state/windowThumbnailCache.js';
 import { WindowPreview } from '../src/taskbar/WindowPreview.jsx';
-import AppIcon, { WorkspaceGlyph } from '../src/ui/AppIcon.jsx';
+import AppIcon from '../src/ui/AppIcon.jsx';
 import TitleBar from '../src/window/TitleBar.jsx';
 import WorkspaceTaskFrame from '../src/window/WorkspaceTaskFrame.jsx';
 import AltTabSwitcher from '../src/window/AltTabSwitcher.jsx';

@@ -9,7 +9,11 @@ export const EmbeddedPanel = createContext(false);
 /** The tray panel's LOOK (cards, ink, round back button) outside the tray panel: the taskbar's quick control centre speaks it
  *  too. Sizing and placement still follow EmbeddedPanel. */
 export const PanelLook = createContext(false);
-export const usePanelLook = () => useContext(PanelLook) || useContext(EmbeddedPanel);
+export const usePanelLook = () => {
+  const looks = useContext(PanelLook);
+  const embedded = useContext(EmbeddedPanel);
+  return looks || embedded;
+};
 
 export const PanelShell = forwardRef(function PanelShell({ children, className, style, ...motionProps }, ref) {
   if (useContext(EmbeddedPanel)) {

@@ -176,6 +176,7 @@ function Computer({ pc, isCurrent }: { pc: LinkInfo['pcs'][number]; isCurrent: b
   const under = !pc.valid ? t('sheet.forgotten_there') : isCurrent ? t('sheet.current') : undefined;
   if (!asking) {
     return (
+      // eslint-disable-next-line react-hooks/rules-of-hooks -- a call to the bridge, no hook
       <Row icon={Monitor} title={pc.name} under={under} onPress={isCurrent ? undefined : () => usePc(pc.id)}>
         <Button small kind="ghost" label={t('sheet.forget')} onPress={() => setAsking(true)} />
       </Row>

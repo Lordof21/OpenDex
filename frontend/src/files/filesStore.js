@@ -12,7 +12,7 @@ import { create } from 'zustand';
 import { fsApi } from './fsApi.js';
 import { setFsChangedHandler } from './fsChangedBus.js';
 import { looksLikeMediaFolder } from './fileTypes.js';
-import { baseName, deviceKey, isPhone, parentOf, sameLoc, sepOf } from './paths.js';
+import { baseName, deviceKey, isPhone, parentOf, sepOf } from './paths.js';
 import {
   EMPTY_SELECTION, clearSelection, clickSelect, invertSelection, marqueeSelect, moveFocus, reconcile, selectAll, toggleFocused,
 } from './selection.js';

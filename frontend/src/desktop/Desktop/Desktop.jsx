@@ -73,8 +73,6 @@ export default function Desktop() {
     onDrop: (from, to) => move(from, to),
     onStart: () => setMenu(null),
   });
-  const dragging = iconDrag.draggingCell;
-  const target = iconDrag.overCell;
   const [selected, setSelected] = useState(null);
   const [spin, setSpin] = useState(0);
   const [showHiddenModal, setShowHiddenModal] = useState(false);

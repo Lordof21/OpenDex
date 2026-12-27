@@ -5,7 +5,7 @@
 // lock: with the window full screen its Hub may be out of reach and this panel is the way in.
 import React, { forwardRef, useState } from 'react';
 import { AnimatePresence, LayoutGroup, motion, MotionConfig } from 'framer-motion';
-import { AppWindow, Droplet, Info, Palette, Settings, SlidersHorizontal, Smartphone, Speaker } from 'lucide-react';
+import { AppWindow, Info, Palette, Settings, SlidersHorizontal, Smartphone, Speaker } from 'lucide-react';
 import { PanelShell } from './PanelShell.jsx';
 import { PhoneFootprintView } from './PhoneFootprint.jsx';
 import ClipboardRow from '../clipboard/ClipboardRow.jsx';

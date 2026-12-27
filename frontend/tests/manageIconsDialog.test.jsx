@@ -2,7 +2,7 @@
 // kapat), geri al, dolu masaüstü, toplu işlemler, "Önerilen düzen" klasörleri korur, klavye gezintisi, boş durumlar.
 import React, { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import ManageIconsDialog from '../src/desktop/ManageIconsDialog.jsx';
 
 afterEach(() => {

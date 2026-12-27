@@ -19,7 +19,6 @@ import { AUTO_DENSITY_LEVELS } from '../window/windowStore.js';
 import { SETTINGS_MAX_DPI, SETTINGS_MIN_DPI, customModeOf, customResolutionOf, customSizeIssue, CUSTOM_RESOLUTION_MAX, CUSTOM_RESOLUTION_MIN } from '../window/windowMath/index.js';
 import { addCustomResolution, customResolutionLabel, loadCustomResolutions, removeCustomResolution } from '../window/customResolutions.js';
 import { RollingNumber } from '../ui/RollingNumber.jsx';
-import { cn } from '../lib/utils.js';
 import { t } from '../i18n/index.js';
 import { useFlyoutStore } from './flyoutStore.js';
 import { Chip, Segmented, Slider } from './parts.jsx';

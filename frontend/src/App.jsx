@@ -74,7 +74,6 @@ export default function App() {
   const hasWindows = useWindowStore((s) => s.windows.length > 0);
   const snapSide = useWindowStore((s) => s.snapSide);
   const connectionState = useSystemStore((s) => s.connectionState);
-  const settingsOpen = useSystemStore((s) => s.settingsOpen);
   const audioMode = useAudioMixerStore((s) => s.mode);
   // The window whose audio "has focus" (ducking): a Workspace container's focused task, a crop window's source task.
   const focusedAudioWindowId = useWindowStore((s) => focusedAudioWindowIdOf(s.windows));

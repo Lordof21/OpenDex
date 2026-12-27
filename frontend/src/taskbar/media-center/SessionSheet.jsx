@@ -12,7 +12,6 @@
 import React from 'react';
 import { Pause } from 'lucide-react';
 import { StreamRow } from '../../ui/media/StreamRow.jsx';
-import { cn } from '../../lib/utils.js';
 import { t } from '../../i18n/index.js';
 
 // 2,5 satır: 2 × 56 + yarım satır 28 + iki aralık (4 px) = 148 px

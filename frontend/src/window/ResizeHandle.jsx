@@ -205,16 +205,8 @@ export function computeResizedGeometry(edgeId, start, dx, dy, lockedAspectRatio 
   return result;
 }
 
-function scheduleRaf(cb) {
-  if (typeof process !== 'undefined' && process.env?.NODE_ENV === 'test') {
-    cb();
-    return null;
-  }
-  return requestAnimationFrame(cb);
-}
-
 function Grip({ id, className, win, isHeaderOpen = false, onHoverChange, onResizeStart, onResizeMove, onResizeEnd }) {
-  const { setLocalGeometry, commitResize, focusWindow } = useWindowStore(useShallow((s) => ({ setLocalGeometry: s.setLocalGeometry, commitResize: s.commitResize, focusWindow: s.focusWindow })));
+  const { commitResize, focusWindow } = useWindowStore(useShallow((s) => ({ commitResize: s.commitResize, focusWindow: s.focusWindow })));
   const dragRef = useRef(null);
   const liveRef = useRef({ pending: false, latest: null, lastSentBucket: null, lastCommitted: null, lastSentAt: 0, timer: null });
   const rafMoveRef = useRef(null);
@@ -721,8 +713,8 @@ export default function ResizeHandle({
   onResizeMove,
   onResizeEnd,
 }) {
-  const [isHovered, setIsHovered] = useState(false);
-  const [isResizing, setIsResizing] = useState(false);
+  const [, setIsHovered] = useState(false);
+  const [, setIsResizing] = useState(false);
 
   const handleResizeStart = (initialGeo) => {
     setIsResizing(true);

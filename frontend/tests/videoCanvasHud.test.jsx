@@ -2,7 +2,7 @@
 // `decoderRef.current` at render time — null on the first render, and a destroyed decoder after the stream was recreated
 // (wsUrl / package change) — so its FPS and bandwidth froze or read zero.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, render } from '@testing-library/react';
+import { cleanup, render } from '@testing-library/react';
 
 const created = [];
 vi.mock('../src/media/videoDecoder.js', () => ({

@@ -77,50 +77,43 @@ export function getAppIconPlaceholder(pkg, name) {
   return { letter, hue };
 }
 
-export default function AppIcon({
-  app,
-  pkg,
-  package_name,
-  displayName,
-  app_name,
-  /* size can be number in px or "taskbar" | "launcher" | "preview" */
-  size = 'taskbar',
-  className = "",
-  iconClassName = "",
-  version: epoch = 0,
-}) {
-  // If an app object with vector icon and skin is provided (like Smooth apps):
-  if (app && app.icon && app.skin) {
-    const Icon = app.icon;
-    const skinClass = `app-icon-${app.skin || 'lovable'}`;
-    const sizeClasses =
-      size === 'launcher' || size >= 48
-        ? 'size-12 rounded-[12px]'
-        : size === 'preview' || size <= 28
-        ? 'size-6 rounded-[6px]'
-        : 'size-[34px] rounded-[9px]';
+/** `size`: a number in px or "taskbar" | "launcher" | "preview". An app object with a vector icon and a skin is drawn, any other fetched. */
+export default function AppIcon(props) {
+  return props.app?.icon && props.app.skin ? <GlyphIcon {...props} /> : <PackageIcon {...props} />;
+}
 
-    const iconSize =
-      size === 'launcher' || size >= 48
-        ? 'size-6'
-        : size === 'preview' || size <= 28
-        ? 'size-3.5'
-        : 'size-[18px]';
+function GlyphIcon({ app, size = 'taskbar', className = '', iconClassName = '' }) {
+  const Icon = app.icon;
+  const skinClass = `app-icon-${app.skin || 'lovable'}`;
+  const sizeClasses =
+    size === 'launcher' || size >= 48
+      ? 'size-12 rounded-[12px]'
+      : size === 'preview' || size <= 28
+      ? 'size-6 rounded-[6px]'
+      : 'size-[34px] rounded-[9px]';
 
-    return (
-      <span
-        className={`app-icon relative grid shrink-0 place-items-center overflow-hidden border border-foreground/10 shadow-sm ${skinClass} ${sizeClasses} ${className}`}
-        aria-hidden="true"
-      >
-        <span className="app-icon-shine absolute inset-x-0 top-0 h-1/2" />
-        <span className="app-icon-orbit absolute inset-[3px] rounded-[inherit]" />
-        <span className="app-icon-glyph absolute inset-[6px] rounded-[4px]" />
-        <Icon className={`relative z-10 drop-shadow-sm ${iconSize} ${iconClassName}`} strokeWidth={1.9} />
-        <span className="app-icon-glint absolute left-[5px] top-[4px] size-1 rounded-full" />
-      </span>
-    );
-  }
+  const iconSize =
+    size === 'launcher' || size >= 48
+      ? 'size-6'
+      : size === 'preview' || size <= 28
+      ? 'size-3.5'
+      : 'size-[18px]';
 
+  return (
+    <span
+      className={`app-icon relative grid shrink-0 place-items-center overflow-hidden border border-foreground/10 shadow-sm ${skinClass} ${sizeClasses} ${className}`}
+      aria-hidden="true"
+    >
+      <span className="app-icon-shine absolute inset-x-0 top-0 h-1/2" />
+      <span className="app-icon-orbit absolute inset-[3px] rounded-[inherit]" />
+      <span className="app-icon-glyph absolute inset-[6px] rounded-[4px]" />
+      <Icon className={`relative z-10 drop-shadow-sm ${iconSize} ${iconClassName}`} strokeWidth={1.9} />
+      <span className="app-icon-glint absolute left-[5px] top-[4px] size-1 rounded-full" />
+    </span>
+  );
+}
+
+function PackageIcon({ app, pkg, package_name, displayName, app_name, size = 'taskbar', className = '', iconClassName = '', version: epoch = 0 }) {
   // DeX-içi kırpma penceresinin paket anahtarı gerçek uygulamanın ikonunu gösterir.
   const targetPkg = realPackageOf(pkg || package_name || app?.package || app?.id);
   const targetName = displayName || app_name || app?.name || app?.display_name;

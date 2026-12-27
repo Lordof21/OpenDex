@@ -1,7 +1,7 @@
 // The tray panel's journeys (FLYOUT_TASARIM.md §5): a row changes the right thing in the right window, every sub-screen has a
 // way back, Escape peels one layer at a time.
 import React from 'react';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../src/lib/tauriShell.js', () => ({

@@ -17,7 +17,6 @@ export const SETTINGS_MAX_DPI = 340;
  * Uses orientation-symmetric evaluation dimension and step-based targets.
  */
 export function densityForTabletTarget(widthPx, heightPx, targetDp = 0, windowW = 0) {
-  const dpr = typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1;
   const smaller = Math.min(widthPx, heightPx);
   const evalW = windowW > 0 ? windowW : Math.max(widthPx, heightPx);
 

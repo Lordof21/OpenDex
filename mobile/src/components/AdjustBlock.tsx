@@ -8,7 +8,6 @@ import { snapshot } from '../bridge';
 import { t } from '../i18n';
 import { useScale } from '../lib/scale';
 import { clock, signed } from '../lib/format';
-import { useWindowSize } from '../lib/window';
 import { livePosition, type Item, type Kind } from '../state/media';
 import { colors, font, mm, size } from '../theme';
 import { Txt } from '../ui/Txt';

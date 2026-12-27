@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence } from 'framer-motion';
 import { DexSettings } from './DexSettings.jsx';
 import { usePanelMotion } from '../ui/motion.js';
 import { useSystemStore } from '../state/systemStore.js';

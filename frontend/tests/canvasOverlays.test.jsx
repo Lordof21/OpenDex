@@ -2,7 +2,7 @@
 // Ortak sözleşme: engelleyen katman arkadaki girdiyi yakalar, birincil eylem her boyutta kalır, küçük pencerede düzen sıkılaşır,
 // kilit sayacı gerçek süreden beslenir, durum evresi (waiting/cancelled/timeout) olaylardan store'a geçer.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 vi.mock('../src/lib/api.js', () => ({
   BASE: 'http://localhost:8710',

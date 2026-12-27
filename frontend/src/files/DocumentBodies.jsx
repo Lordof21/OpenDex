@@ -9,7 +9,7 @@ import { DOC_PREVIEW_MAX_BYTES } from './fileTypes.js';
 import { fetchBytes } from './fsApi.js';
 import { openPdf } from './documents/pdfDocument.js';
 import { docxToDocument } from './documents/docxDocument.js';
-import { SHEET_MAX_COLS, SHEET_MAX_ROWS, formatCell, readWorkbook } from './documents/workbook.js';
+import { SHEET_MAX_COLS, formatCell, readWorkbook } from './documents/workbook.js';
 import { readSlides } from './documents/slides.js';
 import PreviewFailed from './PreviewFailed.jsx';
 import { t } from '../i18n/index.js';

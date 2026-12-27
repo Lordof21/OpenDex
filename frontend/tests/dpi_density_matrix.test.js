@@ -8,11 +8,9 @@
 
 import { describe, it, expect } from 'vitest';
 import {
-  densityForTabletTarget,
   exactFitDisplaySize,
   FIT_MAX_AREA,
   FIT_MAX_SIDE,
-  targetDisplaySizeForMode,
 } from '../src/window/windowStore.js';
 
 // Continuous dynamic density algorithm designed for seamless window resizing

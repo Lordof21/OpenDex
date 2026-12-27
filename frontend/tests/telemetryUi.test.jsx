@@ -1,7 +1,7 @@
 // Telemetry on screen. Backend telemetry (ADB link, device CPU, stream rate, per-app CPU grouped by phone / DeX) lives in
 // the taskbar's Device Center; the window HUD shows only its own decoder's numbers (and must follow the live decoder).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 
 vi.mock('../src/lib/api.js', () => ({
   BASE: 'http://localhost:8710',

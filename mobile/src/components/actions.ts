@@ -32,7 +32,7 @@ async function runAction(name: ActionName, { onExplain, onPair }: Moves): Promis
       return null;
     case 'retry': {
       const { pc } = useLink.getState();
-      if (pc) usePc(pc.id);
+      if (pc) usePc(pc.id);   // eslint-disable-line react-hooks/rules-of-hooks -- a call to the bridge, no hook
       return null;
     }
     case 'wake':

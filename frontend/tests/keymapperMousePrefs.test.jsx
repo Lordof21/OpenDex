@@ -1,6 +1,6 @@
 // Fare tercihleri (kalıcı, sınırlı) ve Ayarlar'daki anahtar. Düzenleyici (bakış alanı, fare düğmeli tuş …): keymapEditor.test.jsx.
 import React from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 import {

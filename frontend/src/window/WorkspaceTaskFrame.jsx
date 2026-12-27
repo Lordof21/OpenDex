@@ -63,7 +63,7 @@ export default function WorkspaceTaskFrame({
   const resizeRef = useRef(null);
   const prevBoundsRef = useRef(null);
   const [isResizing, setIsResizing] = useState(false);
-  const [isHovered, setIsHovered] = useState(false);
+  const [, setIsHovered] = useState(false);
   const [isHeaderHovered, setIsHeaderHovered] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   // Görev hub'ı: ⚙ düğmesine bağlı (anchor = düğme) ya da başlığa sağ tıkla imlecin yanında (anchor = {x, y}).
