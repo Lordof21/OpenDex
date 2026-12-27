@@ -49,6 +49,8 @@ is in `git log` (mostly in Turkish).
 
 - The phone app's list of sounds is no longer empty in the packaged app: a part of Windows' media interface was not packed. The build checks for it now, and the levels are shown even when the players cannot be read.
 - Scrolling with two fingers on the touchpad throws an OpenDeX window's page as far as the fingers did. The phone measured the speed from when the movements arrived over the network, so the same gesture stopped at once or shot away.
+- Scrolling an OpenDeX window from the phone's touchpad no longer sticks. Each new stroke first waited 60 ms for the finger that ends the last glide, the throw was drawn in four coarse steps, and movements that the network held back made the page jump. That finger now goes on with the stroke, and the page follows evenly.
+- Mouse, Turn, Enlarge and Sound on the phone's picture of the PC can be pressed again, as can the buttons of the pad's sound panel: most touches went to the picture behind them.
 - At the touchpad's edge a drag that goes on by itself moves slower.
 - The phone app's texts and widths follow when the density of its window changes; texts stayed small or were cut off, also after coming back to the phone.
 - A window that comes back from the phone fills its frame. Another open desktop page could ask for an older size just after, until the window was resized by hand.

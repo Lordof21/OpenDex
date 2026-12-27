@@ -1,4 +1,5 @@
 """Two fingers of a touchpad as two fingers on the phone (app/input/pad_hand.py)."""
+import asyncio
 import math
 import struct
 from types import SimpleNamespace
@@ -115,6 +116,7 @@ async def test_a_long_way_is_handed_from_finger_to_finger(hand, glass):
 
 async def test_the_window_s_scale_counts(hand, glass):
     await hand.scroll(1, 2, 0, AIM._replace(scale=2.0))
+    await asyncio.sleep(0)                         # the finger follows beside the messages
     assert glass.ways()[0] == pytest.approx(2 * CSS_PIXELS_PER_MM * 2 + SLOP_DP * DP, abs=1)
 
 
@@ -154,10 +156,40 @@ async def test_near_an_edge_the_pair_moves_inwards_together(hand, glass):
     assert len(glass.at) == 2
 
 
+async def test_a_burst_of_messages_does_not_make_the_finger_jump(hand, glass):
+    await hand.scroll(7, 0, 1, AIM)
+    said = len(glass.said)
+    await hand.scroll(7, 0, 11, AIM)                # what the network held back comes at once
+    await asyncio.sleep(0)
+    steps = [b[3] - a[3] for a, b in zip(glass.said[said - 1:], glass.said[said:], strict=False)]
+    assert len(steps) > 5 and max(steps) < 0.4 * 10 * CSS_PIXELS_PER_MM
+    assert glass.ways()[1] == pytest.approx(11 * CSS_PIXELS_PER_MM + SLOP_DP * DP, abs=2), "and nothing of the way is lost"
+
+
 async def test_a_glide_is_stopped_without_a_touch(hand, glass):
     await hand.stop(AIM)
+    assert glass.now == 0 and [action for action, *_ in glass.said] == [DOWN, MOVE], "the messages do not wait for it"
+    await asyncio.sleep(0)
     assert [action for action, *_ in glass.said] == [DOWN, MOVE, MOVE, UP]
+    assert glass.times[-1] >= 0.05, "it has rested, so it throws nothing"
     assert abs(glass.ways()[1]) >= 8 * DP, "less than that would be a tap"
+
+
+async def test_the_finger_that_stopped_a_glide_goes_on_with_the_scroll(hand, glass):
+    await hand.stop(AIM)
+    before = glass.ways()[1]
+    await hand.scroll(8, 0, -3, AIM)
+    await hand.end()
+    assert glass.now == 0 and [action for action, *_ in glass.said].count(DOWN) == 1
+    assert glass.ways()[1] - before == pytest.approx(-3 * CSS_PIXELS_PER_MM, abs=2)
+
+
+async def test_a_pinch_after_a_stopped_glide_lets_the_finger_rest_first(hand, glass):
+    await hand.stop(AIM)
+    await hand.zoom(8, 0.2, AIM)
+    assert glass.now >= 0.05 and len(glass.at) == 2
+    await hand.end()
+    assert not glass.at
 
 
 async def test_a_gesture_belongs_to_the_window_it_began_on(hand, glass, session):
@@ -168,6 +200,7 @@ async def test_a_gesture_belongs_to_the_window_it_began_on(hand, glass, session)
     said = len(glass.said)
     session.control = Glass()                      # rebuilt in the middle of it
     await hand.scroll(2, 0, 2, AIM)
+    await asyncio.sleep(0)
     await hand.end()
     assert len(glass.said) == said and session.control.said == []
 

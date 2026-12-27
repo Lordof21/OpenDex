@@ -9,6 +9,7 @@ and let go, so the app itself glides, bounces and turns its pages; a pinch is tw
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import math
 import time
 from collections.abc import Callable
@@ -26,7 +27,14 @@ MOST_HANDOVERS = 6
 HOLD_S = 0.06                   # a finger that rested this long lets go without a throw
 GLIDE_S, GLIDE_FROM = 0.325, 8.3    # how the PC's own windows glide on (opendex_remote/pointer.py): seconds, and from how many mm/s
 THROW_S, STEP_S = 0.048, 0.008  # the last finger is drawn this long, in steps
+FOLLOW_S = 0.025                # how closely a finger follows the pad: the messages come in clusters, the finger must not
+REST_S = 0.2                    # a finger that stopped a glide waits this long for the scroll it may belong to
 FINGERS = (90, 91)              # pointer numbers that neither the mouse nor a key layout uses
+
+
+async def _precisely(seconds: float) -> None:
+    """asyncio's own clock on Windows ticks every 16 ms, which is as long as a whole picture."""
+    await asyncio.to_thread(time.sleep, seconds)
 
 
 def throw_speed(way: float) -> float:
@@ -85,7 +93,7 @@ class PadHand:
     """One touchpad's fingers. `session_of`: the window's session, or None. A gesture is known by its number and tells its whole way
     each time, so a message that got lost is made up for by the next one."""
 
-    def __init__(self, session_of: Callable[[str], Any], sleep: Callable[[float], Any] = asyncio.sleep,
+    def __init__(self, session_of: Callable[[str], Any], sleep: Callable[[float], Any] = _precisely,
                  clock: Callable[[], float] = time.perf_counter) -> None:
         self._session_of = session_of
         self._sleep, self._clock = sleep, clock
@@ -93,7 +101,11 @@ class PadHand:
         self._gesture: int | None = None
         self._glass: _Glass | None = None
         self._aim: Aim | None = None
-        self._done = (0.0, 0.0)                         # what of the way is on the phone already
+        self._want = (0.0, 0.0)                         # the way of the gesture, in pixels
+        self._done = (0.0, 0.0)                         # what of it is on the phone already
+        self._turn = asyncio.Lock()                     # one at a time moves the fingers: a message, or what runs beside them
+        self._beside: asyncio.Task[None] | None = None  # a finger that follows, or one that rests
+        self._rests = False
         self._at: dict[int, tuple[float, float]] = {}   # the fingers that are down
         self._base = 0.0                                # of a pinch: the span and the logarithm that it began with
         self._from = 0.0
@@ -102,22 +114,55 @@ class PadHand:
 
     async def scroll(self, gesture: int, x: float, y: float, aim: Aim | None) -> None:
         """`x`, `y`: how far the content is to follow, in millimetres on the pad since the gesture began."""
-        if not await self._is_on(gesture, aim):
-            return
-        assert self._aim is not None
-        pixels = CSS_PIXELS_PER_MM * self._aim.scale
-        dx, dy = x * pixels - self._done[0], y * pixels - self._done[1]
+        async with self._turn:
+            if not await self._is_on(gesture, aim, may_go_on=True):
+                return
+            assert self._aim is not None
+            pixels = CSS_PIXELS_PER_MM * self._aim.scale
+            self._want = (x * pixels, y * pixels)
+            if self._want != self._done and self._beside is None:
+                await self._follow(STEP_S)
+                self._beside = asyncio.create_task(self._keep_following(), name="pad-hand-follows")
+
+    async def _follow(self, seconds: float) -> None:
+        """Brings the finger closer to where the pad is, by as much as belongs to this time."""
+        dx, dy = self._want[0] - self._done[0], self._want[1] - self._done[1]
         if not dx and not dy:
             return
-        self._done = (x * pixels, y * pixels)
+        if math.hypot(dx, dy) > 1:
+            part = 1 - math.exp(-seconds / FOLLOW_S)
+            dx, dy = dx * part, dy * part
+            self._done = (self._done[0] + dx, self._done[1] + dy)
+        else:
+            self._done = self._want
         if not self._at:
             await self._begin_drag(dx, dy)
         await self._drag(dx, dy)
 
+    async def _keep_following(self) -> None:
+        with contextlib.suppress(OSError):              # that window's line is gone; the next message finds out
+            last = self._clock()
+            while self._want != self._done:
+                await self._sleep(STEP_S)
+                async with self._turn:
+                    now = self._clock()
+                    await self._follow(now - last)
+                    last = now
+        self._beside = None
+
+    def _alone(self) -> None:
+        """Ends what runs beside the messages. Only by who has the turn: then it is not in the middle of a touch."""
+        if self._beside is not None:
+            self._beside.cancel()
+            self._beside = None
+
     async def zoom(self, gesture: int, log: float, aim: Aim | None) -> None:
         """`log`: the logarithm of how much larger, since the gesture began."""
-        if not await self._is_on(gesture, aim) or log == self._done[0]:
-            return
+        async with self._turn:
+            if await self._is_on(gesture, aim) and log != self._done[0]:
+                await self._zoom_to(log)
+
+    async def _zoom_to(self, log: float) -> None:
         outwards = log > self._done[0]
         if not self._at:
             await self._grip(outwards, self._done[0])
@@ -138,24 +183,54 @@ class PadHand:
 
     async def stop(self, aim: Aim | None) -> None:
         """A finger was laid on the pad while the app may still glide: the glide ends, and nothing is touched by it. A finger that
-        only came and went would press what lies under it."""
-        await self.end()
-        self._glass, self._aim = self._look(aim), aim
-        if self._glass is None:
-            return
-        await self._begin_drag(0.0, 1.0)
-        await self._sleep(HOLD_S)
-        if FINGERS[0] in self._at:
-            await self._touch(TouchAction.MOVE, FINGERS[0], *self._at[FINGERS[0]])
-        await self.end()
+        only came and went would press what lies under it. It stays for a moment: mostly the next scroll begins with it, and that
+        one must not wait."""
+        async with self._turn:
+            await self._end()
+            self._glass, self._aim = self._look(aim), aim
+            if self._glass is None:
+                return
+            await self._begin_drag(0.0, 1.0)
+            self._rests = True
+            self._beside = asyncio.create_task(self._rest(), name="pad-hand-rests")
+
+    async def _rest(self) -> None:
+        await self._sleep(REST_S)
+        async with self._turn:
+            self._rests, self._beside = False, None
+            with contextlib.suppress(OSError):
+                await self._still()
+                await self._end()
+
+    async def _still(self) -> None:
+        """Says that the finger is where it was: Android takes the time since its last way for a rest."""
+        for finger, place in tuple(self._at.items()):
+            await self._touch(TouchAction.MOVE, finger, *place)
 
     async def end(self, speed: tuple[float, float] | None = None) -> None:
         """The fingers let go; what was thrown glides on in the app. `speed`: of a scroll, in millimetres a second on the pad."""
-        if speed is not None and len(self._at) == 1:
-            await self._throw(*speed)
+        async with self._turn:
+            await self._end(speed)
+
+    async def _end(self, speed: tuple[float, float] | None = None) -> None:
+        self._alone()
+        if self._rests:                                 # it has just moved, and would throw
+            self._rests = False
+            await self._sleep(HOLD_S)
+            await self._still()
+        if len(self._at) == 1:
+            rest = self._want[0] - self._done[0], self._want[1] - self._done[1]
+            if speed is not None and math.hypot(*speed) >= GLIDE_FROM:
+                await self._throw(*speed, math.hypot(*rest))
+            else:
+                if any(rest):
+                    await self._drag(*rest)
+                if speed is not None:
+                    await self._sleep(HOLD_S)
+                    await self._still()
         await self._lift()
         self._gesture = self._glass = self._aim = None
-        self._done = (0.0, 0.0)
+        self._want = self._done = (0.0, 0.0)
 
     # --- one finger ---
 
@@ -199,20 +274,15 @@ class PadHand:
             await self._touch(TouchAction.DOWN, other, *self._start(glass, aim, dx, dy))
             await self._touch(TouchAction.UP, finger, *to)
 
-    async def _throw(self, vx: float, vy: float) -> None:
+    async def _throw(self, vx: float, vy: float, rest: float) -> None:
         """Android measures how fast a finger left by when its moves came in, and they come in clusters: the same flick went nowhere
         or through the whole list. And what is a flick on the pad is four times as fast on the screen. So the last bit is drawn by a
-        finger that has only this one past, at the speed with which the app glides as far as a window of the PC does."""
+        finger that has only this one past, at the speed with which the app glides as far as a window of the PC does. `rest`: pixels the old finger was still behind."""
         glass, aim = self._glass, self._aim
         assert glass is not None and aim is not None
         pixels = math.hypot(vx, vy) * CSS_PIXELS_PER_MM * aim.scale
         old, place = next(iter(self._at.items()))
-        if math.hypot(vx, vy) < GLIDE_FROM:
-            await self._sleep(HOLD_S)
-            if old in self._at:
-                await self._touch(TouchAction.MOVE, old, *place)
-            return
-        last = throw_speed(pixels * GLIDE_S / glass.dp) * glass.dp
+        last = throw_speed((pixels * GLIDE_S + rest) / glass.dp) * glass.dp
         first = min(pixels, 1.4 * last)
         ux, uy = vx / math.hypot(vx, vy), vy / math.hypot(vx, vy)
         way = (first + last) / 2 * THROW_S
@@ -267,15 +337,21 @@ class PadHand:
 
     # --- below ---
 
-    async def _is_on(self, gesture: int, aim: Aim | None) -> bool:
-        """Whether this gesture has a window. That is decided once, when it begins."""
-        if gesture != self._gesture:
-            await self.end()
+    async def _is_on(self, gesture: int, aim: Aim | None, may_go_on: bool = False) -> bool:
+        """Whether this gesture has a window. That is decided once, when it begins. `may_go_on`: with the
+        finger that stopped a glide."""
+        if may_go_on and self._rests and aim is not None and self._aim is not None and aim.window_id == self._aim.window_id:
+            self._alone()                               # the finger that stopped the glide goes on
+            self._rests, self._gesture = False, gesture
+        elif gesture != self._gesture:
+            await self._end()
             self._gesture, self._glass, self._aim = gesture, self._look(aim), aim
         if self._glass is None or self._aim is None:
             return False
         session = self._session_of(self._aim.window_id)
         if session is None or session.control is not self._glass.control:
+            self._alone()
+            self._rests = False
             self._glass = None                          # closed or rebuilt: its fingers went with it
             self._held.forget()
             self._at.clear()
