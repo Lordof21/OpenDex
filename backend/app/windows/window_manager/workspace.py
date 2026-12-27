@@ -11,6 +11,7 @@ from ...schemas import (
     WindowState,
 )
 from ..eco_workspace import MemberCheck
+from ..mirror_packages import is_internal_package
 from .session import WindowSession
 
 
@@ -30,6 +31,7 @@ class WorkspaceMixin:
         Eco Workspace üyesi ise TEK fark: görev telefona "park edilir" (yeri korunur) —
         bkz. TaskTeleporter.workspace_to_phone. Çağıran için fiil aynıdır (tek buton)."""
         async with self._lock:
+            await self._revive_workspace_locked()
             session = self._sessions.get(window_id)
             if session is not None and session.state.workspace_id == "eco":
                 return await self._teleporter.workspace_to_phone(window_id, windowing=windowing)
@@ -52,6 +54,7 @@ class WorkspaceMixin:
         kendi kilidinde sonsuza dek bekler — bu yüzden onlar BUNU çağırır."""
         session = self._sessions.get(window_id)
         if session is not None and session.state.workspace_id == "eco":
+            await self._revive_workspace_locked()
             return await self._teleporter.phone_to_workspace(window_id, bounds)
         geometry = None
         if requested is not None:
@@ -84,8 +87,19 @@ class WorkspaceMixin:
     async def open_window_in_workspace(self, package: str) -> WindowHandle:
         """PC'de paylaşımlı Eco Workspace'te yeni bir freeform pencere açar —
         workspace zaten ayaktaysa YENİ ENCODER MALİYETİ YOK (Karar: Hibrit
-        Pencereleme Faz 3)."""
+        Pencereleme Faz 3).
+
+        An app that is open in OpenDeX already is never started a second time (Android would only move its one task here and leave
+        the old window empty): its window joins the Workspace, a member comes to the front."""
         async with self._lock:
+            await self._revive_workspace_locked()
+            existing = self.get_session_by_package(package)
+            if existing is not None and not is_internal_package(package):
+                wid = existing.state.window_id
+                if not await self._join_workspace_locked(existing):
+                    await self._eco_workspace.verify_member(wid, bring_to_front_if_healthy=True)
+                    self._sync_task_state(wid)
+                return self._member_handle(existing)
             window_id = uuid.uuid4().hex[:12]
             ws_url, stream_w, stream_h, bounds = await self._eco_workspace.open_in_workspace(package, window_id)
             return self._register_eco_member(window_id, package, ws_url, stream_w, stream_h, bounds)
@@ -131,28 +145,41 @@ class WorkspaceMixin:
             task_density_mode=task.density_mode if task else None,
         )
 
+    async def _join_workspace_locked(self, session: WindowSession) -> bool:
+        """An app OpenDeX already has goes into the Workspace by the direct way: a parked member returns to its place, a window
+        of its own is docked. False: it is a live member, there is nothing to move."""
+        wid = session.state.window_id
+        if session.state.workspace_id is None:
+            await self._teleporter.dock_to_workspace(wid)
+        elif session.state.handoff_to_phone or self._is_parked_member(wid):
+            await self._teleporter.phone_to_workspace(wid)
+        else:
+            return False
+        return True
+
+    def _member_handle(self, session: WindowSession) -> WindowHandle:
+        state = session.state
+        return WindowHandle(
+            window_id=state.window_id, package=state.package, ws_url=state.ws_url or "",
+            display_w=state.workspace_vd_w or self._settings.ECO_WORKSPACE_DISPLAY_W,
+            display_h=state.workspace_vd_h or self._settings.ECO_WORKSPACE_DISPLAY_H,
+            workspace_id="eco", task_bounds=state.task_bounds, render_scale=state.render_scale,
+            task_density=state.task_density, task_density_mode=state.task_density_mode,
+        )
+
     async def adopt_phone_app_into_workspace(self, package: str) -> WindowHandle:
         """"Buraya Yolla": telefonun Display 0'ında şu an çalışan bir uygulamayı Eco Workspace'e
         alır. Uygulama OpenDeX'te zaten bir pencereyse doğru mevcut yola yönlendirilir:
         park edilmiş Workspace üyesi → phone_to_workspace, telefondaki bağımsız pencere →
         dock_to_workspace (doğrudan kenar; reclaim + dock'un iki adımlı VD döngüsü yok)."""
         async with self._lock:
+            await self._revive_workspace_locked()
             existing = self.get_session_by_package(package)
             if existing is not None:
-                wid = existing.state.window_id
-                if existing.state.workspace_id == "eco" and existing.state.handoff_to_phone:
-                    await self._teleporter.phone_to_workspace(wid)
-                elif existing.state.workspace_id is None and existing.state.handoff_to_phone:
-                    await self._teleporter.dock_to_workspace(wid)
-                else:
+                if not existing.state.handoff_to_phone:
                     raise RuntimeError(f"{package} zaten OpenDeX'te açık ({existing.state.locus}).")
-                s = self._sessions[wid]
-                return WindowHandle(
-                    window_id=wid, package=package, ws_url=s.state.ws_url or "",
-                    display_w=s.state.workspace_vd_w or self._settings.ECO_WORKSPACE_DISPLAY_W,
-                    display_h=s.state.workspace_vd_h or self._settings.ECO_WORKSPACE_DISPLAY_H,
-                    workspace_id="eco", task_bounds=s.state.task_bounds,
-                )
+                await self._join_workspace_locked(existing)
+                return self._member_handle(existing)
             if not self._serial:
                 raise RuntimeError("Cihaz bağlı değil.")
             from ...device.deep_navigator import find_task_id_for_package
@@ -172,6 +199,7 @@ class WorkspaceMixin:
     async def dock_window_to_workspace(self, window_id: str, bounds: tuple[int, int, int, int] | None = None) -> None:
         """Bağımsız pencereyi Eco Workspace'e geri gönderir (dock)."""
         async with self._lock:
+            await self._revive_workspace_locked()
             await self._teleporter.dock_to_workspace(window_id, bounds)
 
     def _sync_task_state(self, window_id: str) -> None:

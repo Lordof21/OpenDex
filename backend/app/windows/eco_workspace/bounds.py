@@ -94,6 +94,12 @@ class BoundsMixin:
         scale, self._scale_pending = next_freeform_scale(profile.freeform_scale, measured, self._scale_pending)
         if scale is None:
             return
+        await self._store_scale(scale)
+
+    async def _store_scale(self, scale: float) -> None:
+        profile = self._profile_getter()
+        if profile is None:
+            return
         log.info("🔍 [ECO WORKSPACE] freeform ölçeği ölçüldü: %.2f (önceki: %s)", scale, profile.freeform_scale)
         profile.freeform_scale = scale
         with contextlib.suppress(Exception):

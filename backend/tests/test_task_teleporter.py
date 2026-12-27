@@ -49,6 +49,9 @@ class _FakeDedicatedScrcpyServer:
         self.forwarded = False
         self.spawn_kwargs = None
 
+    async def wait_for_display_id(self, **_kwargs):
+        return self.display_id
+
     async def push_server(self):
         self.pushed = True
 
@@ -68,6 +71,9 @@ class _FakeOldDedicatedServer:
     def __init__(self, display_id="dedicated-old-7"):
         self.display_id = display_id
         self.stopped = False
+
+    async def wait_for_display_id(self, **_kwargs):
+        return self.display_id
 
     async def stop(self, **_kw):
         self.stopped = True

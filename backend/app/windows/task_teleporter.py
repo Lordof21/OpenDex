@@ -126,31 +126,37 @@ class TaskTeleporter:
             flex_display=self._settings.ENABLE_FLEX_DISPLAY,
             video_codec=codec,
         ))
-        new_disp_id = str(server.display_id or "")
-        await android_shell.ignore_orientation_requests(self._adb, serial, new_disp_id)
-        if density_before is not None and not pinned_dpi:
-            changed_at = await self._density.mark()  # no override: the MOVE is what changes the density
+        home: tuple[str, str] | None = None   # (task, the Workspace's display) once the task has left it
         try:
+            new_disp_id = await server.wait_for_display_id()   # scrcpy's log line with the number can come late
+            if not new_disp_id:
+                raise RuntimeError("Yeni pencerenin ekranı telefonda açılamadı (ekran numarası gelmedi). Yeniden dene.")
+            new_disp_id = str(new_disp_id)
+            await android_shell.ignore_orientation_requests(self._adb, serial, new_disp_id)
+            if density_before is not None and not pinned_dpi:
+                changed_at = await self._density.mark()  # no override: the MOVE is what changes the density
             await move_task_to_display(
                 self._adb, task.task_id, new_disp_id, serial=serial, daemon=self._daemon_client_getter()
             )
-        except Exception:
+            home = (str(task.task_id), str(self._workspace.display_id or "0"))
+            # Workspace'ten kalan freeform/override bounds temizlenir ve DOĞRULANIR: yeni VD'de görev ekranın
+            # bir bölümünde kalıp gerisi siyah olmasın. Geçiş raporu logda.
+            await settle_task_windowing(
+                self._adb, serial, task.task_id, task.package, target="fullscreen", display_id=new_disp_id,
+                daemon=self._daemon_client_getter(), wlog=wlog,
+            )
+            # The per-task density override is a Workspace-only device (many tasks share one display, each with its own
+            # density). Left on the task it would keep pinning the app at its Workspace density on the new display and mask
+            # every later density write to that display (live DPI on resize) — "the DPI never settles". With an override the
+            # lift IS the density change (the move kept the pinned value).
+            if density_before is not None and pinned_dpi:
+                changed_at = await self._density.mark()
+            await self._release_task_density(task.task_id, wlog, why="popout", display=new_disp_id)
+        except BaseException:
+            # Still a Workspace member: the new display (and its encoder) goes, and a task that had reached it goes home first.
             with contextlib.suppress(Exception):
-                await server.stop()  # görev Workspace'te kaldı: yeni VD + encoder sızmasın
+                await server.stop(evacuate=home)
             raise
-        # Workspace'ten kalan freeform/override bounds temizlenir ve DOĞRULANIR: yeni VD'de görev ekranın
-        # bir bölümünde kalıp gerisi siyah olmasın. Geçiş raporu logda.
-        await settle_task_windowing(
-            self._adb, serial, task.task_id, task.package, target="fullscreen", display_id=new_disp_id,
-            daemon=self._daemon_client_getter(), wlog=wlog,
-        )
-        # The per-task density override is a Workspace-only device (many tasks share one display, each with its own
-        # density). Left on the task it would keep pinning the app at its Workspace density on the new display and mask
-        # every later density write to that display (live DPI on resize) — "the DPI never settles". With an override the
-        # lift IS the density change (the move kept the pinned value).
-        if density_before is not None and pinned_dpi:
-            changed_at = await self._density.mark()
-        await self._release_task_density(task.task_id, wlog, why="popout", display=new_disp_id)
         await self._workspace.take_task_out(window_id)
 
         # Artık bağımsız pencere: freeze/unfreeze ve resize bu VD'nin boyut/DPI'ını yeniden kurar — Workspace

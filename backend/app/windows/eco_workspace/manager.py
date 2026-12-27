@@ -14,11 +14,11 @@ from ...device.phone_footprint import WORKSPACE_ITEMS as FOOTPRINT_WORKSPACE_ITE
 from ...device.phone_footprint import bind_script as footprint_bind_script
 from ...device.phone_footprint import normalize_policy as normalize_footprint_policy
 from ...events import EventBus, cancel_and_wait, spawn_background
-from ...schemas import DeviceProfile, WindowState
+from ...schemas import DeviceProfile, ProjectSettings, WindowState
 from ...streams.broadcaster import BroadcasterRegistry
 from ...storage import settings_db
 from ..scrcpy_launcher import ScrcpyServer
-from ..spawn_profile import bring_up_server, user_stream_quality
+from ..spawn_profile import bring_up_server, resolution_aware_bitrate, user_stream_quality
 from ..workspace_slots import WorkspaceSlots, fit_to_canvas
 
 if TYPE_CHECKING:
@@ -101,6 +101,7 @@ class EcoWorkspaceManager(BoundsMixin, LifecycleMixin, ResizeMixin):
         self._anchor: WindowSession | None = None
         # What the shared display streams at (the user's settings, read when it is created); members report the same.
         self.max_fps, self.video_bit_rate = settings.DEFAULT_MAX_FPS, settings.DEFAULT_VIDEO_BIT_RATE
+        self.codec = "auto"
         self._tasks: dict[str, WorkspaceTask] = {}  # window_id -> WorkspaceTask
         # Counts each member's resizes: a box the user set after the start is theirs (see `_hold_box_after_start`).
         self._resize_epoch: dict[str, int] = {}
@@ -180,13 +181,14 @@ class EcoWorkspaceManager(BoundsMixin, LifecycleMixin, ResizeMixin):
     async def _ensure_shared_display(self) -> ScrcpyServer:
         if self._server is not None and self._server.is_alive:
             return self._server
+        self._drop_dead_display()
 
         serial = self._serial_getter()
         if not serial:
             raise DeviceNotBoundError()
 
         server = ScrcpyServer(self._adb, self._settings, serial, daemon=self._daemon_client_getter())
-        self.max_fps, self.video_bit_rate, codec = await user_stream_quality(
+        self.max_fps, self.video_bit_rate, self.codec = await user_stream_quality(
             self._settings, self._settings.ECO_WORKSPACE_DISPLAY_W, self._settings.ECO_WORKSPACE_DISPLAY_H,
         )
         sockets = await bring_up_server(server, lambda: server.spawn(
@@ -198,10 +200,17 @@ class EcoWorkspaceManager(BoundsMixin, LifecycleMixin, ResizeMixin):
             control=True,
             send_frame_meta=True,
             flex_display=False,  # paylaşımlı VD boyutu sabit — flex tek-pencere teleport'a özgü
-            video_codec=codec,
+            video_codec=self.codec,
         ))
+        # scrcpy names its display in a log line that can come late. Taken without it, the Workspace had no display: every later
+        # try found the running server and failed on the same empty number.
+        display_id = await server.wait_for_display_id()
+        if not display_id:
+            with contextlib.suppress(Exception):
+                await server.stop()
+            raise RuntimeError("Çalışma alanının ekranı telefonda açılamadı (ekran numarası gelmedi). Yeniden dene.")
         self._server = server
-        self._display_id = str(server.display_id or "")
+        self._display_id = str(display_id)
 
         # ONE adb round trip (`;`: each command independent of the others' failure): non-resizable apps may be freeform
         # windows on the shared display. Only what the Workspace itself needs is written, and NEVER a setting of the
@@ -267,6 +276,24 @@ class EcoWorkspaceManager(BoundsMixin, LifecycleMixin, ResizeMixin):
         log.info("🌱 [ECO WORKSPACE] Paylaşımlı VD oluşturuldu (disp_id=%s, anchor=%s)", self._display_id, anchor_id)
         return server
 
+    def _drop_dead_display(self) -> None:
+        """The books of a shared display whose server died, before a new one takes its place: its anchor would stay listed as a
+        stream nobody feeds."""
+        if self._anchor is not None:
+            anchor_id = self._anchor.state.window_id
+            self._sessions.pop(anchor_id, None)
+            if self._broadcasters is not None:
+                self._broadcasters.remove(anchor_id)
+        self._forget_shared_display()
+
+    def streams_with(self, project: ProjectSettings) -> bool:
+        """Does the shared display already stream with these quality settings?"""
+        bit_rate = resolution_aware_bitrate(
+            self._settings.ECO_WORKSPACE_DISPLAY_W, self._settings.ECO_WORKSPACE_DISPLAY_H,
+            project.max_fps, project.video_bit_rate, self._settings,
+        )
+        return (self.max_fps, self.video_bit_rate, self.codec) == (project.max_fps, bit_rate, project.video_codec)
+
     def notify_anchor_pump_terminated(self, window_id: str) -> None:
         """session_reconfigure.py'nin pump wrapper'ı, HERHANGİ bir session'ın
         video pompası bittiğinde çağırır — burada sadece bu window_id gerçekten
@@ -281,23 +308,21 @@ class EcoWorkspaceManager(BoundsMixin, LifecycleMixin, ResizeMixin):
         if self._anchor is None or self._anchor.state.window_id != window_id:
             return
         anchor_id = self._anchor.state.window_id
-        # VD öldü: CANLI üyelerin Android task'ları onunla birlikte gitti — onların
-        # oturumları da düşer (aksi halde frontend'de hayalet çerçeve kalır).
-        # TELEFONA PARK EDİLMİŞ üyeler hayatta: task'ları Display 0'da, defter
-        # kaydı ve oturumları korunur (tekrar Workspace'e alınabilirler).
-        dead_members = [wid for wid, t in self._tasks.items() if not t.parked]
-        for wid in dead_members:
-            self._tasks.pop(wid, None)
-            self._resize_epoch.pop(wid, None)
-            self._sessions.pop(wid, None)
-        self._sessions.pop(anchor_id, None)
-        if self._broadcasters is not None:
-            self._broadcasters.remove(anchor_id)
-        if dead_members:
+        # The display is gone, its apps are not: Android puts them on the phone's own screen (vd_destroy_content=false). So the
+        # live members are what a handoff leaves behind — parked, their place kept, "Bring back to PC" on their frame.
+        for wid, task in self._tasks.items():
+            if task.parked:
+                continue
+            task.parked = True
+            session = self._sessions.get(wid)
+            if session is not None:
+                session.state.handoff_to_phone = True
+                session.state.display_id = "0"
             with contextlib.suppress(RuntimeError):  # no running loop: nobody to tell
-                for wid in dead_members:
-                    spawn_background(self._events.emit("workspace_task_removed", window_id=wid))
-        self._forget_shared_display()
+                spawn_background(self._events.emit(
+                    "app_handoff_to_phone", window_id=wid, package=task.package, display_id="0", relaunched=False,
+                ))
+        self._drop_dead_display()
         log.warning("🧹 [ECO WORKSPACE] Hayalet anchor oturumu (%s) video pompası koptuğu için temizlendi.", anchor_id)
 
     def _forget_shared_display(self) -> None:

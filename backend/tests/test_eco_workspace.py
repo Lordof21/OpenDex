@@ -37,6 +37,9 @@ class _FakeScrcpyServer:
     async def connect_sockets(self, **_kw):
         return self.sockets
 
+    async def wait_for_display_id(self, **_kwargs):
+        return self.display_id
+
     async def stop(self, **_kw):
         self.stopped = True
 
@@ -564,3 +567,29 @@ async def test_an_am_that_does_not_know_launch_bounds_is_remembered_and_the_star
     assert profile.supports_launch_bounds is False
     starts = [c for c in adb.shell_calls if c.startswith("am start")]
     assert len(starts) == 2 and "--activity-launch-bounds" not in starts[1]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("box", "corrected"), [((200, 100, 1115, 1000), True), ((200, 0, 2200, 900), False)])
+async def test_a_member_booked_with_a_wrong_stored_scale_is_measured_again_once_it_has_drawn(monkeypatch, box, corrected):
+    """Device 2026-12-27: 0.93 (a SurfaceView's scale) was stored as the device's; read back before the app had a surface, every
+    window kept it and came out a quarter smaller than its frame. A task too big for the display is shrunk further: no evidence."""
+    from app.windows import surfaceflinger_probe
+    from app.windows.surfaceflinger_probe import TaskGeometry
+
+    async def drawn_at_70(*_a, **_k):
+        return TaskGeometry(render_bounds=box, logical_bounds=box, scale_x=0.7, scale_y=0.7)
+
+    mgr, adb = _workspace_with(_WindowingDaemon(mode=5, box=box), monkeypatch)
+    monkeypatch.setattr(surfaceflinger_probe, "probe_omni_geometry", drawn_at_70)
+    _member_with_box(mgr, box=(200, 100, 1054, 940))
+    mgr.get_task("win-p").render_scale = (0.9333, 0.9333)
+    mgr._vd_w, mgr._vd_h = 1920, 1080
+    mgr.BOX_HOLD_DELAYS_S, mgr.SCALE_CHECK_FROM_S = (0.0,), 0.0
+
+    await mgr._hold_box_after_start("SERIAL1", "win-p", logging.getLogger("test"))
+
+    assert (mgr.get_task("win-p").render_scale == (0.7, 0.7)) is corrected
+    assert mgr.get_task("win-p").bounds == (200, 100, 1054, 940)
+    if corrected:
+        assert "cmd activity task resize 42 200 100 1420 1300" in adb.shell_calls      # the frame's box, at the true scale

@@ -39,6 +39,9 @@ class _FakeScrcpyServer:
     async def connect_sockets(self, **_kw):
         return self.sockets
 
+    async def wait_for_display_id(self, **_kwargs):
+        return self.display_id
+
     async def stop(self, **_kw):
         self.stopped = True
 

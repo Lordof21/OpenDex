@@ -79,6 +79,12 @@ def parse_task_geometry(sf_dump: str, task_id: str) -> TaskGeometry | None:
     is_decor = False
 
     task_pattern = re.compile(rf"\bTask[ =#]+{task_id}\b", re.IGNORECASE)
+    # The task's OWN layer says how the system draws the task. The layers listed after it, up to the next task's header, belong to
+    # whoever is drawn beside it, and a SurfaceView carries a scale of its own on top (a weather app rendering at 3/4 size:
+    # 0.7 / 0.75 = 0.9333). The last transform read used to win: 0.9333 was stored as the device's scale and every window placed
+    # with it came out a quarter too small, again at each move (device 2026-12-27).
+    own_layer_pattern = re.compile(rf"^  Layer \[\d+\] Task={task_id}(?:#\d+)?\s*$")
+    in_own_layer = own_transform_read = in_surface_view = False
     decor_layers: list[str] = []
     oem_marks: list[str] = []
 
@@ -97,6 +103,8 @@ def parse_task_geometry(sf_dump: str, task_id: str) -> TaskGeometry | None:
                 if m_other and m_other.group(1) != str(task_id):
                     in_task_block = False
 
+            in_own_layer = own_layer_pattern.match(line) is not None
+            in_surface_view = "SurfaceView" in line
             is_decor = any(h in line.lower() for h in _DECOR_NAME_HINTS)
             if in_task_block and is_decor and line.startswith("  Layer [") and len(decor_layers) < _MAX_REPORTED_NAMES:
                 decor_layers.append(line.strip()[:60])
@@ -110,12 +118,14 @@ def parse_task_geometry(sf_dump: str, task_id: str) -> TaskGeometry | None:
                 if mark not in oem_marks and len(oem_marks) < _MAX_REPORTED_NAMES:
                     oem_marks.append(mark)
             # 1. toDisplayTransform matrisini oku
-            if tr := _TRANSFORM_SCALE_RE.search(line):
-                scale_x = float(tr.group(1))
-                scale_y = float(tr.group(2))
-                scale_measured = True
-                tx = float(tr.group(3))
-                ty = float(tr.group(4))
+            if "toDisplayTransform=" in line and not own_transform_read and not in_surface_view:
+                own_transform_read = in_own_layer
+                if tr := _TRANSFORM_SCALE_RE.search(line):
+                    scale_x = float(tr.group(1))
+                    scale_y = float(tr.group(2))
+                    scale_measured = True
+                    tx = float(tr.group(3))
+                    ty = float(tr.group(4))
 
             # 2. sourceCrop (Mantıksal çizim boyutu)
             if sc := _SOURCE_CROP_RE.search(line):

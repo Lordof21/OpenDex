@@ -4,7 +4,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import shlex
-from typing import TYPE_CHECKING
+from typing import Any
 
 from ..mirror_packages import holds_the_line
 from ...device import android_shell
@@ -17,12 +17,9 @@ from ..task_movement import move_task_to_display
 from ..task_windowing import FREEFORM, read_task_windowing, settle_task_windowing
 from .. import surfaceflinger_probe
 
-if TYPE_CHECKING:
-    pass
-
 from .geometry import (
     DENSITY_MODES, TaskBounds, WorkspaceTask,
-    _SCALE_EPSILON, _same_box, android_density, freeform_start_command, visible_to_android_bounds,
+    _SCALE_EPSILON, UNSCALED_FROM, _same_box, android_density, freeform_start_command, is_mini_scale, visible_to_android_bounds,
 )
 
 
@@ -118,6 +115,8 @@ class LifecycleMixin:
                 state = await read_task_windowing(self._adb, serial, task.task_id)
                 if not state.found or state.windowing_mode != FREEFORM or state.bounds is None:
                     continue
+                if delay >= self.SCALE_CHECK_FROM_S:
+                    await self._correct_scale(serial, task, tuple(state.bounds), wlog)
                 scale = task.render_scale[0] if task.render_scale[0] > 0.1 else await self._get_freeform_scale(serial)
                 want = visible_to_android_bounds(box, scale)
                 if _same_box(tuple(state.bounds), want, tolerance=self.BOX_HOLD_TOLERANCE_PX):
@@ -130,7 +129,50 @@ class LifecycleMixin:
             except Exception as exc:  # noqa: BLE001 — best effort; the guard on the next press still checks the task
                 wlog.debug("[ECO WORKSPACE:HOLD_BOX] task=%s okunamadı: %s", task.task_id, exc)
 
-    async def open_in_workspace(
+    SCALE_CHECK_FROM_S = 1.0  # by then the app has drawn, and the start animation (it reads 1.00) is over
+
+    async def _correct_scale(self, serial: str, task: WorkspaceTask, android_box: TaskBounds, wlog) -> None:
+        """The scale the member was booked with against the one it is drawn at. Read back right after the start the app often has
+        no surface yet, so the device's STORED scale stood in; a wrong one (0.93 instead of 0.70, stored by an earlier version)
+        was then never noticed and every window came out a quarter smaller than its frame. A task that fits the display is drawn
+        at the device's own scale (one too big for it is shrunk further), so that reading replaces the stored value at once."""
+        width, height = android_box[2] - android_box[0], android_box[3] - android_box[1]
+        if not self._vd_w or not self._vd_h or width > self._vd_w or height > self._vd_h:
+            return
+        geom = await surfaceflinger_probe.probe_omni_geometry(self._adb, serial, task.task_id)
+        booked = task.render_scale[0]
+        if (
+            geom is None or not geom.scale_measured or geom.scale_x >= UNSCALED_FROM or is_mini_scale(geom.scale_x, booked)
+            or abs(geom.scale_x - booked) <= _SCALE_EPSILON
+        ):
+            return
+        wlog.info("🔍 [ECO WORKSPACE:SCALE_CHECK] %s (task=%s) %.2f ile kaydedildi, %.2f ile çiziliyor — düzeltiliyor",
+                  task.package, task.task_id, booked, geom.scale_x)
+        task.render_scale, task.density_scale = (geom.scale_x, geom.scale_y), geom.scale_x
+        await self._store_scale(geom.scale_x)
+        if task.density:
+            await self._daemon_set_task_density(task.task_id, task.density, geom.scale_x)
+
+    async def open_in_workspace(self, package: str, window_id: str, **placement: Any) -> tuple[str, int, int, TaskBounds]:
+        """Starts `package` as a new freeform window of the Workspace (`_open_in_workspace`). When it cannot start and nobody
+        else is there, the shared display it had built goes too: it would go on streaming an empty screen."""
+        try:
+            return await self._open_in_workspace(package, window_id, **placement)
+        except BaseException:
+            await self._teardown_if_empty()
+            raise
+
+    async def attach_existing_task(
+        self, package: str, window_id: str, task_id: str, **placement: Any,
+    ) -> tuple[str, int, int, TaskBounds]:
+        """Takes a running task into the Workspace (`_attach_existing_task`); a failure leaves no empty display behind."""
+        try:
+            return await self._attach_existing_task(package, window_id, task_id, **placement)
+        except BaseException:
+            await self._teardown_if_empty()
+            raise
+
+    async def _open_in_workspace(
         self,
         package: str,
         window_id: str,
@@ -215,7 +257,7 @@ class LifecycleMixin:
             settle_log_tag="OPEN_EFFECTIVE", density=density, density_mode=density_mode,
         )
 
-    async def attach_existing_task(
+    async def _attach_existing_task(
         self, package: str, window_id: str, task_id: str, *, bounds: TaskBounds | None = None, density: int | None = None,
         density_mode: str | None = None,
     ) -> tuple[str, int, int, TaskBounds]:
@@ -237,6 +279,7 @@ class LifecycleMixin:
         wlog.info("🏠 [ECO WORKSPACE:ATTACH_START] %s (task=%s) -> target_display=%s, bounds=%s", package, task_id, self._display_id, target_bounds)
         freeform_scale = await self._get_freeform_scale(serial)
         android_target = visible_to_android_bounds(target_bounds, freeform_scale)
+        refused: Exception | None = None
         try:
             # Freeform at its box in the SAME transaction as the move: moved as fullscreen (the old mode=1), the task was
             # visible fullscreen on this freeform display for a moment, and HyperOS writes exactly that into the app's
@@ -249,6 +292,7 @@ class LifecycleMixin:
             )
             wlog.info("🏠 [ECO WORKSPACE:MOVE_STACK_OK] task=%s display=%s üzerine taşındı", task_id, self._display_id)
         except Exception as exc:
+            refused = exc
             wlog.warning("⚠️ [ECO WORKSPACE:MOVE_STACK_WARN] move_task_to_display uyarısı: %s", exc)
 
         try:
@@ -267,6 +311,8 @@ class LifecycleMixin:
         # skip_if_ok: with a box given that check reads only the mode).
         await self._make_freeform(serial, task_id, package, android_target, wlog, skip_if_ok=False, via="dock")
         await self._rescale_moved_in(serial, task_id, android_target, wlog)
+        if refused is not None:
+            await self._require_on_display(serial, package, refused)
 
         ws_url, stream_w, stream_h, effective_bounds = await self._finalize_task_registration(
             window_id, package, task_id, target_bounds, serial, wlog, server,
@@ -274,6 +320,14 @@ class LifecycleMixin:
         )
         wlog.info("🌱 [ECO WORKSPACE] %s dock ile katıldı (task=%s, bounds=%s, freeform_coerced=%s)", package, task_id, effective_bounds, component)
         return ws_url, stream_w, stream_h, effective_bounds
+
+    async def _require_on_display(self, serial: str, package: str, refused: Exception) -> None:
+        """The move was refused; the start that followed may still have brought the app over. When it did not, the caller must keep
+        what it has: booked anyway, the Workspace showed an empty frame and the display the app was still on was taken down."""
+        from ...device.deep_navigator import find_task_id_for_package
+
+        if not await find_task_id_for_package(self._adb, package, display_id=self._display_id, serial=serial):
+            raise RuntimeError(f"{package} çalışma alanına taşınamadı: {refused}") from refused
 
     async def _start_freeform(
         self, serial: str, component: str, android_bounds: TaskBounds | None, wlog, *, raise_errors: bool = False,
@@ -465,16 +519,10 @@ class LifecycleMixin:
         slot = bounds or parked.bounds
         remembered = parked.density
         target = remembered or self._settings.ECO_WORKSPACE_DPI
-        try:
-            if task_id:
-                result = await self.attach_existing_task(parked.package, window_id, task_id, bounds=slot, density=target)
-            else:
-                result = await self.open_in_workspace(parked.package, window_id, bounds=slot, density=target)
-        except Exception:
-            # _ensure_shared_display() başarılı olup sonraki adım patladıysa paylaşımlı VD
-            # canlı üyesiz kalır — sızdırma.
-            await self._teardown_if_empty()
-            raise
+        if task_id:
+            result = await self.attach_existing_task(parked.package, window_id, task_id, bounds=slot, density=target)
+        else:
+            result = await self.open_in_workspace(parked.package, window_id, bounds=slot, density=target)
         self._tasks[window_id].density = remembered
         if remembered:
             await self._events.emit("workspace_task_density_changed", window_id=window_id, density=remembered)

@@ -222,3 +222,53 @@ async def test_a_workspace_task_reports_its_window_chrome_once_the_system_had_ti
     assert waited == [1.5, 3.5]                      # sleeps are relative: readings at +1.5 s and +5.0 s
     assert "[ECO WORKSPACE:CHROME] com.android.vending (task=309, dock) +1.5s chrome=[Miui Caption of Task=309 60x12 görünür" in caplog.text
     assert "(task=309, dock) +5.0s chrome=" in caplog.text
+
+
+# HyperOS, 2026-12-27: the weather app draws into a SurfaceView at 3/4 size, so that layer's transform is 0.7 / 0.75. The
+# compass (task 6302) is listed right before it; both tasks are drawn at 0.7.
+TWO_TASKS_ONE_SURFACE_VIEW = """
+  Layer [198991] VRI-com.miui.compass/com.miui.compass.CompassActivity#198991
+    bounds={233,130,841.9,873.5} toDisplayTransform={ scale x=0.7000 y=0.7000  tx=233.0000 ty=130.0000 }
+
+  Layer [195255] Task=6302#195255
+    bounds={233,130,841.9,873.5} toDisplayTransform={ scale x=0.7000 y=0.7000  tx=233.0000 ty=130.0000 }
+
+  Layer [198967] VRI-com.miui.weather2/com.miui.weather2.ActivityWeatherMain#198967
+    bounds={348,130,842.6,988.5} toDisplayTransform={ scale x=0.7000 y=0.7000  tx=348.0000 ty=130.0000 }
+
+  Layer [198976] [BBQ] 0x706837a2a0 SurfaceView HyperRootView VRI-com.miui.weather2/com.miui.weather2.ActivityWeatherMain#198975#198976
+    bounds={348,130,842.6,988.5} toDisplayTransform={ scale x=0.9337 y=0.9339  tx=348.0000 ty=130.0000 }
+
+  Layer [198508] Task=6331#198508
+    bounds={348,130,842.6,988.5} toDisplayTransform={ scale x=0.7000 y=0.7000  tx=348.0000 ty=130.0000 }
+
+  Layer [198977] Background for 6648195 SurfaceView[com.example/com.example.Main]#198977
+    bounds={0,0,842.6,988.5} toDisplayTransform={ scale x=1.8196 y=2.4719  tx=0.0000 ty=0.0000 }
+
+  - Output Layer 0xb1(Task=6302#195255)
+        Region output visibleRegion (this=0xb2, count=1)
+    [233, 130, 874, 842]
+  - Output Layer 0xb3(Task=6331#198508)
+        Region output visibleRegion (this=0xb4, count=1)
+    [348, 130, 989, 843]
+"""
+
+
+@pytest.mark.parametrize(("task_id", "box"), [("6302", (233, 130, 874, 842)), ("6331", (348, 130, 989, 843))])
+def test_the_scale_is_the_tasks_own_not_a_surface_views_beside_it(task_id, box):
+    from app.windows.surfaceflinger_probe import parse_task_geometry
+
+    geom = parse_task_geometry(TWO_TASKS_ONE_SURFACE_VIEW, task_id)
+    assert geom.render_bounds == box
+    assert (geom.scale_x, geom.scale_y, geom.scale_measured) == (0.7, 0.7, True)
+
+
+def test_a_task_drawn_unscaled_does_not_borrow_its_neighbours_scale():
+    from app.windows.surfaceflinger_probe import parse_task_geometry
+
+    dump = TWO_TASKS_ONE_SURFACE_VIEW.replace(
+        "Layer [195255] Task=6302#195255\n    bounds={233,130,841.9,873.5} toDisplayTransform={ scale x=0.7000 y=0.7000  tx",
+        "Layer [195255] Task=6302#195255\n    bounds={233,130,841.9,873.5} toDisplayTransform={ tx",
+    )
+    geom = parse_task_geometry(dump, "6302")
+    assert (geom.scale_x, geom.scale_measured) == (1.0, False)

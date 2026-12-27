@@ -91,6 +91,9 @@ class _FakeScrcpyServer:
     def is_alive(self):
         return not self.stopped
 
+    async def wait_for_display_id(self, **_kwargs):
+        return self.display_id
+
     async def stop(self, *, evacuate=None):
         self.stopped = True
         self.stop_kwargs = {"evacuate": evacuate}
@@ -1263,7 +1266,7 @@ async def _end_pump(manager, session):
 @pytest.mark.parametrize("link_dropped", [True, False])
 async def test_a_pump_that_ends_with_the_link_is_neither_a_handoff_nor_a_ghost_anchor(manager, monkeypatch, link_dropped):
     """Telefonun ölen sanal ekranın uygulamalarını kendi ekranına taşıması 'telefonda açıldı' değildir; bağlantı sağlamsa
-    (VD gerçekten çöktüyse) eski davranış: devir kontrolü, hayalet çapa/üye temizliği."""
+    (VD gerçekten çöktüyse) devir kontrolü yapılır; Workspace'in uygulaması telefondadır, yeri korunur."""
     a = await manager.open_window("com.app.a")
     member = await manager.open_window_in_workspace("com.app.b")
     handoff = AsyncMock()
@@ -1275,7 +1278,8 @@ async def test_a_pump_that_ends_with_the_link_is_neither_a_handoff_nor_a_ghost_a
         await _end_pump(manager, session)
 
     assert (handoff.await_count == 0) is link_dropped
-    assert (manager._eco_workspace.get_task(member.window_id) is not None) is link_dropped  # üyeler korunur / hayalet düşer
+    assert manager.get_session(member.window_id).state.handoff_to_phone is not link_dropped
+    assert manager._eco_workspace.get_task(member.window_id).parked is not link_dropped
     assert manager._handoff.paused is link_dropped  # devir algılaması, heal_links kaldırana dek tutulur
     assert await manager.heal_links() == 0 and manager._handoff.paused is False
 
@@ -1295,7 +1299,7 @@ async def test_adopt_routes_by_where_the_app_currently_lives(manager):
     assert manager.get_session(handle.window_id).state.locus == "workspace"
 
 
-async def test_vd_crash_drops_live_members_but_keeps_parked_ones(manager):
+async def test_a_shared_display_that_dies_leaves_its_apps_on_the_phone_with_their_places(manager):
     a = await manager.open_window_in_workspace("com.app.a")
     b = await manager.open_window_in_workspace("com.app.b")
     await manager.handoff_window_to_phone(a.window_id)
@@ -1305,10 +1309,16 @@ async def test_vd_crash_drops_live_members_but_keeps_parked_ones(manager):
     manager._eco_workspace.notify_anchor_pump_terminated(anchor_id)
     await asyncio.sleep(0.01)
 
-    assert manager.get_session(b.window_id) is None                       # canlı üye VD ile öldü
-    assert manager.get_session(a.window_id) is not None                   # park edilmiş yaşıyor
-    assert manager._eco_workspace.get_task(a.window_id).parked is True
-    assert "workspace_task_removed" in [e.type for e in await _drain(q)]
+    for handle in (a, b):                                                 # the apps live: their display's content goes to the phone
+        assert manager._eco_workspace.get_task(handle.window_id).parked is True
+        assert manager.get_session(handle.window_id).state.handoff_to_phone is True
+    assert manager.get_session(anchor_id) is None and manager._eco_workspace.server is None
+    sent = await _drain(q)
+    assert [e.payload["window_id"] for e in sent if e.type == "app_handoff_to_phone"] == [b.window_id]
+    assert "workspace_task_removed" not in [e.type for e in sent]
+
+    assert await manager.reclaim_window(b.window_id)                      # "PC'ye geri al" works from there
+    assert manager.get_session(b.window_id).state.locus == "workspace"
 
 
 async def test_popout_of_a_parked_member_is_refused_until_it_returns_to_the_workspace(manager):
@@ -1644,3 +1654,162 @@ async def test_the_workspace_display_streams_with_the_users_quality_settings(man
     spawned = manager._eco_workspace.server.spawn_kwargs
     assert spawned["max_fps"] == 30 and spawned["video_codec"] == "h264"
     assert manager._sessions[handle.window_id].max_fps == 30
+
+
+# ---------------------------------------------------------------- the Workspace is one stream
+
+async def test_focus_never_freezes_the_workspace_however_many_apps_are_on_it(manager):
+    """Each member and the shared display's own session were counted as a stream of their own: past the limit (2 here) one of them
+    was "frozen", and that stopped the display under all of them."""
+    handles = [await manager.open_window_in_workspace(pkg) for pkg in ("com.app.a", "com.app.b", "com.app.c")]
+    shared = manager._eco_workspace.server
+    for handle in handles:
+        await manager.focus_window(handle.window_id)
+    assert shared.is_alive and manager._eco_workspace.server is shared
+    assert not any(manager.get_session(h.window_id).state.frozen for h in handles)
+
+
+async def test_the_workspace_takes_one_place_of_the_limit(manager):
+    a = await manager.open_window("com.app.a")
+    b = await manager.open_window("com.app.b")
+    await manager.open_window_in_workspace("com.app.c")
+    await manager.focus_window(b.window_id)
+    assert manager.get_session(a.window_id).state.frozen and not manager.get_session(b.window_id).state.frozen
+
+
+@pytest.mark.parametrize("changed", [True, False])
+async def test_new_quality_settings_rebuild_the_workspace_as_a_whole(manager, monkeypatch, changed):
+    """Every member used to get a display of its own, and the shared one was gone."""
+    import app.storage.settings_db as db
+
+    handles = [await manager.open_window_in_workspace(pkg) for pkg in ("com.app.a", "com.app.b")]
+    old, project = manager._eco_workspace.server, await db.get_project_settings()
+    if changed:
+        project = project.model_copy(update={"max_fps": 30})
+        monkeypatch.setattr(db, "get_project_settings", AsyncMock(return_value=project))
+    await manager.apply_quality_settings()
+
+    server = manager._eco_workspace.server
+    assert (server is not old) is changed and server.is_alive
+    if changed:
+        assert old.stopped and server.spawn_kwargs["max_fps"] == 30
+    for handle in handles:
+        session = manager.get_session(handle.window_id)
+        assert session.state.locus == "workspace" and session.server is server
+    assert manager._active_encoder_count() == 1 and not manager._handoff.paused
+
+
+async def test_new_quality_settings_leave_an_app_on_the_phone_there(manager, monkeypatch):
+    a = await manager.open_window("com.app.a")
+    session = manager.get_session(a.window_id)
+    session.state.handoff_to_phone = True
+    moves = AsyncMock()
+    monkeypatch.setattr(reconfigure_module, "move_task_to_display", moves)
+    await manager.apply_quality_settings()
+    moves.assert_not_awaited()
+    assert session.state.handoff_to_phone and not session.state.frozen
+
+
+async def test_minimizing_the_window_of_an_app_on_the_phone_keeps_it_there(manager, monkeypatch):
+    from app.schemas import VisibilityState
+
+    a = await manager.open_window("com.app.a")
+    session = manager.get_session(a.window_id)
+    session.state.handoff_to_phone = True
+    moves = AsyncMock()
+    monkeypatch.setattr(reconfigure_module, "move_task_to_display", moves)
+    for state in (VisibilityState.MINIMIZED, VisibilityState.VISIBLE):
+        await manager.set_visibility(a.window_id, state)
+        assert session.state.handoff_to_phone is True
+    session.state.frozen = True                         # it had lost its place in the budget meanwhile
+    await manager.reallocate()
+    assert not session.state.frozen and session.state.handoff_to_phone
+    moves.assert_not_awaited()
+
+
+async def test_a_display_number_that_never_comes_does_not_block_the_workspace_for_good(manager, monkeypatch):
+    numbers = iter([None, "77"])
+
+    async def late(self, **_kwargs):
+        self.display_id = next(numbers)
+        return self.display_id
+
+    monkeypatch.setattr(_FakeScrcpyServer, "wait_for_display_id", late)
+    with pytest.raises(RuntimeError):
+        await manager.open_window_in_workspace("com.app.a")
+    assert manager._eco_workspace.server is None and not manager._sessions
+    await manager.open_window_in_workspace("com.app.a")
+    assert manager._eco_workspace.display_id == "77"
+
+
+async def test_an_app_that_cannot_start_leaves_no_empty_workspace_running(manager, monkeypatch):
+    import app.device.deep_navigator as nav
+
+    monkeypatch.setattr(nav, "find_task_id_for_package", AsyncMock(return_value=None))
+    with pytest.raises(RuntimeError):
+        await manager.open_window_in_workspace("com.app.a")
+    assert manager._eco_workspace.server is None and not manager._sessions
+
+
+async def test_an_app_with_a_window_of_its_own_joins_the_workspace_with_that_window(manager):
+    a = await manager.open_window("com.app.a")
+    joined = await manager.open_window_in_workspace("com.app.a")
+    assert joined.window_id == a.window_id and joined.workspace_id == "eco"
+    again = await manager.open_window_in_workspace("com.app.a")       # a member already: the same one
+    assert again.window_id == a.window_id and len(manager.list_windows()) == 1
+
+
+async def test_opening_an_app_in_a_dead_workspace_brings_the_old_members_back_too(manager):
+    a = await manager.open_window_in_workspace("com.app.a")
+    old_anchor = manager._eco_workspace._anchor.state.window_id
+    manager._eco_workspace.server.stopped = True                      # the link dropped; the heal has not run yet
+    await manager.open_window_in_workspace("com.app.b")
+    session = manager.get_session(a.window_id)
+    assert session.server is manager._eco_workspace.server and session.state.locus == "workspace"
+    assert manager.get_session(old_anchor) is None and len(manager._eco_workspace.live_task_ids()) == 2
+
+
+async def test_a_dock_whose_move_was_refused_keeps_the_window_it_had(manager, monkeypatch):
+    import app.device.deep_navigator as nav
+    from app.windows.eco_workspace import lifecycle
+
+    a = await manager.open_window("com.app.a")
+    session = manager.get_session(a.window_id)
+    own = session.server
+
+    async def find(adb, pkg, display_id=None, serial=None):
+        return "7" if display_id in (None, "", own.display_id) else None
+
+    monkeypatch.setattr(nav, "find_task_id_for_package", find)
+    monkeypatch.setattr(lifecycle, "move_task_to_display", AsyncMock(side_effect=RuntimeError("refused")))
+    with pytest.raises(RuntimeError):
+        await manager.dock_window_to_workspace(a.window_id)
+    assert session.server is own and own.is_alive and session.state.workspace_id is None
+    assert manager._eco_workspace.server is None
+
+
+async def test_a_popout_that_fails_after_the_move_puts_the_app_back(manager, monkeypatch):
+    a = await manager.open_window_in_workspace("com.app.a")
+    shared = manager._eco_workspace
+    monkeypatch.setattr(task_teleporter_module, "settle_task_windowing", AsyncMock(side_effect=OSError("link")))
+    made = []
+    real = _FakeScrcpyServer.__init__
+    monkeypatch.setattr(_FakeScrcpyServer, "__init__", lambda self, *x, **k: (real(self, *x, **k), made.append(self))[0])
+    with pytest.raises(OSError):
+        await manager.popout_window_to_desktop(a.window_id)
+    assert made[-1].stop_kwargs == {"evacuate": ("task-com.app.a", shared.display_id)}
+    assert manager.get_session(a.window_id).state.locus == "workspace" and shared.get_task(a.window_id)
+
+
+async def test_a_window_whose_migration_breaks_is_not_left_moving(manager, monkeypatch):
+    a = await manager.open_window("com.app.a")
+    monkeypatch.setattr(manager._reconfigure, "migrate_session_transport", AsyncMock(side_effect=RuntimeError("boom")))
+    q = await manager._test_events.subscribe()
+    await manager.migrate_transport("SER", "1.2.3.4:5555")
+    assert [e.payload["window_id"] for e in await _drain(q) if e.type == "migration_failed"] == [a.window_id]
+
+
+async def test_the_time_for_closing_everything_grows_with_the_windows(manager):
+    empty = manager.close_all_patience(2.0)
+    await manager.open_window("com.app.a")
+    assert manager.close_all_patience(2.0) > empty
