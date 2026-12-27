@@ -15,6 +15,7 @@ import hashlib
 import logging
 from typing import Any
 
+from .. import vendor_check
 from ..config import VENDOR_DIR
 
 log = logging.getLogger(__name__)
@@ -67,6 +68,7 @@ async def ensure_tools_jar(adb: Any, serial: str, *, force: bool = False) -> boo
         local = _local_md5()
         if await _device_md5(adb, serial) != local:
             try:
+                await asyncio.to_thread(vendor_check.intact, LOCAL_TOOLS_JAR)
                 await adb.push(str(LOCAL_TOOLS_JAR), DEVICE_TOOLS_JAR, serial=serial)
             except Exception as exc:  # noqa: BLE001
                 log.error("[ToolsJar] cihaza aktarılamadı (%s): %s", serial, exc)

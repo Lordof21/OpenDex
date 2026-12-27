@@ -7,6 +7,7 @@ A plain d8 dex by default (the project is open source); `--obfuscate` runs Googl
 import os
 import sys
 import glob
+import hashlib
 import shutil
 import subprocess
 import zipfile
@@ -206,6 +207,9 @@ def build(obfuscate=False):
     target_jar = VENDOR_DIR / "opendex-tools.jar"
     with zipfile.ZipFile(target_jar, "w", zipfile.ZIP_DEFLATED) as zf:
         zf.write(dex_file, "classes.dex")
+    # Compared before the jar goes to a phone (app/vendor_check.py); committed together with it.
+    digest = hashlib.sha256(target_jar.read_bytes()).hexdigest()
+    target_jar.with_name(target_jar.name + ".sha256").write_text(f"{digest}  {target_jar.name}\n", encoding="utf-8")
     print(f"  -> Created {target_jar.name} ({target_jar.stat().st_size} bytes)")
 
     # Clean legacy artifacts

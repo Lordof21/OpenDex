@@ -32,6 +32,7 @@ import weakref
 from dataclasses import dataclass
 from typing import Any
 
+from .. import vendor_check
 from ..config import Settings
 from ..device import android_shell
 from ..device.adb import Adb
@@ -264,10 +265,15 @@ def device_copy(path: str, tag: str) -> str:
     return f"{stem}-{tag}{dot}{suffix}" if dot else f"{path}-{tag}"
 
 
+async def push_server_file(adb: Adb, settings: Settings, serial: str, device_path: str) -> None:
+    server = await asyncio.to_thread(vendor_check.intact, settings.SCRCPY_SERVER_PATH)
+    await adb.push(str(server), device_path, serial=serial)
+
+
 async def list_video_encoders(adb: Adb, settings: Settings, serial: str) -> str:
     """scrcpy's list of the phone's encoders (encoder_rescue.parse)."""
     server = device_copy(settings.SCRCPY_DEVICE_SERVER_PATH, f"list{secrets.randbits(31):08x}")   # it deletes its file at once
-    await adb.push(str(settings.SCRCPY_SERVER_PATH), server, serial=serial)
+    await push_server_file(adb, settings, serial, server)
     return await adb.shell(
         f"CLASSPATH={server} app_process / com.genymobile.scrcpy.Server {settings.SCRCPY_CLIENT_VERSION} "
         "list_encoders=true log_level=info 2>&1", serial=serial, timeout_s=15.0,
@@ -343,11 +349,7 @@ class ScrcpyServer:
 
     async def push_server(self) -> None:
         self._own_copy = True
-        await self._adb.push(
-            str(self._settings.SCRCPY_SERVER_PATH),
-            self.device_path,
-            serial=self._serial,
-        )
+        await push_server_file(self._adb, self._settings, self._serial, self.device_path)
 
     async def start_forward(self) -> int:
         self.local_port = _find_free_port()
