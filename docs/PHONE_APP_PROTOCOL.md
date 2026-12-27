@@ -212,6 +212,7 @@ Source ids are 1 to 300 characters, window ids are `w` and 1 to 16 hex digits.
 | `windows` | `items` up to 60 [windows](#window) | After `win.list`, and while the list is open when a window opens or closes |
 | `devret` | `phone`: `this`, `other`, `none`: which phone OpenDeX is connected with · `items` up to 30 [entries](#devret-entry), empty unless it is `this` | After `devret.list`, and on change while the tab is open. The icons follow as pictures, each once per connection |
 | `view.opened` | `view` u32 · `w`, `h` · `context` (see window) · `input`: `mouse`, `touch` · `resizable` bool · `secure` bool: parts of it may be black | The picture is ready, just before the `result` of `view.open` |
+| `view.behind` | `view` · `on` bool | Only where the picture is a place on the PC's screen: another program's window lies over the window, or no longer does. The picture stands still meanwhile, and the next touch or click brings the window to the front instead of reaching it |
 | `view.closed` | `view` · `code` | The picture ended, unless the phone has asked for it. While the PC's screen is locked it only pauses |
 | `caret` | `editable` bool · `password` bool | Within 400 ms after a click or a tap that came from the phone. `editable`: it went into a text box; one that merely has the focus does not count |
 | `feel` | `kind`: `snap`, `drop`, `edge` | Something can be felt |

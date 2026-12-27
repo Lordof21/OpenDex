@@ -304,6 +304,8 @@
   "live.enlarge": "Enlarge",
   "live.whole": "Show the whole picture",
   "live.controls": "Show the buttons",
+  "live.behind": "This window is behind another one",
+  "live.behind_detail": "Tap to bring it to the front. Until then you see its last picture.",
   "gesture.glass": "Rest one finger, spread two others",
   "gesture.glass_does": "Enlarges the screen on this phone, up to four times. Slide both to look around",
   "gesture.unknown": "Not tried yet",

@@ -304,6 +304,8 @@
   "live.enlarge": "Büyüt",
   "live.whole": "Görüntünün tamamını göster",
   "live.controls": "Düğmeleri göster",
+  "live.behind": "Pencere PC'de arkada kaldı",
+  "live.behind_detail": "Öne getirmek için dokun. O zamana kadar son görüntüsünü görüyorsun.",
   "gesture.glass": "Bir parmağını tut, öteki ikisini aç",
   "gesture.glass_does": "Ekranı bu telefonda büyütür, dört kata kadar. İkisini kaydırınca görüntü gezinir",
   "gesture.unknown": "Henüz denemedin",

@@ -145,6 +145,8 @@
     {"name": "devret without locked", "dir": "down", "channel": "control", "json": {"t": "devret", "phone": "this", "items": [{"id": "win-3", "package": "com.example.app", "name": "Example", "where": "pc", "front": true, "icon": "icon:com.example.app"}]}, "error": "bad_message"},
     {"name": "view.opened", "dir": "down", "channel": "control", "json": {"t": "view.opened", "view": 9, "w": 500, "h": 1030, "context": "browser", "input": "touch", "resizable": true, "secure": false}},
     {"name": "view.opened without view", "dir": "down", "channel": "control", "json": {"t": "view.opened", "w": 500, "h": 1030, "context": "browser", "input": "touch", "resizable": true, "secure": false}, "error": "bad_message"},
+    {"name": "view.behind", "dir": "down", "channel": "control", "json": {"t": "view.behind", "view": 9, "on": true}},
+    {"name": "view.behind without on", "dir": "down", "channel": "control", "json": {"t": "view.behind", "view": 9}, "error": "bad_message"},
     {"name": "view.closed", "dir": "down", "channel": "control", "json": {"t": "view.closed", "view": 9, "code": "window_gone"}},
     {"name": "view.closed with an unknown code", "dir": "down", "channel": "control", "json": {"t": "view.closed", "view": 9, "code": "oops"}, "error": "bad_message"},
     {"name": "caret", "dir": "down", "channel": "control", "json": {"t": "caret", "editable": true, "password": false}},

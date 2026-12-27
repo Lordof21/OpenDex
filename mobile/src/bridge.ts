@@ -9,7 +9,7 @@ import { applyDevret, applyPictures, applyWindows, forgetWindows } from './state
 import { useSettings } from './state/settings';
 import { applyLock } from './state/tab';
 import { count } from './state/tips';
-import { applyViewClosed, applyViewOpened, closeView } from './state/view';
+import { applyViewBehind, applyViewClosed, applyViewOpened, closeView } from './state/view';
 
 /** The only TypeScript file that touches the native module. Nothing here writes a message into a log. */
 
@@ -84,6 +84,9 @@ function onMessage(json: string, age = 0): void {
       applyViewOpened(opened);
       break;
     }
+    case 'view.behind':
+      applyViewBehind(message.view, message.on);
+      break;
     case 'view.closed':
       applyViewClosed(message.view, message.code);
       break;

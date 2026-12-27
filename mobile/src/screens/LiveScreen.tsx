@@ -10,7 +10,7 @@ import { setMode } from '../bridge';
 import { Tools, useTools } from '../components/ContextStrip';
 import { Dock, useDock, WIDE, type DockPlace } from '../components/Dock';
 import { KeyboardPanel, useFloatingRow, useKeyboard } from '../components/KeyboardPanel';
-import { MirrorNote, useMirrorNote } from '../components/MirrorNote';
+import { BehindNote, MirrorNote, useMirrorNote } from '../components/MirrorNote';
 import { AdjustPanel, QuickAdjust, useQuickAdjust } from '../components/QuickAdjust';
 import type { Place } from '../lib/fit';
 import { rested, useRest } from '../lib/rest';
@@ -58,6 +58,7 @@ export function LiveScreen({ isLive, isActive, reserved, area: { x: left, y: top
   const input = useView((view) => view.mode.input);
   const glass = useGlass((now) => now.presses);
   const hasFrame = useView((view) => view.hasFrame);
+  const isBehind = useView((view) => view.isBehind);
   const isThere = useLink(canControl);
   const pad = usePadProps();
   const isUsable = isLive && isThere && step === 'live';
@@ -161,7 +162,7 @@ export function LiveScreen({ isLive, isActive, reserved, area: { x: left, y: top
       {buttons.isResting && <Handle dock={dock} onPress={buttons.wake} />}
       {hasFrame && <GlassNote isCalled={!buttons.isResting} place={{ top: top + size.space[2], [mirrored ? 'right' : 'left']: size.space[2] + (mirrored ? whole.width - left - width : left) }} />}
       <QuickAdjust quick={quick} />
-      {mirror.isShown && <MirrorNote />}
+      {mirror.isShown ? <MirrorNote /> : isUsable && isBehind && <BehindNote />}
       {isLive && <KeyboardPanel {...keyboard.panel} isPicture />}
     </View>
   );

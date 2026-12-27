@@ -154,6 +154,8 @@ const SAID = {
   'view.opened': {
     view: U32, w: COUNT, h: COUNT, context: CONTEXT, input: INPUT, resizable: flag, secure: flag,
   },
+  /** Another window lies over it on the PC: the picture stands still until this one is in front again. */
+  'view.behind': { view: U32, on: flag },
   'view.closed': { view: U32, code: REASON },
   caret: { editable: flag, password: flag },
   feel: { kind: one('snap', 'drop', 'edge') },

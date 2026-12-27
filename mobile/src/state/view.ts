@@ -28,6 +28,8 @@ type Live = {
   opened: Opened | null;
   /** The picture itself has come, and not only the word that it will. */
   hasFrame: boolean;
+  /** Another window lies over it on the PC. A touch brings it to the front there. */
+  isBehind: boolean;
   /** Its still picture, and where on the screen that was: the live one grows out of it. */
   poster: { path: string; from: Place } | null;
   /** Why the last one ended, when the user has not ended it. */
@@ -36,7 +38,7 @@ type Live = {
 
 const density = () => Math.round(PixelRatio.get() * 160);
 
-const NONE = { window: null, step: 'waiting', opened: null, hasFrame: false } as const;
+const NONE = { window: null, step: 'waiting', opened: null, hasFrame: false, isBehind: false } as const;
 
 export const useView = create<Live>(() => ({ ...NONE, mode: { mobile: false, input: 'mouse' }, poster: null, refused: null }));
 
@@ -70,7 +72,7 @@ export async function openView(w: number, h: number): Promise<void> {
     if (mine !== turn) {
       send({ t: 'view.close', view });         // the user has left meanwhile
     } else if (offered?.view === view) {
-      useView.setState({ step: 'live', opened: offered });
+      useView.setState({ step: 'live', opened: offered, isBehind: false });
       const { mode } = useView.getState();
       if (mode.input !== offered.input || mode.mobile !== mobile) tellMode();
     } else {
@@ -92,6 +94,10 @@ export function applyViewClosed(view: number, code: Reason): void {
   if (useView.getState().opened?.view !== view) return;
   if (code === 'lost') loseView();
   else closeView(code);
+}
+
+export function applyViewBehind(view: number, isBehind: boolean): void {
+  if (useView.getState().opened?.view === view) useView.setState({ isBehind });
 }
 
 export function noteFrame(): void {

@@ -271,3 +271,25 @@ describe('the lens', () => {
     expect(useLens.getState()).toMatchObject({ view: 0, refused: 'view_failed' });
   });
 });
+
+describe('a window that lies behind another one on the PC', () => {
+  const behind = (view: number, on: boolean) => mockNative.hear(JSON.stringify({ t: 'view.behind', view, on }));
+
+  it('is said of the picture that is looked at, and of no other', async () => {
+    await look(3);
+    behind(2, true);
+    expect(now().isBehind).toBe(false);
+    behind(3, true);
+    expect(now().isBehind).toBe(true);
+    behind(3, false);
+    expect(now().isBehind).toBe(false);
+  });
+
+  it('does not outlive its picture', async () => {
+    await look(3);
+    behind(3, true);
+    closeView();
+    await look(4);
+    expect(now().isBehind).toBe(false);
+  });
+});
