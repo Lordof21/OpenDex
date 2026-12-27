@@ -2,7 +2,7 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import { Smartphone } from 'lucide-react';
-import AppIcon from '../ui/AppIcon.jsx';
+import AppPlate from './AppPlate.jsx';
 import { appId, appName } from '../taskbar/launcher/launcherModel.js';
 import { invokeShell } from '../lib/tauriShell.js';
 import { cn } from '../lib/utils.js';
@@ -20,7 +20,7 @@ export default function ContinueGrid({ items }) {
   // Tiles move only when the list itself changes (not while a tab slides past).
   const order = items.map((item) => item.key).join('|');
   return (
-    <div className="grid grid-cols-5 gap-x-1 gap-y-1.5">
+    <div className="grid grid-cols-5 gap-y-1.5">
       {items.map((item) => {
         const name = appName(item.app);
         const onPhone = Boolean(item.window?.handoffToPhone);
@@ -33,18 +33,18 @@ export default function ContinueGrid({ items }) {
             onClick={() => activate(item)}
             title={name}
             aria-label={onPhone ? `${name} · ${t('flyout.telefonda')}` : name}
-            className="flex min-w-0 cursor-pointer flex-col items-center gap-1 rounded-xl py-1 outline-none transition-colors hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring"
+            className="flex min-w-0 cursor-pointer flex-col items-center group/app gap-1.5 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <span className="relative">
-              <AppIcon pkg={appId(item.app)} displayName={name} size={32} />
+              <AppPlate pkg={appId(item.app)} name={name} size={50} />
               {onPhone && (
                 <span aria-hidden="true" className="absolute -bottom-1 -right-1 grid size-4 place-items-center rounded-full border border-border bg-popover">
                   <Smartphone className="size-2.5" />
                 </span>
               )}
-              {item.window && !onPhone && <span aria-hidden="true" className="absolute -bottom-1 left-1/2 h-1 w-3 -translate-x-1/2 rounded-full bg-primary" />}
+              {item.window && !onPhone && <span aria-hidden="true" className="absolute -bottom-[3px] left-1/2 h-[5px] w-3.5 -translate-x-1/2 rounded-full border border-background bg-primary" />}
             </span>
-            <span className={cn('line-clamp-2 min-h-[26px] w-full break-words px-0.5 text-center text-[11px] leading-[13px]', item.window && 'font-semibold')}>{name}</span>
+            <span className={cn('w-full truncate px-0.5 text-center text-[11px] leading-[14px]', item.window && 'font-semibold')}>{name}</span>
           </motion.button>
         );
       })}

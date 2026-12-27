@@ -24,12 +24,11 @@ const PARENT_VIEW = Object.freeze({ footprint: 'settings' });
 
 export const useFlyoutStore = create((set, get) => ({
   tab: savedTab(),
-  /** A detail view over the tabs: null | 'wifi' | 'bluetooth' | 'battery' | 'media' | 'mixer' | 'devices' | 'settings' | 'footprint' */
+  /** A detail view over the tabs: null | 'wifi' | 'bluetooth' | 'battery' | 'media' | 'mixer' | 'devices' | 'settings' | 'footprint' | 'window' */
   view: null,
   search: '',
   visible: true,
   hiddenAt: 0,
-  section: 'density',          // the Window tab's open section
   desktopVisible: false,
   /** Counts openings: what must not survive a close is keyed by it. */
   opening: 0,

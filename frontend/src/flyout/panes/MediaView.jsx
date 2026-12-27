@@ -11,7 +11,7 @@ export default function MediaView({ onBack }) {
   const media = useMediaDeck();
   return (
     <section aria-label={t('taskbar.medya')} className="relative flex min-h-0 flex-1 flex-col">
-      <GlassBack onClick={onBack} className="absolute left-3 top-3 z-20" />
+      <GlassBack data-morph-fade onClick={onBack} className="absolute left-3 top-3 z-20" />
       <div className="relative min-h-0 flex-1 overflow-hidden">
         <MediaCenter
           sessions={media.sessions}

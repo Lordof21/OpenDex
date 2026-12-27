@@ -31,7 +31,9 @@ const stored = (name) => commands().filter((c) => c.type === 'store' && c.name =
 const press = async (element) => { await act(async () => { fireEvent.click(element); }); };
 const windowTab = () => press(screen.getByRole('tab', { name: /Pencere/ }));
 const pane = () => within(document.querySelector('#fly-pane-window'));
-const openSection = (id) => press(document.querySelector(`[data-section="${id}"]`));
+/** The window's page: the taskbar's DeX panel has the very same one. */
+const tune = async () => { await windowTab(); await press(pane().getByRole('button', { name: /^Bu pencereyi ayarla/ })); };
+const page = () => within(document.querySelector('[data-morph-page="window"]'));
 const FIXED_DPI = { ...WIN, dpiPolicy: { mode: 'custom', dpi: 200 } };
 
 const original = useWindowStore.getState();
@@ -46,7 +48,7 @@ async function openPanel({ windows = [WIN], connectionState = 'connected' } = {}
 
 beforeEach(() => {
   useWindowStore.setState(original, true);
-  useFlyoutStore.setState({ tab: 'phone', view: null, search: '', hiddenAt: 0, section: 'density' });
+  useFlyoutStore.setState({ tab: 'phone', view: null, search: '', hiddenAt: 0 });
 });
 afterEach(() => {
   cleanup();
@@ -57,71 +59,69 @@ describe('window tab', () => {
   it('a resolution strategy reaches that window in the main window (it was written to the panel’s copy before)', async () => {
     expect(MIRRORED_ACTIONS).toContain('setWindowOverride');
     await openPanel();
-    await windowTab();
-    await openSection('resolution');
-    await press(pane().getByRole('button', { name: /1080p/ }));
+    await tune();
+    await press(page().getByRole('button', { name: /1080p/ }));
     expect(stored('setWindowOverride').map((args) => args.slice(0, 3))).toEqual([['w1', 'resolution_mode', '1080p']]);
   });
 
   it('a density preset (dynamic DP is off) is a draft; Apply sends it to that window', async () => {
     await openPanel({ windows: [FIXED_DPI] });
-    await windowTab();
-    await press(pane().getByRole('button', { name: /220 DPI/ }));
+    await tune();
+    await press(page().getByRole('button', { name: /220 DPI/ }));
     expect(stored('setWindowDpiPolicy')).toEqual([]);
-    await press(pane().getByRole('button', { name: 'Uygula' }));
+    await press(page().getByRole('button', { name: 'Uygula' }));
     expect(stored('setWindowDpiPolicy')).toEqual([['w1', { mode: 'custom', dpi: 220 }]]);
   });
 
   it('the slider (dynamic DP off) settles a draft when it is let go; Apply asks once', async () => {
     await openPanel({ windows: [FIXED_DPI] });
-    await windowTab();
-    const slider = pane().getByRole('slider', { name: /Özel DPI/ });
+    await tune();
+    const slider = page().getByRole('slider', { name: /Özel DPI/ });
     await act(async () => { fireEvent.change(slider, { target: { value: '240' } }); });
     await act(async () => { fireEvent.change(slider, { target: { value: '260' } }); });
     expect(stored('setWindowDpiPolicy')).toEqual([]);
     await act(async () => { fireEvent.pointerUp(slider); });
     expect(stored('setWindowDpiPolicy')).toEqual([]);                                  // let go: a draft, not yet sent
-    await press(pane().getByRole('button', { name: 'Uygula' }));
+    await press(page().getByRole('button', { name: 'Uygula' }));
     expect(stored('setWindowDpiPolicy')).toEqual([['w1', { mode: 'custom', dpi: 260 }]]);
   });
 
-  it('one section is open at a time, and only the density way in force has its controls', async () => {
+  it('everything about the picture is on one page; pressing another way puts it in force at once', async () => {
+    await openPanel();
+    await tune();
+    expect(page().getByRole('button', { name: /1080p/ })).toBeTruthy();
+    expect(page().queryByRole('slider', { name: /Özel DPI/ })).toBeNull();        // automatic: no slider
+    const shownDpi = Number(page().getByLabelText(/^Etkin DPI: \d+ DPI$/).getAttribute('aria-label').match(/(\d+) DPI$/)[1]);
+    await press(page().getByRole('radio', { name: 'Elle' }));
+    expect(page().getByRole('slider', { name: /Özel DPI/ })).toBeTruthy();
+    expect(stored('setWindowDpiPolicy')).toEqual([['w1', { mode: 'custom', dpi: shownDpi }]]);
+    // Area starts at the dp that draws that same picture; Automatic at its level nearest to it.
+    await press(page().getByRole('radio', { name: 'Alan' }));
+    expect(stored('setWindowDpiPolicy').at(-1)).toEqual(['w1', { mode: 'target', dp: expect.any(Number) }]);
+    await press(page().getByRole('radio', { name: 'Otomatik' }));
+    expect(stored('setWindowDpiPolicy').at(-1)).toEqual(['w1', { mode: 'auto', density: expect.stringMatching(/^(close|medium|wide)$/) }]);
+  });
+
+  it('closer or wider is one press on the tab itself', async () => {
     await openPanel();
     await windowTab();
-    expect(pane().queryByRole('slider', { name: /Özel DPI/ })).toBeNull();        // automatic: no slider
-    expect(pane().queryByRole('button', { name: /1080p/ })).toBeNull();
-    // Pressing another way puts it in force at once, at the DPI shown now: no "Apply", and the picture does not jump.
-    const shownDpi = Number(pane().getByLabelText(/^Etkin DPI: \d+ DPI$/).getAttribute('aria-label').match(/(\d+) DPI$/)[1]);
-    await press(pane().getByRole('button', { name: 'Elle' }));
-    expect(pane().getByRole('slider', { name: /Özel DPI/ })).toBeTruthy();
-    expect(pane().queryByRole('button', { name: 'Uygula' })).toBeNull();
-    expect(stored('setWindowDpiPolicy')).toEqual([['w1', { mode: 'custom', dpi: shownDpi }]]);
-    await press(pane().getByRole('button', { name: /220 DPI/ }));
-    expect(stored('setWindowDpiPolicy').at(-1)).toEqual(['w1', { mode: 'custom', dpi: 220 }]);
-    // Area starts at the dp that draws that same picture; Automatic at its level nearest to it.
-    await press(pane().getByRole('button', { name: 'Alan' }));
-    expect(stored('setWindowDpiPolicy').at(-1)).toEqual(['w1', { mode: 'target', dp: expect.any(Number) }]);
-    await press(pane().getByRole('button', { name: 'Otomatik' }));
-    expect(stored('setWindowDpiPolicy').at(-1)).toEqual(['w1', { mode: 'auto', density: expect.stringMatching(/^(close|medium|wide)$/) }]);
-    await openSection('resolution');
-    expect(pane().getByRole('button', { name: /1080p/ })).toBeTruthy();
-    expect(pane().queryByRole('group', { name: 'Yoğunluk kipi' })).toBeNull();
+    await press(pane().getByRole('radio', { name: 'Yakın' }));
+    expect(stored('setWindowDpiPolicy')).toEqual([['w1', { mode: 'auto', density: 'close' }]]);
   });
 
   it('a size of one’s own is made in the place of the fixed tiles', async () => {
     await openPanel();
-    await windowTab();
-    await openSection('resolution');
-    await press(pane().getByRole('button', { name: 'Özel boyut' }));
-    expect(pane().queryByRole('button', { name: /1080p/ })).toBeNull();
+    await tune();
+    await press(page().getByRole('button', { name: 'Özel boyut' }));
+    expect(page().queryByRole('button', { name: /1080p/ })).toBeNull();
     await act(async () => {
-      fireEvent.change(pane().getByRole('spinbutton', { name: 'W' }), { target: { value: '600' } });
-      fireEvent.change(pane().getByRole('spinbutton', { name: 'H' }), { target: { value: '700' } });
+      fireEvent.change(page().getByRole('spinbutton', { name: 'W' }), { target: { value: '600' } });
+      fireEvent.change(page().getByRole('spinbutton', { name: 'H' }), { target: { value: '700' } });
     });
-    await press(pane().getByRole('button', { name: /Ekle/ }));
+    await press(page().getByRole('button', { name: /Ekle/ }));
     expect(stored('setWindowOverride').map((args) => args.slice(0, 3))).toEqual([['w1', 'resolution_mode', 'custom_600x700']]);
-    await press(pane().getByRole('button', { name: 'Geri' }));
-    expect(pane().getByRole('button', { name: /1080p/ })).toBeTruthy();
+    await press(page().getAllByRole('button', { name: 'Geri' }).at(-1));
+    expect(page().getByRole('button', { name: /1080p/ })).toBeTruthy();
   });
 
   it('what the window’s Hub already offers is not repeated here', async () => {
@@ -174,14 +174,14 @@ describe('ways back', () => {
     expect(useFlyoutStore.getState()).toMatchObject({ view: null, tab: 'window' });
   });
 
-  it('settings open in place: one section at a time, a tile saves, no menus', async () => {
+  it('settings show every choice at once on three pages: a press saves, no menus', async () => {
     await openPanel();
     await act(async () => { useFlyoutStore.getState().setView('settings'); });
-    expect(screen.queryByRole('button', { name: '12 Mbps' })).toBeNull();
-    await openSection('bitrate');
-    expect(document.querySelector('[data-section="default-resolution"]').getAttribute('aria-expanded')).toBe('false');
-    await press(screen.getByRole('button', { name: '12 Mbps' }));
+    await press(screen.getByRole('tab', { name: 'Görüntü' }));
+    await press(within(document.querySelector('[data-section="bitrate"]')).getByRole('radio', { name: /12 Mbps/ }));
     expect(api.put).toHaveBeenCalledWith('/api/settings', expect.objectContaining({ video_bit_rate: 12_000_000 }));
+    await press(screen.getByRole('tab', { name: 'Davranış' }));
+    expect(document.querySelector('[data-section="handoff"]')).toBeVisible();
     expect(screen.queryByRole('menu')).toBeNull();
   });
 

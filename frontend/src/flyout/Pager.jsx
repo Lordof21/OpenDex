@@ -8,6 +8,14 @@ export const PAGER_MS = 380;
 export const PAGER_EASE = [0.32, 0.72, 0, 1];
 const CURVE = `cubic-bezier(${PAGER_EASE.join(',')})`;
 
+/** Where a page stands, `offset` pages from the present one. Also written by hand while a finger draws the pages along (flyout/Dock.jsx). */
+export const pageStyle = (offset) => ({
+  transform: offset === 0 ? 'none' : `translateX(${offset * 100}%)`,
+  visibility: offset === 0 ? 'visible' : 'hidden',
+  // Leaving: visible until it has left. Arriving: visible at once.
+  transition: `transform ${PAGER_MS}ms ${CURVE}, visibility 0s linear ${offset === 0 ? 0 : PAGER_MS}ms`,
+});
+
 export function Page({ offset, children, ...rest }) {
   const here = offset === 0;
   return (
@@ -17,12 +25,7 @@ export function Page({ offset, children, ...rest }) {
       // React 18 knows no `inert` prop: the attribute is written as a string.
       inert={here ? undefined : ''}
       className="absolute inset-0 motion-reduce:!transition-none"
-      style={{
-        transform: here ? 'none' : `translateX(${offset * 100}%)`,
-        visibility: here ? 'visible' : 'hidden',
-        // Leaving: visible until it has left. Arriving: visible at once.
-        transition: `transform ${PAGER_MS}ms ${CURVE}, visibility 0s linear ${here ? 0 : PAGER_MS}ms`,
-      }}
+      style={pageStyle(offset)}
     >
       {children}
     </div>

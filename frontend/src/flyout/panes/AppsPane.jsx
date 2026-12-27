@@ -8,7 +8,7 @@ import { LayoutGrid, List, Search, X } from 'lucide-react';
 import { appId, appName, decayedScore, groupByLetter, rankApps } from '../../taskbar/launcher/launcherModel.js';
 import { useLauncherStore } from '../../taskbar/launcher/launcherStore.js';
 import { useWindowStore } from '../../window/windowStore.js';
-import AppIcon from '../../ui/AppIcon.jsx';
+import AppPlate from '../AppPlate.jsx';
 import { MenuItem, MenuSurface } from '../../ui/Menu.jsx';
 import { useDismiss } from '../../lib/useDismiss.js';
 import { isImeKey } from '../../lib/ime.js';
@@ -18,7 +18,6 @@ import { t } from '../../i18n/index.js';
 import { useFlyoutStore } from '../flyoutStore.js';
 import { openFromPanel } from '../openFromPanel.js';
 import { canLink, createShortcut } from '../../links/appLinks.js';
-import { CARD } from '../parts.jsx';
 import { moveFocus } from '../gridNav.js';
 
 const SUGGESTED = 5;
@@ -91,8 +90,8 @@ function SearchField({ inputRef, results, onOpen }) {
     else if (event.key === 'ArrowDown') { event.preventDefault(); document.querySelector('[data-nav]')?.focus({ preventScroll: true }); }
   };
   return (
-    <div className="shrink-0 px-3 py-2.5">
-      <div className="flex h-9 items-center gap-2 rounded-full border border-border/70 bg-card px-3 shadow-xs focus-within:ring-2 focus-within:ring-ring">
+    <div className="shrink-0 px-3 pb-2 pt-1">
+      <div className="flex h-11 items-center gap-2.5 rounded-[18px] border border-border/70 bg-card px-3.5 shadow-xs focus-within:ring-2 focus-within:ring-ring">
         <Search className="size-4 shrink-0 text-muted-foreground" />
         <input
           ref={inputRef}
@@ -102,7 +101,7 @@ function SearchField({ inputRef, results, onOpen }) {
           onKeyDown={onKeyDown}
           placeholder={t('flyout.uygulama_ara')}
           aria-label={t('flyout.uygulama_ara')}
-          className="h-full min-w-0 flex-1 bg-transparent text-[12.5px] outline-none placeholder:text-muted-foreground"
+          className="h-full min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-muted-foreground"
         />
         {search && (
           <button type="button" aria-label={t('flyout.aramayi_temizle')} onClick={() => { setSearch(''); inputRef.current?.focus(); }} className="-mr-1 grid size-7 shrink-0 cursor-pointer place-items-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
@@ -142,11 +141,11 @@ function Row({ app, actions, query, travels, ...props }) {
       onKeyDown={(e) => appKeys(e, app, actions)}
       onContextMenu={(e) => actions.menu(e, app)}
       // Skipping off-screen rows clips them, so not where they fly out of the row.
-      className={cn('flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2 text-left text-[12px] outline-none hover:bg-accent focus-visible:bg-accent', !travels && '[content-visibility:auto] [contain-intrinsic-size:auto_36px]')}
+      className={cn('flex h-11 w-full cursor-pointer items-center gap-3 rounded-xl px-2 text-left text-[12.5px] font-medium outline-none hover:bg-accent focus-visible:bg-accent', !travels && '[content-visibility:auto] [contain-intrinsic-size:auto_44px]')}
       {...props}
     >
       <motion.span {...travel('app-icon', travels, app)} className="flex shrink-0">
-        <AppIcon pkg={appId(app)} displayName={appName(app)} size={24} />
+        <AppPlate pkg={appId(app)} name={appName(app)} size={34} />
       </motion.span>
       <motion.span {...travel('app-name', travels, app)} layout={travels ? 'position' : false} className="min-w-0 flex-1 truncate">{query ? <Highlighted text={appName(app)} query={query} /> : appName(app)}</motion.span>
     </motion.button>
@@ -166,10 +165,10 @@ function Tile({ app, actions, travels, ...props }) {
       aria-label={appName(app)}
       data-nav=""
       onKeyDown={(e) => appKeys(e, app, actions)}
-      className={cn('flex w-full min-w-0 cursor-pointer flex-col items-center gap-1 rounded-xl py-1.5 outline-none hover:bg-accent focus-visible:bg-accent focus-visible:ring-2 focus-visible:ring-ring', !travels && '[content-visibility:auto] [contain-intrinsic-size:auto_72px]')}
+      className={cn('flex w-full min-w-0 cursor-pointer flex-col items-center group/app gap-1.5 rounded-2xl px-0.5 py-2 outline-none focus-visible:ring-2 focus-visible:ring-ring', !travels && '[content-visibility:auto] [contain-intrinsic-size:auto_98px]')}
     >
       <motion.span {...travel('app-icon', travels, app)} className="flex">
-        <AppIcon pkg={appId(app)} displayName={appName(app)} size={32} />
+        <AppPlate pkg={appId(app)} name={appName(app)} size={48} />
       </motion.span>
       {/* Two lines, so a long name is read instead of cut. */}
       <motion.span {...travel('app-name', travels, app)} layout={travels ? 'position' : false} className="line-clamp-2 w-full break-words px-0.5 text-center text-[11px] leading-[13px]">{appName(app)}</motion.span>
@@ -179,7 +178,7 @@ function Tile({ app, actions, travels, ...props }) {
 
 function Results({ results, query, actions }) {
   return (
-    <div data-nav-root="" className="dex-scroll min-h-0 flex-1 overflow-y-auto px-3 pb-2">
+    <div data-nav-root="" className="dex-scroll min-h-0 flex-1 overflow-y-auto px-3 pb-[76px]">
       <div data-nav-grid="" data-nav-columns="1">
       {results.map((app) => <Row key={appId(app)} data-result app={app} query={query} actions={actions} />)}
       </div>
@@ -190,9 +189,9 @@ function Results({ results, query, actions }) {
 
 function Section({ title, right, shape, children }) {
   return (
-    <motion.section layout="position" layoutDependency={shape} className={cn(CARD, 'mb-2 px-1 pb-1 pt-1')}>
+    <motion.section layout="position" layoutDependency={shape} className="mb-3">
       <div className="flex h-6 items-center justify-between px-1.5">
-        <h2 className="text-[11.5px] font-semibold text-muted-foreground">{title}</h2>
+        <h2 className="text-[12px] font-semibold tracking-[-0.01em]">{title}</h2>
         {right}
       </div>
       {children}
@@ -245,7 +244,7 @@ function Browse({ suggested, pinned, all, view, onView, actions }) {
   };
   return (
     <div className="relative min-h-0 flex-1">
-      <div ref={scroller} data-nav-root="" className="no-scrollbar h-full overflow-y-auto pb-2 pl-3 pr-8">
+      <div ref={scroller} data-nav-root="" className="no-scrollbar h-full overflow-y-auto pb-[76px] pl-3 pr-8">
         {suggested.length > 0 && (
           <Section shape={shape} title={t('flyout.onerilen')}><Grid>{suggested.map((app) => <Tile key={appId(app)} app={app} actions={actions} />)}</Grid></Section>
         )}
@@ -286,7 +285,7 @@ function Browse({ suggested, pinned, all, view, onView, actions }) {
       </div>
       {/* The rail has a column of its own (the list leaves it room on the right) and a soft capsule behind it, so it reads as a control and
           not as letters stuck to the card edges. */}
-      <nav aria-label={t('flyout.harf_rayi')} onKeyDown={railKeys} className="absolute inset-y-1 right-1 flex w-5 flex-col items-center justify-center rounded-full bg-muted/70 py-1">
+      <nav aria-label={t('flyout.harf_rayi')} onKeyDown={railKeys} className="absolute bottom-[80px] right-1.5 top-0 flex w-5 flex-col items-center justify-center rounded-full bg-muted/70 py-1">
         {groups.map((group) => (
           <button
             key={group.key}

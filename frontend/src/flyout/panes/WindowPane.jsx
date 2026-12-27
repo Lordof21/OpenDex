@@ -1,34 +1,37 @@
-// The Window tab, on one screen: which window and where it is, its sound, then the detailed controls its own Hub does not
-// offer as sections that open in turn (flyout/WindowTuning.jsx). Fit, header, keep-on-top, pre-landing and locks are the
-// Hub's. Settings for all windows are a sub-screen (the gear in the panel's header). Actions run in the main window.
+// The Window tab: the window in front, drawn as it is, with the quick choice of how close its content is; where it is, its sound, and what
+// can be done to it. All of its picture settings are one page further, the very page of the taskbar's DeX panel (flyout/WindowSettings).
+// Fit, header, keep-on-top, pre-landing and locks are the window's own Hub's. Actions run in the main window.
 import { useShallow } from 'zustand/react/shallow';
 import React from 'react';
 import { ArrowUpRight, ChevronRight, Monitor, Smartphone, Volume2, VolumeX, X } from 'lucide-react';
 import { useWindowStore } from '../../window/windowStore.js';
-import { selectAppForWindow, useAudioMixerStore } from '../../state/audioMixerStore.js';
+import { effectiveRoute, selectAppForWindow, useAudioMixerStore } from '../../state/audioMixerStore.js';
 import { useSystemStore } from '../../state/systemStore.js';
+import { useLiveSettings } from '../../settings/liveSettings.js';
 import { useLauncherStore } from '../../taskbar/launcher/launcherStore.js';
 import { audioErrorText } from '../../ui/audioRouting.jsx';
 import { RouteDot } from '../../ui/RouteDot.jsx';
-import { effectiveRoute } from '../../state/audioMixerStore.js';
 import { MixerRow } from '../../taskbar/MixerRow.jsx';
 import AppIcon from '../../ui/AppIcon.jsx';
 import Button from '../../ui/Button.jsx';
-import { IconButton } from '../../ui/IconButton.jsx';
+import { PRESS, TILE } from '../../ui/Bento.jsx';
 import { cn } from '../../lib/utils.js';
 import { t } from '../../i18n/index.js';
+import { isMirrorPackage } from '../../window/mirrorPackage.js';
 import { useFlyoutStore } from '../flyoutStore.js';
 import { sendCommand } from '../desktopMirror.js';
 import { continueItems, targetWindow } from '../flyoutModel.js';
 import { useApps } from '../useApps.js';
 import ContinueGrid from '../ContinueGrid.jsx';
-import WindowTuning from '../WindowTuning.jsx';
-import { CARD, Segmented } from '../parts.jsx';
+import { WindowChips, WindowTile } from '../WindowSettings.jsx';
+import { Segmented } from '../parts.jsx';
 
 const MEDIA_STREAM = 3;
+const ACTION = cn(TILE, PRESS, 'flex h-11 min-w-0 items-center justify-center gap-2 px-3 text-[12px] font-semibold hover:bg-accent/50');
 
 export default function WindowPane() {
   const windows = useWindowStore((s) => s.windows);
+  const live = useLiveSettings() || {};
   const target = targetWindow(windows);
   if (!target) return <NoWindow />;
 
@@ -40,71 +43,51 @@ export default function WindowPane() {
   };
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="shrink-0 space-y-2 px-3 pb-2 pt-2">
-        <Switcher windows={windows} target={target} />
-        <Segmented
-          ink
-          label={t('flyout.konum')}
-          value={onPhone ? 'phone' : 'pc'}
-          onChange={place}
-          options={[
-            { value: 'pc', label: t('flyout.bilgisayarda'), icon: Monitor },
-            { value: 'phone', label: t('flyout.telefonda'), icon: Smartphone },
-          ]}
-        />
-      </div>
-      <div className="flex min-h-0 flex-1 flex-col gap-2 px-3 pb-3">
-        <Sound target={target} />
-        {/* The picture's settings are the DeX window's: on the phone there is none to set. Keyed by the window: a slider
-            mid-way never carries over to another one. */}
-        {onPhone ? <OnPhone /> : <WindowTuning key={target.id} win={target} />}
+    <div className="flex h-full flex-col gap-2 px-3 pb-[76px] pt-1">
+      {/* The picture's settings are the DeX window's: on the phone there is none to set. */}
+      {onPhone
+        ? <OnPhone windows={windows} target={target} />
+        : <WindowTile key={target.id} win={target} windows={windows} live={live} onOpen={() => useFlyoutStore.getState().setView('window')} />}
+      {/* The phone's own screen has no other place to be. */}
+      {!isMirrorPackage(target.package) && (
+        <div className={cn(TILE, 'shrink-0 p-1.5')}>
+          <Segmented
+            ink
+            label={t('flyout.konum')}
+            value={onPhone ? 'phone' : 'pc'}
+            onChange={place}
+            options={[
+              { value: 'pc', label: t('flyout.bilgisayarda'), icon: Monitor },
+              { value: 'phone', label: t('flyout.telefonda'), icon: Smartphone },
+            ]}
+          />
+        </div>
+      )}
+      <Sound target={target} />
+      <div className="grid shrink-0 grid-cols-2 gap-2">
+        <button type="button" onClick={() => sendCommand({ type: 'reveal', id: target.id })} className={ACTION}>
+          <ArrowUpRight className="size-4 shrink-0" strokeWidth={1.9} /><span className="truncate">{t('flyout.one_getir')}</span>
+        </button>
+        <button type="button" onClick={() => useWindowStore.getState().closeWindow(target.id)} className={cn(ACTION, 'hover:text-destructive')}>
+          <X className="size-4 shrink-0" strokeWidth={1.9} /><span className="truncate">{t('flyout.pencereyi_kapat')}</span>
+        </button>
       </div>
     </div>
   );
 }
 
-function OnPhone() {
+function OnPhone({ windows, target }) {
   return (
-    <div className={cn(CARD, 'flex min-h-0 flex-1 flex-col items-center justify-center gap-2 px-8 text-center')}>
-      <Smartphone className="size-7 text-muted-foreground" strokeWidth={1.5} />
-      <p className="text-[11.5px] leading-4 text-muted-foreground">{t('flyout.telefonda_ayar_yok')}</p>
-    </div>
-  );
-}
-
-/** The open windows as chips (the chosen one carries its name), and what can be done to the chosen one. */
-function Switcher({ windows, target }) {
-  return (
-    <div className="flex shrink-0 items-center gap-1">
-      <div role="group" aria-label={t('flyout.pencere_sec')} className="no-scrollbar flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
-        {windows.map((win) => {
-          const chosen = win.id === target.id;
-          return (
-            <button
-              key={win.id}
-              type="button"
-              aria-pressed={chosen}
-              aria-label={win.title}
-              title={win.title}
-              onClick={() => useWindowStore.getState().focusWindow(win.id)}
-              className={cn(
-                'flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
-                chosen ? 'bg-muted pl-1.5 pr-3' : 'w-9 justify-center opacity-70 hover:bg-muted hover:opacity-100',
-              )}
-            >
-              <AppIcon pkg={win.package} displayName={win.title} size={24} />
-              {chosen && <span className="max-w-[128px] truncate text-[12.5px] font-semibold">{win.title}</span>}
-            </button>
-          );
-        })}
+    <div className={cn(TILE, 'flex min-h-0 flex-1 flex-col gap-2 p-2.5')}>
+      {windows.length > 1 && <WindowChips windows={windows} target={target} />}
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2.5 px-6 text-center">
+        <span className="relative">
+          <AppIcon pkg={target.package} displayName={target.title} size={52} />
+          <span aria-hidden="true" className="absolute -bottom-1.5 -right-1.5 grid size-6 place-items-center rounded-full bg-primary text-primary-foreground"><Smartphone className="size-3.5" /></span>
+        </span>
+        <p className="text-[15px] font-semibold tracking-[-0.01em]">{target.title}</p>
+        <p className="text-[12px] leading-[17px] text-muted-foreground">{t('flyout.telefonda_ayar_yok')}</p>
       </div>
-      <IconButton label={t('flyout.one_getir')} tooltipPosition="bottom" onClick={() => sendCommand({ type: 'reveal', id: target.id })}>
-        <ArrowUpRight />
-      </IconButton>
-      <IconButton label={t('flyout.pencereyi_kapat')} tooltipPosition="bottom" tooltipAlign="end" danger="close" onClick={() => useWindowStore.getState().closeWindow(target.id)}>
-        <X />
-      </IconButton>
     </div>
   );
 }
@@ -121,7 +104,7 @@ function Sound({ target }) {
   return (
     <div className="shrink-0">
       <div className="flex items-center gap-2">
-        <div className={cn(CARD, 'min-w-0 flex-1 rounded-full pl-1 pr-1.5')}>
+        <div className={cn(TILE, 'min-w-0 flex-1 p-[3px] pr-1.5')}>
           {onPhone ? (
             <MixerRow
               icon={Volume2}
@@ -129,7 +112,8 @@ function Sound({ target }) {
               value={phone.current}
               max={phone.max}
               onChange={(value) => useSystemStore.getState().setStreamVolumeLevel(MEDIA_STREAM, value)}
-              className="gap-2 border-b-0 py-1"
+              pill
+              className="gap-1.5 border-b-0 py-0"
             />
           ) : (
             <MixerRow
@@ -140,7 +124,8 @@ function Sound({ target }) {
               onChange={(value) => setVolume(app.package, value / 100)}
               muted={app.muted}
               onToggleMute={() => toggleMuted(app.package)}
-              className="gap-2 border-b-0 py-1"
+              pill
+              className="gap-1.5 border-b-0 py-0"
             />
           )}
         </div>
@@ -164,8 +149,8 @@ function NoWindow() {
   const { usage, favorites, hidden } = useLauncherStore(useShallow((s) => ({ usage: s.usage, favorites: s.favorites, hidden: s.hidden })));
   const items = continueItems({ windows: [], apps, usage, favorites, hidden, limit: 15 });
   return (
-    <div className="flex h-full flex-col gap-3 p-3">
-      <div className="pt-3 text-center">
+    <div className="flex h-full flex-col justify-center gap-4 px-3 pb-[76px]">
+      <div className="text-center">
         <p className="text-[13px] font-semibold">{t('flyout.acik_pencere_yok')}</p>
         <p className="mt-0.5 text-[11.5px] text-muted-foreground">{t('flyout.acik_pencere_yok_ipucu')}</p>
       </div>

@@ -1,8 +1,8 @@
 // The tray quick panel's page (`/?flyout=1`). A tab screen has the phone header and three tabs; a sub-screen replaces both
 // with its own back bar, so there are never more than two rows of chrome. Phone data comes straight from the backend;
 // windows are mirrored from the main window (desktopMirror.js).
-import React, { useEffect, useRef, useState } from 'react';
-import { AnimatePresence, LayoutGroup, motion, MotionConfig } from 'framer-motion';
+import React, { useEffect, useState } from 'react';
+import { AnimatePresence, motion, MotionConfig } from 'framer-motion';
 import { AppWindow, LayoutGrid, Smartphone } from 'lucide-react';
 import { ensureApiToken } from '../lib/apiToken.js';
 import { connectEventStream } from '../events/eventStream.js';
@@ -13,24 +13,24 @@ import { useUpdatesStore } from '../updates/updatesStore.js';
 import { useLiveSettings } from '../settings/liveSettings.js';
 import { EmbeddedPanel } from '../taskbar/PanelShell.jsx';
 import { DeviceCenter } from '../taskbar/DeviceCenter.jsx';
-import { QuickSettings } from '../taskbar/QuickSettings.jsx';
+import { QuickPage } from '../taskbar/QuickSettings.jsx';
 import WifiSafetyDialog from '../devices/wifiSafety/WifiSafetyDialog.jsx';
 import PortExitDialog from '../devices/wifiSafety/PortExitDialog.jsx';
+import RadioGuardDialog from '../devices/RadioGuardDialog.jsx';
 import LaunchBanner from './LaunchBanner.jsx';
 import Toasts from '../ui/Toasts.jsx';
-import FlyoutTooltips from '../ui/FlyoutTooltips.jsx';
+import Tooltips from '../ui/Tooltips.jsx';
 import AppIcon from '../ui/AppIcon.jsx';
-import { PillTabs } from '../ui/PillTabs.jsx';
-import { PANE_SHIFT_PX, paneTransition } from '../ui/motion.js';
 import { PAGER_EASE, PAGER_MS, Page } from './Pager.jsx';
-import { Travels } from '../ui/travel.jsx';
-import { SPRING } from './Expandable.jsx';
+import { MorphStage } from '../ui/Morph.jsx';
+import Dock from './Dock.jsx';
+import SubBar from './SubBar.jsx';
+import { WindowSettings } from './WindowSettings.jsx';
 import { PhoneFootprintView } from '../taskbar/PhoneFootprint.jsx';
 import { emitToShell, invokeShell, listenShell } from '../lib/tauriShell.js';
 import { createHiddenWebviewTrim } from '../lib/webviewMemory.js';
 import { t } from '../i18n/index.js';
 import { TABS, useFlyoutStore } from './flyoutStore.js';
-import { useLauncherStore } from '../taskbar/launcher/launcherStore.js';
 import { askForState, connectDesktopMirror, sendCommand } from './desktopMirror.js';
 import { DESKTOP_VISIBLE_EVENT, PANEL_HIDDEN_EVENT, PANEL_VISIBILITY_EVENT } from './protocol.js';
 import { needsAttention, targetWindow } from './flyoutModel.js';
@@ -45,9 +45,10 @@ import SettingsView from './panes/SettingsView.jsx';
 const WITHOUT_PHONE = ['devices', 'settings'];
 
 const hide = () => invokeShell('flyout_hide');
+const LAYOUT_SPRING = { type: 'spring', stiffness: 420, damping: 40, mass: 0.8 };
 /** The tab pill moves in step with the pages under it: one gesture, not two. */
 const PILL_WITH_PAGE = { duration: PAGER_MS / 1000, ease: PAGER_EASE };
-/** Longer than the media cover's flight back into the Phone tab: the other tabs are built only after it has landed. */
+/** Longer than a screen takes to fold back into the Phone tab: the other tabs are built only after it has landed. */
 const OTHER_TABS_AFTER_MS = 650;
 const isTextField = (el) => el?.tagName === 'INPUT' || el?.tagName === 'TEXTAREA' || el?.isContentEditable;
 
@@ -146,21 +147,10 @@ export default function FlyoutApp() {
   const phone = connected || reconnecting;
   const stranded = Boolean(view) && !phone && !WITHOUT_PHONE.includes(view);
   const shownView = stranded ? null : view;
-  const appsView = useLauncherStore((s) => s.view);
   // The phone went away under one of its screens: forget it, or Escape would first close something invisible.
   useEffect(() => {
     if (stranded) useFlyoutStore.getState().setView(null);
   }, [stranded]);
-  // The media screen is entered and left by its cover flying between the two places: a screen sliding and fading under it
-  // would take the cover with it.
-  const previous = useRef(shownView);
-  const overCover = shownView === 'media' || previous.current === 'media';
-  useEffect(() => { previous.current = shownView; }, [shownView]);
-  // Into a sub-screen from the right, back to the tabs from the left; no movement on the first paint.
-  const visited = useRef(false);
-  if (shownView) visited.current = true;
-  const from = shownView ? 1 : visited.current ? -1 : 0;
-
   // The panel's own shapes (rounder cards, its own tooltips: index.css); its colours follow the chosen kit like every window's.
   // The class sits on <html> so menus portalled to <body> get them too.
   useEffect(() => {
@@ -175,42 +165,39 @@ export default function FlyoutApp() {
 
   return (
     <EmbeddedPanel.Provider value>
-      <Travels.Provider value={shownView ?? 'tabs'}>
-      <MotionConfig reducedMotion="user" transition={SPRING}>
+      <MotionConfig reducedMotion="user" transition={LAYOUT_SPRING}>
       <div
         role="dialog"
         aria-label={t('flyout.panel_adi')}
         onContextMenu={(e) => { if (!isTextField(e.target)) e.preventDefault(); }}
         className="relative flex h-screen w-screen select-none flex-col overflow-hidden bg-background text-foreground"
       >
-        <div className="flex min-h-0 flex-1 flex-col">
-          {/* One group: what carries a name from one screen to the next is matched across them. */}
-          <LayoutGroup id="fly">
-          {/* First in the group: just before a screen (or the app list's shape) changes, everyone's place is noted. Without
-              it the first element to leave has no "from" and does not travel (the cover, going back). */}
-          <motion.span layout layoutDependency={`${shownView}|${appsView}`} aria-hidden="true" className="pointer-events-none absolute size-0" />
-          {!shownView && <FlyoutHeader />}
-          {!shownView && <LaunchBanner />}
-          <motion.div
-            key={shownView ?? 'tabs'}
-            // Not from zero: what travels into this screen must be seen on its way.
-            initial={from && !overCover ? { opacity: 0.35, x: PANE_SHIFT_PX * from } : false}
-            animate={{ opacity: 1, x: 0 }}
-            transition={paneTransition}
-            className="flex min-h-0 flex-1 flex-col"
-          >
-            {shownView ? (visible ? <Detail view={shownView} /> : null) : phone ? <Tabbed tab={tab} stale={reconnecting} visible={visible} /> : <Disconnected />}
-          </motion.div>
-          </LayoutGroup>
-        </div>
+        {/* A screen grows out of what was pressed, over the tabs (or over the screen it was opened from), and folds back into it. */}
+        <MorphStage
+          className="min-h-0 flex-1"
+          radius={0}
+          surface="bg-background"
+          view={shownView}
+          base={(
+            <div className="flex h-full flex-col">
+              <FlyoutHeader />
+              <LaunchBanner />
+              <div className="relative flex min-h-0 flex-1 flex-col">
+                {phone ? <Tabbed tab={tab} stale={reconnecting} visible={visible} /> : <Disconnected />}
+              </div>
+            </div>
+          )}
+        >
+          {(name) => (visible ? <div className="flex h-full flex-col"><Detail view={name} /></div> : null)}
+        </MorphStage>
         {/* The header says the link state; islands rise from the bottom, never over it. */}
         <Toasts connection={false} place="bottom" />
-        <FlyoutTooltips />
+        <Tooltips />
         <WifiSafetyDialog />
         <PortExitDialog />
+        <RadioGuardDialog />
       </div>
       </MotionConfig>
-      </Travels.Provider>
     </EmbeddedPanel.Provider>
   );
 }
@@ -245,23 +232,14 @@ function Tabbed({ tab, stale, visible }) {
     { id: 'phone', label: t('flyout.telefon'), icon: Smartphone, badge: attention },
     { id: 'apps', label: t('flyout.uygulamalar'), icon: LayoutGrid },
     // The third tab shows which app it would manage.
-    { id: 'window', label: t('flyout.pencere'), icon: target ? <AppIcon pkg={target.package} displayName={target.title} size={14} /> : AppWindow },
+    { id: 'window', label: t('flyout.pencere'), icon: target ? <AppIcon pkg={target.package} displayName={target.title} size={20} /> : AppWindow },
   ];
   const panes = { phone: PhonePane, apps: AppsPane, window: WindowPane };
 
   return (
     <>
-      <PillTabs
-        tabs={tabs}
-        active={tab}
-        onChange={useFlyoutStore.getState().setTab}
-        idPrefix="fly"
-        label={t('flyout.panel_adi')}
-        className="mx-3"
-        transition={PILL_WITH_PAGE}
-      />
       {/* React 18 knows no `inert` prop: the attribute is written as a string. */}
-      {/* Clipped sideways only (the pages slide): the media cover flies back in from above this box. */}
+      {/* Clipped sideways only: the pages slide. */}
       <div className={`relative min-h-0 flex-1 [overflow-x:clip] ${stale ? 'opacity-50' : ''}`} inert={stale ? '' : undefined}>
         {TABS.filter((id) => id === tab || opened.has(id)).map((id) => {
           const Body = panes[id];
@@ -272,14 +250,16 @@ function Tabbed({ tab, stale, visible }) {
           );
         })}
       </div>
+      <Dock tabs={tabs} tab={tab} transition={PILL_WITH_PAGE} onGrab={() => setOpened((now) => (now.size === TABS.length ? now : new Set(TABS)))} />
     </>
   );
 }
 
-/** Wi-Fi, Bluetooth, battery and the mixer are the control centre's own pages (with their own back bar); the rest have theirs. */
+/** The window's picture is the DeX panel's own page. Wi-Fi, Bluetooth, battery and the mixer are the control centre's own pages (with their own back bar); the rest have theirs. */
 function Detail({ view }) {
   const { setView, back } = useFlyoutStore.getState();
   const home = () => setView(null);
+  if (view === 'window') return <WindowView onBack={home} />;
   if (view === 'media') return <MediaView onBack={home} />;
   if (view === 'settings') return <SettingsView onBack={home} />;
   if (view === 'footprint') {
@@ -297,9 +277,25 @@ function Detail({ view }) {
     );
   }
   return (
-    <div className="min-h-0 flex-1 px-2 pb-1">
-      <QuickSettings view={view} onView={(next) => (next === 'main' ? home() : setView(next))} />
+    <div className="min-h-0 flex-1 px-3 pb-3">
+      <QuickPage view={view} onBack={home} phoneSounds />
     </div>
+  );
+}
+
+function WindowView({ onBack }) {
+  const windows = useWindowStore((s) => s.windows);
+  const live = useLiveSettings() || {};
+  const target = targetWindow(windows);
+  // The window has gone, or went over to the phone: there is nothing to tune.
+  const gone = !target || Boolean(target.handoffToPhone);
+  useEffect(() => { if (gone) onBack(); }, [gone]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (gone) return null;
+  return (
+    <>
+      <SubBar title={target.title} onBack={onBack} />
+      <div data-morph-fade className="min-h-0 flex-1 px-3 pb-3"><WindowSettings key={target.id} win={target} windows={windows} live={live} /></div>
+    </>
   );
 }
 

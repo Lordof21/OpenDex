@@ -21,8 +21,9 @@ export function Card({ title, aside, className, children }) {
   );
 }
 
-/** Equal columns: the pill only ever moves on x. `ink`: the main choice of a screen. */
-export function Segmented({ options, value, onChange, label, ink = false, disabled = false }) {
+/** Equal columns: the pill only ever moves on x. `ink`: the main choice of a screen. An option's `name` is its full name (its
+ *  label may be a short one); an `unavailable` one can be pointed at, not chosen. `onHover(value | null)`. */
+export function Segmented({ options, value, onChange, onHover, label, ink = false, disabled = false }) {
   const index = options.findIndex((option) => option.value === value);
   return (
     <div role="radiogroup" aria-label={label} className="relative grid auto-cols-fr grid-flow-col rounded-full bg-muted p-[3px]">
@@ -34,7 +35,7 @@ export function Segmented({ options, value, onChange, label, ink = false, disabl
           transition={{ duration: 0.42, ease: EASE.enter }}
         />
       </span>
-      {options.map(({ value: option, label: text, icon: Icon }) => {
+      {options.map(({ value: option, label: text, name, unavailable = false, icon: Icon }) => {
         const chosen = option === value;
         return (
           <button
@@ -42,10 +43,14 @@ export function Segmented({ options, value, onChange, label, ink = false, disabl
             type="button"
             role="radio"
             aria-checked={chosen}
+            aria-label={name}
+            aria-disabled={unavailable || undefined}
             disabled={disabled}
-            onClick={() => { if (!chosen) onChange(option); }}
+            onClick={() => { if (!chosen && !unavailable) onChange(option); }}
+            {...(onHover ? { onPointerEnter: () => onHover(option), onPointerLeave: () => onHover(null), onFocus: () => onHover(option), onBlur: () => onHover(null) } : {})}
             className={cn(
               'relative flex h-7 min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-full px-2 text-[11.5px] font-semibold outline-none transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:opacity-50',
+              unavailable && !chosen && 'cursor-not-allowed opacity-45',
               chosen ? (ink ? 'text-primary-foreground' : 'text-foreground') : 'text-muted-foreground hover:text-foreground',
             )}
           >
