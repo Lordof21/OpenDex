@@ -298,6 +298,7 @@
   "gesture.window_vertical4": "Bas : devient une petite fenêtre. Haut : revient, puis s’agrandit",
   "live.enlarge": "Agrandir",
   "live.whole": "Afficher toute l’image",
+  "live.controls": "Show the buttons",
   "gesture.glass": "Gardez un doigt posé, écartez-en deux autres",
   "gesture.glass_does": "Agrandit l’écran sur ce téléphone, jusqu’à quatre fois. Glissez les deux pour vous déplacer",
   "gesture.unknown": "Pas encore essayé",

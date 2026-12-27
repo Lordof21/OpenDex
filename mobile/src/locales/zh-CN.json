@@ -298,6 +298,7 @@
   "gesture.window_vertical4": "向下：变成小窗口。向上：恢复，然后变大",
   "live.enlarge": "放大",
   "live.whole": "显示完整画面",
+  "live.controls": "Show the buttons",
   "gesture.glass": "一根手指按住，另外两根张开",
   "gesture.glass_does": "在这部手机上将屏幕放大，最多四倍。两指一起滑动可查看各处",
   "gesture.unknown": "还没试过",

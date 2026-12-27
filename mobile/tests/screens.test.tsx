@@ -1034,6 +1034,38 @@ test('the picture is enlarged on the phone with a button, and a touch on its siz
   expect(screen.queryByText('×2.4')).toBeNull();
 });
 
+test('the buttons over a live picture go to the edge, and come back when they are called', async () => {
+  const wait = (ms: number) => act(() => jest.advanceTimersByTime(ms));
+  await showWindows([WHOLE, NOTES]);
+  await openNotes(7);
+  await fireEvent(screen.getByTestId('live'), 'firstFrame', { nativeEvent: null });
+  expect(screen.queryByRole('button', { name: 'Düğmeleri göster' })).toBeNull();
+  await press('Klavye');                                              // what is open stays
+  await wait(20_000);
+  expect(screen.queryByRole('button', { name: 'Düğmeleri göster' })).toBeNull();
+});
+
+test('the finger in the picture sends the buttons away at once, and the size is read only for a moment', async () => {
+  const wait = (ms: number) => act(() => jest.advanceTimersByTime(ms));
+  const gesture = (name: string) => fireEvent(screen.getByTestId('live'), 'padGesture', { nativeEvent: { name } });
+  await showWindows([WHOLE, NOTES]);
+  await openNotes(7);
+  await fireEvent(screen.getByTestId('live'), 'firstFrame', { nativeEvent: null });
+  await gesture('tap');
+  await gesture('glass_15');
+  await wait(400);
+  expect(screen.getByText('×1.5')).toBeTruthy();
+  await wait(2_000);
+  expect(screen.queryByText('×1.5')).toBeNull();
+  await press('Düğmeleri göster');
+  expect(screen.getByText('×1.5')).toBeTruthy();                      // with the buttons
+  await wait(400);
+  expect(screen.queryByRole('button', { name: 'Düğmeleri göster' })).toBeNull();
+  await wait(4_000);
+  expect(screen.getByRole('button', { name: 'Düğmeleri göster' })).toBeTruthy();
+  expect(screen.queryByText('×1.5')).toBeNull();
+});
+
 test('on a phone that lies nothing of the picture is under the buttons', () => {
   const lying = { width: 889, height: 400 };
   expect(onGlass(16 / 9, { x: 42, y: 0, width: lying.width - 42 - GUTTER, height: 400 }).height).toBe(400);   // and it is as large as before

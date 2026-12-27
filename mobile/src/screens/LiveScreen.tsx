@@ -3,14 +3,15 @@ import { useEffect, useState, type ComponentProps } from 'react';
 import {
   ActivityIndicator, AppState, BackHandler, PixelRatio, Pressable, StyleSheet, View, type LayoutChangeEvent,
 } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeOut, useAnimatedStyle } from 'react-native-reanimated';
 import { setMode } from '../bridge';
 import { Tools, useTools } from '../components/ContextStrip';
-import { Dock, useDock } from '../components/Dock';
+import { Dock, useDock, WIDE, type DockPlace } from '../components/Dock';
 import { KeyboardPanel, useFloatingRow, useKeyboard } from '../components/KeyboardPanel';
 import { MirrorNote, useMirrorNote } from '../components/MirrorNote';
 import { AdjustPanel, QuickAdjust, useQuickAdjust } from '../components/QuickAdjust';
 import type { Place } from '../lib/fit';
+import { rested, useRest } from '../lib/rest';
 import { useWindowSize } from '../lib/window';
 import ScreenView from '../native/ScreenViewNativeComponent';
 import { reasonOf } from '../protocol';
@@ -32,6 +33,8 @@ const TURN_MS = 150;
 const AGAIN_MS = 1_000;
 /** Most pictures are there before anybody asks what is taking so long. */
 const SLOW_MS = 700;
+/** How long the size is to be read after it has changed. */
+const READ_MS = 1_600;
 
 const AnimatedScreen = Animated.createAnimatedComponent(ScreenView);
 
@@ -69,6 +72,12 @@ export function LiveScreen({ isLive, isActive, reserved, area: { x: left, y: top
   const quick = useQuickAdjust({
     isUsable: isUsable && isActive && !keyboard.panel.open, isSpoken: false, corner: dock.corner, origin: { x: left, y: top },
   });
+  const isToolsOpen = hasButtons && !keyboard.panel.open && !isBarOpen && quick.kind === null && tools.isOpen;
+  const buttons = useRest(
+    isUsable && isActive && hasFrame && !isToolsOpen && !isBarOpen && !keyboard.panel.open && quick.kind === null, opened?.view ?? 0);
+  // Out over the edge, past which nothing can be touched either.
+  const away = (mirrored ? -1 : 1) * (dock.side + WIDE);
+  const aside = useAnimatedStyle(() => ({ transform: [{ translateX: away * rested.value }] }));
   const { begin } = tools;
   useEffect(() => {
     if (isLive) begin();
@@ -79,6 +88,7 @@ export function LiveScreen({ isLive, isActive, reserved, area: { x: left, y: top
     else closeView(reasonOf({ code }));
   };
   const onGesture = (name: string) => {
+    buttons.rest();
     if (noteGlass(name)) return;
     tools.hide();                    // the finger is in the picture now
     if (name === 'glass') noteGesture('glass');
@@ -119,6 +129,7 @@ export function LiveScreen({ isLive, isActive, reserved, area: { x: left, y: top
           <ActivityIndicator color={colors.pad.text} style={styles.whole} />
         </Animated.View>
       )}
+      <Animated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, aside]}>
       <Dock dock={dock} isFolded={!hasButtons || keyboard.panel.open} isAway={quick.isAway}
         cells={[
           { id: 'keyboard', name: 'pad.keyboard', icon: Keyboard, count: pressed.keyboard, onPress: () => {
@@ -132,7 +143,7 @@ export function LiveScreen({ isLive, isActive, reserved, area: { x: left, y: top
         ]}
         panels={[
           {
-            key: 'tools', isOpen: hasButtons && !keyboard.panel.open && !isBarOpen && quick.kind === null && tools.isOpen,
+            key: 'tools', isOpen: isToolsOpen,
             node: <View {...tools.touches}><Tools area={{ x: left, y: top, width, height }} bottom={dock.corner.bottom} onAdjust={() => {
               tools.hide();
               quick.open();
@@ -140,7 +151,9 @@ export function LiveScreen({ isLive, isActive, reserved, area: { x: left, y: top
           },
           { key: 'adjust', isOpen: quick.kind !== null, node: <AdjustPanel quick={quick} /> },
         ]} />
-      {hasFrame && <GlassNote place={{ top: top + size.space[2], [mirrored ? 'right' : 'left']: size.space[2] + (mirrored ? whole.width - left - width : left) }} />}
+      </Animated.View>
+      {buttons.isResting && <Handle dock={dock} onPress={buttons.wake} />}
+      {hasFrame && <GlassNote isCalled={!buttons.isResting} place={{ top: top + size.space[2], [mirrored ? 'right' : 'left']: size.space[2] + (mirrored ? whole.width - left - width : left) }} />}
       <QuickAdjust quick={quick} />
       {mirror.isShown && <MirrorNote />}
       {isLive && <KeyboardPanel {...keyboard.panel} isPicture />}
@@ -155,12 +168,33 @@ function Picture({ isActive, ...rest }: ComponentProps<typeof AnimatedScreen> & 
   return <AnimatedScreen {...rest} onLayout={onLayout} />;
 }
 
-/** How large the picture is on this phone, while that is not its own size. A touch shows all of it again. */
-function GlassNote({ place }: { place: object }) {
-  const tenths = useGlass((now) => now.tenths);
-  if (tenths <= 10) return null;
+/** What is left of the buttons while they rest: a line at the edge where they went. A touch brings them back. */
+function Handle({ dock: { mirrored, low, base }, onPress }: { dock: DockPlace; onPress: () => void }) {
   return (
-    <Animated.View entering={FadeIn.duration(120)} style={[styles.note, place]}>
+    <Animated.View entering={FadeIn.delay(160).duration(160)} exiting={FadeOut.duration(80)}
+      style={[styles.handle, { bottom: low + base, [mirrored ? 'left' : 'right']: 0 }]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={t('live.controls')} onPress={onPress}
+        style={[styles.reach, { alignItems: mirrored ? 'flex-start' : 'flex-end' }]}>
+        <View style={styles.line} />
+      </Pressable>
+    </Animated.View>
+  );
+}
+
+/**
+ * How large the picture is on this phone, while that is not its own size: when it changes, and as long as the buttons are there. A
+ * touch shows all of it again.
+ */
+function GlassNote({ isCalled, place }: { isCalled: boolean; place: object }) {
+  const tenths = useGlass((now) => now.tenths);
+  const [read, setRead] = useState(10);
+  useEffect(() => {
+    const timer = setTimeout(() => setRead(tenths), READ_MS);
+    return () => clearTimeout(timer);
+  }, [tenths]);
+  if (tenths <= 10 || !isCalled && read === tenths) return null;
+  return (
+    <Animated.View entering={FadeIn.duration(120)} exiting={FadeOut.duration(200)} style={[styles.note, place]}>
       <Pressable accessibilityRole="button" accessibilityLabel={t('live.whole')} onPress={pressGlass} style={styles.glass}>
         <Whole size={18} color={colors.pad.muted} />
         <Txt onPad role="second">{`×${(tenths / 10).toFixed(1)}`}</Txt>
@@ -224,6 +258,10 @@ const styles = StyleSheet.create({
   old: { backgroundColor: colors.pad.background, opacity: 0.6 },
   whole: { flex: 1 },
   note: { position: 'absolute' },
+  handle: { position: 'absolute' },
+  reach: { width: 32, height: size.row + size.space[4], justifyContent: 'center', paddingHorizontal: size.space[0] },
+  // Light with a dark rim: it is seen on a white page and on a black one.
+  line: { width: 5, height: size.row, borderRadius: 3, backgroundColor: '#ffffff99', borderWidth: 1, borderColor: '#00000066' },
   glass: {
     minHeight: size.row, flexDirection: 'row', alignItems: 'center', gap: size.space[1], paddingHorizontal: size.space[2],
     borderRadius: size.row / 2, backgroundColor: colors.pad.card,

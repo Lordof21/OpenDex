@@ -298,6 +298,7 @@
   "gesture.window_vertical4": "Down: becomes a small window. Up: comes back, then grows",
   "live.enlarge": "Enlarge",
   "live.whole": "Show the whole picture",
+  "live.controls": "Show the buttons",
   "gesture.glass": "Rest one finger, spread two others",
   "gesture.glass_does": "Enlarges the screen on this phone, up to four times. Slide both to look around",
   "gesture.unknown": "Not tried yet",

@@ -9,6 +9,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { haptic } from '../bridge';
 import { t, type Key } from '../i18n';
 import { useDrift } from '../lib/drift';
+import { rested } from '../lib/rest';
 import { bar as unfolded, covered, darkness, page, useShaded, wordsDarkness } from '../lib/shade';
 import { useLowerRoom, useWindowSize } from '../lib/window';
 import { useTab } from '../state/tab';
@@ -292,7 +293,8 @@ export function TabBar<T extends string>({
   // Folded it stands in the corner, open in the middle, and no screen has to move it. Its colours come from the slide itself.
   const place = useAnimatedStyle(() => {
     const folded = 1 - unfolded.value;
-    return { transform: [{ translateX: middle + (corner - middle) * folded }, { translateY: drift.y * folded }] };
+    const aside = (mirrored ? -1 : 1) * (margin + HEIGHT) * rested.value;     // with the dock, whose lowest part it is
+    return { transform: [{ translateX: middle + (corner - middle + aside) * folded }, { translateY: drift.y * folded }] };
   });
   const card = useShaded('backgroundColor', 'card', true);
   const mark = useShaded('backgroundColor', 'text', true);

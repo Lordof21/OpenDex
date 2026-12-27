@@ -50,6 +50,7 @@ Geliştirirken buraya satır ekle; çeviri turundan sonra sil. (`npm run i18n:to
 
 | Anahtar(lar) | Nerede (dosya / ekran) | Not |
 |---|---|---|
+| `live.controls` | telefon uygulaması (`mobile/src/locales`), PC görüntüsünün kenarındaki çizgi, yalnız ekran okuyucu | 27 Aralık 2026; 18 dilde İngilizce duruyor |
 
 ## Metni değişenler (çeviri eskidi, otomatik bulunamaz)
 

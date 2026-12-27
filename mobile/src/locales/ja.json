@@ -298,6 +298,7 @@
   "gesture.window_vertical4": "下: 小さなウィンドウになります。上: 元に戻り、次に大きくなります",
   "live.enlarge": "拡大",
   "live.whole": "画像全体を表示",
+  "live.controls": "Show the buttons",
   "gesture.glass": "1本の指を置いたまま、別の2本を広げる",
   "gesture.glass_does": "このスマートフォンの画面を最大4倍に拡大します。2本を滑らせると見る場所が動きます",
   "gesture.unknown": "まだ試していません",
