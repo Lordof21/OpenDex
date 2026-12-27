@@ -228,7 +228,7 @@ def test_a_program_that_cannot_load_ffmpeg_is_not_packed(tmp_path, monkeypatch):
     monkeypatch.setattr(build_remote.subprocess, "run", run)
     with pytest.raises(build_remote.BuildError, match="--chain"):
         build_remote.check(tmp_path / build_remote.PROGRAM)
-    assert asked == ["--version", "--chain"]
+    assert asked == ["--version", "--parts", "--chain"]
 
 
 # --- the two installers ---
