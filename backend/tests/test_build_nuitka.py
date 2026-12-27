@@ -85,6 +85,7 @@ def test_package_sidecar_copies_to_the_triple_suffixed_path_tauri_expects(tmp_pa
 
     dest_dir = tmp_path / "sidecar-binaries"
     monkeypatch.setattr(bn, "SIDECAR_BINARIES_DIR", dest_dir)
+    monkeypatch.setattr(bn, "EXE", ".exe")
     monkeypatch.setattr(bn, "host_triple", lambda: "x86_64-pc-windows-msvc")
 
     dest = bn.package_sidecar(src)

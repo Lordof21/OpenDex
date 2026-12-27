@@ -1,7 +1,9 @@
 """scripts/publish_download.py: download/ gets THIS build's installer and portable zip, never an older file."""
 import importlib.util
 import pathlib
+import sys
 import time
+import types
 import zipfile
 
 import pytest
@@ -34,6 +36,7 @@ def pub(tmp_path, monkeypatch):
     (legal / "LICENSE").write_text("gpl", encoding="utf-8")
     (legal / "THIRD_PARTY_NOTICES.md").write_text("notices", encoding="utf-8")
     (legal / "LICENSES" / "Apache-2.0.txt").write_text("apache", encoding="utf-8")
+    monkeypatch.setattr(module, "sys", types.SimpleNamespace(**{**vars(sys), "platform": "win32"}))   # Windows' package, wherever this runs
     monkeypatch.setattr(module, "ROOT_DIR", legal)
     monkeypatch.setattr(module, "TAURI_DIR", tauri)
     monkeypatch.setattr(module, "RELEASE_DIR", release)

@@ -81,18 +81,19 @@ class Texts:
 
     def __init__(self, path: Path = TEXTS_FILE) -> None:
         self._path = path
-        self._written = 0
+        self._written = (0, 0)
         self._said: dict[str, Any] = {}
 
     def __getitem__(self, key: str) -> str:
         try:
-            written = self._path.stat().st_mtime_ns
+            about = self._path.stat()
+            written = about.st_mtime_ns, about.st_size     # two files of one moment have the same time
             if written != self._written:
                 self._written = written
                 said = json.loads(self._path.read_text("utf-8"))
                 self._said = said if isinstance(said, dict) else {}
         except (OSError, ValueError):          # OpenDeX has never run, or is writing just now
-            self._said, self._written = {}, 0
+            self._said, self._written = {}, (0, 0)
         return str(self._said.get(key) or ENGLISH[key])
 
 

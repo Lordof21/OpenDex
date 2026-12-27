@@ -264,7 +264,7 @@ async def test_never_asked_is_unknown(tmp_path):
 
 
 async def test_installed_size_follows_the_install_kind(tmp_path):
-    svc = make_service(tmp_path, answer([release("0.9.4")]), current="0.9.3", install=detect(packaged=True, executable=r"D:\Tools\OpenDeX\opendex-backend.exe", program_files=[r"C:\Program Files"]))
+    svc = make_service(tmp_path, answer([release("0.9.4")]), current="0.9.3", install=detect(packaged=True, executable=r"D:\Tools\OpenDeX\opendex-backend.exe", program_files=[r"C:\Program Files"], platform="win32"))
     snap = await svc.check(manual=True)
     assert snap["install"]["kind"] == "portable" and snap["latest"]["size"] == 47_000_000
 
