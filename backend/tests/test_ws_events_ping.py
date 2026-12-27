@@ -33,3 +33,26 @@ def test_a_ping_without_id_still_gets_a_pong():
         ws.send_json({"type": "ping"})
         reply = ws.receive_json()
     assert reply["type"] == "pong" and reply["id"] is None
+
+
+def test_a_broken_message_does_not_cost_the_connection():
+    with _client().websocket_connect("/ws/events") as ws:
+        ws.send_text("{not json")
+        ws.send_text("[1, 2]")
+        ws.send_json({"type": "ping", "id": 7})
+        assert ws.receive_json()["id"] == 7
+
+
+def test_the_page_hears_whether_the_phone_took_a_switch(monkeypatch):
+    """The quick way said nothing: the switch on the page stayed where it was not."""
+    from unittest.mock import AsyncMock
+
+    from app.device import quick_controls
+
+    app = create_app()
+    app.state.ctx.serial = "SER"
+    monkeypatch.setattr(quick_controls, "set_hardware_state", AsyncMock(side_effect=[False, True]))
+    with TestClient(app).websocket_connect("/ws/events") as ws:
+        for done in (False, True):
+            ws.send_json({"type": "set_hardware_state", "key": "wifi", "value": True})
+            assert ws.receive_json() == {"type": "hardware_state_ack", "key": "wifi", "value": True, "ok": done}

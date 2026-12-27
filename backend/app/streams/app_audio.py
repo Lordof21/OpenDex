@@ -779,10 +779,22 @@ class AppAudioRouter:
                 state.stream_id, state.live_route = None, "phone"
             self._by_stream.clear()
             self._retiring.clear()
+            await self._return_unwanted(daemon, res.get("streams"))
         if self._serial is not None:
             await self._link.start(self._serial)
         await self._set_mode("per_app")
         self.request_sync()
+
+    async def _return_unwanted(self, daemon: Any, streams: Any) -> None:
+        """The daemon keeps its captures for a few seconds after the link drops. One whose window closed meanwhile, or whose sound the
+        user sent back, was never ended: that app was silent on the phone AND here."""
+        wanted = {w.package for w in self._eligible_windows().values()}
+        for stream in streams if isinstance(streams, list) else ():
+            package = stream.get("package") if isinstance(stream, dict) else None
+            state = self._apps.get(package)
+            if package and (state is None or package not in wanted and not state.standalone or state.target_route() == "phone"):
+                log.info("🔈 [AppAudio] %s kopmadan önce yakalanıyordu, artık istenmiyor — sesi telefona dönüyor", package)
+                await daemon.audio_route(package, "phone")
 
     async def _set_mode(self, mode: Mode) -> None:
         if mode == self._mode:

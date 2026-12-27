@@ -2,7 +2,7 @@
 
 # API reference
 
-All 178 operations of the public OpenAPI document ([`openapi.json`](openapi.json), OpenAPI 3.1.0), grouped by tag. Conventions that apply to every operation — authentication, the Origin/Host guard, limits, error shapes — are in [API.md](../API.md); the WebSocket channels and the event types are there too.
+All 179 operations of the public OpenAPI document ([`openapi.json`](openapi.json), OpenAPI 3.1.0), grouped by tag. Conventions that apply to every operation — authentication, the Origin/Host guard, limits, error shapes — are in [API.md](../API.md); the WebSocket channels and the event types are there too.
 
 Paths are relative to `http://127.0.0.1:8710/api/v1` (every operation is also served under `/api`, unversioned). **Auth** `token` = needs the API token; **Device** = answers `409` while no phone is bound.
 
@@ -14,7 +14,7 @@ Paths are relative to `http://127.0.0.1:8710/api/v1` (every operation is also se
 | [pairing](#pairing) | 5 |
 | [apps](#apps) | 5 |
 | [windows](#windows) | 23 |
-| [settings](#settings) | 4 |
+| [settings](#settings) | 5 |
 | [audio](#audio) | 8 |
 | [clipboard](#clipboard) | 6 |
 | [links](#links) | 5 |
@@ -176,7 +176,8 @@ Wakes the phone panel (through the display-power controller) and dismisses the k
 ### `POST /device/disconnect`
 
 Ends the session (its windows close) and keeps it ended: automatic connecting pauses until the user picks a phone
-(`auto_connect_paused` in the device state) — a plugged-in cable no longer brings the session straight back. Only the
+(`auto_connect_paused` in the device state) — a plugged-in cable no longer brings the session straight back. The phone app's
+own line goes with it: a phone that is "not connected" does not control this PC any more. Only the
 session's own Wi-Fi link is released from adb; a USB link stays listed, ready to be picked again.
 
 *token required*
@@ -224,7 +225,7 @@ moved onto it; otherwise 502 and the session stays on USB (see AppContext.switch
 
 | Parameter | In | Type | Required | Notes |
 |---|---|---|---|---|
-| `port` | query | integer | no | default `5555` |
+| `port` | query | integer (1–65535) | no | default `5555` |
 
 **Responses:** `200` Successful Response · `422` Validation Error · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
 
@@ -257,7 +258,7 @@ could not be brought up (the reason is in `detail`).
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| `serial` | string | yes |  |
+| `serial` | string (1–256 chars) | yes |  |
 
 **Responses:** `200` Successful Response · `422` Validation Error · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
 
@@ -409,7 +410,7 @@ Toggles a hardware state.
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| `key` | string | yes |  |
+| `key` | string (1–40 chars) | yes |  |
 | `value` | boolean | yes |  |
 
 **Responses:** `200` Successful Response · `422` Validation Error · `409` no device bound · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
@@ -1152,7 +1153,8 @@ Project settings (persisted) and window layouts.
 | Method | Path | Summary | Auth | Device |
 |---|---|---|---|---|
 | `GET` | `/settings` | Retrieves current global project settings. | token |  |
-| `PUT` | `/settings` | Updates settings and applies live quality/audio reconfigurations. | token |  |
+| `PUT` | `/settings` | Replaces all settings and applies live quality/audio reconfigurations. To change some of them: PATCH. | token |  |
+| `PATCH` | `/settings` | Changes only the settings that are named; the others keep the value they have at that moment, whoever set i… | token |  |
 | `GET` | `/layout` | Retrieves saved desktop icon grid layout for current device. | token |  |
 | `PUT` | `/layout` | Persists desktop icon positions for current device. | token |  |
 
@@ -1166,7 +1168,7 @@ Retrieves current global project settings.
 
 ### `PUT /settings`
 
-Updates settings and applies live quality/audio reconfigurations.
+Replaces all settings and applies live quality/audio reconfigurations. To change some of them: PATCH.
 
 *token required*
 
@@ -1224,6 +1226,17 @@ Updates settings and applies live quality/audio reconfigurations.
 | `window_close_action` | `"keep"` \| `"close"` | no | default `"keep"` |
 | `phone_direct_typing` | boolean | no | default `false` |
 | `phone_over_lock` | boolean | no | default `false` |
+
+**Responses:** `200` Successful Response · `422` Validation Error · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
+
+### `PATCH /settings`
+
+Changes only the settings that are named; the others keep the value they have at that moment, whoever set it. 422 when a value
+is not allowed. Applies them like PUT.
+
+*token required*
+
+**Request body** (JSON) — not schematized
 
 **Responses:** `200` Successful Response · `422` Validation Error · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
 

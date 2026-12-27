@@ -138,6 +138,9 @@ def _put(user32, kernel32, fmt: int, data: bytes) -> None:
     if not handle:
         raise MemoryError("clipboard")
     pointer = kernel32.GlobalLock(handle)
+    if not pointer:
+        kernel32.GlobalFree(handle)
+        raise OSError(ctypes.get_last_error(), "GlobalLock")
     ctypes.memmove(pointer, data, len(data))
     kernel32.GlobalUnlock(handle)
     if not user32.SetClipboardData(fmt, handle):

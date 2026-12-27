@@ -213,7 +213,20 @@ class PadHand:
             await self._end(speed)
 
     async def _end(self, speed: tuple[float, float] | None = None) -> None:
+        """Also when the window's line is gone half way: a gesture that did not end kept every later one from beginning."""
         self._alone()
+        session = self._session_of(self._aim.window_id) if self._aim is not None else None
+        try:
+            if self._glass is not None and session is not None and session.control is self._glass.control:
+                await self._let_go(speed)
+        finally:
+            self._held.forget()
+            self._at.clear()
+            self._rests = False
+            self._gesture = self._glass = self._aim = None
+            self._want = self._done = (0.0, 0.0)
+
+    async def _let_go(self, speed: tuple[float, float] | None) -> None:
         if self._rests:                                 # it has just moved, and would throw
             self._rests = False
             await self._sleep(HOLD_S)
@@ -229,8 +242,6 @@ class PadHand:
                     await self._sleep(HOLD_S)
                     await self._still()
         await self._lift()
-        self._gesture = self._glass = self._aim = None
-        self._want = self._done = (0.0, 0.0)
 
     # --- one finger ---
 

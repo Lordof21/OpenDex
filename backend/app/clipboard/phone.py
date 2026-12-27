@@ -59,8 +59,11 @@ class PhoneClipboard:
             return Content("too_large", private=private)
         if kind not in ("text", "image") or not path.startswith(DIR + "/"):
             return Content("none", private=private)
-        data = await self._pull(path)
-        await self._adb.shell(f"rm -f {shlex.quote(path)}", serial=self._serial())    # nothing of it stays on the phone
+        serial = self._serial()
+        try:
+            data = await self._pull(path)
+        finally:                                             # nothing of it stays on the phone, also when it could not be fetched
+            await self._adb.shell(f"rm -f {shlex.quote(path)}", serial=serial)
         return Content(kind, data, private)
 
     async def _pull(self, remote: str) -> bytes:

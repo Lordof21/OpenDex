@@ -431,10 +431,14 @@ def tail_log(lines: int = 300) -> list[str]:
     path = _log_file
     if path is None or not path.exists():
         return []
-    from collections import deque
-
-    with path.open("r", encoding="utf-8", errors="replace") as fh:
-        return [ln.rstrip("\n") for ln in deque(fh, maxlen=max(1, min(lines, 5000)))]
+    lines, block = max(1, min(lines, 5000)), 256 * 1024
+    with path.open("rb") as fh:
+        at, tail = fh.seek(0, os.SEEK_END), b""
+        while at > 0 and tail.count(b"\n") <= lines:        # from the end: the file has up to 10 MB, the answer a few hundred lines
+            start = max(0, at - block)
+            fh.seek(start)
+            tail, at = fh.read(at - start) + tail, start
+    return tail.decode("utf-8", errors="replace").splitlines()[-lines:]
 
 
 # ─────────────────────────────────────────────────────────────── kurulum

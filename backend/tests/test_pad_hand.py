@@ -214,3 +214,17 @@ def test_only_the_last_window_can_take_its_aim_back():
     assert aim.now.window_id == "small"
     aim.clear("b")
     assert news == [True, False]
+
+
+async def test_a_window_rebuilt_in_the_middle_of_a_scroll_does_not_hold_the_next_one(hand, glass, session):
+    """The old line was asked to let the finger go, refused, and every later gesture began by asking it again."""
+    await hand.scroll(1, 0, 10, AIM)
+
+    async def closed(_payload):
+        raise ConnectionResetError
+
+    old, session.control = session.control, Glass()
+    old.send = closed
+    await hand.scroll(2, 0, 10, AIM)
+    await hand.end()
+    assert session.control.said and not session.control.at

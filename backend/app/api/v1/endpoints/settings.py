@@ -3,8 +3,11 @@ from __future__ import annotations
 
 import contextlib
 import logging
+from typing import Any
 
 from fastapi import APIRouter
+from fastapi.exceptions import RequestValidationError
+from pydantic import ValidationError
 
 from app.api.deps import AppContextDep, no_device
 from app.events import spawn_background
@@ -23,9 +26,24 @@ async def get_settings_endpoint():
 
 @router.put("/settings", response_model=ProjectSettings)
 async def put_settings(body: ProjectSettings, ctx: AppContextDep):
-    """Updates settings and applies live quality/audio reconfigurations."""
-    previous = await settings_db.get_project_settings()
+    """Replaces all settings and applies live quality/audio reconfigurations. To change some of them: PATCH."""
+    return await _apply(ctx, *await settings_db.update_project_settings(lambda _now: _settled(body)))
 
+
+@router.patch("/settings", response_model=ProjectSettings)
+async def patch_settings(body: dict[str, Any], ctx: AppContextDep):
+    """Changes only the settings that are named; the others keep the value they have at that moment, whoever set it. 422 when a value
+    is not allowed. Applies them like PUT."""
+    try:
+        before, after = await settings_db.update_project_settings(
+            lambda now: _settled(ProjectSettings.model_validate({**now.model_dump(), **body})))
+    except ValidationError as exc:
+        raise RequestValidationError([{**error, "loc": ("body", *error["loc"])} for error in exc.errors(include_url=False)]) from exc
+    return await _apply(ctx, before, after)
+
+
+def _settled(body: ProjectSettings) -> ProjectSettings:
+    """The settings as they are stored: some of them follow from others."""
     _MODE_TO_MAX_SIZE = {
         "fixed_1080p": 1920,
         "1080p": 1920,
@@ -46,8 +64,10 @@ async def put_settings(body: ProjectSettings, ctx: AppContextDep):
     # Whenever the user selects DeX (pc) or İkisi (both) output, audio must be enabled and raw PCM codec used
     if body.audio_output_mode in ("pc", "both"):
         body = body.model_copy(update={"enable_audio": True, "audio_codec": "raw"})
+    return body
 
-    await settings_db.save_project_settings(body)
+
+async def _apply(ctx: AppContextDep, previous: ProjectSettings, body: ProjectSettings) -> ProjectSettings:
     if (body.update_check_enabled, body.update_channel) != (previous.update_check_enabled, previous.update_channel):
         ctx.updates.settings_changed()      # the update schedule looks at its switches again now
 

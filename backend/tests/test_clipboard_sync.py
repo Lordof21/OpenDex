@@ -638,3 +638,16 @@ async def test_a_button_fetch_gives_the_site_but_not_the_app_it_cannot_know():
     phone.copy(text("chatgpt.com"))
     last = await sync.fetch()
     assert (last.package, last.host) == (None, "chatgpt.com")
+
+
+async def test_a_copied_text_does_not_stay_on_the_phone_when_it_cannot_be_fetched():
+    from unittest.mock import AsyncMock, MagicMock
+
+    from app.clipboard.phone import DIR, PhoneClipboard
+
+    adb = MagicMock(shell=AsyncMock(), run=AsyncMock(side_effect=OSError("pull")))
+    phone = PhoneClipboard(adb, lambda: None, lambda: "SER")
+    phone._call = AsyncMock(return_value={"ok": True, "kind": "text", "path": f"{DIR}/out.txt"})
+    with pytest.raises(OSError):
+        await phone.read()
+    assert adb.shell.await_args.args[0] == f"rm -f {DIR}/out.txt"

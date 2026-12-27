@@ -6,7 +6,7 @@ from __future__ import annotations
 import json
 import logging
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 import aiosqlite
@@ -267,6 +267,21 @@ async def get_project_settings() -> ProjectSettings:
     return load_project_settings(record.data)
 
 
+async def update_project_settings(change: Callable[[ProjectSettings], ProjectSettings]) -> tuple[ProjectSettings, ProjectSettings]:
+    """(before, after) of one change to the settings, read and written in one transaction. Read, changed and saved in separate steps,
+    two changes at the same moment lost one of them."""
+    async with aiosqlite.connect(_require_path()) as db:
+        await db.execute("BEGIN IMMEDIATE")
+        cur = await db.execute("SELECT id, data FROM project_settings WHERE id = 1")
+        row = await cur.fetchone()
+        before = load_project_settings(ProjectSettingsRecord.from_row(row).data) if row else ProjectSettings()
+        after = change(before)
+        if after != before or not row:
+            await _write_project_settings(db, after)
+        await db.commit()
+    return before, after
+
+
 def load_project_settings(data: str) -> ProjectSettings:
     """Stored settings that no longer validate (a field gained bounds, a value was hand-edited) fall back FIELD BY
     FIELD to the defaults instead of failing every request that reads settings."""
@@ -290,14 +305,18 @@ def load_project_settings(data: str) -> ProjectSettings:
             return ProjectSettings()
 
 
-async def save_project_settings(settings: ProjectSettings) -> None:
+async def _write_project_settings(db: aiosqlite.Connection, settings: ProjectSettings) -> None:
     record = ProjectSettingsRecord(id=1, data=settings.model_dump_json())
+    await db.execute(
+        "INSERT INTO project_settings (id, data) VALUES (?, ?) "
+        "ON CONFLICT(id) DO UPDATE SET data = excluded.data",
+        (record.id, record.data),
+    )
+
+
+async def save_project_settings(settings: ProjectSettings) -> None:
     async with aiosqlite.connect(_require_path()) as db:
-        await db.execute(
-            "INSERT INTO project_settings (id, data) VALUES (?, ?) "
-            "ON CONFLICT(id) DO UPDATE SET data = excluded.data",
-            (record.id, record.data),
-        )
+        await _write_project_settings(db, settings)
         await db.commit()
 
 

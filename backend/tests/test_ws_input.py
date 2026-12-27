@@ -289,3 +289,15 @@ def test_hover_past_the_edge_is_pulled_onto_it_and_a_malformed_one_is_dropped():
 
     points = [(_unpack_touch(p)[3], _unpack_touch(p)[4]) for p in control.sent]
     assert points == [(100, 0), (1, 1)]
+
+
+def test_a_broken_message_does_not_end_the_touch_connection():
+    control = _CaptureControl()
+    app = _make_app({"w1": _FakeSession(control)})
+    with TestClient(app).websocket_connect("/ws/input/w1") as ws:
+        ws.send_json({"type": "down", "x": None, "y": 5})
+        ws.send_text("nonsense")
+        ws.send_text("3")
+        ws.send_json({"type": "down", "x": 10, "y": 10})
+        ws.send_json({"type": "up", "x": 10, "y": 10})
+    assert _actions(control) == [0, 1]

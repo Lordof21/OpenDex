@@ -58,8 +58,7 @@ async def clipboard_state(ctx: AppContextDep):
 
 @router.put("/mode", response_model=ClipboardState)
 async def set_mode(ctx: AppContextDep, body: ModeRequest):
-    settings = await settings_db.get_project_settings()
-    await settings_db.save_project_settings(settings.model_copy(update={"clipboard_mode": body.mode}))
+    await settings_db.update_project_settings(lambda now: now.model_copy(update={"clipboard_mode": body.mode}))
     return await _state(ctx)
 
 

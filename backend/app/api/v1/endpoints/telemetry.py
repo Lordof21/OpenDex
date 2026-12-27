@@ -40,9 +40,7 @@ async def put_load_monitor(body: LoadMonitorSwitch, ctx: AppContextDep):
     """The Telefon Yükü switch. Off: the phone is not read for the panel any more (no CPU/temperature/power polling) until
     it is switched on again; the choice is kept across restarts. Events and the commands OpenDeX sends are counted on this
     computer and stay available either way. Answers `{enabled, active}`."""
-    previous = await settings_db.get_project_settings()
-    if previous.device_load_monitor != body.enabled:
-        await settings_db.save_project_settings(previous.model_copy(update={"device_load_monitor": body.enabled}))
+    await settings_db.update_project_settings(lambda now: now.model_copy(update={"device_load_monitor": body.enabled}))
     await ctx.load_monitor.set_wanted(body.enabled)
     snap = ctx.load_monitor.snapshot(1.0)
     return {"enabled": snap["enabled"], "active": snap["active"]}

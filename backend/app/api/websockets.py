@@ -51,6 +51,18 @@ async def _pump_broadcaster(ws: WebSocket, broadcaster: FrameBroadcaster, *, ann
         broadcaster.unregister(client_id)
 
 
+async def _next_object(ws: WebSocket) -> dict[str, Any]:
+    """The next JSON object. Whatever else arrives is passed over: one broken message must not cost the connection."""
+    while True:
+        try:
+            message = await ws.receive_json()
+        except (ValueError, KeyError):                       # not JSON; a binary frame where text belongs
+            log.warning("[WS] a message that is not JSON was dropped")
+            continue
+        if isinstance(message, dict):
+            return message
+
+
 # Text message a video client sends when its decoder cannot continue without a keyframe (decode error, backlog resync):
 # the encoder's own keyframe is up to 60 s away (10 s upstream); this brings one within a frame or two.
 KEYFRAME_REQUEST = "keyframe"
@@ -164,7 +176,7 @@ async def ws_input(ws: WebSocket, window_id: str) -> None:
     has_aimed = False
     try:
         while True:
-            msg = await ws.receive_json()
+            msg = await _next_object(ws)
             if msg.get("type") == "aim":
                 # Where the mouse pointer is: the pad of the phone app puts its fingers there. Kept also while the window is being
                 # rebuilt: a pointer that rests does not tell it again.
@@ -234,7 +246,7 @@ async def ws_input(ws: WebSocket, window_id: str) -> None:
                     if text:
                         log.debug("[Input:CLIPBOARD 📋] win=%s text_len=%d paste=%s", window_id, len(text), paste)
                         await session.control.send(keyboard_control.serialize_set_clipboard(text, paste=paste))
-            except (ValueError, KeyError) as exc:
+            except (ValueError, KeyError, TypeError) as exc:
                 log.warning("[Touch:DROP ⚠️] dropping input for %s (%s): %s", window_id, kind, exc)
             except (ConnectionResetError, BrokenPipeError, OSError) as exc:
                 log.debug("[Touch:SOCKET_CLOSED 🔌] control socket closed for %s (%s): %s", window_id, kind, exc)
@@ -284,7 +296,7 @@ async def ws_pad(ws: WebSocket) -> None:
     telling = asyncio.create_task(tell(), name="pad-ws-aim")
     try:
         while True:
-            msg = await ws.receive_json()
+            msg = await _next_object(ws)
             try:
                 match msg.get("t"):
                     case "scroll":
@@ -333,9 +345,7 @@ async def ws_events(ws: WebSocket):
     async def _pump_in() -> None:
         try:
             while True:
-                msg = await ws.receive_json()
-                if not isinstance(msg, dict):
-                    continue
+                msg = await _next_object(ws)
                 try:
                     msg_type = msg.get("type") or msg.get("action")
                     if msg_type == "ping":
@@ -396,10 +406,12 @@ async def ws_events(ws: WebSocket):
                             int(payload.get("stream_id", 3)), int(payload.get("value", payload.get("volume", 0))),
                         )
                     elif msg_type == "set_hardware_state" and ctx.serial:
-                        await quick_controls.set_hardware_state(
-                            ctx.adb, ctx.serial, ctx.daemon_client,
-                            str(payload.get("key", "")).lower(), bool(payload.get("value", payload.get("enabled", False))),
-                        )
+                        key, on = str(payload.get("key", "")).lower(), bool(payload.get("value", payload.get("enabled", False)))
+                        done = False
+                        try:
+                            done = await quick_controls.set_hardware_state(ctx.adb, ctx.serial, ctx.daemon_client, key, on)
+                        finally:                             # the switch on the page has moved already: it hears when the phone did not
+                            await ws.send_text(json.dumps({"type": "hardware_state_ack", "key": key, "value": on, "ok": done}))
                     elif msg_type == "set_display_power" and ctx.serial:
                         await ctx.display_power.set(bool(payload.get("on", True)), source="ws")
                 except Exception as msg_err:
@@ -413,11 +425,8 @@ async def ws_events(ws: WebSocket):
     receiver_task = asyncio.create_task(_pump_in())
 
     try:
-        done, pending = await asyncio.wait(
-            [sender_task, receiver_task],
-            return_when=asyncio.FIRST_COMPLETED,
-        )
-        for t in pending:
-            t.cancel()
+        await asyncio.wait([sender_task, receiver_task], return_when=asyncio.FIRST_COMPLETED)
     finally:
+        await cancel_and_wait(sender_task)
+        await cancel_and_wait(receiver_task)
         await bus.unsubscribe(queue)

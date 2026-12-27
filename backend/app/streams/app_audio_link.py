@@ -12,7 +12,7 @@ import logging
 import struct
 from collections.abc import Awaitable, Callable
 
-from ..events import cancel_and_wait
+from ..events import cancel_and_wait, close_writer
 from ..device.adb import Adb
 
 log = logging.getLogger(__name__)
@@ -112,9 +112,7 @@ class AppAudioLink:
                 try:
                     got_data = await self._pump(reader)
                 finally:
-                    writer.close()
-                    with contextlib.suppress(Exception):
-                        await writer.wait_closed()
+                    await close_writer(writer)
             except asyncio.CancelledError:
                 raise
             except Exception as exc:  # noqa: BLE001 — daemon not up yet / restarting / desync: reconnect

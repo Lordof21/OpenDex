@@ -1119,3 +1119,11 @@ def test_the_battery_report_carries_the_age_of_the_processor_reading():
 
     assert thermal_block(36.0, 44.5, "none", False, soc_age_s=600.4)["soc_age_s"] == 600
     assert thermal_block(36.0, None, "none", False, soc_age_s=600)["soc_age_s"] is None
+
+
+def test_the_panel_never_shows_a_wifi_password():
+    """The list of the most used commands took the raw line; only the log had it hidden."""
+    from app.telemetry.adb_meter import signature
+
+    line = signature("cmd wifi connect-network 'Ev Agi' wpa2 'gizli parola'")
+    assert "gizli" not in line and "connect-network" in line

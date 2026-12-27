@@ -16,6 +16,7 @@ import asyncio
 import contextlib
 import hashlib
 import logging
+import sys
 import time
 from dataclasses import dataclass
 
@@ -169,8 +170,13 @@ class ClipboardSync:
             await asyncio.to_thread(self._pc.write_text, content.data.decode("utf-8", "replace"))
         else:
             await asyncio.to_thread(self._pc.write_image, content.data)
-        self._pc_seen = self._pc.sequence()
+        self._pc_seen = await self._pc_now()
         return await self._done("to_pc", content, digest, package=package, host=host)
+
+    async def _pc_now(self) -> int:
+        """This PC's clipboard counter. Windows answers at once; elsewhere the shell is asked, and one that does not answer would hold up
+        the picture and the sound."""
+        return self._pc.sequence() if sys.platform == "win32" else await asyncio.to_thread(self._pc.sequence)
 
     async def _suggest(self) -> None:
         """Mode "links": the phone's clipboard changed. It is read, looked at, and dropped; this PC's clipboard is not touched."""
@@ -314,7 +320,7 @@ class ClipboardSync:
         """The phone is looked at when it pushed news, when `ask_phone`, on the first look, once a minute while the push is live (insurance) and
         when this PC's clipboard changed (to note where the phone's was at that moment, which is what lets a later Ctrl+V tell which side was
         copied last). A paste looks with `ask_phone`."""
-        pc_now = self._pc.sequence()
+        pc_now = await self._pc_now()
         first = self._pc_seen is None or self._phone_seen is None
         # The insurance is for the automatic mode, where a missed change would go unsent. Manual moves nothing by itself and a paste
         # looks with `ask_phone` anyway, so there the phone is asked on no timer at all.

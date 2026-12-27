@@ -196,3 +196,14 @@ async def test_a_file_of_a_newer_opendex_keeps_its_number(tmp_path):
 async def test_a_new_file_has_todays_version(tmp_path):
     await settings_db.init(tmp_path / "settings.db")
     assert _version_of(tmp_path / "settings.db") == settings_db._version()
+
+
+async def test_two_changes_at_the_same_moment_are_both_kept(tmp_path):
+    import asyncio
+
+    await settings_db.init(tmp_path / "settings.db")
+    changes = [("clipboard_mode", "auto"), ("device_load_monitor", False), ("max_fps", 30), ("adb_tcpip_on_exit", "keep")]
+    await asyncio.gather(*(
+        settings_db.update_project_settings(lambda now, k=key, v=value: now.model_copy(update={k: v})) for key, value in changes))
+    now = await settings_db.get_project_settings()
+    assert [getattr(now, key) for key, _ in changes] == [value for _, value in changes]

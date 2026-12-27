@@ -288,7 +288,7 @@
           "devices"
         ],
         "summary": "Disconnect Device",
-        "description": "Ends the session (its windows close) and keeps it ended: automatic connecting pauses until the user picks a phone\n(`auto_connect_paused` in the device state) — a plugged-in cable no longer brings the session straight back. Only the\nsession's own Wi-Fi link is released from adb; a USB link stays listed, ready to be picked again.",
+        "description": "Ends the session (its windows close) and keeps it ended: automatic connecting pauses until the user picks a phone\n(`auto_connect_paused` in the device state) — a plugged-in cable no longer brings the session straight back. The phone app's\nown line goes with it: a phone that is \"not connected\" does not control this PC any more. Only the\nsession's own Wi-Fi link is released from adb; a USB link stays listed, ready to be picked again.",
         "operationId": "disconnect_device_api_v1_device_disconnect_post",
         "responses": {
           "200": {
@@ -439,6 +439,8 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 65535,
+              "minimum": 1,
               "default": 5555,
               "title": "Port"
             }
@@ -3518,13 +3520,67 @@
           "settings"
         ],
         "summary": "Put Settings",
-        "description": "Updates settings and applies live quality/audio reconfigurations.",
+        "description": "Replaces all settings and applies live quality/audio reconfigurations. To change some of them: PATCH.",
         "operationId": "put_settings_api_v1_settings_put",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/ProjectSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectSettings"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForeignOrigin"
+          },
+          "411": {
+            "$ref": "#/components/responses/LengthRequired"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Patch Settings",
+        "description": "Changes only the settings that are named; the others keep the value they have at that moment, whoever set it. 422 when a value\nis not allowed. Applies them like PUT.",
+        "operationId": "patch_settings_api_v1_settings_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "type": "object",
+                "title": "Body"
               }
             }
           },
@@ -8516,6 +8572,8 @@
         "properties": {
           "serial": {
             "type": "string",
+            "maxLength": 256,
+            "minLength": 1,
             "title": "Serial"
           }
         },
@@ -11472,6 +11530,8 @@
         "properties": {
           "key": {
             "type": "string",
+            "maxLength": 40,
+            "minLength": 1,
             "title": "Key"
           },
           "value": {

@@ -121,7 +121,7 @@ class SessionAudio:
 
     async def start_session_audio(self, serial: str, output_mode: str = "pc") -> None:
         async with self._lock:
-            self._serial = serial
+            before, self._serial = self._serial, serial
             if self._suppressed:
                 return
             if output_mode == "phone":
@@ -130,14 +130,15 @@ class SessionAudio:
                 return
 
             if self.running:
-                if getattr(self, "_output_mode", None) == output_mode and self._serial == serial:
+                if getattr(self, "_output_mode", None) == output_mode and before == serial:
                     return
                 log.info(
                     "Audio output mode or serial changing from %s to %s (%s -> %s), restarting audio server...",
-                    self._output_mode, output_mode, self._serial, serial,
+                    self._output_mode, output_mode, before, serial,
                 )
             if self._keeper is not None:    # another mode/phone, or a stream waiting to be reopened: start over right now
-                await self._stop_session_audio_locked(serial=self._serial)
+                await self._stop_session_audio_locked(serial=before)
+                self._serial = serial
 
             await self._open(serial, output_mode)
             self._keeper = asyncio.create_task(self._reopen_when_lost(serial, output_mode), name="session-audio-keeper")

@@ -955,3 +955,16 @@ async def test_a_phone_that_cannot_meet_the_target_raises_the_common_one():
 
     await h.router.set_prefs(YT, route="pc")
     assert await h.router._follow_phone_floor(YT) is False             # the capture is no longer "both"
+
+
+async def test_a_capture_from_before_the_drop_that_nobody_wants_is_ended():
+    """Its window closed while the link was down: silent on the phone, and not heard here either."""
+    h = _Harness()
+    await h.per_app()
+    await h.open("w1", "com.a")
+    h.daemon.calls.clear()
+    h.daemon.audio_list = AsyncMock(return_value={"ok": True, "supported": True, "streams": [
+        {"package": "com.a", "stream_id": 1, "route": "pc"}, {"package": "com.gone", "stream_id": 2, "route": "pc"}]})
+    await h.router._on_daemon_connected()
+    await settle(h.router)
+    assert ("com.gone", "phone") in h.daemon.calls and ("com.a", "phone") not in h.daemon.calls

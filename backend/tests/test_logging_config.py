@@ -321,3 +321,11 @@ def test_every_module_that_logs_belongs_to_a_trace_category():
     names = ["app." + ".".join(p.relative_to(app_dir).with_suffix("").parts) for p in app_dir.rglob("*.py")
              if "getLogger(__name__)" in p.read_text(encoding="utf-8")]
     assert [n for n in names if not lc._matches(n, known)] == []
+
+
+def test_the_end_of_a_long_log_is_read_from_its_end(tmp_path, monkeypatch):
+    path = tmp_path / "opendex.log"
+    path.write_text("".join(f"satır {i} ğüş\n" for i in range(40_000)), encoding="utf-8")
+    monkeypatch.setattr(lc, "_log_file", path)
+    assert lc.tail_log(3) == ["satır 39997 ğüş", "satır 39998 ğüş", "satır 39999 ğüş"]
+    assert len(lc.tail_log(5000)) == 5000

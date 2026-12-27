@@ -116,3 +116,10 @@ async def test_consecutive_losses_wait_longer_before_reopening(audio, monkeypatc
         waits.append(loop.time() - t0)
     assert waits[0] < waits[1] < waits[2], waits
     await audio.stop_session_audio()
+
+
+async def test_another_phone_is_not_taken_for_the_one_that_plays(audio):
+    await audio.start_session_audio("ONE")
+    await audio.start_session_audio("TWO")
+    assert len(_FakeServer.created) == 2 and _FakeServer.created[0].stopped
+    await audio.stop_session_audio()

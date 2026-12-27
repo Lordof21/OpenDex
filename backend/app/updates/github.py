@@ -99,7 +99,9 @@ class _SameHostRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001
         target = urllib.parse.urlsplit(newurl)
         origin = urllib.parse.urlsplit(req.full_url)
-        if target.hostname not in self._allowed or (target.scheme != "https" and target.hostname != origin.hostname):
+        if target.hostname not in self._allowed or (
+            target.scheme != "https" and (origin.scheme, origin.hostname) != ("http", target.hostname)     # never down from https
+        ):
             return None
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 

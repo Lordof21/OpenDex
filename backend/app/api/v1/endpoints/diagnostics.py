@@ -1,6 +1,7 @@
 """Diagnostics: log categories, the browser's log lines, the log tail and per-window stream health."""
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from typing import Any, Literal
@@ -87,7 +88,7 @@ async def get_log_tail(lines: int = Query(default=300, ge=1, le=2000)):
     path = logging_config.current_log_file()
     return {
         "file": path.name if path else None,
-        "lines": logging_config.tail_log(lines),
+        "lines": await asyncio.to_thread(logging_config.tail_log, lines),
     }
 
 

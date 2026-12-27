@@ -67,7 +67,10 @@ _LABEL_MAX = 72
 def signature(command: str) -> str:
     """A command as the panel names it: whitespace collapsed, long numbers (task/display/request ids) replaced by `#`
     so `dumpsys activity activities 8123` and `… 8124` are one line, cut to a readable length. Never the full command:
-    some carry text the user typed."""
+    some carry text the user typed, one the password of a Wi-Fi network."""
+    from ..device.adb import redact_command   # adb.py reports to this module
+
+    command = redact_command(command)
     c = _SPACE_RE.sub(" ", _NUMBER_RE.sub("#", command.strip()))
     return c if len(c) <= _LABEL_MAX else c[: _LABEL_MAX - 1] + "…"
 

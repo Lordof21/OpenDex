@@ -59,6 +59,7 @@
   "GET /api/windows/{}/page-link",
   "GET /api/windows/{}/web-reload",
   "PATCH /api/devices/known/{}",
+  "PATCH /api/settings",
   "POST /api/adb/install",
   "POST /api/adb/install/cancel",
   "POST /api/adb/locate",

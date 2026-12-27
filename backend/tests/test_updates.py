@@ -583,3 +583,18 @@ def test_routes_round_trip(tmp_path):
 def test_the_skip_route_validates_its_body(tmp_path):
     client, _ = _client(tmp_path, answer([]))
     assert client.post("/api/updates/skip", json={}).status_code == 422
+
+
+@pytest.mark.parametrize("origin, target, goes", [
+    ("https://api.github.com/a", "https://api.github.com/b", True),
+    ("https://api.github.com/a", "http://api.github.com/b", False),
+    ("http://127.0.0.1:9/a", "http://127.0.0.1:9/b", True),
+])
+def test_a_redirect_never_leaves_https(origin, target, goes):
+    import urllib.request
+
+    from app.updates.github import _SameHostRedirect
+
+    handler = _SameHostRedirect({"api.github.com", "127.0.0.1"})
+    answer = handler.redirect_request(urllib.request.Request(origin), None, 302, "moved", {}, target)
+    assert (answer is not None) is goes
