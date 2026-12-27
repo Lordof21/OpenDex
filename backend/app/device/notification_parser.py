@@ -58,16 +58,13 @@ _APP_TITLE_MAP = {
     "com.google.android.youtube": "YouTube",
     "com.google.android.apps.youtube.music": "YouTube Music",
     "com.spotify.music": "Spotify",
-    "com.google.android.apps.messaging": "Mesajlar",
     "com.google.android.gm": "Gmail",
     "com.google.android.googlequicksearchbox": "Google",
     "com.supercell.clashofclans": "Clash of Clans",
     "com.amazon.mShop.android.shopping": "Amazon",
     "com.linkedin.android": "LinkedIn",
     "ai.x.grok": "Grok",
-    "com.android.settings": "Ayarlar",
-    "com.miui.player": "Müzik",
-    "android": "Android Sistemi",
+    "android": "Android",
 }
 
 
@@ -172,7 +169,7 @@ def _build_item(raw: RawNotification, now_ts: float) -> tuple[RichNotificationIt
     is_hotspot = "hotspot" in tag.lower()
     clean_app_name = _APP_TITLE_MAP.get(pkg, pkg.split(".")[-1].capitalize())
     if is_hotspot:
-        clean_app_name = "Kişisel Erişim Noktası"
+        clean_app_name = "Hotspot"
     is_media = raw.media or any(k in pkg.lower() for k in _MEDIA_PACKAGE_HINTS)
 
     title = _clean_str(raw.title)
@@ -194,12 +191,10 @@ def _build_item(raw: RawNotification, now_ts: float) -> tuple[RichNotificationIt
     elif not body_text and ticker and ticker != title:
         body_text = ticker
 
-    if not title:
-        title = f"{clean_app_name} Bildirimi"
-
     # Drop completely empty blocks or persistent background prompts
-    if not body_text and title == f"{clean_app_name} Bildirimi":
+    if not title and not body_text:
         return None
+    title = title or clean_app_name     # no words of ours: OpenDeX speaks many languages
 
     combined_lower = f"{title} {body_text}".lower()
     # The phone's own background prompts, and the USB cable noise the OpenDeX connection itself causes. Only on a system
@@ -229,7 +224,8 @@ def _build_item(raw: RawNotification, now_ts: float) -> tuple[RichNotificationIt
         bool(raw.flags & (_FLAG_ONGOING_EVENT | _FLAG_NO_CLEAR))
         or is_hotspot
         or "tethering" in tag.lower()
-        or any(k in combined_lower for k in ("hotspot is on", "device is connected", "etkin nokta"))
+        # Only a system component's notice: a chat message may well say "the device is connected".
+        or (raw.package in _SYSTEM_PACKAGES and any(k in combined_lower for k in ("hotspot is on", "device is connected", "etkin nokta")))
     )
 
     importance = NotificationImportance.URGENT if (raw.importance or 0) >= 4 else NotificationImportance.DEFAULT
@@ -263,7 +259,7 @@ def _build_item(raw: RawNotification, now_ts: float) -> tuple[RichNotificationIt
         package=pkg,
         app_name=clean_app_name,
         title=title[:250],
-        text=body_text[:2500] if body_text else "Görüntülemek için dokunun",
+        text=body_text[:2500],
         big_text=big_text[:5000] if big_text else None,
         sub_text=sub_text,
         lines=lines,

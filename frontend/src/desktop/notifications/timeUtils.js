@@ -9,6 +9,9 @@ export function formatRelativeTime(item) {
   if (!item) return tt('desktop.simdi');
 
   if (typeof item === 'object') {
+    // The moment first: a label made elsewhere ("5 dk önce") is in one language and stands still.
+    const at = timestampMs(item);
+    if (at) return formatDiffMs(at);
     const directTime = typeof item.time === 'string' && !item.time.includes('T') && !/^\d{4}-\d{2}-\d{2}/.test(item.time) ? item.time.trim() : null;
     if (directTime && !directTime.toLowerCase().includes('invalid')) return directTime;
     const raw = item.post_time ?? item.timestamp ?? item.when ?? item.time;
@@ -38,7 +41,7 @@ export function formatRelativeTime(item) {
 /** Bildirimin gönderilme anı (ms, epoch) ya da bilinmiyorsa null: bildirim merkezinin "Son bir saat / Bugün / Dün" bölümleri için. */
 export function timestampMs(item) {
   if (!item || typeof item !== 'object') return null;
-  const raw = item.post_time ?? item.timestamp ?? item.when;
+  const raw = item.timestamp || item.post_time || item.when;
   if (typeof raw === 'number') return raw > 0 ? (raw < 1e11 ? raw * 1000 : raw) : null;
   if (typeof raw === 'string' && raw.trim()) {
     const num = Number(raw);

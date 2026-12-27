@@ -325,7 +325,7 @@ const PEEK_LINES = 2;                // a message's text under its title, closed
  */
 function Message({ model, compact, unfolded, canUnfold, onToggleText, privacy, onOpen, onOpenOnPc, onDismiss, onMarkRead }) {
   const reduce = useReducedMotion();
-  const label = [model.appName, privacy ? 'gizli bildirim' : model.title, model.time].filter(Boolean).join(', ');
+  const label = [model.appName, privacy ? t('common.gizli_bildirim') : model.title, model.time].filter(Boolean).join(', ');
   const title = privacy ? t('notifications.gizli_bildirim') : model.title || model.appName;
   const body = privacy ? t('notifications.icerik_gizli_gostermek_icin_gizliligi') : model.bigText || model.text || t('notifications.acmak_icin_dokunun');
   const open = unfolded && !compact;

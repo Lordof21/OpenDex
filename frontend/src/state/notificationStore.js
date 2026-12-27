@@ -207,13 +207,8 @@ export const useNotificationStore = create((set, get) => ({
   // 1. New incoming notification (SSE/WebSocket Event)
   // Strict LIFO: Newest always prepended to top of drawer and toast stack
   addNotification: (item) => {
-    const isOngoing =
-      item.is_ongoing ||
-      item.category === 'media' ||
-      item.category === 'sys' ||
-      item.title?.toLowerCase().includes('hotspot') ||
-      item.text?.toLowerCase().includes('device is connected') ||
-      item.text?.toLowerCase().includes('heat up');
+    // By what the notification IS (the backend knows its flags and its app), never by its words: a friend may write "heat up the soup".
+    const isOngoing = item.is_ongoing || item.category === 'media' || item.category === 'sys';
 
     set((state) => {
       const itemWithUnread = { ...trimNotification(item), read: false };
@@ -332,6 +327,7 @@ export const useNotificationStore = create((set, get) => ({
       return res;
     } catch (err) {
       logger.error('notifications', 'bildirim eylemi çağrılamadı', err);
+      useSystemStore.getState().pushToast(err?.message || tt('common.bilinmeyen_hata'));
       throw err;
     }
   },
@@ -786,7 +782,10 @@ export const useNotificationStore = create((set, get) => ({
       // For all regular notifications (especially WhatsApp, Telegram, SMS):
       // If new, or if content (text/title/post_time) changed, trigger full addNotification
       // so screen toast appears, chime plays, and unread state is set!
-      const isContentChanged = !existing || existing.text !== item.text || existing.title !== item.title;
+      // The same words again ("Tamam", "Tamam") are a second message when they were sent later. Only where messages arrive: other
+      // apps post an unchanged notice anew all the time.
+      const sentAgain = item.category === 'msg' && !item.alert_once && item.timestamp > (existing?.timestamp ?? Infinity);
+      const isContentChanged = !existing || existing.text !== item.text || existing.title !== item.title || sentAgain;
       if (isContentChanged && !isOldNews(item) && !isOwnEcho(get().drafts[item.id], item)) {
         get().addNotification(item);
       } else {

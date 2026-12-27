@@ -31,15 +31,6 @@ from . import android_shell, daemon_registry, device_queries, notification_invok
 
 log = logging.getLogger(__name__)
 
-async def invoke_notification_click(adb, serial: str, android_key: str, action_index: int | None = None) -> bool:
-    """Invokes native Android IStatusBarService.onNotificationClick or onNotificationActionClick."""
-    try:
-        out = await notification_invoker.click(adb, serial, android_key, action_index)
-        log.info("🎯 [BİLDİRİM HEDEFİNE GİDİLDİ 🚀] key=%s action_index=%s out=%s", android_key, action_index, out)
-        return True
-    except Exception as exc:
-        log.warning("Notification click invocation failed: %s", exc)
-        return False
 
 async def _get_display_id(ctx: Any, pkg_name: str) -> str | None:
     """The package's window display as reported by its own scrcpy server — never guessed from `dumpsys display`
@@ -179,17 +170,6 @@ async def _move_task(ctx: Any, task_id: str, disp_id: str, tag: str) -> bool:
         return False
 
 
-async def _wait_for_phone_task(ctx: Any, pkg: str, max_wait: float = 1.2) -> str | None:
-    """Waits for an app's task to appear on display 0 (the phone)."""
-    steps = max(1, int(max_wait / 0.1))
-    for _ in range(steps):
-        task_id = await find_task_id_for_package(ctx, pkg, display_id="0")
-        if task_id:
-            return task_id
-        await asyncio.sleep(0.1)
-    return None
-
-
 async def _safe_launch(ctx: Any, pkg: str, disp_id: str) -> bool:
     """Guaranteed launch of the app onto disp_id: never leaves the virtual display empty/black."""
     log.info("🚀 [GÜVENLİ BAŞLATMA] pkg=%s disp_id=%s", pkg, disp_id)
@@ -226,8 +206,7 @@ async def _execute_deep_navigation(ctx: Any, pkg: str, disp_id: str | None, targ
     """Opens the tapped notification's target on `disp_id`.
     1. Tier 0: Direct notification_invoker.launch to disp_id.
     2. Display 0 Task Teleport: If the notification started on Display 0, move it to disp_id.
-    3. Tier 1: SystemUI status bar click (invoke_notification_click) + Teleport to disp_id.
-    4. Tier 2: Safe launch fallback (guarantees the virtual display never stays blank).
+    3. Safe launch fallback (guarantees the virtual display never stays blank).
     """
     if not ctx.serial:
         return True
@@ -274,23 +253,12 @@ async def _execute_deep_navigation(ctx: Any, pkg: str, disp_id: str | None, targ
             if await _move_task(ctx, task_on_d0, disp_id, "BİLDİRİM GÖREV TAŞIMA"):
                 landed = await _landed_on_display(ctx, pkg, disp_id, attempts=8)
 
-    # 2. Tier 1: If launch didn't land or failed (e.g. background activity start blocked / -96), try status bar click
-    if not landed and target_key:
-        log.info("🔔 [BİLDİRİM HEDEFİ] Tier 1: SystemUI statusbar click deneniyor (key=%s)", target_key)
-        clicked = await invoke_notification_click(ctx.adb, ctx.serial, target_key)
-        if clicked:
-            task_on_d0 = await _wait_for_phone_task(ctx, pkg, max_wait=1.2)
-            if task_on_d0:
-                log.info("🚚 [BİLDİRİM HEDEFİ: TIER 1] Görev bulundu (task=%s), sanal ekrana ışınlanıyor", task_on_d0)
-                if await _move_task(ctx, task_on_d0, disp_id, "TIER 1 IŞINLAMA"):
-                    landed = await _landed_on_display(ctx, pkg, disp_id, attempts=8)
-
-    # 3. Tier 2: Safe launch fallback — NEVER leave the virtual display empty
+    # 2. Safe launch — NEVER leave the virtual display empty
     if not landed:
         log.warning("⚠️ [BİLDİRİM HEDEFİ] Derin navigasyon hedefe ulaşamadı (pkg=%s); güvenli başlatma devreye giriyor", pkg)
         landed = await _safe_launch(ctx, pkg, disp_id)
 
-    # 4. Clean up notification from phone shade if launched
+    # 3. Clean up notification from phone shade if launched
     if landed and target_key:
         with contextlib.suppress(Exception):
             await notification_invoker.clear(ctx.adb, ctx.serial, target_key, pkg, timeout_s=2.5)

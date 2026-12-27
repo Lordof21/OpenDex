@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { formatRelativeTime } from '../src/desktop/notifications/timeUtils.js';
+import { formatRelativeTime, timestampMs } from '../src/desktop/notifications/timeUtils.js';
 
 describe('formatRelativeTime', () => {
   beforeEach(() => {
@@ -63,5 +63,15 @@ describe('formatRelativeTime', () => {
     expect(formatRelativeTime({ post_time: '2026-09-16T19:50:00.000Z' })).toBe('10m');
     expect(formatRelativeTime({ timestamp: nowMs - 15 * 60 * 1000 })).toBe('15m');
     expect(formatRelativeTime({ when: nowMs - 60000 })).toBe('1m');
+  });
+});
+
+
+describe('the moment counts, not a label made elsewhere', () => {
+  it('a Turkish label from the phone side is not shown, and the section is known', () => {
+    const at = Date.now() / 1000 - 300;
+    const item = { post_time: '5 dk önce', time: '5 dk önce', timestamp: at };
+    expect(formatRelativeTime(item)).toBe('5m');
+    expect(timestampMs(item)).toBe(at * 1000);
   });
 });

@@ -16,6 +16,7 @@ import {
 import { formatRelativeTime, timestampMs } from '../desktop/notifications/timeUtils.js';
 import { hostOfUrl } from '../lib/openExternal.js';
 import { t } from '../i18n/index.js';
+import { resolveAppDisplayName } from '../desktop/appRegistry.js';
 
 /** Backend kategorisi (schemas/notifications.py NotificationCategory) → rozet ikonu, renk token'ı, erişilebilir ad. */
 const CATEGORY_META = {
@@ -41,7 +42,7 @@ export function toCardModel(n) {
   if (!n) return null;
   const isDemo = !n.android_key && (n.headline !== undefined || n.appId !== undefined) && n.title === undefined;
   const pkg = n.package || n.package_name || n.appId || null;
-  const appName = n.app_name || n.appName || (pkg ? pkg.split('.').pop() : t('common.bildirim'));
+  const appName = (pkg && !isDemo && resolveAppDisplayName(pkg, n.app_name || n.appName)) || n.appName || (pkg ? pkg.split('.').pop() : t('common.bildirim'));
   const title = n.title || n.headline || '';
   const text = n.text || n.detail || '';
   const bigText = n.big_text || null;

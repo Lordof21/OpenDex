@@ -168,7 +168,7 @@ function NotificationCard({
   const body = model.text;
   const bodyClass = isToast ? BODY_TOAST : BODY_CENTER;
   const expandable = !isToast && Boolean(model.bigText || model.lines.length > 1 || (model.text && model.text.length > 90));
-  const label = [model.appName, privacy ? 'gizli bildirim' : model.title, model.time].filter(Boolean).join(', ');
+  const label = [model.appName, privacy ? t('common.gizli_bildirim') : model.title, model.time].filter(Boolean).join(', ');
 
   const open = () => {
     if (draggedRef.current) return;

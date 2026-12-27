@@ -1,11 +1,11 @@
-"""Notification click / action / clear on the phone — the ONE place that encodes notification keys and runs the
-NotificationInvoker. deep_navigator (click, shade sync) and notification_service (dismiss, clear all) each used to build
+"""Notification open / button / clear on the phone — the ONE place that encodes notification keys and runs the
+NotificationInvoker. deep_navigator (shade sync) and notification_service (dismiss, clear all) each used to build
 the base64 argument and the app_process call by hand.
 
-Inside the connected daemon first (`notif_invoke`: the same code, no JVM started per click); the one-shot CLI
+Inside the connected daemon first (`notif_invoke`: the same code, no JVM started per call); the one-shot CLI
 (`app_process … NotificationInvoker`) only while no v1.2 daemon is connected.
 
-All functions return the tool's JSON reply as a string and raise when the adb call itself fails.
+`clear` and `clear_all` return the tool's JSON reply as a string and raise when the adb call itself fails.
 """
 from __future__ import annotations
 
@@ -34,10 +34,15 @@ async def _run(adb: Any, serial: str, *args: object, timeout_s: float) -> str:
     return out.decode("utf-8", errors="replace").strip() if isinstance(out, (bytes, bytearray)) else str(out).strip()
 
 
-async def click(adb: Any, serial: str, android_key: str, action_index: int | None = None, *, timeout_s: float = 3.0) -> str:
-    """IStatusBarService.onNotificationClick / onNotificationActionClick for `android_key`."""
-    args = (_encode_key(android_key),) if action_index is None else (_encode_key(android_key), action_index)
-    return await _run(adb, serial, *args, timeout_s=timeout_s)
+async def press(android_key: str, action_index: int) -> dict[str, Any]:
+    """Presses the notification's own button number `action_index` (the intent behind it is sent, as SystemUI does).
+
+    Daemon only, like `launch`: it needs the live listener. Always a dict: `ok`, and on failure `error`."""
+    daemon = daemon_registry.live("notif_invoke")
+    if daemon is None:
+        return {"ok": False, "error": "daemon_not_connected"}
+    resp = await daemon.notif_press(_encode_key(android_key), action_index)
+    return {k: v for k, v in resp.items() if k not in ("type", "req_id")}
 
 
 async def launch(adb: Any, serial: str, android_key: str, display_id: int | str, *, timeout_s: float = 4.0) -> dict[str, Any]:

@@ -215,12 +215,12 @@ async def test_invoke_action_media_control_presses_the_notifications_own_button_
     mock_ctx.adb.exec_out = AsyncMock(side_effect=RuntimeError("no bridge"))
     body = ep.InvokeActionRequest(id="n1", action_id=0)
 
-    click = AsyncMock(return_value=True)
-    with patch.object(ep, "invoke_notification_click", new=click):
+    click = AsyncMock(return_value={"ok": True})
+    with patch.object(ep.notification_invoker, "press", new=click):
         res = await ep.invoke_notification_action(body, mock_ctx)
 
     assert res == {"ok": True, "action": "media_play_notification", "package": "com.spotify.music"}
-    click.assert_awaited_once_with(mock_ctx.adb, "SERIAL_TEST", "key1", action_index=0)
+    click.assert_awaited_once_with("key1", 0)
     mock_ctx.adb.shell.assert_not_called()
 
 
@@ -246,7 +246,7 @@ async def test_invoke_action_finds_item_by_android_key_fallback(mock_ctx):
     mock_ctx.notifications = _FakeNotifications([item])
     body = ep.InvokeActionRequest(id="the-id-client-sent", action_id=2)
 
-    with patch.object(ep, "invoke_notification_click", new=AsyncMock(return_value=True)):
+    with patch.object(ep.notification_invoker, "press", new=AsyncMock(return_value={"ok": True})):
         res = await ep.invoke_notification_action(body, mock_ctx)
 
     assert res == {"ok": True, "action": "archive"}
@@ -326,11 +326,11 @@ async def test_a_button_that_only_sounds_like_ours_reaches_the_app(mock_ctx, tit
     mock_ctx.notifications = _FakeNotifications([item])
     mock_ctx.daemon_client.is_connected = True
     mock_ctx.daemon_client.send_media_action = AsyncMock(return_value=True)      # the app also has a player: a voice message, a video
-    click = AsyncMock(return_value=True)
-    with patch.object(ep, "invoke_notification_click", new=click):
+    click = AsyncMock(return_value={"ok": True})
+    with patch.object(ep.notification_invoker, "press", new=click):
         await ep.invoke_notification_action(ep.InvokeActionRequest(id="n1", action_id=2), mock_ctx)
 
-    click.assert_awaited_once_with(mock_ctx.adb, "SERIAL_TEST", "key1", action_index=2)
+    click.assert_awaited_once_with("key1", 2)
     mock_ctx.daemon_client.send_media_action.assert_not_awaited()
 
 
@@ -340,3 +340,24 @@ async def test_mark_as_read_is_still_ours(mock_ctx, title):
     mock_ctx.notifications = _FakeNotifications([item])
     res = await ep.invoke_notification_action(ep.InvokeActionRequest(id="n1", action_id=0), mock_ctx)
     assert res["action"] == "mark_as_read"
+
+
+@pytest.mark.parametrize(("error", "status", "code"), [
+    ("no_such_action", 502, "notification_action_failed"), ("phone_locked", 409, "button_needs_unlock"), ("notification_not_found", 409, "notification_not_found"),
+])
+@pytest.mark.parametrize("title", ["Beğen", "Arşivle"])
+async def test_a_button_that_was_not_pressed_is_not_reported_as_done_and_its_notification_stays(mock_ctx, title, error, status, code):
+    item = _FakeItem("n1", "com.example.chat", android_key="key1", actions=[{"action_id": 0, "title": title}])
+    mock_ctx.notifications = _FakeNotifications([item])
+    with patch.object(ep.notification_invoker, "press", new=AsyncMock(return_value={"ok": False, "error": error})), \
+         pytest.raises(ep.ApiProblem) as told:
+        await ep.invoke_notification_action(ep.InvokeActionRequest(id="n1", action_id=0), mock_ctx)
+    assert (told.value.status_code, told.value.code) == (status, code)
+    assert mock_ctx.notifications.dismissed == []
+
+
+async def test_a_button_of_a_notification_that_is_gone_is_not_reported_as_done(mock_ctx):
+    mock_ctx.notifications = _FakeNotifications([])
+    with pytest.raises(ep.ApiProblem) as told:
+        await ep.invoke_notification_action(ep.InvokeActionRequest(id="n1", action_id=0), mock_ctx)
+    assert told.value.code == "notification_not_found"

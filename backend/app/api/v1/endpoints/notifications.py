@@ -20,7 +20,6 @@ from app.device import notification_invoker
 from app.device.deep_navigator import (
     _execute_deep_navigation,
     _get_display_id,
-    invoke_notification_click,
 )
 from app.device.media_control import get_media_status as _get_media_status
 from app.device.media_control import send_media_action
@@ -232,6 +231,20 @@ async def force_refresh_notifications(ctx: AppContextDep):
 _MARK_READ = re.compile(r"\bmark(?:ed)? (?:\w+ )?as read\b|\bokundu\b")
 
 
+async def _press_button(android_key: str, action_id: int) -> None:
+    """Raises when the phone did not press it: the notification then stays, so that the user can try there."""
+    res = await notification_invoker.press(android_key, action_id)
+    if res.get("ok"):
+        return
+    error = str(res.get("error") or "unknown")
+    log.warning("🔘 [BİLDİRİM DÜĞMESİ] basılamadı: key=%s düğme=%s neden=%s", android_key, action_id, error)
+    if error == "phone_locked":
+        raise ApiProblem(409, "button_needs_unlock", "Bu düğme için önce telefonun kilidini açın.")
+    if error == "notification_not_found":
+        raise ApiProblem(409, error, _REPLY_PROBLEMS[error])
+    raise ApiProblem(502, "notification_action_failed", "Bu düğmeye buradan basılamadı; telefondan deneyin.", reason=error)
+
+
 @router.post("/notifications/action", dependencies=[RequireDevice])
 async def invoke_notification_action(body: InvokeActionRequest, ctx: AppContextDep):
     """Invokes an individual notification action button (Media, Mark as read, etc.)."""
@@ -270,7 +283,7 @@ async def invoke_notification_action(body: InvokeActionRequest, ctx: AppContextD
             if not res.get("ok") and target_key:
                 # The app has no reachable media session, but its notification is still there: press the
                 # notification's OWN button — its PendingIntent can only reach this app (a media key could not).
-                await invoke_notification_click(ctx.adb, ctx.serial, target_key, action_index=body.action_id)
+                await _press_button(target_key, body.action_id)
                 return {"ok": True, "action": f"media_{cmd_action}_notification", "package": pkg}
             return res
 
@@ -284,19 +297,18 @@ async def invoke_notification_action(body: InvokeActionRequest, ctx: AppContextD
         elif any(w in act_title for w in ("archive", "arşiv")):
             log.info("📦 [ARŞİVLE] [%s] key=%s action_id=%s", pkg, target_key, body.action_id)
             if target_key:
-                await invoke_notification_click(ctx.adb, ctx.serial, target_key, action_index=body.action_id)
+                await _press_button(target_key, body.action_id)
             await ctx.notifications.dismiss_notification(body.id)
             return {"ok": True, "action": "archive"}
 
-        # 4. General action invocation (Native Action click via IStatusBarService)
+        # 4. Any other button is the app's own
         if target_key:
-            await invoke_notification_click(ctx.adb, ctx.serial, target_key, action_index=body.action_id)
+            await _press_button(target_key, body.action_id)
             if not item.get("is_ongoing", False):
                 await ctx.notifications.dismiss_notification(body.id)
             return {"ok": True, "action_id": body.action_id}
 
-    log.info("⚡ [BİLDİRİM EYLEMİ] id=%s action_id=%s", body.id, body.action_id)
-    return {"ok": True, "action_id": body.action_id}
+    raise ApiProblem(409, "notification_not_found", _REPLY_PROBLEMS["notification_not_found"])
 
 
 @router.post("/notifications/call", dependencies=[RequireDevice])

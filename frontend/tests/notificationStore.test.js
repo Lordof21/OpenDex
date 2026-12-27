@@ -15,6 +15,7 @@ vi.mock('../src/notifications/NotificationSound.js', () => ({
 import { useNotificationStore } from '../src/state/notificationStore.js';
 import { handleEvent } from '../src/events/eventStream.js';
 import { api } from '../src/lib/api.js';
+import { useSystemStore } from '../src/state/systemStore.js';
 import { playNotificationEarcon } from '../src/notifications/NotificationSound.js';
 
 describe('Notification System & Store Architecture', () => {
@@ -397,5 +398,49 @@ describe('Notification System & Store Architecture', () => {
     expect(state.activeToasts.map((n) => n.id)).toEqual(['live', 'recent']);
     expect(state.notifications.map((n) => n.id).sort()).toEqual(['live', 'old', 'recent']);
     expect(playNotificationEarcon).toHaveBeenCalledTimes(2);
+  });
+});
+
+
+describe('which notifications are told', () => {
+  const chat = (over = {}) => ({ type: 'notification_received', payload: { id: 'c1', package: 'com.whatsapp', category: 'msg', title: 'Ali', text: 'Tamam', timestamp: 1000, ...over } });
+  const cards = () => useNotificationStore.getState().activeToasts;
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useNotificationStore.setState({ notifications: [], activeToasts: [], soundEnabled: true, drafts: {} });
+  });
+
+  it.each([{ text: 'Can you heat up the soup?' }, { text: 'your device is connected' }, { title: 'Hotspot grubu' }])('a message is one whatever it says: %j', (words) => {
+    handleEvent(chat(words));
+    expect(cards()).toHaveLength(1);
+    expect(playNotificationEarcon).toHaveBeenCalledTimes(1);
+  });
+
+  it('the same words sent again are a second message; the same message reported again is not', () => {
+    handleEvent(chat());
+    useNotificationStore.getState().markAllRead();
+    handleEvent(chat());
+    expect(playNotificationEarcon).toHaveBeenCalledTimes(1);
+    handleEvent(chat({ timestamp: 1010 }));
+    expect(playNotificationEarcon).toHaveBeenCalledTimes(2);
+    expect(useNotificationStore.getState().notifications[0].read).toBe(false);
+  });
+
+  it('an app that posts an unchanged notice anew stays quiet', () => {
+    handleEvent(chat({ category: 'generic' }));
+    handleEvent(chat({ category: 'generic', timestamp: 1010 }));
+    handleEvent(chat({ id: 'c2', alert_once: true }));
+    handleEvent(chat({ id: 'c2', alert_once: true, timestamp: 1010 }));
+    expect(playNotificationEarcon).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('a button the phone did not press', () => {
+  it('is told, since the notification only stays where it is', async () => {
+    const pushToast = vi.spyOn(useSystemStore.getState(), 'pushToast').mockImplementation(() => {});
+    api.post.mockRejectedValueOnce(new Error('basılamadı'));
+    await expect(useNotificationStore.getState().invokeAction('n1', 0)).rejects.toThrow();
+    expect(pushToast).toHaveBeenCalledWith('basılamadı');
+    pushToast.mockRestore();
   });
 });
