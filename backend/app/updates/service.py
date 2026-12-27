@@ -163,7 +163,7 @@ class UpdateService:
         return rows
 
     def _size_of(self, release: dict[str, Any]) -> int | None:
-        suffix = {"portable": "_portable.zip", "dmg": ".dmg", "appimage": ".appimage", "deb": ".deb", "rpm": ".rpm"}.get(self._install.kind, ".msi")
+        suffix = {"portable": "_portable.zip", "dmg": ".dmg", "appimage": ".appimage", "deb": ".deb", "rpm": ".rpm"}.get(self._install.kind, ("-setup.exe", ".msi"))   # an .msi until 0.9.5
         # Two .dmg files are published, one per processor.
         arch = {"arm64": ("aarch64", "arm64"), "x86_64": ("x64", "x86_64")}.get(platform.machine(), ()) if suffix == ".dmg" else ()
         for asset in release.get("assets", []):

@@ -21,7 +21,7 @@ def pub(tmp_path, monkeypatch):
     (release / "bundle" / "msi").mkdir(parents=True)
     (release / "vendor").mkdir(parents=True)
     (tauri / "tauri.conf.json").write_text(
-        '{"version": "0.1.0", "bundle": {"windows": {"wix": {"language": "tr-TR"}}}}', encoding="utf-8"
+        '{"version": "0.1.0", "bundle": {"targets": ["msi"], "windows": {"wix": {"language": "tr-TR"}}}}', encoding="utf-8"
     )
     (release / "opendex.exe").write_bytes(b"app")
     (release / "opendex-backend.exe").write_bytes(b"sidecar")
@@ -144,3 +144,12 @@ def test_the_installer_that_asks_for_a_language_and_one_msi_per_language_are_pub
     pub.publish(since=0)
     sums = (pub.DOWNLOAD_DIR / "SHA256SUMS.txt").read_text(encoding="utf-8")
     assert all(name in sums for name in ("x64-setup.exe", "x64_en-US.msi", "x64_tr-TR.msi", "portable.zip"))
+
+
+def test_without_msi_as_a_target_only_the_setup_and_the_zip_are_published(pub):
+    (pub.TAURI_DIR / "tauri.conf.json").write_text('{"version": "0.1.0", "bundle": {"targets": ["nsis", "dmg"]}}', encoding="utf-8")
+    (pub.RELEASE_DIR / "bundle" / "nsis").mkdir(parents=True)
+    (pub.RELEASE_DIR / "bundle" / "nsis" / "OpenDeX_0.1.0_x64-setup.exe").write_bytes(b"setup")
+    pub.publish(since=0)
+    assert sorted(p.name for p in pub.DOWNLOAD_DIR.iterdir()) == [
+        "OpenDeX_0.1.0_windows-x64_portable.zip", "OpenDeX_0.1.0_x64-setup.exe", "SHA256SUMS.txt"]

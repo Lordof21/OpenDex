@@ -30,7 +30,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis", "msi", "dmg"],
+    "targets": ["nsis", "dmg"],
     "externalBin": ["binaries/opendex-backend"],
     "icon": ["icons/icon.ico", "icons/icon.png"],
     "resources": {

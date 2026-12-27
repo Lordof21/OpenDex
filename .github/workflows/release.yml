@@ -170,7 +170,6 @@ jobs:
           name: opendex-unsigned
           path: |
             download/*-setup.exe
-            download/*.msi
             download/*_portable.zip
           if-no-files-found: error
           retention-days: 14
@@ -245,7 +244,7 @@ jobs:
         run: |
           cd download
           ls -l
-          sha256sum *-setup.exe *.msi *_portable.zip *.dmg *.deb *.rpm *.AppImage > SHA256SUMS.txt
+          sha256sum *-setup.exe *_portable.zip *.dmg *.deb *.rpm *.AppImage > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       # `gh attestation verify <file> --repo <this repository>`. Only for what is built HERE: files that the maintainer uploads by hand

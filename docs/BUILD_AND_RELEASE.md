@@ -3,7 +3,7 @@
 How the installer is made from source, what each build artefact is, and what is — honestly — not verified yet.
 
 > **Platform.** The release pipeline is **Windows-first** (PowerShell helpers, the Android SDK lookup in `backend/java/build.py`, MSVC
-> for Nuitka and the `.msi`). The Tauri configuration also lists a macOS `.dmg` target; it has not been built or tested. The
+> for Nuitka and the `setup.exe`). The Tauri configuration also lists a macOS `.dmg` target; it has not been built or tested. The
 > frontend and the backend test suites run anywhere.
 
 ## The artefacts
@@ -52,7 +52,7 @@ Every step either finishes or stops the whole run; nothing is skipped silently:
    the permissions for the pointer and the screen to an app; it is signed here (`APPLE_SIGNING_IDENTITY`, ad hoc without it, and then macOS
    forgets the permissions with every version), and `tauri.remote.macos.conf.json` puts it into `OpenDeX.app/Contents/Library/LoginItems/`.
 6. **Installer** — `npm run tauri build` (in `frontend/`): bundles the UI, the sidecar and `backend/vendor/` (as a Tauri *resource*, landing
-   next to the installed exe, where `resolve_backend_root()` in `config.py` looks for it) into an `.msi`. On Windows
+   next to the installed exe, where `resolve_backend_root()` in `config.py` looks for it) into a `setup.exe`. On Windows
    `src-tauri/tauri.remote.conf.json` adds `remote/`, and the two installers' firewall rule and closing of that process
    (`wix/remote.wxs`, `nsis/remote.nsh`). It is a file of its own because `tauri dev` has to work without the compiled process.
 
@@ -142,10 +142,10 @@ There is no automated release workflow yet. The manual checklist, in order:
    not inspected when the file was written — run `cargo deny check licenses` (or `cargo about`) on `Cargo.lock`. MIT/BSD/ISC require their notice to accompany a *binary*: `LICENSE`, `THIRD_PARTY_NOTICES.md` and
    `LICENSES/` are bundled as resources of the installer (`tauri.conf.json`) and added to the portable zip (`scripts/publish_download.py`), so they travel with every build;
    keep the files in step with what the build contains.
-6. Tag `vX.Y.Z`, attach the `.msi` and its SHA-256 to the GitHub release (`derle_tam.bat --release` or `python scripts/release_github.py`; the tag must be the commit the build came from). Sign the installer if you have a certificate (the pipeline does not).
+6. Tag `vX.Y.Z`, attach the `setup.exe`, the portable zip and their SHA-256 to the GitHub release (`derle_tam.bat --release` or `python scripts/release_github.py`; the tag must be the commit the build came from). Sign the installer if you have a certificate (the pipeline does not).
 
 ### What is not on record yet
 
-No end-to-end run of the whole chain (Nuitka → sidecar → `tauri build` → the installed `.msi` started on a clean machine) is documented, no macOS
+No end-to-end run of the whole chain (Nuitka → sidecar → `tauri build` → the installed `setup.exe` started on a clean machine) is documented, no macOS
 bundle has been built, no installer has been code-signed, and reproducible builds are not a goal yet. This page describes the steps as the
 scripts implement them. If you build a release, please tell us what broke ([issue form](../.github/ISSUE_TEMPLATE)).

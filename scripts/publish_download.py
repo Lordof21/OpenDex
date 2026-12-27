@@ -5,7 +5,7 @@ GitHub Release (derle_tam.bat --release):
   * OpenDeX_<version>_windows-x64_portable.zip — the app folder as the installer ships it (the Tauri exe, its sidecar, remote/ and vendor/),
     unzipped it runs as-is: the folder layout is the one `tauri build` leaves in frontend/src-tauri/target/release;
   * OpenDeX_<version>_x64-setup.exe — the installer that asks for its language (when tauri.conf.json has "nsis" as a target);
-  * OpenDeX_<version>_x64_<wix-language>.msi — one per language in tauri.conf.json;
+  * OpenDeX_<version>_x64_<wix-language>.msi — only when tauri.conf.json has "msi" as a target, which it has not since 0.9.6;
   * SHA256SUMS.txt — the checksums of them all, in `sha256sum` format.
 
 Every file is taken from THIS build only: a file older than the build's start means the step it comes from did not run
@@ -40,10 +40,12 @@ def _tauri_conf() -> dict:
 def _installers(conf: dict) -> list[pathlib.Path]:
     """The Windows installers this configuration makes `tauri build` write."""
     bundle = conf.get("bundle", {})
-    languages = bundle.get("windows", {}).get("wix", {}).get("language", "en-US")
-    languages = [languages] if isinstance(languages, str) else list(languages)
-    paths = [RELEASE_DIR / "bundle" / "msi" / f"OpenDeX_{conf['version']}_x64_{lang}.msi" for lang in languages]
-    if "nsis" in bundle.get("targets", ()):
+    targets, paths = bundle.get("targets", ()), []
+    if "msi" in targets:
+        languages = bundle.get("windows", {}).get("wix", {}).get("language", "en-US")
+        languages = [languages] if isinstance(languages, str) else list(languages)
+        paths = [RELEASE_DIR / "bundle" / "msi" / f"OpenDeX_{conf['version']}_x64_{lang}.msi" for lang in languages]
+    if "nsis" in targets:
         paths.insert(0, RELEASE_DIR / "bundle" / "nsis" / f"OpenDeX_{conf['version']}_x64-setup.exe")
     return paths
 

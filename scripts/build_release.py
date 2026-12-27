@@ -9,7 +9,7 @@ OpenDeX Release Build Pipeline — compiles every layer, then produces the insta
                         `--pyinstaller`: the quick alternative (backend/opendex-backend.spec) — a minute instead of tens of
                         minutes, same sidecar path; it ships the .pyc bytecode, which is fine for a public-source project
   [5/6] Remote control: the process the phone app talks to (backend/build_remote.py); not for an Intel Mac or for Linux on ARM
-  [6/6] Installer     : `tauri build` — packages the outputs of steps 1-5 into the signed .msi/.dmg
+  [6/6] Installer     : `tauri build` — packages the outputs of steps 1-5 into the setup.exe/.dmg
 
 Each earlier version of this pipeline step either silently skipped on a missing tool (Java) or built an artifact
 nobody downstream actually used (the backend step used to land in a release/OpenDeX/ folder that `tauri build`
