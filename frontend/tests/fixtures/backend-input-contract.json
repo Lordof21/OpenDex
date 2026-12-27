@@ -30,6 +30,8 @@
     "down",
     "hover",
     "move",
+    "pad",
+    "pad_off",
     "pinch",
     "pinch_end",
     "release_all",

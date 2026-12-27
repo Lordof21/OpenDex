@@ -40,6 +40,11 @@ def test_from_the_page_to_the_app():
             pad.send_json({"t": "end"})
             page.send_json({"type": "aim_off"})
             assert pad.receive_json() == {"aimed": False}
+            session.control = None                     # being rebuilt: where the pointer is stays news
+            for kind, aimed in (("aim", True), ("aim_off", False)):
+                page.send_json({"type": kind, "x": 400, "y": 300, "s": 1})
+                assert pad.receive_json() == {"aimed": aimed}
+            session.control = control
             page.send_json({"type": "pinch", "g": 1, "x": 400, "y": 300, "s": 1, "log": 0.3})
         # The page has gone in the middle of a pinch: its fingers go too.
     assert [payload[1] for payload in control.sent].count(0) == [payload[1] for payload in control.sent].count(1) == 3
