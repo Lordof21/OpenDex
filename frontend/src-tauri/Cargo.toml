@@ -84,7 +84,7 @@ objc2-core-foundation = "0.3"
 gtk = "0.18"
 gdkx11 = "0.18"
 x11-dl = "2"
-zbus = "5"
+zbus = "6"
 
 [profile.release]
 codegen-units = 1
