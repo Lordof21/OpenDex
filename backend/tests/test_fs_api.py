@@ -25,6 +25,8 @@ ROOT = "/storage/emulated/0"
 
 @pytest.fixture
 async def env(tmp_path, monkeypatch):
+    # "Open on the PC" puts its copy into the computer's own temp folder: tests that run side by side would empty it for each other.
+    monkeypatch.setattr("app.fs.service.tempfile.gettempdir", lambda: str(tmp_path))
     docs = tmp_path / "home" / "Documents"
     docs.mkdir(parents=True)
     monkeypatch.setattr("app.fs.roots.default_known_folders", lambda: {"documents": docs})
