@@ -69,6 +69,7 @@ def test_a_second_read_within_a_few_seconds_costs_the_phone_nothing_and_a_toggle
     client.get("/api/device/states")
     assert ctx.adb.shell.await_count == 1                                # the second read came from the cache
 
+    ctx.adb.shell.return_value = "opendex-ok"
     assert client.post("/api/device/states", json={"key": "wifi", "value": False}).json()["ok"] is True   # `svc wifi disable`
     ctx.adb.shell.return_value = GLOBAL_SETTINGS.replace("wifi_on=1", "wifi_on=0")
     assert client.get("/api/device/states").json()["states"]["wifi"] is False        # fresh, not the 3-second-old copy
@@ -80,6 +81,7 @@ async def test_a_toggle_from_the_event_socket_forgets_the_cached_reading_too():
     used to leave the 3-second-old copy behind)."""
     adb = SimpleNamespace(shell=AsyncMock(return_value=GLOBAL_SETTINGS))
     assert (await quick_controls.read_hardware_states(adb, "SER", None))["wifi"] is True
+    adb.shell.return_value = "opendex-ok"
     assert await quick_controls.set_hardware_state(adb, "SER", None, "wifi", False) is True
     adb.shell.return_value = GLOBAL_SETTINGS.replace("wifi_on=1", "wifi_on=0")
     assert (await quick_controls.read_hardware_states(adb, "SER", None))["wifi"] is False
@@ -130,3 +132,19 @@ def test_the_battery_fallback_reads_dumpsys():
     out = "Current Battery Service state:\n  AC powered: false\n  USB powered: true\n  status: 2\n  level: 57\n  voltage: 4012\n  temperature: 312\n"
     assert quick_controls.parse_battery(out) == {
         "ok": True, "level": 57, "is_charging": True, "charging_type": "USB", "temperature_c": 31.2, "voltage_mv": 4012}
+
+
+async def test_what_the_phone_refused_is_not_reported_as_done():
+    adb = SimpleNamespace(shell=AsyncMock(return_value=""))              # the command failed: nothing after `&&`
+    assert await quick_controls.set_hardware_state(adb, "SER", None, "wifi", True) is False
+    assert await quick_controls.set_stream_volume(adb, "SER", None, 3, 5) is False
+    adb.shell.return_value = "opendex-ok\n"
+    assert await quick_controls.set_stream_volume(adb, "SER", None, 3, 5) is True
+
+
+async def test_the_daemons_no_to_a_volume_is_final():
+    """It has read the volume back (Do Not Disturb, the hearing limit); the shell's command succeeds without changing anything."""
+    adb = SimpleNamespace(shell=AsyncMock(return_value="opendex-ok"))
+    daemon = SimpleNamespace(is_connected=True, set_volume=AsyncMock(return_value=False))
+    assert await quick_controls.set_stream_volume(adb, "SER", daemon, 3, 15) is False
+    adb.shell.assert_not_awaited()

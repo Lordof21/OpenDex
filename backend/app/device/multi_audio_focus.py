@@ -290,18 +290,19 @@ class MultiAudioFocusService:
         """Eski değere döner. Yalnız BİZ açtıysak ya da cihazda bizim bıraktığımız bir yedek varsa kapatılır."""
         self._phone_has_it = False
         engaged, self._engaged = self._engaged, False  # başarısız olsa da: yedek cihazda durur, sonraki bağlanma geri yükler
+        given_back = True
         try:
             marker = await self._marker(serial)
             if marker == "0" or (engaged and marker is None):
-                daemon = self._daemon()
-                if daemon is not None and getattr(daemon, "supports_multi_audio_focus", False):
-                    current, _ = await self._read_raw(serial)
-                    if current:
-                        res = await daemon.multi_audio_focus(False)
-                        if res.get("applied"):
-                            log.info("[MultiAudioFocus] pencere kalmadı: çoklu uygulama sesi eski değere (kapalı) döndü")
-            if marker is not None:
+                current, _ = await self._read_raw(serial)
+                if current is not False:
+                    given_back = self._can_set() and bool((await self._daemon().multi_audio_focus(False)).get("applied"))
+                    if given_back:
+                        log.info("[MultiAudioFocus] pencere kalmadı: çoklu uygulama sesi eski değere (kapalı) döndü")
+            if marker is not None and given_back:     # else it stays: the next look (the helper has connected) gives the value back
                 await self._drop_marker(serial)
+            if not given_back:
+                self._recovered_for = None
         except Exception as exc:  # noqa: BLE001 — cihaz çoktan ayrılmış olabilir; yedek cihazda durur
             log.warning("[MultiAudioFocus] özgün değer geri yazılamadı: %s", exc)
         else:

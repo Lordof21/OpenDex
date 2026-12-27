@@ -382,9 +382,10 @@ class SessionMixin:
         self.serial = None
         self.android_id = None
         tools_jar.forget(serial)
+        # The windows first: each app is put behind the phone's own by the daemon, without showing there (parking.py).
+        await self._step("window_manager.close_all", self.window_manager.close_all(), self.window_manager.close_all_patience(12.0))
         await self._step("daemon_client.stop", self.daemon_client.stop(kill_remote=True))
         await self._step("companion.on_unbound", self.companion.on_unbound())
-        await self._step("window_manager.close_all", self.window_manager.close_all(), 15.0)
         codec_choice.set_encoders(None)
         codec_report.phone("none")
         await self._step("phone_awake.release", self.phone_awake.release(serial))
@@ -397,6 +398,8 @@ class SessionMixin:
             await self._step("adb.disconnect", self.adb.disconnect(serial))
         if is_through_app(serial) and android_id is not None:
             await self._step("companion.close_tunnel", self.companion.close_tunnel(android_id))
+        if self.thermal_monitor.forget_phone():
+            await self.event_bus.emit("thermal_throttle", level="none")
         await self.event_bus.emit("device_lost", reason=reason)
         await self.startup.reset("waiting")
         if self.bootstrap_task and not self.bootstrap_task.done():

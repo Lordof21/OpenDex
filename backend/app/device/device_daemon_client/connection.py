@@ -13,12 +13,12 @@ if TYPE_CHECKING:
     pass
 
 from ...config import get_settings
-from ...events import cancel_and_wait, spawn_background
+from ...events import cancel_and_wait, close_writer, spawn_background
 from .. import daemon_auth, tools_jar
 from ..tools_jar import DEVICE_TOOLS_JAR
 from .constants import (
     HEALTH_CHECK_ATTEMPTS, HEALTH_CHECK_INTERVAL_S, STARTUP_WINDOW_S, _DAEMON_SOCKET_NAME,
-    _HANDSHAKE_TIMEOUT_S, _MAX_AUTH_RESPAWNS, _PING_TIMEOUT_S, _RECONNECT_AFTER_LOSS_S, _conn_log_limiter, log,
+    _HANDSHAKE_TIMEOUT_S, _MAX_AUTH_RESPAWNS, _DEAD_AFTER_PINGS, _PING_TIMEOUT_S, _RECONNECT_AFTER_LOSS_S, _conn_log_limiter, log,
 )
 from .wire import UnverifiedDaemonError
 
@@ -65,18 +65,16 @@ class ConnectionMixin:
         self.notification_listener = self.thermal_listener = False
         log.debug("🔌 [OpenDexDaemon] Stopped (kill_remote=%s).", kill_remote)
 
+    _unanswered = 0                                # pings in a row
+
     async def _close_socket(self) -> None:
+        self._unanswered = 0
         self._awaiting_greeting = False
         self._challenge = None
-        if self._writer:
-            try:
-                self._writer.close()
-                await self._writer.wait_closed()
-            except Exception:
-                pass
-            self._writer = None
-            self._reader = None
+        writer, self._writer, self._reader = self._writer, None, None
         self._reject_pending_responses()
+        if writer is not None:
+            await close_writer(writer)
 
     def _reject_pending_responses(self) -> None:
         """Fails every in-flight RPC immediately once the socket is known dead,
@@ -358,9 +356,18 @@ class ConnectionMixin:
         if not self.supports("ping"):
             return None
         started = time.perf_counter()
+        writer = self._writer
         resp = await self._send_rpc_full("ping", "ping", timeout=_PING_TIMEOUT_S, quiet=True)
         if not resp or resp.get("type") != "pong":
+            self._unanswered += 1
+            if self._unanswered >= _DEAD_AFTER_PINGS and writer is not None and writer is self._writer and not writer.is_closing():
+                # The socket ends at adb on this PC, so it stays open when the line behind it has died: every request would wait out
+                # its own time limit. Closed, the supervisor connects anew.
+                log.warning("⚠️ [OpenDexDaemon] %d ping üst üste yanıtsız — bağlantı yenileniyor", self._unanswered)
+                self._unanswered = 0
+                writer.close()
             return None
+        self._unanswered = 0
         return round((time.perf_counter() - started) * 1000, 1)
 
     # ------------------------------------------------------------------ stale daemon

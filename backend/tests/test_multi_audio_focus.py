@@ -400,3 +400,17 @@ async def test_a_flag_the_phone_lost_by_itself_is_noticed_and_re_applied_while_t
 
     await service.sync()                                            # onay sürüyor, pencere var → yeniden uygulanır
     assert phone.flag is True
+
+
+async def test_a_value_that_could_not_be_given_back_is_given_back_when_the_helper_is_there():
+    """After a crash of OpenDeX: the helper was not up yet, the note of the old value was thrown away, the phone kept the change."""
+    phone = _Phone(flag=True, **{MARKER_KEY: "0"})
+    box = [_OldDaemon()]
+    clock = [1000.0]
+    service = MultiAudioFocusService(phone, lambda: "SER", lambda: box[0], lambda: False, _policy(["ask"]), _Bus().emit,
+                                     clock=lambda: clock[0])
+    await service.sync()
+    assert phone.flag is True and phone.g[MARKER_KEY] == "0"
+    box[0] = _Daemon(phone)
+    await service.sync()
+    assert phone.flag is False and MARKER_KEY not in phone.g

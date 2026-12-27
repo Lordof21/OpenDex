@@ -17,7 +17,7 @@ WIFI = "192.168.1.34:5555"
 
 def make(before="USB", *, ports=None, paired=True, verified=True, lost=False, refuses=None):
     ctx = AppContext.__new__(AppContext)
-    ctx._serial, ctx._transport_switching = None, False
+    ctx._serial, ctx._transport_switching, ctx._switching = None, False, asyncio.Lock()
     ctx.device_state_changed = lambda: None
     ctx.serial, ctx.android_id = before, "AID"
     ports, order = ports or {}, []

@@ -183,3 +183,14 @@ def test_a_phone_is_paired_by_qr(api):
     api.ctx.remote_client.call.assert_awaited_once_with("pair.qr_answer", accept=True, number="0482")
     api.ctx.remote_client.pair_by_qr.side_effect = RemoteError("no_network")
     assert api.http.post("/api/companion/qr").json()["code"] == "no_network"
+
+
+@pytest.mark.parametrize("connected", [True, False])
+async def test_disconnect_on_the_pc_ends_the_apps_touchpad_too(ctx, connected):
+    """ "Not connected" and a phone that still moves the pointer do not go together."""
+    ctx.remote_client.status = {"phones": [{"phone": PHONE, "android_id": "abc", "connected": connected}]}
+    ctx.remote_client.call = AsyncMock()
+    await ctx.companion.cut_line("abc")
+    await ctx.companion.cut_line("another")
+    await ctx.companion.cut_line(None)
+    assert ctx.remote_client.call.await_args_list == ([(("cut",), {"phone": PHONE, "reason": "cut"})] if connected else [])

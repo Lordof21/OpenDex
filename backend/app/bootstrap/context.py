@@ -8,6 +8,7 @@ import time
 
 from .. import logging_config
 from ..apps.app_registry import AppRegistry
+from ..apps.icon_service import stop_prefetch
 from ..clipboard.phone import PhoneClipboard
 from ..clipboard.sync import ClipboardSync
 from ..config import Settings
@@ -220,6 +221,7 @@ class AppContext(SessionMixin, TransportMixin):
             self._multi_audio_focus_policy, self.event_bus.emit,
         )
         self.window_manager.subscribe_sessions(self.multi_audio_focus.request_sync)
+        self.event_bus.on("device_daemon_connected", lambda **_: self.multi_audio_focus.request_sync())   # it is the helper that can set it
         # Everything OpenDeX changes on the phone itself, in one list the user can hand back to the phone's own defaults one
         # by one (device/phone_footprint.py). The leases above and the bind/Workspace writes ask it before they touch anything.
         self.phone_footprint = PhoneFootprint(
@@ -301,7 +303,10 @@ class AppContext(SessionMixin, TransportMixin):
         self.event_bus.on("device_display_removed", display_event_log.on_removed)
         # An OEM app lock asked AGAIN while a window is open (the app was recreated, the phone slept): the overlay follows the
         # daemon's pushed focus events, and asks only while a lock stands (windows/applock_watcher.py).
-        self.applock_watcher = AppLockWatcher(self.event_bus, self.window_manager._sessions, lambda: self.daemon_client)
+        self.applock_watcher = AppLockWatcher(
+            self.event_bus, self.window_manager._sessions, lambda: self.daemon_client,
+            close_task=lambda task_id: self.adb.shell(f"am stack remove {task_id}", serial=self.serial, timeout_s=2.0),
+        )
         self.applock_watcher.start()
         self.window_manager.subscribe_sessions(self.applock_watcher.on_sessions_changed)
         self.android_id: str | None = None
@@ -325,6 +330,7 @@ class AppContext(SessionMixin, TransportMixin):
         self._transport_switching = False
         self._added: tuple[str, float] | None = None    # an added phone that waits for the cable, and until when (transport.py)
         self._app_silent: tuple[float, float] | None = None   # adb's dead line through the app: seen first, and last (transport.py)
+        self._switching = asyncio.Lock()      # one change of the link at a time (transport.py)
         self._app_line = asyncio.Lock()       # one at a time through the phone's app (transport.py)
         self.tcpip_closed_on_unbind = False   # the last unbind closed the password-less 5555 port (the UI says so)
         # The user's answer to "close the 5555 port?" for this leave (True close, False keep); None: the setting decides.
@@ -591,11 +597,9 @@ class AppContext(SessionMixin, TransportMixin):
             log.warning("Master session audio start failed on device bind (%s): %s", serial, exc)
 
     async def _on_thermal(self, level: ThermalLevel) -> None:
-        """Proactive, automatic, no user setting."""
+        """The phone's own thermal status changed: the user is told. Nothing is slowed down here — Android does that itself."""
         load_markers.record("thermal", detail=level.value)
         await self.event_bus.emit("thermal_throttle", level=level.value)
-        if level not in (ThermalLevel.NONE, ThermalLevel.LIGHT):
-            await self.window_manager.reallocate()
 
     def end_pairing_listener(self) -> None:
         """A listener from an earlier QR code has nothing left to wait for. Except when it is the one asking: the phone it
@@ -637,8 +641,9 @@ class AppContext(SessionMixin, TransportMixin):
 
         # The phone daemon is left running on purpose: the next start reuses it, and it exits by itself after 5 idle minutes.
         await self._step("companion.end_session", self.companion.end_session(), 1.5)
-        await self._step("window_manager.close_all", self.window_manager.close_all(), 2.5)
+        await self._step("window_manager.close_all", self.window_manager.close_all(), self.window_manager.close_all_patience(2.0))
         await self._step("typer.release", self.typer.release(), 1.5)
+        await self._step("icon_service.stop_prefetch", stop_prefetch(), 1.0)
         await self._step("multi_audio_focus.release", self.multi_audio_focus.release(self.serial), 3.5)
         await self._step("phone_awake.release", self.phone_awake.release(self.serial), 1.5)
         await self._step("freeform_caption.release", self.freeform_caption.release(self.serial), 1.5)

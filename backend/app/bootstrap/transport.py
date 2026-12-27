@@ -163,6 +163,11 @@ class TransportMixin:
         await self.startup.update(device="bound", services="ready")
 
     async def switch_to_tcpip(self, port: int = 5555) -> str:
+        """`_switch_to_tcpip`, one switch at a time: the end of one said "no longer switching" while the other was still on its way."""
+        async with self._switching:
+            return await self._switch_to_tcpip(port)
+
+    async def _switch_to_tcpip(self, port: int) -> str:
         """USB -> Wi-Fi with `adb tcpip`, windows included. Returns the verified wireless serial; raises
         TransportSwitchError (still on USB, windows restored) when no wireless link could be proven.
 
@@ -217,6 +222,10 @@ class TransportMixin:
             self.transport_switching = False
 
     async def switch_to_app(self) -> str:
+        async with self._switching:
+            return await self._switch_to_app()
+
+    async def _switch_to_app(self) -> str:
         """The session, windows included, onto the encrypted line of OpenDeX's phone app: from the cable or from another wireless
         link. adb runs inside that line and ends at the phone's own adbd, so adbd has to listen: on its encrypted port where
         Android's wireless debugging is on, otherwise on 5555, which then carries nothing over the network itself. Opening 5555 needs the

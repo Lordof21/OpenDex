@@ -76,12 +76,15 @@ async def read_volumes(adb: Any, serial: str, daemon: Any) -> dict:
 
 
 async def set_stream_volume(adb: Any, serial: str, daemon: Any, stream_id: int, value: int) -> bool:
-    """Daemon first, then `cmd audio set-volume`."""
-    if _daemon_up(daemon) and await daemon.set_volume(stream_id, value):
-        return True
+    """True only when the phone has the volume. The daemon looks, and has already tried the shell's way: its no is a no."""
+    if _daemon_up(daemon):
+        return await daemon.set_volume(stream_id, value)
+    return await _succeeds(adb, serial, f"cmd audio set-volume {int(stream_id)} {int(value)}")
+
+
+async def _succeeds(adb: Any, serial: str, command: str) -> bool:
     with contextlib.suppress(Exception):
-        await adb.shell(f"cmd audio set-volume {int(stream_id)} {int(value)}", serial=serial)
-        return True
+        return "opendex-ok" in await adb.shell(f"{command} >/dev/null 2>&1 && echo opendex-ok", serial=serial)
     return False
 
 
@@ -124,8 +127,8 @@ def parse_states(out: str) -> dict[str, bool]:
         if sep:
             values[key.strip()] = value.strip()
     return {
-        "wifi": values.get("wifi_on") == "1",
-        "bluetooth": values.get("bluetooth_on") == "1",
+        "wifi": values.get("wifi_on") in ("1", "2"),              # 2: switched on again in airplane mode
+        "bluetooth": values.get("bluetooth_on") in ("1", "2"),
         "mobile_data": values.get("mobile_data") == "1",
         "mute": values.get("mode_ringer") == "0",
         "airplane_mode": values.get("airplane_mode_on") == "1",
@@ -165,9 +168,6 @@ async def set_hardware_state(adb: Any, serial: str, daemon: Any, key: str, on: b
         command = _TOGGLE_COMMANDS.get(key)
         if command is None:
             return False
-        with contextlib.suppress(Exception):
-            await adb.shell(command[0 if on else 1], serial=serial)
-            return True
-        return False
+        return await _succeeds(adb, serial, command[0 if on else 1])
     finally:
         _states_fallback.pop(serial or "", None)

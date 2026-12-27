@@ -259,6 +259,18 @@ async def cancel_and_wait(task: asyncio.Task | None) -> None:
         await task
 
 
+async def close_writer(writer: asyncio.StreamWriter, timeout: float = 1.0) -> None:
+    """Closes a stream and waits (at most `timeout`) until it is closed. Not `await writer.wait_closed()`: everybody who waits on a
+    writer waits on ONE future, and a waiter that is cancelled (a teardown step that ran out of time) cancels that future with
+    it. From then on every other `wait_closed()` raises CancelledError, which no `except Exception` stops: "disconnect" ended
+    half way and no phone could be bound until the app was restarted (device 2026-12-27)."""
+    with contextlib.suppress(Exception):
+        writer.close()
+        gone = asyncio.ensure_future(writer.wait_closed())
+        gone.add_done_callback(lambda task: task.cancelled() or task.exception())
+        await asyncio.wait({gone}, timeout=timeout)      # neither a timeout nor our own cancellation reaches `gone`
+
+
 class Coalescer:
     """Many "something changed" calls from synchronous code become one run of `work` at a time, plus one more when asked
     during a run. A request made outside an event loop is dropped."""

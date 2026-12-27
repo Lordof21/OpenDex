@@ -351,3 +351,25 @@ async def test_a_successful_switch_is_unchanged(h):
 
     assert h.ctx.serial == WIFI and h.calls.index("migrate") < h.calls.index("supervisor")
     assert ("device_connected", {"android_id": "aid-1", "transport": "wireless"}) in h.events
+
+
+async def test_the_windows_close_while_the_daemon_still_runs(h):
+    """It is the daemon that puts each app behind the phone's own without showing it; stopped first, the phone went Home."""
+    h.listed(SERIAL)
+    await h.ctx.bind_device(SERIAL)
+    h.calls.clear()
+    await h.ctx.unbind_device(pause_bootstrap_s=60)
+    assert h.calls.index("close_all") < h.calls.index("daemon_stop")
+    h.ctx.bootstrap_task.cancel()
+
+
+async def test_the_next_phone_does_not_start_with_the_last_ones_heat(h):
+    from app.schemas import ThermalLevel
+
+    h.listed(SERIAL)
+    await h.ctx.bind_device(SERIAL)
+    h.ctx.thermal_monitor._last_level = ThermalLevel.SEVERE
+    await h.ctx.unbind_device(pause_bootstrap_s=60)
+    assert h.ctx.thermal_monitor.level == ThermalLevel.NONE
+    assert ("thermal_throttle", {"level": "none"}) in h.events
+    h.ctx.bootstrap_task.cancel()

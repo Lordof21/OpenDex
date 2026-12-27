@@ -57,6 +57,7 @@ _RECENT_MEDIA_S = 30.0
 _JUST_PLAYED_S = 10.0       # a player paused this soon after playing may have been paused by a move, not by the user
 # Telemetry reads: a poll that is not answered this fast is skipped (the caller falls back), never queued behind.
 _PING_TIMEOUT_S = 2.0
+_DEAD_AFTER_PINGS = 2             # this many unanswered in a row: the socket is given up
 _PROC_PROBE_TIMEOUT_S = 4.0
 # The device clock model (device_clock.py): a burst of pings when it knows nothing; a background burst when its newest
 # sample is older than this, so the page's answers come from a fresh fix without waiting for the phone.

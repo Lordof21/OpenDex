@@ -365,9 +365,12 @@ async def test_notification_actions_run_inside_the_daemon(registered):
     assert adb.java_runs == [] and '"action": "clear"' in out and "req_id" not in out
 
 
-async def test_notification_actions_fall_back_to_the_cli_without_the_daemon():
+async def test_clearing_falls_back_to_the_cli_without_the_daemon_but_a_button_does_not():
+    """The one-shot tool has no listener, so it has no button to press."""
     adb = RecordingAdb()
-    await notification_invoker.click(adb, "SER", WA_KEY)
+    assert await notification_invoker.press(WA_KEY, 0) == {"ok": False, "error": "daemon_not_connected"}
+    assert not adb.java_runs
+    await notification_invoker.clear(adb, "SER", WA_KEY, "com.whatsapp")
     assert adb.java_runs and adb.java_runs[0][0] == "com.opendex.tools.NotificationInvoker"
 
 

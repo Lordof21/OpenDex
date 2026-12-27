@@ -21,6 +21,7 @@ class EventsMixin:
     async def _dispatch_event(self, data: dict[str, Any]) -> None:
         """Dispatches incoming daemon events to internal cache and EventBus."""
         evt_type = data.get("type")
+        self._unanswered = 0                       # whatever it says, it is there
 
         # 1. Media update
         if evt_type == "media_update":

@@ -76,6 +76,12 @@ _SECRET_AFTER = {"connect-network": 2}
 _TOKEN_ASSIGNMENT = re.compile(rf"({re.escape(TOKEN_ENV)}=)\S+")
 
 
+def _kill(proc: asyncio.subprocess.Process) -> None:
+    """Ends it; one that ended by itself at this moment is as good."""
+    with contextlib.suppress(ProcessLookupError, OSError):
+        proc.kill()
+
+
 def redact_command(arg: str) -> str:
     """A shell command line with its secrets replaced by ***, for logs and error messages. Tokenised with shlex (the
     callers build these lines with shlex.quote), so an SSID with spaces or quotes cannot shift the mask; a line that
@@ -184,8 +190,7 @@ class Adb:
             try:
                 await asyncio.wait_for(proc.wait(), 10.0)
             except (TimeoutError, asyncio.CancelledError):
-                with contextlib.suppress(ProcessLookupError):
-                    proc.kill()
+                _kill(proc)
                 raise
 
     def clear_device_gone(self, serial: str | None = None) -> None:
@@ -242,15 +247,13 @@ class Adb:
             pending = proc.communicate(stdin) if stdin is not None else proc.communicate()
             stdout, stderr = await asyncio.wait_for(pending, timeout=timeout_s)
         except TimeoutError:
-            proc.kill()
+            _kill(proc)
             raise AdbError(args, -1, f"timed out after {timeout_s}s") from None
         except asyncio.CancelledError:
-            with contextlib.suppress(ProcessLookupError):
-                proc.kill()      # a cancelled caller must not leave adb.exe running
+            _kill(proc)          # a cancelled caller must not leave adb.exe running
             raise
         except (ValueError, OSError) as exc:
-            with contextlib.suppress(Exception):
-                proc.kill()
+            _kill(proc)
             raise AdbError(args, -1, f"I/O error: {exc}") from exc
         if proc.returncode != 0:
             text = stderr.decode("utf-8", errors="replace")

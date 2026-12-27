@@ -90,3 +90,27 @@ async def test_endpoint_bookkeeping_add_and_remove():
 
     discovery._live_connect_endpoints.pop(ep.name, None)
     assert discovery.get_live_connect_endpoints() == []
+
+
+async def test_another_network_is_listened_to_as_well(monkeypatch):
+    """The cards were taken once, at the start: a Wi-Fi joined later stayed unheard until the next start of OpenDeX."""
+    addresses = [frozenset({"192.168.1.5"})]
+    started = []
+
+    async def listen(self, _type):
+        started.append(addresses[0])
+        await asyncio.sleep(3600)
+
+    monkeypatch.setattr(mdns_mod, "_own_addresses", lambda: addresses[0])
+    monkeypatch.setattr(mdns_mod, "ADDRESS_LOOK_S", 0.01)
+    monkeypatch.setattr(MdnsDiscovery, "_track_persistent", listen)
+    discovery = MdnsDiscovery()
+    await discovery.start_persistent_connect_listener()
+    await asyncio.sleep(0.1)
+    addresses[0] = frozenset({"10.0.0.7"})
+    for _ in range(100):
+        if len(started) == 2:
+            break
+        await asyncio.sleep(0.01)
+    assert started == [frozenset({"192.168.1.5"}), frozenset({"10.0.0.7"})]
+    await discovery.stop_persistent_connect_listener()

@@ -195,6 +195,13 @@ class LineMixin:
             await self._start_tunnel(other, way["addrs"])
         return bool(way["here"])
 
+    async def cut_line(self, android_id: str | None) -> None:
+        """The app's touchpad and picture end as well, until the user asks for them on the phone."""
+        line = self._line_of(android_id) if android_id else None
+        if line and line.get("connected"):
+            with contextlib.suppress(RemoteError):
+                await self._remote.call("cut", phone=line["phone"], reason="cut")
+
     async def close_tunnel(self, android_id: str) -> None:
         """The app notices that nobody wants it any more, and ends its part."""
         if self.can_tunnel(android_id):

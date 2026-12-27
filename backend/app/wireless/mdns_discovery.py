@@ -11,6 +11,7 @@ import logging
 from dataclasses import dataclass
 from collections.abc import Awaitable, Callable
 
+import ifaddr            # what zeroconf itself finds the network cards with
 from zeroconf import ServiceStateChange, Zeroconf
 from zeroconf.asyncio import AsyncServiceBrowser, AsyncServiceInfo, AsyncZeroconf
 
@@ -21,6 +22,16 @@ log = logging.getLogger(__name__)
 
 ADB_TLS_CONNECT = "_adb-tls-connect._tcp.local."
 ADB_TLS_PAIRING = "_adb-tls-pairing._tcp.local."
+
+
+ADDRESS_LOOK_S = 10.0       # reading the PC's own addresses: about a millisecond
+
+
+def _own_addresses() -> frozenset[str]:
+    try:
+        return frozenset(ip.ip for card in ifaddr.get_adapters() for ip in card.ips if isinstance(ip.ip, str))
+    except OSError:
+        return frozenset()
 
 
 @dataclass(frozen=True)
@@ -63,14 +74,28 @@ class MdnsDiscovery:
         Safe to call once at startup; a second call is a no-op."""
         if self._persistent_task and not self._persistent_task.done():
             return
-        self._persistent_task = asyncio.create_task(
-            self._track_persistent(ADB_TLS_CONNECT), name="mdns-persistent-connect"
-        )
+        self._persistent_task = asyncio.create_task(self._listen_on_every_network(), name="mdns-persistent-connect")
 
     async def stop_persistent_connect_listener(self) -> None:
         await cancel_and_wait(self._persistent_task)
         self._persistent_task = None
         self._live_connect_endpoints.clear()
+
+    async def _listen_on_every_network(self) -> None:
+        """The listener takes the network cards of the moment it starts. Another Wi-Fi, or this PC's own hotspot switched on later,
+        was never listened to: it starts anew when the PC's addresses change."""
+        while True:
+            addresses = await asyncio.to_thread(_own_addresses)
+            listening = asyncio.create_task(self._track_persistent(ADB_TLS_CONNECT), name="mdns-listener")
+            try:
+                while await asyncio.to_thread(_own_addresses) == addresses:
+                    await asyncio.sleep(ADDRESS_LOOK_S)
+            finally:
+                await cancel_and_wait(listening)
+            log.info("[mDNS] bilgisayarın ağ adresleri değişti — dinleyici yeni ağlarla yeniden kuruluyor")
+            if self._live_connect_endpoints:
+                self._live_connect_endpoints.clear()         # what is still there announces itself again
+                self._changed()
 
     async def _track_persistent(self, service_type: str) -> None:
         loop = asyncio.get_running_loop()

@@ -61,6 +61,11 @@ class Link:
     def is_closing(self) -> bool:
         return self.closing
 
+    def close(self) -> None:
+        self.given_up = True
+
+    given_up = False
+
 
 def make_client(handler=lambda body: None, *, caps=ALL_CAPS, serial=SERIAL, clock=None, token=TOKEN):
     client = DeviceDaemonClient(adb=None, events=AsyncMock(), token=token, clock=clock or (lambda: 0.0))
@@ -774,3 +779,15 @@ async def test_stopping_with_kill_remote_kills_through_adb_itself(no_waits):
     adb = LifecycleAdb()
     await lifecycle_client(adb).stop(kill_remote=True)
     assert ("direct", "pkill -f OpenDexDaemon", None) in adb.calls
+
+
+async def test_a_line_that_answers_no_ping_is_given_up_after_two(monkeypatch):
+    """The socket ends at adb on this PC, so it stays open when what is behind it has died: every request waited out its limit."""
+    from app.device.device_daemon_client import connection
+
+    monkeypatch.setattr(connection, "_PING_TIMEOUT_S", 0.01)
+    client = make_client(lambda body: None, caps=ALL_CAPS | {"ping"})
+    assert await client.ping() is None and not client.link.given_up       # one may be a hiccup
+    await client._dispatch_event({"type": "media_update"})                # and a sign of life counts
+    assert await client.ping() is None and not client.link.given_up
+    assert await client.ping() is None and client.link.given_up

@@ -17,11 +17,10 @@ connects on its next try.
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import logging
 from collections.abc import Callable
 
-from ..events import cancel_and_wait
+from ..events import cancel_and_wait, close_writer
 from ..schemas import DeviceInfo
 
 log = logging.getLogger(__name__)
@@ -122,9 +121,7 @@ class DeviceTracker:
             while True:
                 self._set(self._parse(await _read_block(reader)))
         finally:
-            writer.close()
-            with contextlib.suppress(Exception):
-                await asyncio.wait_for(writer.wait_closed(), 1.0)
+            await close_writer(writer)
 
     def _set(self, devices: list[DeviceInfo] | None) -> None:
         if devices is None and self._devices is None:

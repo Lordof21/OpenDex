@@ -3,9 +3,9 @@ from __future__ import annotations
 
 import contextlib
 import logging
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException, Path
+from fastapi import APIRouter, HTTPException, Path, Query
 from pydantic import BaseModel, Field
 
 from app.api.deps import ActiveSerialDep, ApiProblem, AppContextDep, RequireDevice, no_device
@@ -22,7 +22,7 @@ router = APIRouter()
 
 
 class BindDeviceRequest(BaseModel):
-    serial: str
+    serial: str = Field(min_length=1, max_length=256)
 
 
 class KnownDeviceUpdate(BaseModel):
@@ -92,11 +92,14 @@ async def unlock_device(ctx: AppContextDep):
 @router.post("/device/disconnect")
 async def disconnect_device(ctx: AppContextDep):
     """Ends the session (its windows close) and keeps it ended: automatic connecting pauses until the user picks a phone
-    (`auto_connect_paused` in the device state) — a plugged-in cable no longer brings the session straight back. Only the
+    (`auto_connect_paused` in the device state) — a plugged-in cable no longer brings the session straight back. The phone app's
+    own line goes with it: a phone that is "not connected" does not control this PC any more. Only the
     session's own Wi-Fi link is released from adb; a USB link stays listed, ready to be picked again."""
     if ctx.serial is None:
         raise no_device("Bağlı cihaz yok.")
+    android_id = ctx.android_id
     await ctx.unbind_device(disconnect_adb=True)
+    await ctx.companion.cut_line(android_id)
     # `tcpip_closed`: the password-less 5555 port was closed with the session (the UI says so; the phone then needs the cable or a
     # pairing code for its next wireless session).
     return {"ok": True, "tcpip_closed": bool(ctx.tcpip_closed_on_unbind)}
@@ -127,14 +130,13 @@ async def tcpip_exit_choice(ctx: AppContextDep, body: TcpipExitChoice):
     """The user's answer for the disconnect or quit that follows; `remember` makes it the setting."""
     ctx.tcpip_exit_choice = body.close
     if body.remember:
-        settings = await settings_db.get_project_settings()
-        await settings_db.save_project_settings(
-            settings.model_copy(update={"adb_tcpip_on_exit": "close" if body.close else "keep"}))
+        await settings_db.update_project_settings(
+            lambda now: now.model_copy(update={"adb_tcpip_on_exit": "close" if body.close else "keep"}))
     return {"ok": True}
 
 
 @router.post("/device/tcpip")
-async def switch_device_tcpip(ctx: AppContextDep, port: int = 5555):
+async def switch_device_tcpip(ctx: AppContextDep, port: Annotated[int, Query(ge=1, le=65535)] = 5555):
     """USB -> Wi-Fi (`adb tcpip`) with the open windows. `ok` only once the wireless link is VERIFIED and the session
     moved onto it; otherwise 502 and the session stays on USB (see AppContext.switch_to_tcpip)."""
     if ctx.serial is None:
@@ -275,7 +277,7 @@ class SetVolumeRequest(BaseModel):
 
 
 class SetStateRequest(BaseModel):
-    key: str
+    key: str = Field(min_length=1, max_length=40)
     value: bool
 
 

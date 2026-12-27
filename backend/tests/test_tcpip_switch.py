@@ -6,6 +6,7 @@ phone before the restart, reports success only for a VERIFIED wireless device, a
 """
 from __future__ import annotations
 
+import asyncio
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -43,7 +44,7 @@ def _ctx(*, tcp_port="-1", verified=True, other_phone=False):
     ctx = AppContext.__new__(AppContext)
     # __init__ is skipped: the device-state publisher it wires up (serial / transport_switching changes → devices_changed)
     # is not what these tests are about.
-    ctx._serial, ctx._transport_switching = None, False
+    ctx._serial, ctx._transport_switching, ctx._switching = None, False, asyncio.Lock()
     ctx.device_state_changed = lambda: None
     ctx.serial, ctx.android_id, ctx.transport_switching = "USB", "AID", False
     order: list[str] = []

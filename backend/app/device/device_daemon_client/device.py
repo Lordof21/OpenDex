@@ -69,12 +69,12 @@ class DeviceMixin:
         return resp
 
     async def notif_invoke(self, *args: str | int) -> dict[str, Any] | None:
-        """NotificationInvoker.run(args) inside the daemon (click / action / clear / clear_all / launch) — no JVM per click."""
+        """NotificationInvoker.run(args) inside the daemon (clear / clear_all) — no JVM per call."""
         parts = [str(a) for a in args]
         while parts and parts[-1] == "":
             parts.pop()  # a trailing empty argument (clear without a package) means the same as a missing one
         if not parts or not all(_B64_ARG_RE.fullmatch(p) or _PACKAGE_RE.fullmatch(p) or p.lstrip("-").isdigit()
-                                or p in ("clear", "clear_all", "launch") for p in parts):
+                                or p in ("clear", "clear_all") for p in parts):
             return None
         return await self._read("notif_invoke", "notif_invoke " + " ".join(parts), timeout=5.0)
 
@@ -87,6 +87,15 @@ class DeviceMixin:
         if not _B64_ARG_RE.fullmatch(key_b64) or not isinstance(display_id, int) or isinstance(display_id, bool) or display_id < 0:
             return {"ok": False, "error": "bad_arguments"}
         resp = await self._send_rpc_full(f"notif_invoke launch {key_b64} {display_id}", "notif_invoke", timeout=6.0)
+        return _payload(resp) if isinstance(resp, dict) else {"ok": False, "error": "no_answer"}
+
+    async def notif_press(self, key_b64: str, index: int) -> dict[str, Any]:
+        """`notif_invoke press`: one of the notification's own buttons. Like `notif_launch`, the daemon's answer as it is."""
+        if not self.supports("notif_invoke"):
+            return {"ok": False, "error": "daemon_not_supported"}
+        if not _B64_ARG_RE.fullmatch(key_b64) or not isinstance(index, int) or isinstance(index, bool) or index < 0:
+            return {"ok": False, "error": "bad_arguments"}
+        resp = await self._send_rpc_full(f"notif_invoke press {key_b64} {index}", "notif_invoke", timeout=6.0)
         return _payload(resp) if isinstance(resp, dict) else {"ok": False, "error": "no_answer"}
 
     async def notif_call(self, key_b64: str, action: str) -> dict[str, Any]:
