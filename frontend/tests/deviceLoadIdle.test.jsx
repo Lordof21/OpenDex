@@ -64,21 +64,31 @@ describe('Telefon Yükü — ölçüm kapalı', () => {
     expect(screen.queryByText('36,4', { exact: false })).toBeNull();
   });
 
-  it('puts commands and events in ONE card: rate bar, the busiest commands, then the events newest first', () => {
+  it('two tiles: how much OpenDeX sends (rate, bar, the busiest three) and what happened, newest first', () => {
     view();
-    const card = screen.getByRole('heading', { name: 'Telefonda neler oluyor' }).closest('section');
-    expect(within(card).getByText(/dakikada 86 komut/)).toBeTruthy();
-    expect(within(card).getByRole('img', { name: /Komut hızları|komut/i })).toBeTruthy();
-    expect(within(card).getByText('RPC clip_stamp')).toBeTruthy();
-    const events = within(card).getAllByRole('listitem').filter((li) => li.textContent.includes('DPI'));
+    const commands = screen.getByRole('region', { name: 'Telefonda neler oluyor' });
+    expect(commands).toHaveTextContent('86 komut / dk');
+    expect(within(commands).getByRole('img', { name: /Komut hızları|komut/i })).toBeTruthy();
+    expect(within(commands).getByText('RPC clip_stamp')).toBeTruthy();
+    const events = within(screen.getByRole('region', { name: 'Olaylar' })).getAllByRole('listitem');
     expect(events[0].textContent).toContain('DPI değişti');          // newest first
   });
 
-  it('shows the three busiest commands and the rest behind "show all"', () => {
+  it('shows the three busiest commands; the rest opens in place', () => {
     view();
     expect(screen.queryByText('RPC proc_scan')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /Tümünü göster \(4\)|Tümünü göster/ }));
-    expect(screen.getByText('RPC proc_scan')).toBeTruthy();
+    const more = screen.getByRole('button', { name: 'Tümünü göster (4)' });
+    fireEvent.click(more);
+    expect(screen.getByText('RPC proc_scan')).toBeVisible();
+    expect(screen.getByText('RPC clip_stamp')).toBeVisible();
+    expect(more).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('the one button starts measuring', () => {
+    const onToggle = vi.fn();
+    view({ onToggle });
+    fireEvent.click(screen.getByRole('switch', { name: 'Ölçümü aç' }));
+    expect(onToggle).toHaveBeenCalledWith(true);
   });
 
   it('says so when nothing was sent or happened', () => {

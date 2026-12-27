@@ -12,7 +12,7 @@ export default function LoadDetails({
   toggleList, setProcsOpen, streams, sectionRef, flash, totalRate, heavyRate, adb, maxRate, adbTop,
 }) {
   return (
-    <div className="grid grid-cols-1 items-start gap-3 md:grid-cols-2">
+    <div className="grid grid-cols-1 items-start gap-2 md:grid-cols-2">
       <Section title={t('telemetry.surecler')} icon={Cpu} aside={<Aside>{momentLabel || t('telemetry.aralik_ortalamasi')}</Aside>}>
         <SmoothHeight ref={procsBox} changeKey={procsOpen}>
           <DataTable
@@ -60,7 +60,7 @@ export default function LoadDetails({
         />
       </Section>
 
-      <div className="space-y-3">
+      <div className="space-y-2">
         <Section title={t('telemetry.goruntu_akislari')} icon={Activity} aside={momentLabel && <Aside>{momentLabel}</Aside>}>
           <DataTable
             caption={t('telemetry.pencere_basina_goruntu_akisi')}

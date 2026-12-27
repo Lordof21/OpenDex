@@ -1,6 +1,8 @@
 import React from 'react';
 import { Activity, BatteryCharging, Cpu, Thermometer, Zap } from 'lucide-react';
 import { SEVERITY, encodeLoad, fmt } from '../loadModel.js';
+import { PRESS, TILE } from '../../ui/Bento.jsx';
+import { cn } from '../../lib/utils.js';
 import { t } from '../../i18n/index.js';
 import { SeverityChip, StatTile } from './panelParts.jsx';
 
@@ -12,7 +14,7 @@ export default function LoadHeadline({ reveal, temp, tempSev, slope, latest, the
         type="button"
         onClick={() => reveal('temp')}
         aria-label={t('telemetry.bolume_git', { name: t('telemetry.sicaklik_hissedilen') })}
-        className="group flex cursor-pointer flex-col justify-between gap-2 rounded-2xl border border-border/70 bg-card p-3.5 shadow-xs text-left outline-none transition-colors hover:border-border hover:bg-card focus-visible:ring-2 focus-visible:ring-ring"
+        className={cn(TILE, PRESS, 'group flex flex-col justify-between gap-2 p-3.5 text-left hover:bg-accent/50')}
       >
         <span className="flex items-center justify-between gap-2 text-[11px] font-medium text-muted-foreground">
           <span className="flex items-center gap-1.5">

@@ -15,6 +15,7 @@ import { motion } from 'framer-motion';
 import { AlertTriangle, Crosshair, Flame, X } from 'lucide-react';
 import { cn } from '../../lib/utils.js';
 import { Z_INDEX } from '../../ui/zIndex.js';
+import { PANEL_SIZE } from '../../ui/Bento.jsx';
 import { useDeviceLoadStore } from '../deviceLoadStore.js';
 import { useSharedHover } from '../TimeChart.jsx';
 import {
@@ -306,11 +307,11 @@ export function DeviceLoadPanel(motionProps) {
       data-monitoring={enabled ? 'on' : 'off'}
       style={{ zIndex: Z_INDEX.flyout }}
       className={cn(
-        'absolute bottom-[calc(100%+16px)] right-4 z-flyout flex flex-col overflow-hidden rounded-2xl border border-taskbar-border bg-popover text-popover-foreground shadow-2xl transition-[width] duration-300 ease-[cubic-bezier(0.3,0,0.15,1)] motion-reduce:transition-none sm:right-24 sm:bg-popover/95 sm:liquid-edge',
-        // Measuring on: the full dashboard. Off: a small card that is only as tall as what it shows (useHeightMorph slides between the two).
+        'absolute bottom-[calc(100%+16px)] right-4 z-flyout flex flex-col overflow-hidden rounded-2xl border border-taskbar-border text-popover-foreground shadow-2xl transition-[width] duration-300 ease-[cubic-bezier(0.3,0,0.15,1)] motion-reduce:transition-none frost sm:right-24',
+        // Measuring on: the full dashboard. Off: a panel like the others (useHeightMorph slides between the two).
         enabled
           ? 'h-[min(760px,calc(100vh-82px))] w-[min(780px,calc(100vw-32px))]'
-          : 'max-h-[min(760px,calc(100vh-82px))] w-[min(440px,calc(100vw-32px))]',
+          : PANEL_SIZE,
       )}
     >
       {!enabled ? (
@@ -327,14 +328,14 @@ export function DeviceLoadPanel(motionProps) {
       <div
         ref={scrollerRef}
         data-load-scroller
-        className={cn('min-h-0 flex-1 space-y-3 overflow-y-auto overflow-x-hidden dex-scroll px-3.5 pb-3.5 [scrollbar-gutter:stable_both-edges]', !pinned && 'pt-3.5', loading && samples.length > 0 && 'opacity-80')}
+        className={cn('min-h-0 flex-1 space-y-2 overflow-y-auto overflow-x-hidden no-scrollbar px-3 pb-3', loading && samples.length > 0 && 'opacity-80')}
       >
         {/* The selected moment: a summary of it, and the way back to live */}
         {pinned && (
           <div
             data-pin-bar
             role="status"
-            className="sticky top-0 z-20 -mx-3.5 flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border/70 bg-popover/95 px-3.5 py-2 text-[11px] liquid-edge"
+            className="sticky top-0 z-20 -mx-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border/70 bg-popover/95 px-3.5 py-2 text-[11px] liquid-edge"
           >
             <span className="flex items-center gap-1.5 font-semibold text-foreground">
               <Crosshair className="size-3.5" strokeWidth={2.2} aria-hidden="true" />

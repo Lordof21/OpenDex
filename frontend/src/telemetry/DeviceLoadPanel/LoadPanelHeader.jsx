@@ -13,7 +13,7 @@ export default function LoadPanelHeader({
   switching, onToggleMonitoring,
 }) {
   return (
-    <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border/70 px-4 py-3">
+    <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3.5 pb-2.5 pt-3">
       <div className="flex min-w-0 items-center gap-3">
         <span className="grid size-10 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground" aria-hidden="true">
           <Activity className="size-[18px]" strokeWidth={1.8} />

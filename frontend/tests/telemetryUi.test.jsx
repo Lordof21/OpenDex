@@ -133,9 +133,14 @@ function center({ status = 'connected', temperatureC = null } = {}) {
   });
   return <DeviceCenter />;
 }
+/** The readings are a page of their own: the tile says two of them and opens it. */
+const openReadings = () => fireEvent.click(screen.getByRole('button', { name: /Canlı ölçümler/ }));
+
 describe('DeviceCenter telemetry', () => {
   it('ADB gecikmesi, telefon CPU\'su, kare hızı ve bant genişliği gerçek ölçümlerle dolar', async () => {
     render(center(ACTIVE));
+    expect(await screen.findByText('18.4 ms · 58.5 fps')).toBeInTheDocument();
+    openReadings();
 
     expect(await screen.findByText('18.4 ms')).toBeInTheDocument();
     expect(screen.getByText('41.2 %')).toBeInTheDocument();
@@ -146,7 +151,8 @@ describe('DeviceCenter telemetry', () => {
   it('uygulama CPU\'sunu konuma (DeX / Telefon) göre gruplar ve sistem artık payını gösterir', async () => {
     render(center(ACTIVE));
 
-    fireEvent.click(await screen.findByRole('button', { name: /İşlemci Dağılımı/i })); // folded by default
+    await screen.findByText('18.4 ms · 58.5 fps');
+    openReadings();
     const list = await screen.findByLabelText('Uygulama CPU kullanımı');
     expect(within(list).getByText('DeX')).toBeInTheDocument();
     expect(within(list).getByText('Telefon')).toBeInTheDocument();
@@ -159,7 +165,8 @@ describe('DeviceCenter telemetry', () => {
   it('uygulama satırının ipucu yüzdeyi tam çekirdek karşılığıyla da söyler (8 çekirdekte %12.3 ≈ 1.0)', async () => {
     render(center(ACTIVE));
 
-    fireEvent.click(await screen.findByRole('button', { name: /İşlemci Dağılımı/i })); // folded by default
+    await screen.findByText('18.4 ms · 58.5 fps');
+    openReadings();
     const list = await screen.findByLabelText('Uygulama CPU kullanımı');
     const row = within(list).getByText('12.3 %').closest('[title]');
     expect(row).toHaveAttribute('title', expect.stringContaining('≈ 1.0 çekirdek'));
@@ -169,6 +176,7 @@ describe('DeviceCenter telemetry', () => {
   it('ölçüm gelene kadar "—" gösterir (sahte 0 yok)', () => {
     api.get.mockImplementation(() => new Promise(() => {})); // yanıt hiç gelmiyor
     render(center(ACTIVE));
+    openReadings();
 
     expect(screen.queryByText('0 fps')).not.toBeInTheDocument();
     expect(screen.queryByText('0 Mbps')).not.toBeInTheDocument();
@@ -193,15 +201,17 @@ describe('Sıcaklık (taskbar)', () => {
     api.get.mockImplementation(() => new Promise(() => {}));
   });
 
-  const metricOf = (label) => screen.getByText(label).parentElement; // the Metric cell holding the label
+  const metricOf = (label) => screen.getByText(label).closest('[title]'); // the tile holding the label
 
   it('Cihaz Merkezi pil sıcaklığını gösterir', () => {
     render(center({ ...ACTIVE, temperatureC: 36.5 }));
+    openReadings();
     expect(within(metricOf('Sıcaklık')).getByText('36.5 °C')).toBeInTheDocument();
   });
 
   it('sıcaklık okunamıyorsa "—" gösterir, değer uydurmaz', () => {
     render(center({ ...ACTIVE, temperatureC: null }));
+    openReadings();
     const metric = metricOf('Sıcaklık');
     expect(within(metric).getByText('—')).toBeInTheDocument();
     expect(screen.queryByText('32.4 °C')).not.toBeInTheDocument();
@@ -209,16 +219,17 @@ describe('Sıcaklık (taskbar)', () => {
 
   it('Android ısıl durumu yükselince değer uyarı/tehlike rengine geçer ve ipucunda durum yazar', () => {
     const { rerender } = render(center({ ...ACTIVE, temperatureC: 44 }));
-    expect(within(metricOf('Sıcaklık')).getByText('44.0 °C')).not.toHaveClass('text-warning');
+    openReadings();
+    expect(within(metricOf('Sıcaklık')).getByText('44.0 °C').parentElement).not.toHaveClass('text-warning');
 
     act(() => useSystemStore.getState().setThermalLevel('moderate'));
     rerender(center({ ...ACTIVE, temperatureC: 44 }));
-    expect(within(metricOf('Sıcaklık')).getByText('44.0 °C')).toHaveClass('text-warning');
+    expect(within(metricOf('Sıcaklık')).getByText('44.0 °C').parentElement).toHaveClass('text-warning');
     expect(metricOf('Sıcaklık')).toHaveAttribute('title', expect.stringContaining('Orta ısınma'));
 
     act(() => useSystemStore.getState().setThermalLevel('critical'));
     rerender(center({ ...ACTIVE, temperatureC: 44 }));
-    expect(within(metricOf('Sıcaklık')).getByText('44.0 °C')).toHaveClass('text-destructive');
+    expect(within(metricOf('Sıcaklık')).getByText('44.0 °C').parentElement).toHaveClass('text-destructive');
   });
 
   it('bağlı olmayan cihaz için sıcaklık gösterilmez', () => {
@@ -229,13 +240,13 @@ describe('Sıcaklık (taskbar)', () => {
   it('Hızlı Ayarlar pil sayfası aynı değeri aynı kuralla gösterir (okunamıyorsa eski "32.4 °C" uydurması yok)', () => {
     useSystemStore.setState({ batteryInfo: { level: 80, is_charging: false, temperature_c: 0 } });
     const { unmount } = render(<QuickSettings view="battery" onView={() => {}} />);
-    const row = screen.getByText('Pil Sıcaklığı').parentElement;
+    const row = screen.getByText('Pil Sıcaklığı').closest('[title]');
     expect(within(row).getByText('—')).toBeInTheDocument();
     expect(screen.queryByText('32.4 °C')).not.toBeInTheDocument();
     unmount();
 
     useSystemStore.setState({ batteryInfo: { level: 80, is_charging: false, temperature_c: 38.2 } });
     render(<QuickSettings view="battery" onView={() => {}} />);
-    expect(within(screen.getByText('Pil Sıcaklığı').parentElement).getByText('38.2 °C')).toBeInTheDocument();
+    expect(within(screen.getByText('Pil Sıcaklığı').closest('[title]')).getByText('38.2 °C')).toBeInTheDocument();
   });
 });

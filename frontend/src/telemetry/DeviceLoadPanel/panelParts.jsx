@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, ArrowDown, CheckCircle2, ChevronDown, Flame, Info } from 'lucide-react';
 import { cn } from '../../lib/utils.js';
+import { PRESS, TILE } from '../../ui/Bento.jsx';
 import { Sparkline } from '../TimeChart.jsx';
 import { SEVERITY, findingColumns, findingSection, fmt, fmtClock } from '../loadModel.js';
 import { t } from '../../i18n/index.js';
@@ -47,7 +48,7 @@ export const Section = React.forwardRef(function Section({ title, icon: Icon, as
     <section
       ref={ref}
       className={cn(
-        'scroll-mt-12 rounded-2xl border border-border/70 bg-card p-3.5 shadow-xs transition-shadow duration-500',
+        TILE, 'scroll-mt-12 p-3.5 transition-shadow duration-500',
         flash && 'ring-2 ring-primary/50',
         className,
       )}
@@ -55,9 +56,7 @@ export const Section = React.forwardRef(function Section({ title, icon: Icon, as
       <header className="mb-2.5 flex items-center justify-between gap-2">
         <h3 className="flex min-w-0 items-center gap-2 text-[12.5px] font-semibold tracking-[-0.01em] text-foreground">
           {Icon && (
-            <span className="grid size-7 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground" aria-hidden="true">
-              <Icon className="size-3.5" strokeWidth={1.9} />
-            </span>
+            <Icon className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.8} aria-hidden="true" />
           )}
           <span className="truncate">{title}</span>
         </h3>
@@ -116,7 +115,7 @@ export function StatTile({ icon: Icon, label, value, unit, sub, trend, onClick }
       type="button"
       onClick={onClick}
       aria-label={t('telemetry.bolume_git', { name: label })}
-      className="group flex min-w-0 cursor-pointer flex-col justify-between gap-1 rounded-2xl border border-border/70 bg-card p-3 shadow-xs text-left outline-none transition-colors hover:border-border hover:bg-card focus-visible:ring-2 focus-visible:ring-ring"
+      className={cn(TILE, PRESS, 'group flex min-w-0 flex-col justify-between gap-1 p-3 text-left hover:bg-accent/50')}
     >
       <span className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
         <Icon className="size-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
@@ -172,7 +171,7 @@ export function Findings({ insights, onGo }) {
         return (
           <li
             key={f.id}
-            className="min-w-[210px] rounded-xl bg-background/70 ring-1 ring-border/50"
+            className="min-w-[210px] rounded-[14px] bg-muted"
             style={{ flex: `1 1 calc(${100 / cols}% - 6px)` }}
           >
             {target ? (
