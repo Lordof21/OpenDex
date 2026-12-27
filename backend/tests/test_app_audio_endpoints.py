@@ -24,7 +24,7 @@ def test_without_a_device_per_app_audio_is_off_and_lists_nothing():
     assert (body["supported"], body["mode"], body["apps"]) == (False, "off", [])
     # the "İkisi" alignment card: nothing can align without a device, the defaults are what a new user gets
     assert body["sync"] == {
-        "supported": False, "offset_ms": 0, "pc_output_ms": 30, "link_ms": None, "target_ms": None, "late_extra_ms": 0,
+        "supported": None, "offset_ms": 0, "pc_output_ms": 30, "link_ms": None, "target_ms": None, "late_extra_ms": 0,
     }
 
 

@@ -692,9 +692,10 @@ class AppAudioRouter:
 
     async def sync_info(self) -> dict[str, Any]:
         """What the settings show about the alignment: can this device align, the fine tune, what is assumed (no daemon
-        round trip: the link figure is the last one measured)."""
+        round trip: the link figure is the last one measured). `supported` is None while the phone's helper is not connected:
+        nobody can say then that it is too old."""
         daemon = self._daemon()
-        supported = bool(daemon is not None and getattr(daemon, "supports_audio_playout", False))
+        supported = bool(getattr(daemon, "supports_audio_playout", False)) if daemon is not None and daemon.is_connected else None
         one_way = await self._link_one_way_ms(daemon, measure=False)
         return {
             "supported": supported,

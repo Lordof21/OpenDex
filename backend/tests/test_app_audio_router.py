@@ -832,6 +832,8 @@ async def test_the_alignment_settings_read_what_is_assumed():
     legacy = _Harness(daemon=_Daemon(sync=False))
     info = await legacy.router.sync_info()
     assert (info["supported"], info["target_ms"]) == (False, None)
+    legacy.daemon.is_connected = False                      # nothing is known of it: not "too old"
+    assert (await legacy.router.sync_info())["supported"] is None
 
 
 # ---------------------------------------------------------------- calibration probe (the phone's half)
