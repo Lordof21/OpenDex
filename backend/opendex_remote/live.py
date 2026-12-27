@@ -305,7 +305,8 @@ class View:
         before, same = None, 0
         while window is not None and self._over is None:
             await asyncio.sleep(GLANCE_S)
-            if self._chain is None or self._shape is None:
+            chain = self._chain
+            if chain is None or self._shape is None:
                 continue
             try:
                 glance = await self._live.windows.glance(window)
@@ -315,6 +316,8 @@ class View:
                 self._over = problem.code
                 await self._start_over()
                 return
+            if self._chain is not chain:
+                continue                       # begun anew meanwhile: this look was not at what is shown now
             same = same + 1 if glance.rect == before else 0
             before = glance.rect
             fits = (glance.rect == self._shape if self._is_place

@@ -3,6 +3,7 @@ chain itself is in test_capture.py."""
 from __future__ import annotations
 
 import asyncio
+import time
 import struct
 from collections.abc import AsyncIterator
 from typing import Any
@@ -203,6 +204,27 @@ async def test_a_picture_of_a_place_goes_after_the_window(pc: Pc, viewer: Viewer
     moved = pc.places.at[NOTES.handle] = (left + 30, top + 20, right + 30, bottom + 20)
     chain = await viewer.next_chain(2)
     assert chain.source is not None and chain.source.rect == moved
+
+
+async def test_a_window_that_moves_is_shown_anew_once(
+    pc: Pc, viewer: Viewer, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A look at the window that began before the new picture says nothing about it."""
+    quick = pc.shell.glance
+
+    def slow(window: Any) -> Any:
+        time.sleep(0.004)
+        return quick(window)
+
+    monkeypatch.setattr(pc.shell, "glance", slow)
+    viewer.chains.is_place = True
+    await viewer.open()
+    for count in range(1, 9):
+        await pc.until(lambda count=count: len(viewer.chains.opened) >= count)
+        await asyncio.sleep(0.12)
+        assert len(viewer.chains.opened) == count
+        left, top, right, bottom = pc.places.at[NOTES.handle]
+        pc.places.at[NOTES.handle] = (left + 5, top + 5, right + 5, bottom + 5)
 
 
 @pytest.mark.parametrize(("then", "code"), [(None, "window_gone"), (DOWN, "window_minimized")])
