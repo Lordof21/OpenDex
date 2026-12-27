@@ -13,7 +13,6 @@ import { MediaCenter } from '../src/taskbar/media-center/MediaCenter.jsx';
 import { EmbeddedPanel } from '../src/taskbar/PanelShell.jsx';
 import { useAudioMixerStore } from '../src/state/audioMixerStore.js';
 import { useSystemStore } from '../src/state/systemStore.js';
-import { Travels } from '../src/ui/travel.jsx';
 import { rememberCover } from '../src/ui/media/coverCache.js';
 
 const PKG = 'com.app.music';
@@ -303,9 +302,7 @@ describe('tray panel media page', () => {
   ])('%s', (_name, art, size, framed) => {
     rememberCover(art, size);
     const { container } = render(
-      <Travels.Provider value>
-        <EmbeddedPanel.Provider value>{page(session({ art }))}</EmbeddedPanel.Provider>
-      </Travels.Provider>,
+      <EmbeddedPanel.Provider value>{page(session({ art }))}</EmbeddedPanel.Provider>,
     );
     expect(container.querySelector('[data-art-state="image"]')).toBeTruthy();
     expect(Boolean(container.querySelector('[data-art-framed]'))).toBe(framed);

@@ -1,18 +1,16 @@
-// The taskbar's quick control centre, in the tray panel's language: Wi-Fi and Bluetooth as a phone draws them, six round
-// controls whose icons move, the media volume, then where the sound goes and the clipboard. Its pages (mixer, Wi-Fi,
-// Bluetooth, battery) are the tray panel's own, with the round back button. The tray panel shows only those pages.
-import React, { useContext, useEffect, useState, forwardRef } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+// The taskbar's quick control centre: one grid of tiles (ui/Bento.jsx) for what is done daily. The two radios beside what is
+// playing, four switches whose icons move, the phone's sounds as tall bars with where they come out, battery and clipboard. A pressed part grows into its page (ui/Morph.jsx); the pages (`QuickPage`) are the tray panel's too.
+import React, { forwardRef, useEffect, useState } from 'react';
 import ClipboardRow from '../clipboard/ClipboardRow.jsx';
-import { AlarmClock, Bell, MonitorCog, Music4, Phone } from 'lucide-react';
-import { EmbeddedPanel, PanelLook, PanelShell } from './PanelShell.jsx';
-import { Travel } from '../ui/travel.jsx';
+import { AlarmClock, AudioLines, Bell, ChevronRight, MonitorCog, Music4, Phone } from 'lucide-react';
+import { PanelLook, PanelShell } from './PanelShell.jsx';
+import { MorphStage } from '../ui/Morph.jsx';
 import { Segmented } from '../flyout/parts.jsx';
 import SubBar from '../flyout/SubBar.jsx';
-import { PhoneControls } from '../flyout/panes/PhonePane.jsx';
-import { MediaWidget } from './MediaWidget.jsx';
+import { BatteryChip, PlayingTile, RadioTiles, SwitchRow } from './ControlTiles.jsx';
+import VolumeBar from './VolumeBar.jsx';
+import { PANEL_SIZE, TILE } from '../ui/Bento.jsx';
 import { useMediaDeck } from '../state/useMediaDeck.js';
-import { CARD } from '../flyout/parts.jsx';
 import { useSystemStore } from '../state/systemStore.js';
 import { updateSettings, useLiveSettings } from '../settings/liveSettings.js';
 import { useAudioMixerStore } from '../state/audioMixerStore.js';
@@ -28,7 +26,6 @@ import BluetoothDetail from './BluetoothDetail.jsx';
 import { Switch, SwitchThumb } from '../ui/Switch.jsx';
 import { IconButton } from '../ui/IconButton.jsx';
 import { ROUTE_OPTIONS, routeOption } from '../ui/audioRouting.jsx';
-import { subviewMotion } from '../ui/motion.js';
 import { useConnectivityStore } from '../state/connectivityStore.js';
 import MultiFocusChip from '../audioFocus/MultiFocusChip.jsx';
 import { cn } from '../lib/utils.js';
@@ -42,6 +39,47 @@ const PHONE_SOUNDS = [
   { id: 'alarm', stream: 4, icon: AlarmClock, label: 'taskbar.alarm_sesi' },
 ];
 
+/** The phone's own sounds, knobless (a click never jumps them). */
+function PhoneSounds({ rowClass }) {
+  const streams = useSystemStore((s) => s.volumeStreams) || [];
+  return PHONE_SOUNDS.map(({ id, stream, icon, label }) => {
+    const live = streams.find((v) => v.id === stream);
+    return (
+      <MixerRow
+        key={id}
+        icon={icon}
+        label={tt(label)}
+        value={live?.current ?? 0}
+        max={live?.max ?? 1}
+        disabled={!live}
+        onChange={(value) => useSystemStore.getState().setStreamVolumeLevel?.(stream, value)}
+        className={rowClass}
+      />
+    );
+  });
+}
+
+/** Where the phone's sound comes out: 'phone' | 'pc' (DeX) | 'both'. With per-app audio (Android 13+) it is the DEFAULT of the
+ *  apps that have no route of their own. */
+function useOutput() {
+  const value = useLiveSettings()?.audio_output_mode || 'pc';
+  const isDefault = useAudioMixerStore((s) => s.supported);
+  const onChange = (next) => updateSettings({ audio_output_mode: next, enable_audio: next !== 'phone' }).catch(() => {});
+  return {
+    title: isDefault ? tt('taskbar.varsayilan_cikis') : tt('common.ses_cikisi'),
+    tip: isDefault ? tt('taskbar.kendi_cikisi_secilmemis_uygulamalar') : undefined,
+    choice: (
+      <Segmented
+        ink
+        label={tt('taskbar.ses_cikisi_hedefi')}
+        value={routeOption(value).value}
+        onChange={onChange}
+        options={ROUTE_OPTIONS.map(({ value: route, label, icon }) => ({ value: route, label, icon }))}
+      />
+    ),
+  };
+}
+
 export const QuickSettings = forwardRef(function QuickSettings({
   view = 'main',
   onView,
@@ -54,242 +92,177 @@ export const QuickSettings = forwardRef(function QuickSettings({
   ...motionProps
 }, ref) {
   const setView = onView || (() => {});
-  // The tray panel is a fixed 376×560: its mixer uses tighter rows so it fits without scrolling.
-  const embedded = useContext(EmbeddedPanel);
-  const rowClass = embedded ? 'py-0.5' : undefined;
-  // Only the values drawn here are subscribed to; the commands are read when used.
-  const hardwareStates = useSystemStore((s) => s.hardwareStates) || {};
-  const volumeStreams = useSystemStore((s) => s.volumeStreams) || [];
-  const systemStore = useSystemStore.getState();
-
-  // The detail pages' own switches.
-  const wifiOn = hardwareStates.wifi ?? wifi;       // null: not known yet
-  const btOn = hardwareStates.bluetooth ?? bluetooth;
-  const toggleWifi = onWifi || (() => systemStore?.toggleHardwareState?.('wifi'));
-  const toggleBluetooth = onBluetooth || (() => systemStore?.toggleHardwareState?.('bluetooth'));
-  // The icons of what is on play when the panel opens (the first paint never moves; the next value replays them).
-  const [play, setPlay] = useState(0);
-  const media = useMediaDeck();
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => setPlay(1));
-    return () => cancelAnimationFrame(frame);
-  }, []);
-
-  // A toggle changes what the detail page shows: re-read shortly after (the radio needs a moment).
-  const toggleFromDetail = (key) => {
-    (key === 'wifi' ? toggleWifi : toggleBluetooth)();
-    setTimeout(() => {
-      const store = useConnectivityStore.getState();
-      if (key === 'wifi') store.loadWifi();
-      else store.loadBt();
-    }, 1500);
+  const toggle = (key) => {
+    const own = key === 'wifi' ? onWifi : onBluetooth;
+    if (own) own();
+    else useSystemStore.getState().toggleHardwareState?.(key);
   };
 
-  // Audio output routing from settings, in the route words: 'phone' | 'pc' (DeX) | 'both' (İkisi). With per-app audio
-  // (Android 13+) it is the DEFAULT route of apps that have no route of their own.
-  const output = useLiveSettings()?.audio_output_mode || 'pc';
-  const audioMode = useAudioMixerStore((s) => s.mode);
-  const perAppSupported = useAudioMixerStore((s) => s.supported);
-
   useEffect(() => {
-    systemStore?.fetchBatteryInfo?.();
-    systemStore?.fetchHardwareStates?.();
-    systemStore?.fetchVolumeStreams?.();
+    const system = useSystemStore.getState();
+    system.fetchBatteryInfo?.();
+    system.fetchHardwareStates?.();
+    system.fetchVolumeStreams?.();
   }, [view]);
 
   // The phone's power button / a scrcpy spawn can change the panel behind our back. The phone PUSHES every change
   // (device_states_update → setHardwareStates), so the tiles follow it; this slow re-read is only the safety net.
   useEffect(() => {
-    const id = setInterval(() => systemStore?.fetchHardwareStates?.(), 60000);
+    const id = setInterval(() => useSystemStore.getState().fetchHardwareStates?.(), 60000);
     return () => clearInterval(id);
   }, []);
-
-  const handleOutputChange = (newVal) => {
-    updateSettings({ audio_output_mode: newVal, enable_audio: newVal !== 'phone' }).catch(() => {});
-  };
-
-  const sounds = Object.fromEntries(PHONE_SOUNDS.map((sound) => {
-    const live = volumeStreams.find((v) => v.id === sound.stream);
-    return [sound.id, { stream: sound.stream, value: live?.current ?? 0, max: live?.max ?? 1, known: Boolean(live) }];
-  }));
-
-  const handleStreamChange = (streamId, val) => {
-    systemStore?.setStreamVolumeLevel?.(streamId, val);
-  };
-
-  const direction = view === 'main' ? -1 : 1;
 
   return (
     <PanelShell
       ref={ref} {...motionProps}
-      // One height for every page: going to the mixer or Wi-Fi and back never makes the panel jump. The controls page fills it
-      // (the phone's sounds take what is left), so it has no empty middle either.
-      className="right-4 h-[min(580px,calc(100vh-82px))] w-[min(380px,calc(100vw-32px))] overflow-hidden p-2.5"
+      // One height for every page: going to the mixer or Wi-Fi and back never makes the panel jump. The first page fills it (the
+      // phone's sounds take what is left), so it has no empty middle either.
+      className={cn('right-4', PANEL_SIZE)}
     >
       <PanelLook.Provider value>
-      <AnimatePresence initial={false} mode="wait" custom={direction}>
-        {view === 'main' && (
-          <motion.div
-            key="quick-main"
-            className="flex h-full flex-col gap-2"
-            {...subviewMotion(-1)}
-          >
-            <header className="flex h-9 shrink-0 items-center gap-2 pl-1.5">
-              <h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold tracking-[-0.015em]">{tt('taskbar.hizli_kontrol_merkezi')}</h2>
-              {/* The DeX panel is about the windows, not the phone: a way there in the header, not among the phone's controls. */}
-              {onDex && (
-                <IconButton label={tt('taskbar.dex_hizli_ayarlari')} tooltipPosition="bottom" tooltipAlign="end" onClick={onDex}>
-                  <MonitorCog />
-                </IconButton>
-              )}
-            </header>
-            <PhoneControls play={play} onView={setView} onRadio={(key) => (key === 'wifi' ? toggleWifi : toggleBluetooth)()} />
-            {/* What is playing, as a phone's control centre shows it; pressing it opens the media centre. */}
-            {media.active && (
-              <MediaWidget
-                wide
-                media={media.active}
-                playing={media.playing}
-                count={media.sessions.length}
-                onOpen={onMedia}
-                onToggle={media.toggle}
-                onStep={media.step}
-                onSeek={(percent) => media.seek(media.active.id, percent)}
-              />
-            )}
-            {/* The phone's sounds, knobless (a click never jumps them): the rows share the height that is left. */}
-            <section aria-label={tt('taskbar.telefon_android_akislari')} className={cn(CARD, 'flex min-h-0 flex-1 flex-col px-3 py-1.5')}>
-              <p className="shrink-0 pt-0.5 text-[11.5px] font-semibold text-muted-foreground">{tt('taskbar.telefon_android_akislari')}</p>
-              <div className="flex min-h-0 flex-1 flex-col justify-evenly">
-                {PHONE_SOUNDS.map(({ id, icon, label }) => (
-                  <MixerRow
-                    key={id}
-                    icon={icon}
-                    label={tt(label)}
-                    value={sounds[id].value}
-                    max={sounds[id].max}
-                    disabled={!sounds[id].known}
-                    onChange={(val) => handleStreamChange(sounds[id].stream, val)}
-                    className="border-b-0 py-0.5"
-                  />
-                ))}
-              </div>
-            </section>
-            {/* What the PC does with the phone's sound and clipboard, under the controls. */}
-            <OutputSelector value={output} onChange={handleOutputChange} isDefault={perAppSupported} />
-            <ClipboardRow className="rounded-full bg-card pl-3" />
-          </motion.div>
-        )}
-
-        {view === 'mixer' && (
-          <motion.div
-            key="quick-mixer"
-            className="flex h-full flex-col"
-            {...subviewMotion(1)}
-          >
-            <QuickSubHeader
-              // In the tray panel the title is the word that was pressed.
-              title={<Travel id="mixer">{tt('flyout.mikser')}</Travel>}
-              onBack={() => setView('main')}
-            />
-            <div className="dex-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden pb-1">
-              <MultiFocusChip className="mb-1.5" />
-              <AppAudioSection mode={audioMode} />
-              <MixerSection title={tt('taskbar.telefon_android_akislari')}>
-                {PHONE_SOUNDS.map(({ id, icon, label }) => (
-                  <MixerRow
-                    key={id}
-                    icon={icon}
-                    label={tt(label)}
-                    value={sounds[id].value}
-                    max={sounds[id].max}
-                    disabled={!sounds[id].known}
-                    onChange={(val) => handleStreamChange(sounds[id].stream, val)}
-                    className={rowClass}
-                  />
-                ))}
-              </MixerSection>
-              <div className="mt-2">
-                <OutputSelector value={output} onChange={handleOutputChange} isDefault={perAppSupported} />
-              </div>
+        <MorphStage
+          className="h-full"
+          view={view === 'main' ? null : view}
+          base={<Main onView={setView} onRadio={toggle} onDex={onDex} onMedia={onMedia} />}
+        >
+          {(page) => (
+            <div className="h-full px-3 pb-3">
+              <QuickPage view={page} onBack={() => setView('main')} onRadio={toggle} wifi={wifi} bluetooth={bluetooth} />
             </div>
-          </motion.div>
-        )}
-
-        {view === 'wifi' && (
-          <motion.div
-            key="quick-wifi"
-            className="flex h-full flex-col"
-            {...subviewMotion(1)}
-          >
-            <QuickSubHeader
-              title={<Travel id="wifi">{tt('taskbar.wi_fi')}</Travel>}
-              onBack={() => setView('main')}
-              action={
-                <Switch size="lg" checked={wifiOn === true} label={tt('taskbar.wi_fi_ac_kapat')} onChange={() => toggleFromDetail('wifi')} />
-              }
-            />
-            <div className="dex-scroll min-h-0 flex-1 overflow-y-auto">
-              <WifiDetail enabled={wifiOn} />
-            </div>
-          </motion.div>
-        )}
-
-        {view === 'bluetooth' && (
-          <motion.div
-            key="quick-bluetooth"
-            className="flex h-full flex-col"
-            {...subviewMotion(1)}
-          >
-            <QuickSubHeader
-              title={<Travel id="bluetooth">{tt('taskbar.bluetooth')}</Travel>}
-              onBack={() => setView('main')}
-              action={
-                <Switch
-                  size="lg"
-                  checked={btOn === true}
-                  label={tt('taskbar.bluetooth_ac_kapat')}
-                  onChange={() => toggleFromDetail('bluetooth')}
-                />
-              }
-            />
-            <div className="dex-scroll min-h-0 flex-1 overflow-y-auto">
-              <BluetoothDetail enabled={btOn} />
-            </div>
-          </motion.div>
-        )}
-
-        {view === 'battery' && (
-          <motion.div
-            key="quick-battery"
-            className="flex h-full flex-col"
-            {...subviewMotion(1)}
-          >
-            <QuickSubHeader
-              title={tt('common.pil')}
-              onBack={() => setView('main')}
-            />
-            <BatteryDetail />
-          </motion.div>
-        )}
-      </AnimatePresence>
+          )}
+        </MorphStage>
       </PanelLook.Provider>
     </PanelShell>
   );
 });
 
-/** The round frosted back button and the page's name, as on a phone (no header bar). */
-function QuickSubHeader({ title, onBack, action }) {
+function Main({ onView, onRadio, onDex, onMedia }) {
+  // The icons of what is on play when the panel opens (the first paint never moves; the next value replays them).
+  const [play, setPlay] = useState(0);
+  const media = useMediaDeck();
+  const output = useOutput();
+  const streams = useSystemStore((s) => s.volumeStreams) || [];
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setPlay(1));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
   return (
-    <div className="-mx-2.5 -mt-2.5 shrink-0">
-      <SubBar title={title} onBack={onBack} backLabel={tt('taskbar.hizli_ayarlara_don')} action={action} />
+    <div className="flex h-full flex-col gap-2 p-3">
+      <header className="flex h-8 shrink-0 items-center gap-2 pl-1">
+        <h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold tracking-[-0.015em]">{tt('taskbar.hizli_kontrol_merkezi')}</h2>
+        <BatteryChip onView={onView} />
+        {/* The DeX panel is about the windows, not the phone: a way there in the header, not among the phone's controls. */}
+        {onDex && (
+          <IconButton label={tt('taskbar.dex_hizli_ayarlari')} tooltipPosition="bottom" tooltipAlign="end" onClick={onDex}>
+            <MonitorCog />
+          </IconButton>
+        )}
+      </header>
+      <div className="grid h-[148px] shrink-0 grid-cols-2 gap-2">
+        <div className="grid min-w-0 grid-rows-2 gap-2"><RadioTiles play={play} onView={onView} onRadio={onRadio} /></div>
+        <PlayingTile media={media} onOpen={onMedia} />
+      </div>
+      <SwitchRow play={play} className="h-[62px]" />
+      {/* Everything about sound in one card: how loud, and where. The card itself grows into the apps' own levels. */}
+      <section data-morph="mixer" aria-label={tt('common.ses')} className={cn(TILE, 'flex min-h-0 flex-1 flex-col p-2.5')}>
+        <header className="-mt-1 mb-1 flex h-7 shrink-0 items-center justify-between pl-1">
+          <h3 className="text-[13px] font-semibold tracking-[-0.01em]">{tt('common.ses')}</h3>
+          <button
+            type="button"
+            aria-label={`${tt('flyout.mikser')} · ${tt('flyout.uygulamalar')}`}
+            onClick={() => onView('mixer')}
+            className="flex h-7 cursor-pointer items-center gap-0.5 rounded-full pl-2.5 pr-1.5 text-[12px] font-semibold text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <span data-fly="title">{tt('flyout.uygulamalar')}</span>
+            <ChevronRight className="size-3.5" />
+          </button>
+        </header>
+        <div className="flex min-h-0 flex-1 gap-2">
+          {PHONE_SOUNDS.map(({ id, stream, icon, label }) => {
+            const live = streams.find((v) => v.id === stream);
+            return (
+              <VolumeBar
+                key={id}
+                icon={icon}
+                label={tt(label)}
+                value={live?.current ?? 0}
+                max={live?.max ?? 1}
+                disabled={!live}
+                onChange={(value) => useSystemStore.getState().setStreamVolumeLevel?.(stream, value)}
+              />
+            );
+          })}
+        </div>
+        <div className="mt-2 shrink-0" title={output.tip}>{output.choice}</div>
+      </section>
+      {/* Every job of the clipboard is one press here. */}
+      <ClipboardRow className={cn(TILE, 'h-[46px] pl-3 pr-1.5')} />
+    </div>
+  );
+}
+
+/** One of the control centre's pages with its own back bar: 'mixer' | 'wifi' | 'bluetooth' | 'battery'. Shared with the tray panel.
+ *  `phoneSounds`: the host's first screen does not have the phone's sounds, so its mixer does. */
+export function QuickPage({ view, onBack, onRadio, wifi = null, bluetooth = null, phoneSounds = false }) {
+  const states = useSystemStore((s) => s.hardwareStates) || {};
+  // null: not known yet
+  const on = view === 'wifi' ? states.wifi ?? wifi : states.bluetooth ?? bluetooth;
+  // A toggle changes what the page shows: re-read shortly after (the radio needs a moment).
+  const switchRadio = () => {
+    if (onRadio) onRadio(view);
+    else useSystemStore.getState().toggleHardwareState?.(view);
+    setTimeout(() => {
+      const store = useConnectivityStore.getState();
+      if (view === 'wifi') store.loadWifi();
+      else store.loadBt();
+    }, 1500);
+  };
+  const bar = (title, action) => (
+    <div className="-mx-3 shrink-0"><SubBar title={title} onBack={onBack} backLabel={tt('taskbar.hizli_ayarlara_don')} action={action} /></div>
+  );
+
+  if (view === 'battery') {
+    return <div className="flex h-full flex-col">{bar(tt('common.pil'))}<BatteryDetail /></div>;
+  }
+  if (view === 'mixer') return <div className="flex h-full flex-col">{bar(phoneSounds ? tt('flyout.mikser') : tt('flyout.uygulamalar'))}<MixerPage phoneSounds={phoneSounds} /></div>;
+  const isWifi = view === 'wifi';
+  return (
+    <div className="flex h-full flex-col">
+      {bar(isWifi ? tt('taskbar.wi_fi') : tt('taskbar.bluetooth'), (
+        <Switch size="lg" checked={on === true} label={isWifi ? tt('taskbar.wi_fi_ac_kapat') : tt('taskbar.bluetooth_ac_kapat')} onChange={switchRadio} />
+      ))}
+      <div data-morph-fade className="dex-scroll min-h-0 flex-1 overflow-y-auto">
+        {isWifi ? <WifiDetail enabled={on} onSwitch={switchRadio} /> : <BluetoothDetail enabled={on} onSwitch={switchRadio} />}
+      </div>
+    </div>
+  );
+}
+
+function MixerPage({ phoneSounds }) {
+  const mode = useAudioMixerStore((s) => s.mode);
+  const output = useOutput();
+  return (
+    <div data-morph-fade className="dex-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden pb-1">
+      <MultiFocusChip className="mb-1.5" />
+      <AppAudioSection mode={mode} fill={!phoneSounds} />
+      {phoneSounds && (
+        <>
+          <MixerSection title={tt('taskbar.telefon_android_akislari')}><PhoneSounds rowClass="py-0.5" /></MixerSection>
+          <div className={cn(TILE, 'mt-2 p-2')}>
+            <p className="px-1 pb-1.5 text-[11.5px] font-semibold text-muted-foreground" title={output.tip}>{output.title}</p>
+            {output.choice}
+          </div>
+        </>
+      )}
     </div>
   );
 }
 
 // "DeX'teki uygulamalar": one row per app shown in a window — or transferred from the Media Center —
 // each on its own audio channel.
-function AppAudioSection({ mode }) {
+/** `fill`: the page has nothing else, so an empty list is said in the middle of it. */
+function AppAudioSection({ mode, fill = false }) {
   const apps = useAudioMixerStore((s) => s.apps);
   const duckOthers = useAudioMixerStore((s) => s.duckOthers);
   const setDuckOthers = useAudioMixerStore((s) => s.setDuckOthers);
@@ -313,13 +286,21 @@ function AppAudioSection({ mode }) {
     return null;
   };
   const rows = Object.values(apps).filter((a) => a.windows?.length);
+  if (!rows.length && fill) {
+    return (
+      <section aria-label={tt('taskbar.dex_teki_uygulamalar')} className="flex h-full flex-col items-center justify-center gap-3 px-6 pb-10 text-center">
+        <span className="grid size-20 place-items-center rounded-full bg-muted text-muted-foreground"><AudioLines className="size-8" strokeWidth={1.7} /></span>
+        <p className="text-[12px] leading-[18px] text-muted-foreground">{tt('taskbar.acik_uygulama_penceresi_yok_pencerede')}</p>
+      </section>
+    );
+  }
 
   return (
     <MixerSection as="section" title={tt('taskbar.dex_teki_uygulamalar')} aria-label={tt('taskbar.dex_teki_uygulamalar')}>
       {rows.length ? (
         rows.map((app) => <AppMixerRow key={app.package} app={app} label={titleFor(app.package) || appNameOf(app.package)} />)
       ) : (
-        <p className="py-2.5 text-[11px] text-muted-foreground">
+        <p className="py-2.5 text-[12px] leading-[17px] text-muted-foreground">
          {tt('taskbar.acik_uygulama_penceresi_yok_pencerede')}
         </p>
       )}
@@ -331,16 +312,6 @@ function AppAudioSection({ mode }) {
         </button>
       )}
     </MixerSection>
-  );
-}
-
-function OutputSelector({ value, onChange, isDefault = false }) {
-  return (
-    // Name above, choices across the whole width: beside the name "Phone" did not fit.
-    <div className="rounded-2xl border border-border/70 bg-card p-2 shadow-xs">
-      <p className="px-1 pb-1.5 text-[11.5px] font-semibold text-muted-foreground" title={isDefault ? tt('taskbar.kendi_cikisi_secilmemis_uygulamalar') : undefined}>{isDefault ? tt('taskbar.varsayilan_cikis') : tt('common.ses_cikisi')}</p>
-      <Segmented ink label={tt('taskbar.ses_cikisi_hedefi')} value={routeOption(value).value} onChange={onChange} options={ROUTE_OPTIONS.map(({ value: route, label, icon }) => ({ value: route, label, icon }))} />
-    </div>
   );
 }
 

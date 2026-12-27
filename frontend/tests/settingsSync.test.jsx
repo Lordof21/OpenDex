@@ -57,23 +57,23 @@ const flushSaves = async () => {
 };
 
 describe('ayar senkronizasyonu (Ayarlar penceresi ⟷ DeX paneli)', () => {
-  it('Gerçek Çözünürlük: bir panelde değişince İKİ panel de anında güncellenir, kayıt tek yamayla gider', async () => {
+  it('başlık çubuğu: DeX panelinde değişince Ayarlar penceresi de anında güncellenir, kayıt tek yamayla gider', async () => {
     renderBoth();
     await act(async () => {});
-    const settingsCard = screen.getByRole('button', { name: /Yeniden boyutlandırmada gerçek çözünürlük iste/ });
-    const dexRow = screen.getByRole('switch', { name: /Gerçek Çözünürlük/ });
-    expect(settingsCard).toHaveAttribute('aria-pressed', 'false');
-    expect(dexRow).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Ayar bölümleri' })).getByRole('button', { name: 'Pencereler & Geçiş' }));
+    const settingsRow = () => document.querySelector('[data-setting-id="headerHover"] button');
+    fireEvent.click(document.querySelector('[data-morph="behaviour"]'));
+    const hover = within(document.querySelector('[data-section="header"]')).getByRole('radio', { name: 'Üstüne gelince' });
+    expect(settingsRow()).toHaveAttribute('aria-pressed', 'false');
 
-    fireEvent.click(dexRow);
+    fireEvent.click(hover);
     // kayıt HENÜZ bitmedi → iki panel de yeni değeri gösterir
-    expect(dexRow).toHaveAttribute('aria-checked', 'true');
-    expect(settingsCard).toHaveAttribute('aria-pressed', 'true');
+    expect(hover).toHaveAttribute('aria-checked', 'true');
+    expect(settingsRow()).toHaveAttribute('aria-pressed', 'true');
     expect(saveSettings).toHaveBeenCalledTimes(1);
-    expect(saveSettings).toHaveBeenCalledWith({ dynamic_resolution_enabled: true });
-
+    expect(saveSettings).toHaveBeenCalledWith({ header_hover_mode: true });
     await flushSaves();
-    expect(settingsCard).toHaveAttribute('aria-pressed', 'true');
+    expect(settingsRow()).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('özel DPI seçmek Target DP\'yi otomatiğe döndürür (tek atomik yama)', async () => {

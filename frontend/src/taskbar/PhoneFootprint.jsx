@@ -39,7 +39,6 @@ import SubBar from '../flyout/SubBar.jsx';
 import { SegmentedControl } from '../ui/SegmentedControl.jsx';
 import { accordionTransition, easeOutEnter, fluidSpring } from '../ui/motion.js';
 import { cn } from '../lib/utils.js';
-import { Travel } from '../ui/travel.jsx';
 import { FOOTPRINT_GROUPS, isLiveOn, usePhoneFootprintStore } from '../state/phoneFootprintStore.js';
 import { t } from '../i18n/index.js';
 
@@ -212,11 +211,11 @@ export function PhoneFootprintView({ onBack, comfortable = false, visible = true
         // The tray panel: the floating back button, no header bar. In the DeX panel (glass) the page scrolls inside a box of its
         // own: pulled to its very edge the button was cut off; there it lines up with the content (12 px from the edge).
         <div className={glass ? '-mx-2.5 -mt-1' : '-mx-3 -mt-3'}>
-          <SubBar title={<Travel id="footprint">{t('footprint.baslik')}</Travel>} onBack={onBack} backLabel={t('ui.geri')} action={refresh} />
-          <p className="px-3 text-[11px] text-muted-foreground">{t('footprint.alt_baslik')}</p>
+          <SubBar title={t('footprint.baslik')} onBack={onBack} backLabel={t('ui.geri')} action={refresh} />
+          <p data-morph-fade className="px-3 text-[11px] text-muted-foreground">{t('footprint.alt_baslik')}</p>
         </div>
       ) : onBack ? (
-        <PanelHeader size="sm" onBack={onBack} title={<Travel id="footprint">{t('footprint.baslik')}</Travel>} subtitle={t('footprint.alt_baslik')} action={refresh} />
+        <PanelHeader size="sm" onBack={onBack} title={t('footprint.baslik')} subtitle={t('footprint.alt_baslik')} action={refresh} />
       ) : (
         <div className="flex items-center gap-2.5 rounded-xl border border-border/70 bg-muted/30 px-3.5 py-2.5">
           {applicable.length > 0 && <StateDots items={applicable} />}
@@ -227,6 +226,7 @@ export function PhoneFootprintView({ onBack, comfortable = false, visible = true
         </div>
       )}
 
+      <div data-morph-fade className={comfortable ? 'space-y-4' : 'space-y-2'}>
       <AnimatePresence initial={false}>
         {loaded && (!snap.connected || !snap.read || error) && (
           <motion.p
@@ -315,6 +315,7 @@ export function PhoneFootprintView({ onBack, comfortable = false, visible = true
           </AnimatePresence>
         </div>
       )}
+      </div>
     </div>
   );
 }

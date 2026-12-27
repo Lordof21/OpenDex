@@ -53,9 +53,8 @@ async function quickSettings(says, live = {}) {
   server = { dynamic_resolution_enabled: true, video_codec: 'auto', ...live };
   render(<ThemeProvider><DexSettings onClose={() => {}} /></ThemeProvider>);
   await act(async () => {});
-  const head = document.querySelector('[data-section="codec"]');
-  if (head.getAttribute('aria-expanded') !== 'true') fireEvent.click(head);
-  return within(head.closest('section'));
+  fireEvent.click(document.querySelector('[data-morph="picture"]'));
+  return within(document.querySelector('[data-section="codec"]'));
 }
 
 beforeEach(() => {
@@ -132,13 +131,13 @@ describe('the quick settings', () => {
   it('mark what the phone lacks and say it in one line', async () => {
     const codec = await quickSettings(POCO);
     expect(codec.getByTestId('codec-meaning')).toHaveTextContent('Şimdi H.265');
-    const av1 = codec.getByRole('button', { name: 'AV1' });
+    const av1 = codec.getByRole('radio', { name: 'AV1' });
     expect(av1).toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(av1);
     expect(saveSettings).not.toHaveBeenCalled();
     fireEvent.focus(av1);
     expect(codec.getByTestId('codec-meaning')).toHaveTextContent('Bağlı telefonda AV1 kodlayıcısı yok.');
-    fireEvent.focus(codec.getByRole('button', { name: 'H.264' }));
+    fireEvent.focus(codec.getByRole('radio', { name: 'H.264' }));
     expect(codec.getByTestId('codec-meaning')).toHaveTextContent('Telefon: Donanımla · Bilgisayar: Çözüyor');
   });
 
@@ -150,7 +149,7 @@ describe('the quick settings', () => {
   it('do not promise H.265 under "Auto" on a phone that takes H.264', async () => {
     const codec = await quickSettings(A15);
     expect(codec.getByTestId('codec-meaning')).toHaveTextContent('Şimdi H.264');
-    expect(codec.queryByRole('button', { name: /265\)/ })).toBeNull();
+    expect(codec.queryByRole('radio', { name: /265\)/ })).toBeNull();
   });
 });
 
@@ -166,4 +165,22 @@ describe('what else names the codec', () => {
     expect(ids(POCO)).toContain('codec-h264');
     expect(ids(A15)).not.toContain('codec-h264');
   });
+});
+
+it('the quick panel says it in colour: hardware green, software red', async () => {
+  act(() => { push(A15); });
+  resetDexPanelMemory();
+  render(<ThemeProvider><DexSettings onClose={() => {}} /></ThemeProvider>);
+  await act(async () => {});
+  fireEvent.click(document.querySelector('[data-morph="picture"]'));
+  const head = document.querySelector('[data-section="codec"]');
+  const tile = (name) => within(head).getByRole('radio', { name });
+  const says = () => document.querySelector('[data-testid="codec-meaning"] [data-tone]');
+  fireEvent.pointerEnter(tile(/^H\.264/));
+  expect(says()).toHaveTextContent('Donanımla');
+  expect(says().className).toContain('text-status-active');
+  fireEvent.pointerLeave(tile(/^H\.264/));
+  fireEvent.pointerEnter(tile(/^H\.265/));
+  expect(says()).toHaveTextContent('Yazılımla');
+  expect(says().className).toContain('text-destructive');
 });

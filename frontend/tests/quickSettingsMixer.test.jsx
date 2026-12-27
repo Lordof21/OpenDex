@@ -25,18 +25,19 @@ const STREAMS = [
 
 const stubRect = (el) =>
   vi.spyOn(el, 'getBoundingClientRect').mockReturnValue({
-    left: 0, width: 200, right: 200, top: 0, bottom: 32, height: 32, x: 0, y: 0, toJSON() {},
+    left: 0, width: 80, right: 80, top: 0, bottom: 200, height: 200, x: 0, y: 0, toJSON() {},
   });
 
-const down = (el, clientX) => fireEvent.pointerDown(el, { pointerId: 1, button: 0, clientX });
-const move = (el, clientX) => fireEvent.pointerMove(el, { pointerId: 1, clientX });
-const up = (el, clientX) => fireEvent.pointerUp(el, { pointerId: 1, clientX });
+// Dikey çubuk: `level` alttan yükseklik (px); yukarı sürüklemek sesi artırır.
+const down = (el, level) => fireEvent.pointerDown(el, { pointerId: 1, button: 0, clientY: 200 - level });
+const move = (el, level) => fireEvent.pointerMove(el, { pointerId: 1, clientY: 200 - level });
+const up = (el, level) => fireEvent.pointerUp(el, { pointerId: 1, clientY: 200 - level });
 
 describe('QuickSettings ses mikseri', () => {
   let setStreamVolumeLevel;
 
   function renderMixer() {
-    const utils = render(<QuickSettings view="mixer" onView={() => {}} />);
+    const utils = render(<QuickSettings view="main" onView={() => {}} />);
     const media = utils.getByRole('slider', { name: 'Medya sesi' });
     stubRect(media);
     return { ...utils, media };
@@ -72,7 +73,7 @@ describe('QuickSettings ses mikseri', () => {
   it('tıklama sesi atlatmaz: nereye basılırsa basılsın telefona hiçbir istek gitmez', () => {
     const { media } = renderMixer();
 
-    down(media, 190); // düzey x=100'de; basılan yere ATLAMAZ
+    down(media, 190); // düzey 100'de; basılan yere ATLAMAZ
     move(media, 192); // titrek bir tıklama sürükleme değildir
     up(media, 192);
 

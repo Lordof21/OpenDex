@@ -125,7 +125,7 @@ function NowPlaying({ session, sessions, playing, apiRef, onSelect, onToggle, on
           )}
       </PosterArt>
 
-      <div className={cn('relative z-[4] shrink-0', embedded ? '-mt-7 px-4' : '-mt-12 px-5')}>
+      <div data-morph-fade className={cn('relative z-[4] shrink-0', embedded ? '-mt-7 px-4' : '-mt-12 px-5')}>
         <motion.div variants={riseEnter} className="relative">
           <TrackHeadline session={session} status={status} />
           {many && playingCount >= 2 && (

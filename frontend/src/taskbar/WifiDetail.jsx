@@ -1,27 +1,24 @@
-// Wi-Fi detail page — QuickSettings view 'wifi'.
-// Connected-network card, nearby networks (scan) and saved networks; join with a password or, for a saved network,
-// without one (daemon). The phone is re-read after every action: nothing is shown as done before it is.
+// The Wi-Fi page (control centre and tray panel): the network in use as the page's one ink tile with what can be done to it, then ONE list:
+// what is near (known networks first), and the known ones that are not. Join with a password or, for a saved network, without one
+// (daemon). The phone is re-read after every action: nothing is shown as done before it is.
 
 import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ChevronDown, Eye, EyeOff, List, LoaderCircle, Lock, RefreshCw, Star, Wifi } from 'lucide-react';
+import { ChevronDown, Eye, EyeOff, LoaderCircle, Lock, RefreshCw, Trash2, Wifi } from 'lucide-react';
 import { cn } from '../lib/utils.js';
 import { Slide } from '../ui/travel.jsx';
+import { PRESS, TILE } from '../ui/Bento.jsx';
+import RadioOff from './RadioOff.jsx';
 import { useConnectivityStore } from '../state/connectivityStore.js';
 import { useSystemStore } from '../state/systemStore.js';
 import { isWirelessLink, sessionRunsOverWifi } from '../wireless/connectionStatus.js';
 import { SignalBars } from './connectivityParts.jsx';
 import Button from '../ui/Button.jsx';
-import { Card } from '../ui/Card.jsx';
-import { ConfirmStrip, EmptyNote, KeyValueRow } from '../ui/Feedback.jsx';
-import { SectionLabel } from '../ui/Typography.jsx';
+import { ConfirmStrip, EmptyNote } from '../ui/Feedback.jsx';
 import { t } from '../i18n/index.js';
-import { usePanelLook } from './PanelShell.jsx';
-import { Section } from '../flyout/Expandable.jsx';
 
 // Four adb commands per read, and no phone event exists for it (see backend ChangeWatch): rarely, the page re-reads itself after every action anyway.
 const STATUS_POLL_MS = 15000;
-const SAVED_PREVIEW = 5;
 
 const STANDARD = {
   legacy: '802.11a/b/g',
@@ -67,85 +64,83 @@ export function standardLabel(standard, band) {
 
 const securityLabel = (s) => SECURITY[s] || (s ? s.toUpperCase() : null);
 
-function speedLabel(tx, rx) {
-  if (!tx && !rx) return null;
-  if (tx && rx) return `↑ ${tx} / ↓ ${rx} Mbps`;
-  return `${tx || rx} Mbps`;
-}
-
-function ConnectedCard({ wifi, onForget, onDisconnect }) {
+/** The network in use. Its figures are on it; the rest of what is known about it opens under them. */
+function ConnectedTile({ wifi, onForget, onDisconnect }) {
+  const [open, setOpen] = useState(false);
   const [confirm, setConfirm] = useState(false);
-  const [disconnecting, setDisconnecting] = useState(false);
+  const [busy, setBusy] = useState(false);
   // This very session runs over the phone's Wi-Fi: leaving it would cut OpenDeX off (the backend refuses too).
   const carriesSession = useSystemStore((s) => sessionRunsOverWifi(s.devices, wifi.ip));
+  const channel = channelOf(wifi.frequency);
+  const figures = [
+    [wifi.rssi != null ? QUALITY[wifi.bars ?? 0] : '—', wifi.rssi != null ? `${wifi.rssi} dBm` : t('taskbar.sinyal')],
+    [wifi.tx_mbps || wifi.rx_mbps ? `${wifi.tx_mbps ?? '—'} / ${wifi.rx_mbps ?? '—'}` : '—', 'Mbps ↑ / ↓'],
+    [wifi.band || '—', channel ? `kanal ${channel}` : t('taskbar.bant')],
+  ];
+  const details = [
+    [t('taskbar.standart'), standardLabel(wifi.standard, wifi.band)],
+    [t('taskbar.guvenlik'), securityLabel(wifi.security)],
+    [t('taskbar.ip_adresi'), wifi.ip && (wifi.prefix != null ? `${wifi.ip}/${wifi.prefix}` : wifi.ip)],
+    [t('taskbar.ag_gecidi'), wifi.gateway],
+    ['MAC', wifi.mac && `${wifi.mac}${wifi.mac_randomized ? ' (rastgele)' : wifi.mac_randomized === false ? ' (cihaz)' : ''}`],
+    ['BSSID', wifi.bssid],
+  ].filter(([, value]) => value);
   const disconnect = async () => {
-    setDisconnecting(true);
+    setBusy(true);
     try {
       await onDisconnect();
     } finally {
-      setDisconnecting(false);
+      setBusy(false);
     }
   };
-  const channel = channelOf(wifi.frequency);
+  const pill = cn(PRESS, 'h-8 rounded-full bg-primary-foreground/15 px-3.5 text-[12px] font-semibold hover:bg-primary-foreground/25 disabled:cursor-default disabled:opacity-40');
   return (
-    <Card className="py-2">
-      <div className="flex items-center gap-2.5 pb-1.5">
-        <span className="grid size-8 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground">
-          <Wifi className="size-4" />
+    <motion.section layout="position" aria-label={wifi.ssid} className="relative shrink-0 rounded-[18px] bg-primary p-3.5 text-primary-foreground">
+      <div className="flex items-center gap-3">
+        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-primary-foreground text-primary"><Wifi className="size-5" strokeWidth={2} /></span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[16px] font-semibold leading-5 tracking-[-0.01em]" title={wifi.ssid}>{wifi.ssid}</span>
+          <span className="block text-[11.5px] leading-4 text-primary-foreground/70">{t('common.bagli')}</span>
         </span>
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-[12px] font-semibold" title={wifi.ssid}>{wifi.ssid}</div>
-          <div className="text-[11px] text-status-active">{t('common.bagli')}</div>
-        </div>
-        <SignalBars n={wifi.bars} className="text-foreground" />
+        <SignalBars n={wifi.bars} />
       </div>
-      <KeyValueRow
-        label={t('taskbar.sinyal')}
-        value={wifi.rssi != null ? `${wifi.rssi} dBm · ${QUALITY[wifi.bars ?? 0]}` : null}
-      />
-      <KeyValueRow label={t('taskbar.baglanti_hizi')} value={speedLabel(wifi.tx_mbps, wifi.rx_mbps)} />
-      <KeyValueRow
-        label={t('taskbar.bant')}
-        value={wifi.band && `${wifi.band} · ${wifi.frequency} MHz${channel ? ` · kanal ${channel}` : ''}`}
-      />
-      <KeyValueRow label={t('taskbar.standart')} value={standardLabel(wifi.standard, wifi.band)} />
-      <KeyValueRow label={t('taskbar.guvenlik')} value={securityLabel(wifi.security)} />
-      <KeyValueRow label={t('taskbar.ip_adresi')} value={wifi.ip && (wifi.prefix != null ? `${wifi.ip}/${wifi.prefix}` : wifi.ip)} />
-      <KeyValueRow label={t('taskbar.ag_gecidi')} value={wifi.gateway} />
-      <KeyValueRow
-        label="MAC"
-        value={wifi.mac && `${wifi.mac}${wifi.mac_randomized ? ' (rastgele)' : wifi.mac_randomized === false ? ' (cihaz)' : ''}`}
-      />
-      <KeyValueRow label="BSSID" value={wifi.bssid} />
+      <div className="mt-3 grid grid-cols-3 gap-2">
+        {figures.map(([value, label]) => (
+          <p key={label} className="min-w-0">
+            <span className="block truncate text-[15px] font-semibold leading-[18px] tracking-[-0.02em] tabular-nums">{value}</span>
+            <span className="block truncate text-[11px] leading-[14px] text-primary-foreground/60">{label}</span>
+          </p>
+        ))}
+      </div>
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.dl key="details" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }} className="overflow-hidden">
+            <div className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 border-t border-primary-foreground/15 pt-2.5 text-[11.5px] leading-4">
+              {details.map(([label, value]) => (
+                <div key={label} className="contents">
+                  <dt className="text-primary-foreground/60">{label}</dt>
+                  <dd className="select-text truncate text-right font-medium tabular-nums" title={value}>{value}</dd>
+                </div>
+              ))}
+            </div>
+          </motion.dl>
+        )}
+      </AnimatePresence>
       {confirm ? (
-        <ConfirmStrip
-          message={t('taskbar.bu_ag_unutulsun_mu_yeniden_baglanmak')}
-          onCancel={() => setConfirm(false)}
-          onConfirm={() => {
-            setConfirm(false);
-            onForget(wifi.network_id);
-          }}
-        />
+        <div className="mt-2 rounded-xl bg-popover text-popover-foreground">
+          <ConfirmStrip message={t('taskbar.bu_ag_unutulsun_mu_yeniden_baglanmak')} onCancel={() => setConfirm(false)} onConfirm={() => { setConfirm(false); onForget(wifi.network_id); }} />
+        </div>
       ) : (
-        <>
-          <div className="flex justify-end gap-1.5 pt-1">
-            <Button size="2xs" variant="ghost" disabled={disconnecting || carriesSession} onClick={disconnect}>
-              {disconnecting ? t('taskbar.kesiliyor') : t('taskbar.baglantiyi_kes')}
-            </Button>
-            {wifi.network_id != null && (
-              <Button size="2xs" variant="destructive-ghost" disabled={carriesSession} onClick={() => setConfirm(true)}>
-                {t('taskbar.bu_agi_unut')}
-              </Button>
-            )}
-          </div>
-          {carriesSession && (
-            <p className="pt-1 text-[11px] leading-snug text-muted-foreground" data-testid="wifi-carries-session">
-              {t('taskbar.opendex_bu_wi_fi_uzerinden_bagli')}
-            </p>
-          )}
-        </>
+        <div className="mt-3 flex items-center gap-1.5">
+          <button type="button" className={pill} disabled={busy || carriesSession} onClick={disconnect}>{busy ? t('taskbar.kesiliyor') : t('taskbar.baglantiyi_kes')}</button>
+          {wifi.network_id != null && <button type="button" className={pill} disabled={carriesSession} onClick={() => setConfirm(true)}>{t('taskbar.bu_agi_unut')}</button>}
+          <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className={cn(pill, 'ml-auto flex items-center gap-1 bg-transparent pr-2')}>
+            {t('flyout.ayrinti')}<ChevronDown className={cn('size-3.5 transition-transform duration-200', open && 'rotate-180')} />
+          </button>
+        </div>
       )}
-    </Card>
+      {carriesSession && <p className="mt-2 text-[11px] leading-[15px] text-primary-foreground/70" data-testid="wifi-carries-session">{t('taskbar.opendex_bu_wi_fi_uzerinden_bagli')}</p>}
+    </motion.section>
   );
 }
 
@@ -167,7 +162,7 @@ function PasswordForm({ network, onCancel, onSubmit }) {
   };
 
   return (
-    <form onSubmit={submit} className="my-1 rounded-xl border border-primary/30 bg-background/70 p-2" aria-label={t('taskbar.ssid_sifresi', { ssid: network.ssid })}>
+    <form onSubmit={submit} className={cn(TILE, 'shrink-0 p-3')} aria-label={t('taskbar.ssid_sifresi', { ssid: network.ssid })}>
       <label className="block text-[11px] text-muted-foreground" htmlFor="wifi-password">
         {t('taskbar.ssid_icin_sifre_securitylabel', { ssid: network.ssid, securityLabel: securityLabel(network.security) })}
       </label>
@@ -206,70 +201,45 @@ function PasswordForm({ network, onCancel, onSubmit }) {
   );
 }
 
-function NetworkRow({ network, saved, joining, onJoin }) {
-  const title = network.connectable || saved ? undefined : t('taskbar.kurumsal_wep_aglara_telefonun_kendi');
-  return (
-    <button
-      type="button"
-      onClick={() => onJoin(network)}
-      title={title}
-      aria-label={t('taskbar.ssid_agina_baglan', { ssid: network.ssid })}
-      className={cn(
-        'flex w-full items-center gap-2 rounded-xl px-1.5 py-1.5 text-left transition-colors hover:bg-accent/60 cursor-pointer',
-        !network.connectable && !saved && 'opacity-60',
-      )}
-    >
-      <SignalBars n={network.bars} className="text-foreground" />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-[11px] font-medium">{network.ssid}</span>
-        <span className="block text-[11px] text-muted-foreground">
-          {[saved ? t('taskbar.kayitli') : null, network.band, securityLabel(network.security)].filter(Boolean).join(' · ')}
-        </span>
-      </span>
-      {joining ? (
-        <LoaderCircle className="size-3.5 animate-spin text-muted-foreground" aria-label={t('taskbar.baglaniyor')} />
-      ) : (
-        network.secured && <Lock className="size-3 text-muted-foreground" aria-hidden="true" />
-      )}
-    </button>
-  );
-}
-
-function SavedRow({ network, inRange, onConnect, onForget }) {
+/** One network. The row joins; a known one can be forgotten from its end. */
+function NetworkRow({ network, saved, near = true, joining, onJoin, onForget }) {
   const [confirm, setConfirm] = useState(false);
+  const known = Boolean(saved);
+  const closed = near && !network.connectable && !known;
   return (
-    <div className="border-b border-border/40 py-1 last:border-b-0">
-      <div className="flex items-center gap-2">
+    <div className="group/net relative">
+      <button
+        type="button"
+        disabled={!near}
+        onClick={() => onJoin(near ? network : saved)}
+        title={closed ? t('taskbar.kurumsal_wep_aglara_telefonun_kendi') : undefined}
+        aria-label={t('taskbar.ssid_agina_baglan', { ssid: network.ssid })}
+        className={cn('flex h-[50px] w-full items-center gap-3 rounded-[14px] px-2 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring', near ? 'cursor-pointer hover:bg-accent/60' : 'cursor-default', (closed || !near) && 'opacity-60', known && 'pr-11')}
+      >
+        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-muted">
+          {joining ? <LoaderCircle className="size-4 animate-spin" aria-label={t('taskbar.baglaniyor')} /> : near ? <SignalBars n={network.bars} /> : <Wifi className="size-4 text-muted-foreground" />}
+        </span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[11px] font-medium">{network.ssid}</span>
-          <span className="block text-[11px] text-muted-foreground">
-            {[inRange ? t('taskbar.menzilde') : t('taskbar.menzil_disinda'), securityLabel(network.kind || network.security)].join(' · ')}
+          <span className="block truncate text-[13px] font-semibold leading-[17px]">{network.ssid}</span>
+          <span className="block truncate text-[11px] leading-[14px] text-muted-foreground">
+            {(near ? [known && t('taskbar.kayitli'), network.band, securityLabel(network.security)] : [t('taskbar.menzil_disinda'), securityLabel(network.kind || network.security)]).filter(Boolean).join(' · ')}
           </span>
         </span>
-        {inRange && network.kind && (
-          <Button size="2xs" variant="ghost" onClick={() => onConnect(network)} aria-label={t('taskbar.ssid_agina_baglan', { ssid: network.ssid })}>
-            {t('common.baglan')}
-          </Button>
-        )}
-        <Button size="2xs" variant="destructive-ghost" onClick={() => setConfirm(true)} aria-label={t('taskbar.ssid_agini_unut', { ssid: network.ssid })}>
-          {t('taskbar.unut')}
-        </Button>
-      </div>
+        {near && network.secured && !known && <Lock className="mr-1.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />}
+      </button>
+      {known && (
+        <button type="button" onClick={() => setConfirm(true)} aria-label={t('taskbar.ssid_agini_unut', { ssid: network.ssid })} data-tooltip={t('taskbar.unut')} className="absolute right-1.5 top-[9px] grid size-8 cursor-pointer place-items-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:ring-2 focus-visible:ring-ring">
+          <Trash2 className="size-4" strokeWidth={1.8} />
+        </button>
+      )}
       {confirm && (
-        <ConfirmStrip
-          message={t('taskbar.bu_ag_unutulsun_mu_yeniden_baglanmak')}
-          onCancel={() => setConfirm(false)}
-          onConfirm={() => {
-            setConfirm(false);
-            onForget(network.network_id);
-          }}
-        />
+        <ConfirmStrip message={t('taskbar.bu_ag_unutulsun_mu_yeniden_baglanmak')} onCancel={() => setConfirm(false)} onConfirm={() => { setConfirm(false); onForget(saved.network_id); }} />
       )}
     </div>
   );
 }
 
-export default function WifiDetail({ enabled }) {
+export default function WifiDetail({ enabled, onSwitch }) {
   const wifi = useConnectivityStore((s) => s.wifi);
   const saved = useConnectivityStore((s) => s.saved);
   const scan = useConnectivityStore((s) => s.scan);
@@ -277,7 +247,6 @@ export default function WifiDetail({ enabled }) {
   const wifiError = useConnectivityStore((s) => s.wifiError);
   const joining = useConnectivityStore((s) => s.joining);
   const [ask, setAsk] = useState(null); // network awaiting its password
-  const [showAllSaved, setShowAllSaved] = useState(false);
 
   useEffect(() => {
     const store = useConnectivityStore.getState();
@@ -303,9 +272,10 @@ export default function WifiDetail({ enabled }) {
   const connectedSsid = wifi?.connected ? wifi.ssid : null;
   const savedBySsid = useMemo(() => new Map(saved.map((n) => [n.ssid, n])), [saved]);
   const inRange = useMemo(() => new Set(scan.map((n) => n.ssid)), [scan]);
-  const nearby = scan.filter((n) => n.ssid !== connectedSsid);
-  const savedOthers = saved.filter((n) => n.ssid !== connectedSsid);
-  const savedShown = showAllSaved ? savedOthers : savedOthers.slice(0, SAVED_PREVIEW);
+  const nearby = scan.filter((n) => n.ssid !== connectedSsid)
+    .sort((x, y) => Number(savedBySsid.has(y.ssid)) - Number(savedBySsid.has(x.ssid)));
+  // Known networks that are near stand first in the one list; those that are not are listed under it.
+  const far = saved.filter((n) => n.ssid !== connectedSsid && !inRange.has(n.ssid));
   const toast = (m) => useSystemStore.getState().pushToast?.(m);
 
   const join = async (network) => {
@@ -336,238 +306,49 @@ export default function WifiDetail({ enabled }) {
   };
 
   const forget = (networkId) => useConnectivityStore.getState().forgetWifi(networkId);
-  const panel = usePanelLook();
-  const [list, setList] = useState('near');
 
   if (enabled === false) {
-    return <EmptyNote>{t('taskbar.wi_fi_kapali_cevredeki_aglari_gormek')}</EmptyNote>;
-  }
-
-  const refresh = (
-    <button
-      type="button"
-      onClick={() => useConnectivityStore.getState().scanWifi()}
-      disabled={scanning}
-      aria-label={t('taskbar.aglari_yeniden_tara')}
-      title={wirelessLink ? t('taskbar.telefon_wi_fi_ile_bagliyken_tarama') : undefined}
-      className="grid size-6 cursor-pointer place-items-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground disabled:cursor-default"
-    >
-      <RefreshCw className={cn('size-3.5', scanning && 'animate-spin')} />
-    </button>
-  );
-  const nearbyRows = nearby.length ? (
-    nearby.map((n) => (
-      <Slide key={n.bssid}>
-        <NetworkRow network={n} saved={savedBySsid.has(n.ssid)} joining={joining === n.ssid} onJoin={join} />
-      </Slide>
-    ))
-  ) : (
-    <EmptyNote>{scanning ? t('taskbar.taraniyor') : t('taskbar.cevrede_ag_bulunamadi')}</EmptyNote>
-  );
-  const status = (
-    <>
-      {wifiError && !wifi && <EmptyNote>{t('taskbar.wi_fi_durumu_okunamadi_wifierror', { wifiError })}</EmptyNote>}
-      {wifi && !wifi.connected && !joining && <EmptyNote>{t('taskbar.bir_aga_bagli_degil')}</EmptyNote>}
-      {joining && joining !== connectedSsid && (
-        <div className="flex shrink-0 items-center gap-2 rounded-2xl bg-muted/45 px-3 py-2 text-[11px]" role="status">
-          <LoaderCircle className="size-3.5 animate-spin" />{t('taskbar.joining_agina_baglaniliyor', { joining })}
-        </div>
-      )}
-      {ask && <PasswordForm key={ask.ssid} network={ask} onCancel={() => setAsk(null)} onSubmit={submitPassword} />}
-    </>
-  );
-
-  // The tray panel: what is connected on top in ink, then two lists of which one is open and scrolls in place.
-  if (panel) {
-    const open = savedOthers.length ? list : 'near';
-    const count = (n) => <span className="shrink-0 rounded-full bg-muted px-2 text-[11px] font-semibold leading-5 tabular-nums">{n}</span>;
-    return (
-      <div className="flex h-full flex-col gap-2 py-2">
-        {wifi?.connected && <ConnectedBlock wifi={wifi} onForget={forget} onDisconnect={() => useConnectivityStore.getState().disconnectWifi()} />}
-        {status}
-        <Section id="near" icon={List} title={t('taskbar.cevredeki_aglar')} open={open === 'near'} onOpen={() => setList('near')} value={count(nearby.length)} action={refresh}>
-          <div className="dex-scroll min-h-0 flex-1 overflow-y-auto">{nearbyRows}</div>
-        </Section>
-        {savedOthers.length > 0 && (
-          <Section id="saved" icon={Star} title={t('taskbar.kayitli_aglar')} open={open === 'saved'} onOpen={() => setList('saved')} value={count(savedOthers.length)}>
-            <div className="dex-scroll min-h-0 flex-1 overflow-y-auto">
-              {savedOthers.map((n) => (
-                <Slide key={n.network_id}>
-                  <SavedRow network={n} inRange={inRange.has(n.ssid)} onConnect={join} onForget={forget} />
-                </Slide>
-              ))}
-            </div>
-          </Section>
-        )}
-      </div>
-    );
+    return <RadioOff title={t('taskbar.wi_fi')} label={t('taskbar.wi_fi_ac_kapat')} onSwitch={onSwitch} names={saved.map((n) => n.ssid)} />;
   }
 
   return (
-    <div className="pb-1">
+    <div className="flex h-full flex-col gap-2 pt-1">
+      {wifi?.connected && <ConnectedTile wifi={wifi} onForget={forget} onDisconnect={() => useConnectivityStore.getState().disconnectWifi()} />}
       {wifiError && !wifi && <EmptyNote>{t('taskbar.wi_fi_durumu_okunamadi_wifierror', { wifiError })}</EmptyNote>}
-
-      {wifi?.connected && <div className="mt-2"><ConnectedCard wifi={wifi} onForget={forget} onDisconnect={() => useConnectivityStore.getState().disconnectWifi()} /></div>}
-      {wifi && !wifi.connected && !joining && <EmptyNote>{t('taskbar.bir_aga_bagli_degil')}</EmptyNote>}
       {joining && joining !== connectedSsid && (
-        <div className="mt-2 flex items-center gap-2 rounded-xl bg-muted/45 px-2 py-1.5 text-[11px]" role="status">
-          <LoaderCircle className="size-3.5 animate-spin" />{t('taskbar.joining_agina_baglaniliyor', { joining })}
+        <div className="flex h-11 shrink-0 items-center gap-2.5 rounded-[18px] bg-muted px-3.5 text-[12px] font-medium" role="status">
+          <LoaderCircle className="size-4 animate-spin" />{t('taskbar.joining_agina_baglaniliyor', { joining })}
         </div>
       )}
-
-      {ask && (
-        <PasswordForm key={ask.ssid} network={ask} onCancel={() => setAsk(null)} onSubmit={submitPassword} />
-      )}
-
-      <SectionLabel
-        action={
+      {ask && <PasswordForm key={ask.ssid} network={ask} onCancel={() => setAsk(null)} onSubmit={submitPassword} />}
+      <section aria-label={t('taskbar.cevredeki_aglar')} className={cn(TILE, 'flex min-h-0 flex-1 flex-col p-1.5')}>
+        <header className="flex h-8 shrink-0 items-center gap-2 pl-2">
+          <h3 className="min-w-0 flex-1 truncate text-[12.5px] font-semibold tracking-[-0.01em]">{t('taskbar.cevredeki_aglar')}</h3>
+          {wifi && !wifi.connected && !joining && <span className="shrink-0 text-[11px] text-muted-foreground">{t('taskbar.bir_aga_bagli_degil')}</span>}
           <button
             type="button"
             onClick={() => useConnectivityStore.getState().scanWifi()}
             disabled={scanning}
             aria-label={t('taskbar.aglari_yeniden_tara')}
-            title={wirelessLink ? t('taskbar.telefon_wi_fi_ile_bagliyken_tarama') : undefined}
-            className="grid size-5 place-items-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer disabled:cursor-default"
+            data-tooltip={wirelessLink ? t('taskbar.telefon_wi_fi_ile_bagliyken_tarama') : t('taskbar.aglari_yeniden_tara')}
+            className="grid size-8 cursor-pointer place-items-center rounded-full text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default"
           >
-            <RefreshCw className={cn('size-3', scanning && 'animate-spin')} />
+            <RefreshCw className={cn('size-4', scanning && 'animate-spin')} />
           </button>
-        }
-      >
-        {t('taskbar.cevredeki_aglar')}
-      </SectionLabel>
-      <Card className="px-1 py-0.5">
-        {nearby.length ? (
-          nearby.map((n) => (
-            <Slide key={n.bssid}>
-              <NetworkRow
-                network={n}
-                saved={savedBySsid.has(n.ssid)}
-                joining={joining === n.ssid}
-                onJoin={join}
-              />
-            </Slide>
-          ))
-        ) : (
-          <EmptyNote>{scanning ? t('taskbar.taraniyor') : t('taskbar.cevrede_ag_bulunamadi')}</EmptyNote>
-        )}
-      </Card>
-
-      {savedOthers.length > 0 && (
-        <>
-          <SectionLabel>{t('taskbar.kayitli_aglar')}</SectionLabel>
-          <Card className="py-0.5">
-            {savedShown.map((n) => (
-              <Slide key={n.network_id}>
-                <SavedRow
-                  network={n}
-                  inRange={inRange.has(n.ssid)}
-                  onConnect={join}
-                  onForget={forget}
-                />
-              </Slide>
-            ))}
-            {savedOthers.length > SAVED_PREVIEW && (
-              <button
-                type="button"
-                onClick={() => setShowAllSaved((v) => !v)}
-                className="w-full py-1 text-center text-[11px] text-muted-foreground hover:text-foreground cursor-pointer"
-              >
-                {showAllSaved ? t('taskbar.daha_az_goster') : t('taskbar.tumunu_goster_count', { count: savedOthers.length })}
-              </button>
-            )}
-          </Card>
-        </>
-      )}
-    </div>
-  );
-}
-
-/** The tray panel's "what is connected": the three figures worth reading at a glance; the rest opens under them. */
-function ConnectedBlock({ wifi, onForget, onDisconnect }) {
-  const [open, setOpen] = useState(false);
-  const [confirm, setConfirm] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const carriesSession = useSystemStore((s) => sessionRunsOverWifi(s.devices, wifi.ip));
-  const channel = channelOf(wifi.frequency);
-  const figures = [
-    [wifi.rssi != null ? `${wifi.rssi} dBm` : '—', wifi.rssi != null ? QUALITY[wifi.bars ?? 0] : t('taskbar.sinyal')],
-    [wifi.tx_mbps || wifi.rx_mbps ? `${wifi.tx_mbps ?? '—'} / ${wifi.rx_mbps ?? '—'}` : '—', 'Mbps ↑ / ↓'],
-    [wifi.band || '—', channel ? `kanal ${channel}` : t('taskbar.bant')],
-  ];
-  const details = [
-    [t('taskbar.standart'), standardLabel(wifi.standard, wifi.band)],
-    [t('taskbar.guvenlik'), securityLabel(wifi.security)],
-    [t('taskbar.ip_adresi'), wifi.ip && (wifi.prefix != null ? `${wifi.ip}/${wifi.prefix}` : wifi.ip)],
-    [t('taskbar.ag_gecidi'), wifi.gateway],
-    ['MAC', wifi.mac && `${wifi.mac}${wifi.mac_randomized ? ' (rastgele)' : wifi.mac_randomized === false ? ' (cihaz)' : ''}`],
-    ['BSSID', wifi.bssid],
-  ].filter(([, value]) => value);
-  const pill = 'h-7 cursor-pointer rounded-full bg-muted px-3 text-[11px] font-semibold outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:opacity-40';
-  const disconnect = async () => {
-    setBusy(true);
-    try {
-      await onDisconnect();
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <motion.section layout="position" aria-label={wifi.ssid} className="relative shrink-0 rounded-2xl border border-border/70 bg-card p-3 shadow-xs">
-      <div className="flex items-center gap-2.5">
-        <span className="grid size-8 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground"><Wifi className="size-4" /></span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-[14px] font-semibold leading-[18px]" title={wifi.ssid}>{wifi.ssid}</span>
-          <span className="block text-[11px] text-muted-foreground">{t('common.bagli')}</span>
-        </span>
-        <SignalBars n={wifi.bars} className="text-foreground" />
-      </div>
-      <div className="mt-2.5 grid grid-cols-3 gap-2">
-        {figures.map(([value, label]) => (
-          <p key={label} className="min-w-0">
-            <span className="block truncate text-[15px] font-semibold leading-none tracking-[-0.02em] tabular-nums">{value}</span>
-            <span className="mt-1 block truncate text-[11px] text-muted-foreground">{label}</span>
-          </p>
-        ))}
-      </div>
-      <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="mt-1 flex h-6 w-full cursor-pointer items-center justify-center gap-1 rounded-full text-[11px] font-semibold text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
-        {t('flyout.ayrinti')}
-        <ChevronDown className={cn('size-3 transition-transform duration-200', open && 'rotate-180')} />
-      </button>
-      <AnimatePresence initial={false}>
-        {open && (
-          <motion.div key="details" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.24 }} className="overflow-hidden">
-            <dl className="mt-1.5 space-y-0.5 border-t border-border/70 pt-1.5 text-[11px]">
-              {details.map(([label, value]) => (
-                <div key={label} className="flex justify-between gap-3">
-                  <dt className="shrink-0 text-muted-foreground">{label}</dt>
-                  <dd className="min-w-0 truncate font-mono tabular-nums" title={value}>{value}</dd>
-                </div>
-              ))}
-            </dl>
-            <div className="mt-2 flex justify-end gap-1.5">
-              <button type="button" className={pill} disabled={busy || carriesSession} onClick={disconnect}>
-                {busy ? t('taskbar.kesiliyor') : t('taskbar.baglantiyi_kes')}
-              </button>
-              {wifi.network_id != null && (
-                <button type="button" className={pill} disabled={carriesSession} onClick={() => setConfirm(true)}>{t('taskbar.bu_agi_unut')}</button>
-              )}
-            </div>
-            {carriesSession && <p className="pt-1.5 text-[11px] leading-snug text-muted-foreground" data-testid="wifi-carries-session">{t('taskbar.opendex_bu_wi_fi_uzerinden_bagli')}</p>}
-          </motion.div>
-        )}
-      </AnimatePresence>
-      {confirm && (
-        <div className="mt-2 rounded-xl bg-popover px-1">
-          <ConfirmStrip
-            message={t('taskbar.bu_ag_unutulsun_mu_yeniden_baglanmak')}
-            onCancel={() => setConfirm(false)}
-            onConfirm={() => {
-              setConfirm(false);
-              onForget(wifi.network_id);
-            }}
-          />
+        </header>
+        <div className="dex-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
+          {nearby.map((n) => (
+            <Slide key={n.bssid}><NetworkRow network={n} saved={savedBySsid.get(n.ssid)} joining={joining === n.ssid} onJoin={join} onForget={forget} /></Slide>
+          ))}
+          {!nearby.length && <EmptyNote className="px-2">{scanning ? t('taskbar.taraniyor') : t('taskbar.cevrede_ag_bulunamadi')}</EmptyNote>}
+          {far.length > 0 && (
+            <>
+              <h4 className="px-2 pb-1 pt-2.5 text-[11.5px] font-semibold text-muted-foreground">{t('taskbar.kayitli_aglar')}</h4>
+              {far.map((n) => <Slide key={n.network_id}><NetworkRow network={n} saved={n} near={false} onJoin={join} onForget={forget} /></Slide>)}
+            </>
+          )}
         </div>
-      )}
-    </motion.section>
+      </section>
+    </div>
   );
 }

@@ -376,7 +376,7 @@ export const AppLauncher = forwardRef(function AppLauncher({
         role="dialog"
         aria-modal="true"
         aria-label={t('taskbar.uygulamalar')}
-        className="relative flex h-[min(760px,calc(100vh-96px))] w-[min(1120px,100%)] flex-col overflow-hidden rounded-[28px] border border-border/70 bg-popover text-popover-foreground shadow-window liquid-edge"
+        className="relative flex h-[min(760px,calc(100vh-96px))] w-[min(1120px,100%)] flex-col overflow-hidden rounded-[28px] border border-border/70 text-popover-foreground shadow-window frost"
       >
         <header className="flex h-16 shrink-0 items-center gap-3 px-4">
           <span className="grid size-10 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground" aria-hidden="true">

@@ -78,12 +78,15 @@ export function codecTiles(options, report, chosen) {
     }
     const support = codecSupport(report, option.value);
     const [row] = codecRows(report).filter((r) => r.codec === option.value);
-    let hint = `${t('common.telefon')}: ${row.phoneText} · ${t('common.bilgisayar')}: ${row.pcText}`;
-    if (support.blocked) hint = whyNot(support);
+    const facts = [
+      { name: t('common.telefon'), text: row.phoneText, tone: { hw: 'good', sw: 'bad' }[support.phone] },
+      { name: t('common.bilgisayar'), text: row.pcText },
+    ];
+    let hint = support.blocked ? whyNot(support) : '';
     if (option.value === chosen && support.used !== option.value) {
       const lacks = support.blocked && t(support.blocked === 'phone' ? 'codec.tag_phone' : 'codec.tag_pc');
       hint = lacks ? `${lacks} · ${t('codec.now', { codec: nameOf(support.used) })}` : t('codec.instead', { codec: nameOf(support.used) });
     }
-    return { ...option, unavailable: Boolean(support.blocked), hint };
+    return { ...option, unavailable: Boolean(support.blocked), ...(hint ? { hint } : { hint: facts.map(({ name, text }) => `${name}: ${text}`).join(' · '), facts }) };
   });
 }

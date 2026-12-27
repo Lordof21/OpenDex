@@ -60,8 +60,9 @@ export default function TaskbarTray({
         <SystemTrayButton
           className={PILL_BUTTON}
           label={tt('taskbar.ses_ayarlari_ve_mikser')}
-          active={surface === 'quick' && quickView === 'mixer'}
-          onClick={() => openQuick('mixer')}
+          active={surface === 'quick' && (quickView === 'main' || quickView === 'mixer')}
+          // The first page: the phone's sounds are there, the apps' own levels one press further.
+          onClick={() => openQuick('main')}
         >
           <Volume2 />
         </SystemTrayButton>
@@ -78,7 +79,7 @@ export default function TaskbarTray({
         <SystemTrayButton
           className={cn(PILL_BUTTON, 'hidden sm:inline-flex')}
           label={tt('taskbar.mobil_sinyal')}
-          active={surface === 'quick' && quickView === 'main'}
+          active={false}
           onClick={() => openQuick('main')}
         >
           <Signal />

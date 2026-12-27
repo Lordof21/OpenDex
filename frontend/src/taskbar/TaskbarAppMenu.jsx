@@ -74,7 +74,7 @@ export const TaskbarAppMenu = forwardRef(function TaskbarAppMenu({
       {...motionProps}
       data-taskbar-menu=""
       style={{ left: `${cardLeft(anchorX, MENU_WIDTH, vw)}px`, width: `${MENU_WIDTH}px` }}
-      className="rounded-xl border border-border/80 bg-popover/95 p-1 shadow-2xl liquid-edge"
+      className="rounded-xl border border-border/80 p-1 shadow-2xl frost"
     >
       <div ref={listRef} role="menu" aria-label={t('taskbar.name_menusu', { name })} onKeyDown={onKeyDown}>
         <MenuLabel>{name}</MenuLabel>

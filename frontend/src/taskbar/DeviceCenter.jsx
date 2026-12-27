@@ -1,46 +1,32 @@
-// Cihaz Merkezi (taskbar paneli) — docs/design/DEVICE_MANAGER.md §6.
+// The device centre (taskbar panel, and the tray panel's phone screen) — docs/design/DEVICE_MANAGER.md §6.
 //
-//   Etkin cihaz kartı: ad + durum, hat seçici (USB | Wi-Fi), hat değişirken ilerleme şeridi, canlı ölçümler, işlemci dağılımı,
-//   "Bağlantıyı kes" (açık pencere varsa satır içi onay). Altında "Bu bilgisayarda" ve "Kayıtlı" listeleri.
-//   Bağlı cihaz yoksa: neden (siz kestiniz / henüz bağlanmadı) ve "Cihaz bağla" penceresine giden tek düğme.
+//   The phone as a drawing filled to its battery, its name and what the link is doing; USB and Wi-Fi as two tiles; how Wi-Fi is
+//   carried and the live readings, each a tile that grows into its page; the other phones; disconnect and add. Nothing scrolls.
+//   With no phone: why, and the one button to the connect dialog.
 //
-// Eylemler devices/deviceHubStore.js'te; fiziksel cihaz modeli devices/deviceModel.js'te. Ölçülemeyen değer "—" olur.
+// Actions live in devices/deviceHubStore.js, the model of a physical phone in devices/deviceModel.js. What cannot be measured is "—".
 import React, { useContext, forwardRef, useEffect, useState } from 'react';
+import { motion } from 'framer-motion';
+import { Activity, Cpu, Gauge, Loader2, LockKeyhole, LockKeyholeOpen, Plus, RotateCw, Smartphone, Thermometer, Unplug, Usb, Wifi, WifiOff, Zap } from 'lucide-react';
 import { EmbeddedPanel } from './PanelShell.jsx';
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import {
-  Activity,
-  BatteryMedium,
-  ChevronRight,
-  Cpu,
-  Gauge,
-  Loader2,
-  Plus,
-  RotateCw,
-  Smartphone,
-  Thermometer,
-  Unplug,
-  Usb,
-  Wifi,
-  WifiOff,
-  Zap,
-} from 'lucide-react';
+import SubBar from '../flyout/SubBar.jsx';
+import { Fact, GoTile, PANEL_SIZE, PRESS, TILE } from '../ui/Bento.jsx';
+import { MorphStage } from '../ui/Morph.jsx';
 import { Z_INDEX } from '../ui/zIndex.js';
-import { GlassBack } from '../ui/GlassBack.jsx';
 import { cn } from '../lib/utils.js';
+import { pushEscapeHandler } from '../lib/escapeStack.js';
 import { resolveAppDisplayName } from '../desktop/appRegistry.js';
 import { LOCUS_LABEL, appsByLocus, formatCores, formatPercent, startTelemetry, streamSummary, systemCpuResidual, useTelemetry } from '../media/telemetry.js';
 import AppIcon from '../ui/AppIcon.jsx';
-import Button from '../ui/Button.jsx';
 import { IconButton } from '../ui/IconButton.jsx';
 import { THERMAL_LABEL, batteryTemperatureC, formatTemperature, thermalTone } from '../state/deviceThermal.js';
 import { useSystemStore } from '../state/systemStore.js';
 import { useDeviceHubStore } from '../devices/deviceHubStore.js';
 import { useCompanionStore } from '../devices/companionStore.js';
 import { useDevices, useWatchKnownDevices } from '../devices/useDevices.js';
-import { LINK_USB, LINK_WIFI, WAY_APP, appLine, linkChoices, wayOf, wifiWays } from '../devices/deviceModel.js';
-import { BUSY_TEXT, TONE_TEXT, linkLabel, statusLine, suggestsUsb } from '../devices/deviceText.js';
-import { DeviceGlyph, EASE, InlineNote, LinkSwitcher, PortChip, ProgressStrip, WayList } from '../devices/DeviceParts.jsx';
+import { LINK_USB, LINK_WIFI, WAY_APP, WAY_PLAIN, appLine, linkChoices, wayOf, wifiWays } from '../devices/deviceModel.js';
+import { BUSY_TEXT, TONE_TEXT, WAY_TEXT, linkLabel, statusLine, suggestsUsb } from '../devices/deviceText.js';
+import { EASE, InlineNote, LinkSwitcher, PortChip, ProgressStrip, WayList } from '../devices/DeviceParts.jsx';
 import { DeviceInteractionProvider, useDeviceInteractions } from '../devices/DeviceInteractions.jsx';
 import { DeviceName, DeviceSection, GroupConfirm, MoreButton } from '../devices/DeviceList.jsx';
 import { syncDeviceState } from '../wireless/deviceState.js';
@@ -107,33 +93,14 @@ export const DeviceCenter = forwardRef(function DeviceCenter({ onBack, ...motion
   const embedded = useContext(EmbeddedPanel);
   useWatchKnownDevices();
   const devices = useDevices();
-  const openConnectDialog = useDeviceHubStore((s) => s.openConnectDialog);
-  const fetchKnown = useDeviceHubStore((s) => s.fetchKnown);
-  const [scanning, setScanning] = useState(false);
-  const { active, nearby, saved, session } = devices;
-
-  const rescan = async () => {
-    if (scanning) return;
-    setScanning(true);
-    const started = Date.now();
-    try {
-      await Promise.all([
-        fetchKnown(),
-        syncDeviceState(),
-        useSystemStore.getState().fetchBatteryInfo(),
-      ]);
-    } finally {
-      // En az bir dönüş: anında biten tazeleme "bir şey oldu mu?" sorusu bırakmasın.
-      setTimeout(() => setScanning(false), Math.max(0, 450 - (Date.now() - started)));
-    }
-  };
-
-  // The card says how the bound phone is; the header speaks only when there is none.
-  const subtitle = active
-    ? null
-    : session?.autoConnectPaused
-    ? t('devices.paused_short')
-    : t('common.cihaz_bagli_degil');
+  const [page, setPage] = useState(null);           // null | 'ways' | 'readings'
+  const { active } = devices;
+  // The phone these pages are about went away.
+  const view = active ? page : null;
+  useEffect(() => {
+    if (!view) return undefined;
+    return pushEscapeHandler(() => setPage(null));
+  }, [view]);
 
   return (
     <DeviceInteractionProvider groups={devices.all} active={active}>
@@ -142,136 +109,170 @@ export const DeviceCenter = forwardRef(function DeviceCenter({ onBack, ...motion
         transition={{ duration: 0.16, ease: EASE }}
         aria-label={t('taskbar.cihaz_merkezi')}
         data-taskbar-portal="true"
+        data-taskbar-panel={embedded ? undefined : ''}
         style={{ zIndex: Z_INDEX.flyout }}
         className={embedded
-          ? 'flex h-full w-full flex-col overflow-hidden'
-          : 'absolute bottom-[calc(100%+16px)] right-4 z-flyout flex max-h-[min(640px,calc(100vh-82px))] w-[min(368px,calc(100vw-32px))] flex-col overflow-hidden rounded-2xl border border-taskbar-border bg-popover text-popover-foreground shadow-2xl sm:right-24 sm:bg-popover/95 sm:liquid-edge'}
+          ? 'h-full w-full'
+          : cn('absolute bottom-[calc(100%+16px)] right-4 z-flyout overflow-hidden rounded-2xl border border-taskbar-border text-popover-foreground shadow-2xl frost', PANEL_SIZE)}
       >
-        {/* Under the tray panel's floating back button there is no bar and no rule. */}
-        <header className={cn('flex shrink-0 items-center gap-2 pr-3.5', embedded ? 'h-12' : 'border-b border-border/60 py-2.5', onBack ? 'pl-2.5' : 'pl-3.5')}>
-          {onBack && <GlassBack onClick={onBack} />}
-          {embedded && onBack && (
-            <motion.span layoutId="nav-devices" aria-hidden="true" style={{ borderRadius: 9 }} className="grid size-7 shrink-0 place-items-center border border-border/70 bg-muted">
-              <Smartphone className="size-4" strokeWidth={1.8} />
-            </motion.span>
+        <MorphStage
+          className="h-full"
+          radius={embedded ? 0 : 16}
+          surface={embedded ? 'bg-background' : 'bg-popover'}
+          view={view}
+          base={<Home devices={devices} onBack={onBack} onPage={setPage} />}
+        >
+          {(name) => (
+            <div className="flex h-full flex-col px-3 pb-3">
+              <div className="-mx-3 shrink-0"><SubBar title={name === 'ways' ? t('devices.way_title') : t('panel.readings')} onBack={() => setPage(null)} /></div>
+              {active && (name === 'ways' ? <WaysPage group={active} /> : <ReadingsPage group={active} />)}
+            </div>
           )}
-          <span className="min-w-0 flex-1">
-            <h2 className={cn('truncate font-semibold', embedded ? 'text-[13px]' : 'text-[12.5px]')}>{t('taskbar.cihaz_merkezi_2')}</h2>
-            {/* In the tray panel the card right below says the same thing. */}
-            {subtitle && !embedded && <p className="truncate text-[11px] text-muted-foreground">{subtitle}</p>}
-          </span>
-          <IconButton
-            label={t('taskbar.cihazlari_yeniden_tara')}
-            size="sm"
-            tooltipPosition="bottom"
-            tooltipAlign="end"
-            onClick={rescan}
-          >
-            <RotateCw className={cn(scanning && 'animate-spin')} />
-          </IconButton>
-          {/* In the tray panel "add a phone" is the row under the list: once is enough. */}
-          {!embedded && (
-            <IconButton
-              label={t('devices.add_device')}
-              size="sm"
-              tooltipPosition="bottom"
-              tooltipAlign="end"
-              onClick={() => openConnectDialog('add')}
-              >
-              <Plus />
-            </IconButton>
-          )}
-        </header>
-
-        <div className="dex-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden p-2.5">
-          <AnimatePresence initial={false} mode="popLayout">
-            {active ? (
-              <ActiveDeviceCard key={`active-${active.key}`} group={active} />
-            ) : (
-              <NoDeviceCard key="none" paused={Boolean(session?.autoConnectPaused)} onConnect={() => openConnectDialog(session?.autoConnectPaused ? 'disconnected' : 'add')} />
-            )}
-          </AnimatePresence>
-
-          <DeviceSection className={cn('mt-3', embedded && 'rounded-2xl border border-border/70 bg-card p-1 shadow-xs')} title={t('devices.section_nearby')} groups={nearby} />
-          <DeviceSection className={cn('mt-3', embedded && 'rounded-2xl border border-border/70 bg-card p-1 shadow-xs')} title={t('taskbar.kayitli_cihazlar')} groups={saved} />
-
-          <button
-            type="button"
-            onClick={() => openConnectDialog('add')}
-            className="mt-3 flex h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-full border border-dashed border-border/80 text-[11px] font-semibold text-muted-foreground outline-none transition-colors duration-150 hover:border-foreground/25 hover:bg-foreground/[0.03] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <Plus className="size-3.5" /> {t('devices.add_new_device')}
-          </button>
-        </div>
+        </MorphStage>
       </motion.section>
     </DeviceInteractionProvider>
   );
 });
 
-const NoDeviceCard = forwardRef(function NoDeviceCard({ paused, onConnect }, ref) {
-  return (
-    <motion.section
-      ref={ref}
-      initial={{ opacity: 0, scale: 0.98 }}
-      animate={{ opacity: 1, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.98 }}
-      transition={{ duration: 0.18 }}
-      className="flex flex-col items-center gap-2.5 rounded-2xl border border-dashed border-border/70 bg-muted/30 px-4 py-5 text-center"
-    >
-      <span className="grid size-11 place-items-center rounded-full bg-background text-muted-foreground ring-1 ring-border/70">
-        {paused ? <Unplug className="size-5" strokeWidth={1.8} /> : <WifiOff className="size-5" strokeWidth={1.8} />}
-      </span>
-      <span className="text-[12px] font-semibold text-foreground">{t('common.cihaz_bagli_degil')}</span>
-      <p className="max-w-[250px] text-[11px] leading-relaxed text-muted-foreground">
-        {paused ? t('devices.paused_body') : t('taskbar.telefonu_usb_ile_takin_veya_kablosuz')}
-      </p>
-      <Button size="sm" onClick={onConnect} startIcon={<Plus className="size-3.5" />} className="mt-0.5">
-        {t('devices.connect_device')}
-      </Button>
-    </motion.section>
-  );
-});
-
-const ActiveDeviceCard = forwardRef(function ActiveDeviceCard({ group }, ref) {
+/** The first page never scrolls: the phone's card takes what the list of other phones leaves. */
+function Home({ devices, onBack, onPage }) {
   const embedded = useContext(EmbeddedPanel);
+  const openConnectDialog = useDeviceHubStore((s) => s.openConnectDialog);
+  const fetchKnown = useDeviceHubStore((s) => s.fetchKnown);
+  const [scanning, setScanning] = useState(false);
+  const { active, nearby, saved, session } = devices;
+  const paused = Boolean(session?.autoConnectPaused);
+
+  const rescan = async () => {
+    if (scanning) return;
+    setScanning(true);
+    const started = Date.now();
+    try {
+      await Promise.all([fetchKnown(), syncDeviceState(), useSystemStore.getState().fetchBatteryInfo()]);
+    } finally {
+      // En az bir dönüş: anında biten tazeleme "bir şey oldu mu?" sorusu bırakmasın.
+      setTimeout(() => setScanning(false), Math.max(0, 450 - (Date.now() - started)));
+    }
+  };
+  const scan = (
+    <IconButton label={t('taskbar.cihazlari_yeniden_tara')} tooltipPosition="bottom" tooltipAlign="end" onClick={rescan}>
+      <RotateCw className={cn(scanning && 'animate-spin')} />
+    </IconButton>
+  );
+
+  return (
+    <div className="flex h-full flex-col gap-2 px-3 pb-3">
+      {onBack
+        ? <div className="-mx-3 -mb-1 shrink-0"><SubBar title={t('taskbar.cihaz_merkezi_2')} onBack={onBack} action={scan} /></div>
+        : (
+          <header className="mt-3 flex h-8 shrink-0 items-center gap-2 pl-1">
+            <h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold tracking-[-0.015em]">{t('taskbar.cihaz_merkezi_2')}</h2>
+            {scan}
+          </header>
+        )}
+      <div data-morph-fade={embedded ? '' : undefined} className="flex min-h-0 flex-1 flex-col gap-2">
+        {active
+          ? <ActiveDevice group={active} onPage={onPage} />
+          : <NoDevice paused={paused} onConnect={() => openConnectDialog(paused ? 'disconnected' : 'add')} />}
+        {nearby.length + saved.length > 0 && (
+          <div className={cn(TILE, 'dex-scroll max-h-[172px] shrink-0 overflow-y-auto overflow-x-hidden p-1.5')}>
+            <DeviceSection title={t('devices.section_nearby')} groups={nearby} />
+            <DeviceSection title={t('taskbar.kayitli_cihazlar')} groups={saved} />
+          </div>
+        )}
+        {active && <GroupConfirm group={active} />}
+        <div className={cn('grid shrink-0 gap-2', active && 'grid-cols-2')}>
+          {active && <DisconnectButton group={active} />}
+          <button type="button" onClick={() => openConnectDialog('add')} className={cn(PRESS, 'flex h-10 min-w-0 items-center justify-center gap-1.5 rounded-full border border-border/70 bg-card px-3 text-[12px] font-semibold shadow-xs hover:bg-accent/50')}>
+            <Plus className="size-4 shrink-0" /> <span className="truncate">{t('devices.add_new_device')}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function DisconnectButton({ group }) {
   const ui = useDeviceInteractions();
   const busy = useDeviceHubStore((s) => s.busy);
-  const note = useDeviceHubStore((s) => s.notes[group.key]);
+  const working = busy?.key === group.key && busy.action === 'disconnect';
+  return (
+    <button
+      type="button"
+      disabled={Boolean(busy)}
+      onClick={() => ui.perform('disconnect', group)}
+      className={cn(PRESS, 'flex h-10 min-w-0 items-center justify-center gap-1.5 rounded-full border border-border/70 bg-card px-3 text-[12px] font-semibold shadow-xs transition-[background-color,color,transform] hover:bg-destructive/[0.07] hover:text-destructive disabled:cursor-default disabled:opacity-60')}
+    >
+      {working ? <Loader2 className="size-4 shrink-0 animate-spin" /> : <Unplug className="size-4 shrink-0" />}
+      <span className="truncate">{t('taskbar.baglantiyi_kes')}</span>
+    </button>
+  );
+}
+
+/** The phone itself, in its own proportions, filled from below as far as its battery is. */
+function PhoneDrawing({ level = null, working = false, faded = false }) {
+  const width = useSystemStore((s) => s.deviceProfile?.phone_width);
+  const height = useSystemStore((s) => s.deviceProfile?.phone_height);
+  return (
+    <span
+      aria-hidden="true"
+      style={{ aspectRatio: width && height ? `${width} / ${height}` : '9 / 20' }}
+      className={cn('relative block h-full max-h-[270px] shrink-0 overflow-hidden rounded-[14px] border-2 bg-muted', faded ? 'border-dashed border-border' : 'border-foreground/80', working && 'animate-pulse')}
+    >
+      {level != null && (
+        <motion.span className={cn('absolute inset-0', level < 10 ? 'bg-destructive' : level < 20 ? 'bg-warning' : 'bg-primary')} initial={{ y: '100%' }} animate={{ y: `${100 - level}%` }} transition={{ type: 'spring', stiffness: 120, damping: 22 }} />
+      )}
+      <span className={cn('absolute left-1/2 top-1.5 size-1.5 -translate-x-1/2 rounded-full', level != null && level > 94 ? 'bg-primary-foreground' : 'bg-foreground/70')} />
+      {level != null && <span className={cn('absolute inset-x-0 bottom-2 text-center text-[13px] font-semibold tabular-nums', level > 16 ? 'text-primary-foreground' : 'text-foreground')}>%{level}</span>}
+    </span>
+  );
+}
+
+function NoDevice({ paused, onConnect }) {
+  return (
+    <section className={cn(TILE, 'flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-5 text-center')}>
+      <span className="block h-28 min-h-0 shrink"><PhoneDrawing faded /></span>
+      <span className="text-[15px] font-semibold tracking-[-0.01em]">{t('common.cihaz_bagli_degil')}</span>
+      <p className="max-w-[270px] text-[12px] leading-[18px] text-muted-foreground">{paused ? t('devices.paused_body') : t('taskbar.telefonu_usb_ile_takin_veya_kablosuz')}</p>
+      <button type="button" onClick={onConnect} className={cn(PRESS, 'flex h-10 items-center gap-1.5 rounded-full bg-primary px-5 text-[12.5px] font-semibold text-primary-foreground')}>
+        <Plus className="size-4" /> {t('devices.connect_device')}
+      </button>
+    </section>
+  );
+}
+
+/** What the bound phone's link is doing, read once for the card and its two pages. */
+function useActiveLink(group) {
+  const busy = useDeviceHubStore((s) => s.busy);
   const port = useDeviceHubStore((s) => s.port);
-  const setPort = useDeviceHubStore((s) => s.setPort);
-  const switchLink = useDeviceHubStore((s) => s.switchLink);
-  const switchWay = useDeviceHubStore((s) => s.switchWay);
   const companion = useCompanionStore((s) => s.status);
-  const batteryInfo = useSystemStore((s) => s.batteryInfo);
-  const thermalLevel = useSystemStore((s) => s.thermalLevel);
-
-
-  const status = statusLine(group);
   const choices = linkChoices(group);
   const working = busy?.key === group.key ? busy.action : null;
   // The link being switched to: this panel's own action, or one the backend reports under way (started elsewhere).
   const pendingLink = working === 'switch-usb' ? LINK_USB : working === 'switch-wifi' || working === 'switch-app' ? LINK_WIFI
     : group.status === 'switching' ? (choices.current === LINK_USB ? LINK_WIFI : LINK_USB) : null;
   const switching = group.status === 'switching' || group.status === 'binding' || Boolean(pendingLink);
-  // Canlı ölçümler yalnız bu panel açıkken ve cihaz gerçekten bağlıyken sorgulanır (media/telemetry.js). Hat değişirken (Wi-Fi ⇄ USB)
-  // aynı telefon hâlâ bağlıdır: son ölçümler kalır. Yoksa değerler "—" olup CPU dökümü kaybolur ve panelin yüksekliği değişirdi.
-  const connected = group.status === 'connected' || group.status === 'weak' || switching;
-  useEffect(() => (connected ? startTelemetry() : undefined), [connected]);
-  const telemetry = useTelemetry();
-  const live = connected ? telemetry : null;
-  const streams = streamSummary(live);
-  const cpuGroups = appsByLocus(live);
-  const systemCpu = systemCpuResidual(live);
-  const battery = connected ? batteryInfo?.level ?? null : null;
-  const temperature = connected ? batteryTemperatureC(batteryInfo) : null;
-  const handlers = ui.menuHandlers(group);
   const onUsb = choices.current === LINK_USB;
   const byApp = Boolean(appLine(group, companion));
-  const way = wayOf(group.activeLink, port);
   if (byApp && onUsb) {                                 // Wi-Fi then means the app's encrypted line, also after the cable has gone
     const { reason } = choices[LINK_WIFI];
     choices[LINK_WIFI] = { ...choices[LINK_WIFI], opens5555: false, available: reason !== 'busy', reason: reason === 'busy' ? reason : null };
   }
+  // Canlı ölçümler yalnız bu panel açıkken ve cihaz gerçekten bağlıyken sorgulanır (media/telemetry.js). Hat değişirken (Wi-Fi ⇄ USB)
+  // aynı telefon hâlâ bağlıdır: son ölçümler kalır.
+  const connected = group.status === 'connected' || group.status === 'weak' || switching;
+  return { busy, port, companion, choices, working, pendingLink, switching, onUsb, byApp, connected, way: wayOf(group.activeLink, port) };
+}
+
+function ActiveDevice({ group, onPage }) {
+  const ui = useDeviceInteractions();
+  const note = useDeviceHubStore((s) => s.notes[group.key]);
+  const setPort = useDeviceHubStore((s) => s.setPort);
+  const switchLink = useDeviceHubStore((s) => s.switchLink);
+  const battery = useSystemStore((s) => s.batteryInfo?.level ?? null);
+  const { port, choices, working, pendingLink, switching, onUsb, byApp, connected, way } = useActiveLink(group);
+  const status = statusLine(group);
+  const handlers = ui.menuHandlers(group);
 
   let footnote;
   if (switching) footnote = pendingLink === LINK_USB || (!pendingLink && !onUsb) ? t('devices.foot_switching_usb') : t('devices.foot_switching_wifi');
@@ -282,211 +283,129 @@ const ActiveDeviceCard = forwardRef(function ActiveDeviceCard({ group }, ref) {
   else footnote = t('devices.foot_wifi');
 
   return (
-    <motion.section
-      ref={ref}
-      initial={{ opacity: 0, scale: 0.98 }}
-      animate={{ opacity: 1, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.98 }}
-      transition={{ duration: 0.2, ease: EASE }}
-      aria-label={t('devices.active_device', { name: group.name })}
-      className={cn('relative overflow-hidden', embedded ? 'rounded-2xl' : 'rounded-2xl border border-border/70 bg-muted/35 p-3')}
-    >
-      <ProgressStrip active={switching || group.status === 'reconnecting'} className="absolute inset-x-0 top-0 rounded-none" />
-
+    <section aria-label={t('devices.active_device', { name: group.name })} className="flex min-h-0 flex-1 flex-col gap-2">
       <div
         tabIndex={0}
         role="group"
         aria-label={`${group.name} — ${status.text}`}
         onContextMenu={handlers.onContextMenu}
         onKeyDown={handlers.onKeyDown}
-        className={cn('flex items-start gap-2.5 outline-none focus-visible:ring-2 focus-visible:ring-ring/70',
-          // Who is bound: a quiet card, the ink only on the phone's picture.
-          embedded ? 'rounded-2xl border border-border/70 bg-card p-3 shadow-xs' : '-m-1 rounded-xl p-1')}
+        className={cn(TILE, 'relative flex min-h-[112px] flex-1 items-center gap-4 overflow-hidden p-3.5 outline-none focus-visible:ring-2 focus-visible:ring-ring/70')}
       >
-        <DeviceGlyph group={group} size="lg" className={embedded ? 'bg-primary text-primary-foreground ring-0' : undefined} />
-        <span className="min-w-0 flex-1 pt-0.5">
-          <DeviceName group={group} className="block text-[13px] leading-5" fieldClassName="mb-0.5 text-[12.5px]" />
-          <span className={cn('block truncate text-[11px] font-medium', TONE_TEXT[status.tone])}>
+        <ProgressStrip active={switching || group.status === 'reconnecting'} className="absolute inset-x-0 top-0 rounded-none" />
+        <PhoneDrawing level={connected ? battery : null} working={switching} />
+        <div className="min-w-0 flex-1">
+          <DeviceName group={group} className="block text-[18px] leading-6 tracking-[-0.02em]" fieldClassName="mb-0.5 text-[12.5px]" />
+          <span className={cn('mt-0.5 block text-[12px] font-semibold leading-4', TONE_TEXT[status.tone])}>
             {working ? BUSY_TEXT[working]?.() || status.text : status.text}
           </span>
-          <span className="mt-0.5 block truncate font-mono text-[11px] text-muted-foreground">{way === WAY_APP ? t('devices.way_app_desc') : group.activeLink?.serial}</span>
-        </span>
-        <MoreButton group={group} />
+          <span className="mt-0.5 block truncate text-[11px] leading-4 text-muted-foreground">{way === WAY_APP ? t('devices.way_app_desc') : group.activeLink?.serial}</span>
+          <p className={cn('mt-2 line-clamp-3 text-[11px] leading-[15px]', suggestsUsb(group) && !switching ? 'text-foreground' : 'text-muted-foreground')}>{footnote}</p>
+          {onUsb && !byApp && !switching && group.wifiLink?.state !== 'device' && <PortChip port={port} onChange={setPort} />}
+        </div>
+        <span className="absolute right-2 top-2"><MoreButton group={group} /></span>
       </div>
-
-      <LinkSwitcher
-        className="mt-3"
-        choices={choices}
-        pending={pendingLink}
-        onPick={(link) => switchLink(group, link)}
-      />
-      <div className="mt-1.5 flex h-8 items-center gap-1.5 px-0.5">
-        <p className={cn('line-clamp-2 min-w-0 flex-1 text-[11px] leading-snug', suggestsUsb(group) && !switching ? 'text-foreground' : 'text-muted-foreground')}>
-          {footnote}
-        </p>
-        {onUsb && !byApp && !switching && group.wifiLink?.state !== 'device' && <PortChip port={port} onChange={setPort} />}
-      </div>
-      {!onUsb && (
-        <WayList
-          className="mt-1"
-          ways={wifiWays(group, companion, port)}
-          pending={working === 'switch-app' ? WAY_APP : null}
-          onPick={(next) => switchWay(group, next)}
-        />
-      )}
+      <LinkSwitcher className="shrink-0" choices={choices} pending={pendingLink} onPick={(link) => switchLink(group, link)} />
       <InlineNote note={note} />
-
-      <div className="mt-2.5 grid grid-cols-3 gap-1.5">
-        {[
-          [Zap, t('taskbar.adb_gecikmesi'), live?.device?.adb_rtt_ms != null ? `${live.device.adb_rtt_ms} ms` : '—', t('taskbar.bilgisayar_telefon_adb_hattinin_gidis')],
-          [Cpu, t('taskbar.telefon_cpu'), formatPercent(live?.device?.cpu_pct),
-            t('taskbar.telefonun_tum_cekirdeklerinin_toplam', { value: live?.device?.cores ? t('taskbar.cores_cekirdek', { cores: live.device.cores }) : '' })],
-          [BatteryMedium, t('common.pil'), battery != null ? `${battery}%` : '—'],
-          [Gauge, t('taskbar.kare_hizi'), streams ? `${streams.fps} fps` : '—', t('taskbar.pencere_akislarinin_en_yuksek_kare')],
-          [Activity, t('taskbar.bant_genisligi'), streams ? `${streams.mbps} Mbps` : '—', t('taskbar.tum_pencere_akislarinin_toplam_video')],
-          [Thermometer, t('common.sicaklik'), formatTemperature(temperature),
-            t('taskbar.pil_sicakligi_android_isil_durumu', { value: THERMAL_LABEL[thermalLevel] || thermalLevel }), thermalTone(thermalLevel)],
-        ].map(([icon, label, value, title, tone]) => <Metric key={label} icon={icon} label={label} value={value} title={title} tone={tone} />)}
+      <div className={cn('grid h-[50px] shrink-0 gap-2', !onUsb && 'grid-cols-2')}>
+        {!onUsb && (
+          <GoTile
+            morph="ways"
+            title={t('devices.way_title')}
+            value={way ? WAY_TEXT[way]()[0] : '—'}
+            lead={way === WAY_PLAIN ? <LockKeyholeOpen className="size-5 text-warning" strokeWidth={1.8} /> : <LockKeyhole className="size-5" strokeWidth={1.8} />}
+            onClick={() => onPage('ways')}
+          />
+        )}
+        <ReadingsTile connected={connected} onOpen={() => onPage('readings')} />
       </div>
-
-      {(cpuGroups.length > 0 || (systemCpu != null && systemCpu > 0)) && (
-        <CpuBreakdown cpuGroups={cpuGroups} systemCpu={systemCpu} device={live?.device} />
-      )}
-
-      <Button
-        variant="outline"
-        size="sm"
-        disabled={Boolean(busy) && working !== 'disconnect'}
-        loading={working === 'disconnect'}
-        startIcon={<Unplug className="size-3.5" />}
-        onClick={() => ui.perform('disconnect', group)}
-        className="mt-3 w-full rounded-full border-border/70 bg-background/70 text-foreground shadow-none transition-[background-color,color,border-color,transform] hover:border-destructive/40 hover:bg-destructive/[0.07] hover:text-destructive active:scale-[0.99]"
-      >
-        {t('taskbar.baglantiyi_kes')}
-      </Button>
-      <GroupConfirm group={group} />
-    </motion.section>
+    </section>
   );
-});
-
-const CPU_OPEN_KEY = 'opendex.deviceCenter.cpuOpen';
-
-function readCpuOpen() {
-  try {
-    return window.localStorage.getItem(CPU_OPEN_KEY) === '1';
-  } catch {
-    return false;
-  }
 }
 
-/** Uygulama başına işlemci payı — katlanabilir (varsayılan kapalı; kullanıcının seçimi bu cihazda hatırlanır): cihaz yönetimi
- *  panelin asıl işi, ayrıntılı yük dökümü isteyene açılır. */
-function CpuBreakdown({ cpuGroups, systemCpu, device }) {
-  const reduce = useReducedMotion();
-  const [open, setOpen] = useState(readCpuOpen);
-  const toggle = () => {
-    setOpen((value) => {
-      try {
-        window.localStorage.setItem(CPU_OPEN_KEY, value ? '0' : '1');
-      } catch {
-        /* depolama yoksa yalnız bu oturum */
-      }
-      return !value;
-    });
-  };
+/** Telemetry runs while this panel is open, not only on its page: the tile says two of the figures. */
+function useLive(connected) {
+  useEffect(() => (connected ? startTelemetry() : undefined), [connected]);
+  const telemetry = useTelemetry();
+  return connected ? telemetry : null;
+}
+
+function ReadingsTile({ connected, onOpen }) {
+  const live = useLive(connected);
+  const streams = streamSummary(live);
+  const parts = [live?.device?.adb_rtt_ms != null && `${live.device.adb_rtt_ms} ms`, streams && `${streams.fps} fps`].filter(Boolean);
+  return <GoTile morph="readings" title={t('panel.readings')} value={parts.join(' · ') || '—'} lead={<Activity className="size-5" strokeWidth={1.8} />} onClick={onOpen} />;
+}
+
+function WaysPage({ group }) {
+  const switchWay = useDeviceHubStore((s) => s.switchWay);
+  const note = useDeviceHubStore((s) => s.notes[group.key]);
+  const { port, companion, working } = useActiveLink(group);
   return (
-    <div className="mt-2.5">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={toggle}
-        className="flex w-full cursor-pointer items-center gap-1.5 rounded-xl px-1 py-1 text-left outline-none transition-colors hover:bg-foreground/[0.04] focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <ChevronRight className={cn('size-3 shrink-0 text-muted-foreground transition-transform duration-200', open && 'rotate-90')} />
-        <span className="flex-1 text-[11.5px] font-semibold text-muted-foreground">{t('taskbar.islemci_dagilimi')}</span>
-        {device?.cpu_pct != null && (
-          <span className="font-mono text-[11px] font-semibold text-muted-foreground/90">
-            {t('taskbar.toplam_formatpercent', { formatPercent: formatPercent(device.cpu_pct) })}
-          </span>
-        )}
-      </button>
-      <AnimatePresence initial={false}>
-        {open && (
-          <motion.div
-            key="cpu"
-            aria-label={t('taskbar.uygulama_cpu_kullanimi')}
-            initial={reduce ? { opacity: 0 } : { opacity: 0, height: 0 }}
-            animate={reduce ? { opacity: 1 } : { opacity: 1, height: 'auto' }}
-            exit={reduce ? { opacity: 0 } : { opacity: 0, height: 0 }}
-            transition={{ duration: 0.2, ease: EASE }}
-            className="overflow-hidden"
-          >
-            <div className="pt-1">
-              {cpuGroups.map((cpuGroup) => (
-                <div key={cpuGroup.locus} className="mb-1.5 last:mb-0">
-                  <p className="mb-0.5 px-0.5 text-[11.5px] font-semibold text-muted-foreground/80">
-                    {LOCUS_LABEL[cpuGroup.locus] || cpuGroup.locus}
-                  </p>
-                  {cpuGroup.apps.map((app) => (
-                    <AppCpuRow key={app.package} app={app} cores={device?.cores} />
-                  ))}
-                </div>
-              ))}
-              {systemCpu != null && systemCpu > 0 && (
-                <div className="mt-1.5 border-t border-border/40 pt-1.5">
-                  <div
-                    className="flex items-center justify-between gap-2 px-1 py-0.5 text-[11px]"
-                    title={t('taskbar.surfaceflinger_ekran_birlestirici_ses')}
-                  >
-                    <span className="truncate font-medium text-muted-foreground">
-                      {t('taskbar.sistem_ekran_yansitma')}
-                    </span>
-                    <span className="flex shrink-0 items-center gap-1.5 font-mono text-[11px]">
-                      {device?.cores && (
-                        <span className="font-sans text-[11px] text-muted-foreground/75">
-                          {formatCores(systemCpu, device.cores)}
-                        </span>
-                      )}
-                      <span className="w-11 text-right font-semibold text-muted-foreground">
-                        {formatPercent(systemCpu)}
-                      </span>
-                    </span>
-                  </div>
-                </div>
-              )}
-              <p className="mt-1 px-0.5 text-[11px] leading-snug text-muted-foreground">
-                {t('taskbar.pay_telefonun_tum_cekirdeklerinin')}
-              </p>
+    <div data-morph-fade className="dex-scroll min-h-0 flex-1 overflow-y-auto pt-1">
+      <WayList className="h-[calc(100%-4px)]" rowClass="max-h-[168px] min-h-[72px] flex-1" ways={wifiWays(group, companion, port)} pending={working === 'switch-app' ? WAY_APP : null} onPick={(next) => switchWay(group, next)} />
+      <InlineNote note={note} />
+    </div>
+  );
+}
+
+function ReadingsPage({ group }) {
+  const { connected } = useActiveLink(group);
+  const live = useLive(connected);
+  const streams = streamSummary(live);
+  const cpuGroups = appsByLocus(live);
+  const systemCpu = systemCpuResidual(live);
+  const batteryInfo = useSystemStore((s) => s.batteryInfo);
+  const thermalLevel = useSystemStore((s) => s.thermalLevel);
+  const cores = live?.device?.cores;
+  const facts = [
+    [Zap, t('taskbar.adb_gecikmesi'), live?.device?.adb_rtt_ms != null ? `${live.device.adb_rtt_ms} ms` : '—', t('taskbar.bilgisayar_telefon_adb_hattinin_gidis')],
+    [Gauge, t('taskbar.kare_hizi'), streams ? `${streams.fps} fps` : '—', t('taskbar.pencere_akislarinin_en_yuksek_kare')],
+    [Activity, t('taskbar.bant_genisligi'), streams ? `${streams.mbps} Mbps` : '—', t('taskbar.tum_pencere_akislarinin_toplam_video')],
+    [Thermometer, t('common.sicaklik'), formatTemperature(connected ? batteryTemperatureC(batteryInfo) : null),
+      t('taskbar.pil_sicakligi_android_isil_durumu', { value: THERMAL_LABEL[thermalLevel] || thermalLevel }), thermalTone(thermalLevel)],
+  ];
+  return (
+    <div data-morph-fade className="flex min-h-0 flex-1 flex-col gap-2 pt-1">
+      <div className="grid shrink-0 grid-cols-2 gap-2">
+        {facts.map(([icon, label, value, title, tone]) => <Fact key={label} icon={icon} label={label} value={value} title={title} tone={tone} />)}
+      </div>
+      <section aria-label={t('taskbar.islemci_dagilimi')} className={cn(TILE, 'flex min-h-0 flex-1 flex-col p-3')}>
+        <header className="flex shrink-0 items-baseline justify-between gap-2 pb-1.5">
+          <h3 className="flex items-center gap-1.5 text-[12.5px] font-semibold"><Cpu className="size-4 text-muted-foreground" strokeWidth={1.8} />{t('taskbar.telefon_cpu')}</h3>
+          <span className="text-[17px] font-semibold leading-5 tracking-[-0.02em] tabular-nums" title={cores ? t('taskbar.cores_cekirdek', { cores }) : undefined}>{formatPercent(live?.device?.cpu_pct)}</span>
+        </header>
+        <div aria-label={t('taskbar.uygulama_cpu_kullanimi')} className="dex-scroll min-h-0 flex-1 overflow-y-auto">
+          {cpuGroups.map((cpuGroup) => (
+            <div key={cpuGroup.locus} className="mb-1.5">
+              <p className="mb-0.5 text-[11px] font-semibold text-muted-foreground">{LOCUS_LABEL[cpuGroup.locus] || cpuGroup.locus}</p>
+              {cpuGroup.apps.map((app) => <AppCpuRow key={app.package} app={app} cores={cores} />)}
             </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+          ))}
+          {systemCpu != null && systemCpu > 0 && (
+            <CpuRow name={t('taskbar.sistem_ekran_yansitma')} pct={systemCpu} title={t('taskbar.surfaceflinger_ekran_birlestirici_ses')} />
+          )}
+        </div>
+        <p className="shrink-0 pt-1.5 text-[11px] leading-[15px] text-muted-foreground">{t('taskbar.pay_telefonun_tum_cekirdeklerinin')}</p>
+      </section>
+    </div>
+  );
+}
+
+function CpuRow({ icon, name, pct, title }) {
+  return (
+    <div className="flex h-7 items-center gap-2" title={title}>
+      {icon}
+      <span className="min-w-0 flex-1 truncate text-[12px]">{name}</span>
+      <span className="h-1.5 w-20 shrink-0 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+        <span className="block h-full w-full origin-left rounded-full bg-primary transition-transform duration-300" style={{ transform: `scaleX(${pct == null ? 0 : Math.min(100, Math.max(pct, pct > 0 ? 2 : 0)) / 100})` }} />
+      </span>
+      <span className="w-12 shrink-0 text-right text-[12px] font-semibold tabular-nums">{formatPercent(pct)}</span>
     </div>
   );
 }
 
 function AppCpuRow({ app, cores }) {
-  const pct = app.cpu_pct;
-  const detail = [app.package, app.processes ? t('taskbar.processes_surec', { processes: app.processes }) : '', formatCores(pct, cores)].filter(Boolean);
-  return (
-    <div className="flex items-center gap-2 py-0.5" title={detail.join(' · ')}>
-      <AppIcon pkg={app.package} size={16} />
-      <span className="min-w-0 flex-1 truncate text-[11px] text-foreground">{resolveAppDisplayName(app.package)}</span>
-      <span className="h-1 w-14 shrink-0 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-        <span className="block h-full rounded-full bg-primary" style={{ width: `${pct == null ? 0 : Math.min(100, Math.max(pct, pct > 0 ? 2 : 0))}%` }} />
-      </span>
-      <span className="w-12 shrink-0 text-right font-mono text-[11px] tabular-nums text-foreground">{formatPercent(pct)}</span>
-    </div>
-  );
-}
-
-function Metric({ icon: Icon, label, value, title, tone }) {
-  const embedded = useContext(EmbeddedPanel);
-  return (
-    <span title={title} className={cn('flex flex-col items-center gap-0.5 px-1 py-1.5', embedded ? 'rounded-xl border border-border/70 bg-card shadow-xs' : 'rounded-xl bg-background/85 ring-1 ring-border/55')}>
-      <Icon className={cn('size-3', tone || 'text-muted-foreground')} />
-      <span className={cn('font-mono text-[11px] font-semibold tabular-nums', tone || 'text-foreground')}>{value}</span>
-      <span className="text-[11px] text-muted-foreground">{label}</span>
-    </span>
-  );
+  const detail = [app.package, app.processes ? t('taskbar.processes_surec', { processes: app.processes }) : '', formatCores(app.cpu_pct, cores)].filter(Boolean);
+  return <CpuRow icon={<AppIcon pkg={app.package} size={18} />} name={resolveAppDisplayName(app.package)} pct={app.cpu_pct} title={detail.join(' · ')} />;
 }

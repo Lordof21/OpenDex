@@ -1,7 +1,7 @@
 // The DeX settings' option lists: one source for the taskbar DeX panel, the tray panel and the settings rows built from them.
 // Kept apart from the panel's component so the flyout's parts can be shared both ways without a circular import.
 import { Monitor, Sparkles, Zap } from 'lucide-react';
-import { FIT_CYCLE, FIT_MODES, GLOBAL_FIT_CHOICES, PRELANDING_LABELS } from '../window/windowStore.js';
+import { FIT_MODES, GLOBAL_FIT_CHOICES, PRELANDING_LABELS } from '../window/windowStore.js';
 import { t as tt } from '../i18n/index.js';
 
 export const WINDOW_MODES = [
@@ -22,8 +22,6 @@ export const RESOLUTION_OPTIONS = [
 
 // Picture fit: ONE dictionary (window/fitModes.js), the same names as the Hub and Settings.
 export const CANVAS_FIT = GLOBAL_FIT_CHOICES.map((value) => ({ value, label: FIT_MODES[value].label }));
-// Per window: the global setting's three ways; 'auto' = "Follow the default" (window/fitModes.js).
-export const WINDOW_FIT = FIT_CYCLE.filter((value) => value !== 'auto').map((value) => ({ value, label: FIT_MODES[value].label }));
 
 // One row, rising: five ready densities.
 export const DPI_PRESETS = [

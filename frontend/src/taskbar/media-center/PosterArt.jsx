@@ -17,7 +17,6 @@
 import React, { useContext, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { EmbeddedPanel } from '../PanelShell.jsx';
-import { Travels } from '../../ui/travel.jsx';
 import { Music2 } from 'lucide-react';
 import AppIcon from '../../ui/AppIcon.jsx';
 import { cn } from '../../lib/utils.js';
@@ -164,11 +163,9 @@ export const FRAMED_FROM_RATIO = 1.45;
 export function PosterArt({ session, playing, directionRef, preload, children }) {
   const reduce = useReducedMotion();
   const embedded = useContext(EmbeddedPanel);
-  // In the tray panel the small cover of the Phone tab grows into this one (and back).
-  const travels = useContext(Travels);
-  const Frame = travels ? motion.div : 'div';
+  // In the tray panel the small cover of the Phone tab grows into this one and back (ui/Morph.jsx, `data-fly`).
   const { shown, holding } = useShownCover({
-    art: session.art, artPending: session.artPending, pkg: session.package, directionRef, preload, instant: Boolean(travels),
+    art: session.art, artPending: session.artPending, pkg: session.package, directionRef, preload, instant: embedded,
   });
   const [hint, setHint] = useState(false);
   useEffect(() => {
@@ -190,7 +187,7 @@ export function PosterArt({ session, playing, directionRef, preload, children })
     // Panel ekrana sığmazsa kapak alanı 152 px'e kadar kısalır (kapak object-cover: yanlar dolu kalır, üst/alt hafifçe kırpılır).
     <motion.div
       // A cover that arrives by flying does not fade and zoom in as well.
-      variants={travels ? undefined : artEnter}
+      variants={embedded ? undefined : artEnter}
       data-testid="media-poster-frame"
       data-poster-grown={grown ? 'true' : undefined}
       className={embedded
@@ -199,12 +196,10 @@ export function PosterArt({ session, playing, directionRef, preload, children })
         : 'relative box-content min-h-[152px] shrink pb-12 transition-[aspect-ratio,max-height] duration-[480ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none'}
       style={embedded ? undefined : { aspectRatio: String(ratio ?? POSTER_BASE_RATIO), maxHeight: posterMaxHeight(grown) }}
     >
-      <Frame {...(travels ? { layoutId: 'nav-media-art', style: { borderRadius: 0 } } : {})} className={cn('absolute inset-x-0 top-0 overflow-hidden', embedded ? 'bottom-0' : 'bottom-12')} data-testid="media-poster">
+      <div data-fly={embedded ? 'cover' : undefined} className={cn('absolute inset-x-0 top-0 overflow-hidden', embedded ? 'bottom-0' : 'bottom-12')} data-testid="media-poster">
         <AnimatePresence initial={false} custom={shown.dir}>
           <motion.div
             key={shown.key}
-            // Corrects the frame's scaling, so the cover is not squashed while it grows.
-            layout={travels}
             custom={shown.dir}
             variants={slide}
             initial="enter"
@@ -236,6 +231,7 @@ export function PosterArt({ session, playing, directionRef, preload, children })
           data-testid="media-poster-dim"
           aria-hidden="true"
         />
+        <span aria-hidden="true" className="frost-fade-up pointer-events-none absolute inset-0 z-[2]" />
         <span className={cn('media-poster-fade pointer-events-none absolute inset-0 z-[2]', embedded && 'media-poster-fade-panel')} aria-hidden="true" />
 
         {/* Yeni kapak yolda: üst kenarda ince, kayan çubuk (yalnız hâlâ bekleniyorsa; hızlı gelende hiç görünmez). */}
@@ -249,13 +245,13 @@ export function PosterArt({ session, playing, directionRef, preload, children })
             />
           </span>
         )}
-      </Frame>
+      </div>
 
       {/* Beside the frame, not in it: the chips are not stretched while the cover grows. In the tray panel they start after
           the floating back button. */}
       {children && (
         <motion.div
-          initial={travels ? { opacity: 0 } : false}
+          initial={embedded ? { opacity: 0 } : false}
           animate={{ opacity: 1 }}
           transition={{ duration: 0.2, delay: 0.18 }}
           className={cn('absolute z-[3] flex items-start justify-between gap-2', embedded ? 'left-[3.5rem] right-3 top-4' : 'inset-x-3 top-3')}

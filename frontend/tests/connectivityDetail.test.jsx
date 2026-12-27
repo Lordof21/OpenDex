@@ -130,8 +130,9 @@ describe('WifiDetail', () => {
   it('shows the connected network in detail', async () => {
     render(<WifiDetail enabled />);
     expect(await screen.findByText('Ev_5G')).toBeTruthy();
-    for (const text of ['-48 dBm · Mükemmel', '↑ 1201 / ↓ 1080 Mbps', '5 GHz · 5500 MHz · kanal 100',
-      'Wi-Fi 6 (802.11ax)', 'WPA2-Kişisel', '192.168.1.23/24', '192.168.1.1', 'd2:34:56:78:9a:bc (rastgele)']) {
+    for (const text of ['Mükemmel', '-48 dBm', '1201 / 1080', '5 GHz', 'kanal 100']) expect(screen.getAllByText(text).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Ayrıntı' }));
+    for (const text of ['Wi-Fi 6 (802.11ax)', 'WPA2-Kişisel', '192.168.1.23/24', '192.168.1.1', 'd2:34:56:78:9a:bc (rastgele)']) {
       expect(screen.getByText(text)).toBeTruthy();
     }
   });
@@ -241,14 +242,17 @@ describe('WifiDetail', () => {
     expect(api.post).not.toHaveBeenCalledWith('/api/device/wifi/scan');
 
     const refresh = screen.getByRole('button', { name: 'Ağları yeniden tara' });
-    expect(refresh).toHaveAttribute('title', expect.stringContaining('dondurabilir'));
+    expect(refresh).toHaveAttribute('data-tooltip', expect.stringContaining('dondurabilir'));
     await act(async () => fireEvent.click(refresh));
     expect(api.post).toHaveBeenCalledWith('/api/device/wifi/scan');   // on request it scans
   });
 
-  it('switched off: no lists, no scans', () => {
-    render(<WifiDetail enabled={false} />);
-    expect(screen.getByText(/Wi-Fi kapalı/)).toBeTruthy();
+  it('switched off: one large button that turns it on; no lists, no scans', () => {
+    const onSwitch = vi.fn();
+    render(<WifiDetail enabled={false} onSwitch={onSwitch} />);
+    expect(screen.getByText(/Wi.Fi · Kapalı/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Wi‑Fi aç/kapat' }));
+    expect(onSwitch).toHaveBeenCalledTimes(1);
     expect(api.post).not.toHaveBeenCalledWith('/api/device/wifi/scan');
   });
 
@@ -268,15 +272,15 @@ describe('BluetoothDetail', () => {
     expect(screen.getByRole('button', { name: 'Bağlan' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Buds Pro ayrıntıları' }));
     expect(screen.getByText('A0:B1:C2:D3:E4:F5')).toBeTruthy();
-    expect(screen.getByText('Kulaklık')).toBeTruthy();
-    expect(screen.getByText('Bağlı · Medya sesi · Arama')).toBeTruthy();
+    expect(screen.getByText('Kulaklık', { exact: false })).toBeTruthy();
     expect(screen.getAllByText('Medya sesi · Arama')).toHaveLength(1);           // the detail row
   });
 
   it('"Unut" asks for confirmation with the plan\'s wording, then forgets', async () => {
     routes.post['/api/device/bluetooth/11%3A22%3A33%3A44%3A55%3A66/forget'] = { ok: true };
     render(<BluetoothDetail enabled />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Araba cihazını unut' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Araba ayrıntıları' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Araba cihazını unut' }));
     const confirm = screen.getByRole('alertdialog');
     expect(confirm.textContent).toContain('Bu cihaz unutulsun mu? Yeniden eşleştirmek gerekir.');
     await act(async () => fireEvent.click(within(confirm).getByRole('button', { name: 'Unut' })));
@@ -290,6 +294,7 @@ describe('BluetoothDetail', () => {
     await act(async () => fireEvent.click(target));
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Bağlan' })).toBeNull());
     expect(screen.queryByRole('button', { name: 'Bağlantıyı kes' })).toBeNull();     // same API gate
+    for (const row of screen.getAllByRole('button', { name: /ayrıntıları$/ })) fireEvent.click(row);
     expect(screen.getAllByRole('button', { name: /cihazını unut/ })).toHaveLength(2);  // forget still offered
     expect(useSystemStore.getState().toasts.at(-1).message).toMatch(/Android 13/);
   });

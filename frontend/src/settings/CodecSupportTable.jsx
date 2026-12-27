@@ -14,7 +14,7 @@ function Cell({ says, text }) {
   return (
     <td className="py-1.5 pl-3 align-middle" data-says={says}>
       <span className={cn('flex items-center gap-1.5', QUIET.has(says) ? 'text-muted-foreground' : 'text-foreground')}>
-        <Icon className={cn('size-3.5 shrink-0', says === 'sw' && 'text-warning')} strokeWidth={2.1} aria-hidden="true" />
+        <Icon className={cn('size-3.5 shrink-0', says === 'hw' && 'text-status-active', says === 'sw' && 'text-destructive')} strokeWidth={2.1} aria-hidden="true" />
         {text}
       </span>
     </td>

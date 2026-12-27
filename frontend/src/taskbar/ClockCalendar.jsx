@@ -1,9 +1,9 @@
-// Saat → bildirim paneli (görev çubuğunun sağında, sabit): üstte bildirim merkezi, altta "bugün" alanı (takvim + odak).
+// The clock's panel, one sheet: today on top as two tiles (the date grows into the calendar, the focus timer into its ring:
+// TodayPages.jsx), and all the height that is left for the notifications.
 //
 //   bildirim merkezi  başlık (yeni sayısı · gizlilik · yenile · tümünü okundu say · temizle) → süzgeç çipleri (Tümü · Okunmamış ·
 //                     uygulamalar) → zaman bölümleri (Son bir saat / Bugün / Dün / Daha eski) → uygulama yığınları
 //   silme             geri alınabilir: kart hemen gizlenir, kalıcı silme 5 sn sonra (Geri al şeridi) — bkz. useUndoableDismiss
-//   bugün alanı       tarih kartı + hafta şeridi (açılınca ay) + odak sayacı — bkz. CalendarDock
 import React, { useCallback, useEffect, useMemo, useRef, useState, forwardRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -29,7 +29,9 @@ import { cardSpring } from '../ui/motion.js';
 import { Kick } from '../ui/Kick.jsx';
 import { Z_INDEX } from '../ui/zIndex.js';
 import { t } from '../i18n/index.js';
-import CalendarDock from './CalendarDock.jsx';
+import { MorphStage } from '../ui/Morph.jsx';
+import { pushEscapeHandler } from '../lib/escapeStack.js';
+import { CalendarPage, FocusPage, TodayTiles } from './TodayPages.jsx';
 
 const NONE = [];
 
@@ -131,6 +133,11 @@ export const ClockCalendar = forwardRef(function ClockCalendar({
     onRefresh?.();
   };
 
+  const [page, setPage] = useState(null);         // null | 'calendar' | 'focus'
+  const home = () => setPage(null);
+  useEffect(() => (page ? pushEscapeHandler(() => setPage(null)) : undefined), [page]);
+  const focus = { minutes: focusMinutes, onMinutes: onFocusMinutes, active: focusActive, clock: focusClock, onToggle: onFocusToggle };
+
   const reduced = motionProps.initial === false;
   const slide = reduced
     ? motionProps
@@ -149,13 +156,14 @@ export const ClockCalendar = forwardRef(function ClockCalendar({
           : { type: 'spring', stiffness: 420, damping: 40, mass: 0.8 }
       }
       style={{ zIndex: Z_INDEX.flyout, height: PANEL_HEIGHT }}
-      className="absolute bottom-[calc(100%+16px)] right-4 z-flyout flex w-[min(400px,calc(100vw-32px))] flex-col gap-2 text-notification-foreground"
+      className="absolute bottom-[calc(100%+16px)] right-4 z-flyout w-[min(400px,calc(100vw-32px))] overflow-hidden rounded-2xl border border-taskbar-border text-notification-foreground shadow-2xl frost"
     >
-      {/* Üst: bildirim merkezi */}
-      <section
-        className="notification-panel relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-taskbar-border bg-popover/95 shadow-none liquid-edge"
-        aria-label={t('taskbar.bildirimler')}
-      >
+      <MorphStage
+        className="h-full"
+        view={page}
+        base={(
+      <section className="notification-panel relative flex h-full flex-col overflow-hidden" aria-label={t('taskbar.bildirimler')}>
+        <div className="shrink-0 px-3 pt-3"><TodayTiles now={now} focus={focus} onOpen={setPage} /></div>
         <header className="relative shrink-0 px-4 pb-1 pt-3">
           <div className="flex items-center gap-2">
             <h3 className="text-[15px] font-semibold leading-6 tracking-[-0.015em]">{t('taskbar.bildirimler')}</h3>
@@ -247,13 +255,10 @@ export const ClockCalendar = forwardRef(function ClockCalendar({
 
         <UndoSnack count={undoable.count} round={undoable.round} onUndo={undoable.undo} />
       </section>
-
-      {/* Alt: bugün — takvim + odak */}
-      <CalendarDock
-        now={now}
-        reduced={reduced}
-        focus={{ minutes: focusMinutes, onMinutes: onFocusMinutes, active: focusActive, clock: focusClock, onToggle: onFocusToggle }}
-      />
+        )}
+      >
+        {(name) => (name === 'calendar' ? <CalendarPage now={now} onBack={home} /> : <FocusPage focus={focus} onBack={home} />)}
+      </MorphStage>
     </motion.section>
   );
 });
