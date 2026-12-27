@@ -12,6 +12,7 @@ import { useWallpaperStore } from '../wallpaper/wallpaperStore.js';
 import { desktopStats } from '../manageIcons.js';
 import { useWindowStore } from '../../window/windowStore.js';
 import { openApp } from '../../window/openApp.js';
+import { keepsItsKeys } from '../../window/phoneInput.js';
 import { useSystemStore } from '../../state/systemStore.js';
 import { useTheme } from '../../state/ThemeContext.jsx';
 import { openOpenDexSettings } from '../../settings/SettingsPanel.jsx';
@@ -113,6 +114,13 @@ export default function Desktop() {
     persistLayout(current);
   };
 
+  // A window in front has the keyboard: an icon chosen earlier must not answer its Enter. A click on the desktop takes it back
+  // (leaveWindows), so there is never both a chosen icon and a window that types.
+  const windowInFront = useWindowStore((s) => s.windows.some((w) => w.focused && !w.minimized));
+  useEffect(() => {
+    if (windowInFront) setSelected(null);
+  }, [windowInFront]);
+
   // Keyboard navigation: Escape closes menu/selection, F2 renames, Enter launches or confirms rename
   useEffect(() => {
     const onKey = (event) => {
@@ -128,6 +136,8 @@ export default function Desktop() {
         setSelected(null);
         setEditingId(null);
         setActiveFolder(null);
+      } else if (keepsItsKeys(event.target)) {
+        // Enter in a dialog's button or a text field is that one's.
       } else if (event.key === 'F2' && selected) {
         const entry = resolve(selected);
         if (entry && entry.kind === 'custom') {
@@ -257,6 +267,7 @@ export default function Desktop() {
   const handleItemClick = (e, id, entry) => {
     e.stopPropagation();
     closeMenu();
+    if (e.detail > 1) return;   // the second half of a double click: that one opens it, and counts once
     if (selected === id) {
       handleLaunchItem(entry);
     } else {
@@ -280,6 +291,9 @@ export default function Desktop() {
       role="main"
       aria-label={t('desktop.dex_masaustu')}
       className="relative flex h-full w-full flex-col p-2.5 sm:p-4 overflow-hidden select-none"
+      onPointerDownCapture={(event) => {
+        if (event.button === 0) useWindowStore.getState().leaveWindows();
+      }}
       onClick={() => {
         setSelected(null);
         closeMenu();

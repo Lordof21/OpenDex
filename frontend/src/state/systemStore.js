@@ -156,6 +156,14 @@ export const useSystemStore = create((set, get) => ({
     } catch {}
   },
 
+  /** What became of a switch sent over the socket (the page had moved it already): a refusal moves it back and says so. */
+  onHardwareStateAck: ({ key, value, ok } = {}) => {
+    if (ok !== false || !key) return;
+    if (get().hardwareStates[key] === value) set((s) => ({ hardwareStates: { ...s.hardwareStates, [key]: !value } }));
+    get().pushToast(tt('state.ayar_degismedi'), { tone: 'error' });
+    get().fetchHardwareStates();   // and what it really is
+  },
+
   toggleHardwareState: async (key) => {
     const current = !!get().hardwareStates[key];
     const nextVal = !current;
@@ -186,6 +194,7 @@ export const useSystemStore = create((set, get) => ({
         set((s) => ({
           hardwareStates: { ...s.hardwareStates, [key]: current },
         }));
+        get().pushToast(tt('state.ayar_degismedi'), { tone: 'error' });
       }
     }
   },
@@ -271,11 +280,12 @@ export const useSystemStore = create((set, get) => ({
     }
   },
 
+  /** Said once per hot spell, and only what is so: nothing here lowers the quality, the phone slows itself down. */
   setThermalLevel(level) {
+    const hot = (value) => value !== 'none' && value !== 'light';
+    const wasHot = hot(get().thermalLevel);
     set({ thermalLevel: level });
-    if (level !== 'none' && level !== 'light') {
-      get().pushToast(tt('state.cihaz_isindi_kalite_gecici_olarak'));
-    }
+    if (hot(level) && !wasHot) get().pushToast(tt('state.telefon_isindi'), { tone: 'warning' });
   },
 
   /**

@@ -30,7 +30,13 @@ export class ApiError extends Error {
   }
 }
 
-async function request(method, path, body, opts = {}, retries = 6) {
+/**
+ * How often a request is sent when there is no answer at all. The line may have broken before it arrived or after it was carried out,
+ * nobody can tell: asking again is harmless for what reads or sets a value, and does a copy, a deletion or a key press twice.
+ */
+const ATTEMPTS = { GET: 6, PUT: 6, PATCH: 6 };
+
+async function request(method, path, body, opts = {}, retries = ATTEMPTS[method] ?? 1) {
   const url = `${BASE}${path}`;
   // opts.opId: bu isteği başlatan kullanıcı eyleminin akış numarası (backend logunda [op:xxxxxx]).
   const headers = {};

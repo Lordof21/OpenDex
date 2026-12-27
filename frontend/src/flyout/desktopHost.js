@@ -35,6 +35,8 @@ const osWindowLabel = (id) => `os-window-${id}`;     // window/titlebar/useOsWin
 /** How long a requested app window is waited for (its phone stream starts first), and how often it is looked for. */
 const WINDOW_WAIT_MS = 30_000;
 const WINDOW_POLL_MS = 150;
+/** And how long one that was still opening when the desktop came back is waited for, to be closed. */
+const RETURN_WAIT_MS = 3000;
 
 /** The popped-out OS window of an app window, or null. */
 async function osWindowOf(id) {
@@ -121,6 +123,18 @@ let onDesktop = true;
 /** Windows minimised on leaving because they have no OS window of their own (the Workspace container): restored on entering. */
 const parked = new Set();
 
+/** Asked to open their own OS window on leaving. One takes a moment to exist: entering again within it must still find it. */
+const sentOut = new Set();
+
+async function closeWhenThere(id) {
+  for (let waited = 0; waited <= RETURN_WAIT_MS && onDesktop; waited += WINDOW_POLL_MS) {
+    const own = await osWindowOf(id);
+    if (own) return own.close();
+    await new Promise((resolve) => setTimeout(resolve, WINDOW_POLL_MS));
+  }
+  return undefined;
+}
+
 /** Where the desktop's top-left corner is on the screen (CSS px), so a window can open where it was. */
 async function desktopOrigin() {
   const { getCurrentWebviewWindow } = await import('@tauri-apps/api/webviewWindow');
@@ -134,12 +148,14 @@ async function leaveDesktop() {
   const origin = await desktopOrigin().catch(() => null);
   for (const win of useWindowStore.getState().windows) {
     // Minimised stays minimised, a window on the phone stays there, a crop belongs to the workspace it is cut from.
+    if (onDesktop) return;                            // shown again meanwhile
     if (win.minimized || win.handoffToPhone || isCropWindow(win) || (await osWindowOf(win.id))) continue;
     if (win.isEcoWorkspace) {
       parked.add(win.id);
       await useWindowStore.getState().minimizeWindow(win.id);
       continue;
     }
+    sentOut.add(win.id);
     const filled = win.maximized || win.fullscreen;   // its x / y are the box it restores to, not where it is
     patchWindow(win.id, {
       popOutRequested: origin ? { x: origin.x + (filled ? 0 : win.x * zoomFactor()), y: origin.y + (filled ? 0 : win.y * zoomFactor()), focus: false } : true,
@@ -150,7 +166,13 @@ async function leaveDesktop() {
 async function enterDesktop() {
   if (onDesktop) return;
   onDesktop = true;
-  for (const win of useWindowStore.getState().windows) (await osWindowOf(win.id))?.close();
+  for (const win of useWindowStore.getState().windows) {
+    if (win.popOutRequested) patchWindow(win.id, { popOutRequested: false });
+    const own = await osWindowOf(win.id);
+    if (own) own.close();
+    else if (sentOut.has(win.id)) closeWhenThere(win.id).catch((err) => logger.warn('flyout', 'pencere geri alınamadı', err));
+  }
+  sentOut.clear();
   for (const id of parked) await useWindowStore.getState().restoreWindow(id);
   parked.clear();
 }

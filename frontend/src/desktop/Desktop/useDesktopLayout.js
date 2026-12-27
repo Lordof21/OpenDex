@@ -166,14 +166,12 @@ export function useDesktopLayout(pushToast) {
         saveChainRef.current = turn.catch(() => {});
         await turn;
         lastSavedRef.current = layoutSignature(nextLayout, nextCustom);
-      } catch {
-        // Fallback local storage
-        try {
-          window.localStorage.setItem('opendex_desktop_slots_v4', JSON.stringify(backendArray));
-        } catch {}
+      } catch (err) {
+        // The icons stay where they were put on this screen, and go back at the next start: that must not come as a surprise.
+        pushToast?.(t('desktop.yerlesim_kaydedilemedi', { value: err?.message || t('common.bilinmeyen_hata') }), { tone: 'error' });
       }
     },
-    []
+    [pushToast]
   );
 
   // A change to the folders themselves (rename, an app added to / taken out of one) is saved with the layout too.

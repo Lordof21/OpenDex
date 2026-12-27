@@ -13,14 +13,13 @@ export async function getSettings() {
   return api.get('/api/settings');
 }
 
-// Kayıtlar SIRAYA girer: her biri bir öncekinin PUT'u bittikten sonra güncel ayarı okur. Eskiden art arda iki
-// değişiklik aynı "current"ı okuyup tam nesneyi yazıyordu → son yazan, diğerinin değerini sessizce siliyordu.
+// Yalnız DEĞİŞEN alanlar gider; gerisini arka uç o anki değerleriyle korur (iki pencere ya da tepsi paneli birbirinin ayarını silemez).
+// Kayıtlar sıraya girer: art arda iki değişiklik arka uca istendikleri sırayla varır.
 let saveChain = Promise.resolve();
 
 export function saveSettings(patch) {
   const run = saveChain.then(async () => {
-    const current = await getSettings();
-    const saved = await api.put('/api/settings', { ...current, ...patch });
+    const saved = await api.patch('/api/settings', patch);
     listeners.forEach((fn) => fn(saved));
     return saved;
   });

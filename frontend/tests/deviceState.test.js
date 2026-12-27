@@ -158,3 +158,26 @@ describe('syncDeviceState — akış açılınca tek okuma', () => {
     expect(state().connectionState).toBe('connected');
   });
 });
+
+
+describe('a switch the phone refuses', () => {
+  it('goes back and says so', () => {
+    useSystemStore.setState({ toasts: [] });
+    useSystemStore.getState().setHardwareStates({ torch: true });          // the page moved it when it was pressed
+    handleEvent({ type: 'hardware_state_ack', key: 'torch', value: true, ok: true });
+    expect(useSystemStore.getState().hardwareStates.torch).toBe(true);
+    handleEvent({ type: 'hardware_state_ack', key: 'torch', value: true, ok: false });
+    expect(useSystemStore.getState().hardwareStates.torch).toBe(false);
+    expect(useSystemStore.getState().toasts).toHaveLength(1);
+  });
+
+  it('the hot phone is told once, not at every step of the scale', () => {
+    useSystemStore.setState({ toasts: [], thermalLevel: 'none' });
+    const say = vi.fn();
+    const pushToast = useSystemStore.getState().pushToast;
+    useSystemStore.setState({ pushToast: say });
+    for (const level of ['light', 'moderate', 'severe', 'moderate', 'none', 'severe']) useSystemStore.getState().setThermalLevel(level);
+    expect(say).toHaveBeenCalledTimes(2);
+    useSystemStore.setState({ pushToast });
+  });
+});

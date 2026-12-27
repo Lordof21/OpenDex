@@ -28,7 +28,7 @@ static EXITED: AtomicBool = AtomicBool::new(false);
 // Started because the last phone turned up (arrival.rs): the backend may then try the way it came last.
 static FOR_PHONE: AtomicBool = AtomicBool::new(false);
 // Long enough for the backend's own cleanup (closing windows, stopping the phone's servers); then it is killed.
-const GRACEFUL_EXIT: Duration = Duration::from_secs(8);
+const GRACEFUL_EXIT: Duration = Duration::from_secs(20);
 // Where the backend listens (backend/app/config.py HTTP_PORT, frontend/src/lib/apiToken.js).
 const BACKEND_ADDR: &str = "127.0.0.1:8710";
 

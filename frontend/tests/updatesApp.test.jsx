@@ -57,7 +57,7 @@ function installApi() {
     if (path === '/api/updates/acknowledge') { server = { ...server, updated_from: null }; return Promise.resolve(server); }
     return Promise.resolve(null);
   });
-  api.put.mockImplementation((path, body) => { settings = body; return Promise.resolve(body); });
+  api.patch.mockImplementation((path, body) => { settings = { ...settings, ...body }; return Promise.resolve(settings); });
 }
 
 beforeEach(() => {
@@ -221,14 +221,14 @@ describe('ayarlar', () => {
     const toggle = within(screen.getByTestId('updates-auto')).getByRole('switch');
     expect(toggle).toHaveAttribute('aria-checked', 'true');
     fireEvent.click(toggle);
-    await waitFor(() => expect(api.put).toHaveBeenCalledWith('/api/settings', expect.objectContaining({ update_check_enabled: false })));
+    await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/api/settings', expect.objectContaining({ update_check_enabled: false })));
   });
 
   it('ön sürüm anahtarı kanalı beta yapar', async () => {
     render(<UpdatesApp />);
     await heroTitle();
     fireEvent.click(within(screen.getByTestId('updates-beta')).getByRole('switch'));
-    await waitFor(() => expect(api.put).toHaveBeenCalledWith('/api/settings', expect.objectContaining({ update_channel: 'beta' })));
+    await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/api/settings', expect.objectContaining({ update_channel: 'beta' })));
   });
 
   it('açıklama, hiçbir şeyin indirilmediğini/kurulmadığını söyler', async () => {

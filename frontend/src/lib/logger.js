@@ -268,6 +268,8 @@ export const logger = {
     return [...trace];
   },
   getTrace: () => [...trace],
+  /** Is anyone looking at this category? For a measurement that is not worth making otherwise. */
+  isTraced: (cat) => isTraced(cat),
 
   // ── halka tampon
   entries: () => ring.slice(),

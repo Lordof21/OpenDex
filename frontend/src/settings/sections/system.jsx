@@ -96,7 +96,7 @@ export function AdvancedSection({ ctl }) {
       }
     } catch (err) {
       setTestState('done');
-      pushToast?.(t('settings.encoder_kapasite_testi_basarisiz_value', { value: err?.detail || err?.message || 'bilinmeyen hata' }));
+      pushToast?.(t('settings.encoder_kapasite_testi_basarisiz_value', { value: err?.detail || err?.message || t('common.bilinmeyen_hata') }));
     }
   };
 

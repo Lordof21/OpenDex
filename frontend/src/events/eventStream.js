@@ -185,6 +185,9 @@ export function handleEvent(event) {
         systemStore.setHardwareStates(event.payload);
       }
       break;
+    case 'hardware_state_ack':
+      systemStore.onHardwareStateAck?.(event.payload || event);
+      break;
     case 'device_battery_update':
       if (event.payload) {
         systemStore.setBatteryInfo(event.payload);

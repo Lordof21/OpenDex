@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Sparkles } from 'lucide-react';
 
 import { useNotificationStore } from '../../state/notificationStore.js';
@@ -13,7 +13,10 @@ export function useTaskbarNotifications() {
   const clearAll = useNotificationStore((s) => s.clearAll);
   const fetchNotifications = useNotificationStore((s) => s.fetchNotifications);
 
-  const [notifications, setNotifications] = useState([]);
+  // The page's own rows (the focus timer) stand beside the phone's: a message that arrives must not wipe them.
+  const [own, setOwn] = useState([]);
+  const [fromPhone, setFromPhone] = useState([]);
+  const notifications = useMemo(() => [...own, ...fromPhone], [own, fromPhone]);
 
   // Sync real notifications if present
   useEffect(() => {
@@ -21,8 +24,7 @@ export function useTaskbarNotifications() {
   }, [fetchNotifications]);
 
   useEffect(() => {
-    if (realNotifications && realNotifications.length > 0) {
-      const mapped = realNotifications.map((n) => ({
+    setFromPhone((realNotifications || []).map((n) => ({
         id: String(n.id || n.key || Math.random()),
         appId: n.package || n.appName || 'system',
         appName: n.appName || n.title || tt('common.bildirim'),
@@ -30,12 +32,8 @@ export function useTaskbarNotifications() {
         detail: n.text || n.detail || '',
         time: formatRelativeTime(n),
         icon: Sparkles,
-      }));
-      setNotifications(mapped);
-    } else if (realNotifications && realNotifications.length === 0) {
-      setNotifications([]);
-    }
+      })));
   }, [realNotifications]);
 
-  return { realNotifications, removeNotification, clearAll, fetchNotifications, notifications, setNotifications };
+  return { realNotifications, removeNotification, clearAll, fetchNotifications, notifications, setNotifications: setOwn };
 }

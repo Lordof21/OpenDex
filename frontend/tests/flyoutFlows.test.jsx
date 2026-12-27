@@ -179,7 +179,7 @@ describe('ways back', () => {
     await act(async () => { useFlyoutStore.getState().setView('settings'); });
     await press(screen.getByRole('tab', { name: 'Görüntü' }));
     await press(within(document.querySelector('[data-section="bitrate"]')).getByRole('radio', { name: /12 Mbps/ }));
-    expect(api.put).toHaveBeenCalledWith('/api/settings', expect.objectContaining({ video_bit_rate: 12_000_000 }));
+    expect(api.patch).toHaveBeenCalledWith('/api/settings', expect.objectContaining({ video_bit_rate: 12_000_000 }));
     await press(screen.getByRole('tab', { name: 'Davranış' }));
     expect(document.querySelector('[data-section="handoff"]')).toBeVisible();
     expect(screen.queryByRole('menu')).toBeNull();

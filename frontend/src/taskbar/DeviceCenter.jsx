@@ -7,7 +7,7 @@
 // Actions live in devices/deviceHubStore.js, the model of a physical phone in devices/deviceModel.js. What cannot be measured is "—".
 import React, { useContext, forwardRef, useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Activity, Cpu, Gauge, Loader2, LockKeyhole, LockKeyholeOpen, Plus, RotateCw, Smartphone, Thermometer, Unplug, Usb, Wifi, WifiOff, Zap } from 'lucide-react';
+import { Activity, Cpu, Gauge, Loader2, LockKeyhole, LockKeyholeOpen, MousePointerClick, Plus, RotateCw, Smartphone, Thermometer, Unplug, Usb, Wifi, WifiOff, Zap } from 'lucide-react';
 import { EmbeddedPanel } from './PanelShell.jsx';
 import SubBar from '../flyout/SubBar.jsx';
 import { Fact, GoTile, PANEL_SIZE, PRESS, TILE } from '../ui/Bento.jsx';
@@ -174,6 +174,7 @@ function Home({ devices, onBack, onPage }) {
         {active
           ? <ActiveDevice group={active} onPage={onPage} />
           : <NoDevice paused={paused} onConnect={() => openConnectDialog(paused ? 'disconnected' : 'add')} />}
+        {!active && <RemoteStillOn />}
         {nearby.length + saved.length > 0 && (
           <div className={cn(TILE, 'dex-scroll max-h-[172px] shrink-0 overflow-y-auto overflow-x-hidden p-1.5')}>
             <DeviceSection title={t('devices.section_nearby')} groups={nearby} />
@@ -226,6 +227,30 @@ function PhoneDrawing({ level = null, working = false, faded = false }) {
       {level != null && <span className={cn('absolute inset-x-0 bottom-2 text-center text-[13px] font-semibold tabular-nums', level > 16 ? 'text-primary-foreground' : 'text-foreground')}>%{level}</span>}
     </span>
   );
+}
+
+/** No phone is open in windows here, but its app controls this PC all the same: "not connected" alone would be wrong. */
+function RemoteStillOn() {
+  const phones = useCompanionStore((s) => s.status?.phones);
+  const cut = useCompanionStore((s) => s.cut);
+  const [cutting, setCutting] = useState(null);
+  return (phones ?? []).filter((phone) => phone.connected && phone.control).map((phone) => (
+    <section key={phone.phone} aria-label={t('devices.remote_on')} className={cn(TILE, 'flex shrink-0 items-center gap-3 p-3')}>
+      <span className="grid size-9 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground"><MousePointerClick className="size-[18px]" strokeWidth={1.8} /></span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[12.5px] font-semibold leading-4">{t('devices.remote_on')}</span>
+        <span className="mt-0.5 block text-[11px] leading-[15px] text-muted-foreground">{t('devices.remote_on_body', { name: phone.name || phone.model })}</span>
+      </span>
+      <button
+        type="button"
+        disabled={cutting === phone.phone}
+        onClick={async () => { setCutting(phone.phone); try { await cut(phone.phone); } finally { setCutting(null); } }}
+        className={cn(PRESS, 'h-8 shrink-0 rounded-full border border-border/70 bg-card px-3 text-[12px] font-semibold hover:bg-destructive/[0.07] hover:text-destructive disabled:opacity-60')}
+      >
+        {t('devices.remote_cut')}
+      </button>
+    </section>
+  ));
 }
 
 function NoDevice({ paused, onConnect }) {

@@ -12,13 +12,13 @@ vi.mock('../src/lib/api.js', () => ({
       await tick();
       return snap;
     }),
-    put: vi.fn(async (_url, body) => {
+    patch: vi.fn(async (_url, body) => {
       await tick();
       if (backend.failNextPut) {
         backend.failNextPut = false;
         throw new Error('boom');
       }
-      backend.value = { ...body };
+      backend.value = { ...backend.value, ...body };
       return { ...backend.value };
     }),
   },
@@ -37,7 +37,14 @@ beforeEach(() => {
 afterEach(() => vi.clearAllMocks());
 
 describe('settingsApi.saveSettings', () => {
-  it('art arda iki kayıt birbirini EZMEZ (sıralı oku-yaz)', async () => {
+  it('yalnız değişen alan gider: başka pencerenin o sırada yazdığı ayar yerinde kalır', async () => {
+    await refreshSettings();
+    backend.value.video_codec = 'av1';                      // tepsi paneli değiştirdi, bu pencere henüz bilmiyor
+    await saveSettings({ max_fps: 30 });
+    expect(backend.value).toEqual({ max_fps: 30, video_codec: 'av1' });
+  });
+
+  it('art arda iki kayıt birbirini EZMEZ', async () => {
     await Promise.all([saveSettings({ max_fps: 30 }), saveSettings({ video_codec: 'av1' })]);
     expect(backend.value).toEqual({ max_fps: 30, video_codec: 'av1' });
   });

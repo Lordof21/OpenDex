@@ -49,3 +49,18 @@ describe('logger.swallow', () => {
     consoleSpy.mockRestore();
   });
 });
+
+
+describe('no answer at all', () => {
+  beforeEach(() => { vi.useFakeTimers(); vi.spyOn(console, 'error').mockImplementation(() => {}); });
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+  it.each([['get', 6], ['put', 6], ['patch', 6], ['post', 1], ['delete', 1]])('%s is sent %i time(s): a copy or a deletion never twice', async (method, times) => {
+    const fetch = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
+    vi.stubGlobal('fetch', fetch);
+    const done = api[method]('/api/x', {}).catch((err) => err);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(await done).toBeInstanceOf(TypeError);
+    expect(fetch.mock.calls.filter(([url]) => url.endsWith('/api/x'))).toHaveLength(times);
+  });
+});

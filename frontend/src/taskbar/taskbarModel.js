@@ -112,7 +112,7 @@ export function notificationCounts(notifications) {
   const counts = new Map();
   for (const item of notifications || []) {
     const pkg = item?.package;
-    if (!pkg) continue;
+    if (!pkg || item.read || item.is_ongoing) continue;   // as on the Windows taskbar (links/taskbar.js)
     counts.set(pkg, (counts.get(pkg) || 0) + 1);
   }
   return counts;

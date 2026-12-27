@@ -18,6 +18,7 @@ import { resetDeviceHubStore, useDeviceHubStore } from '../src/devices/deviceHub
 import { deviceMenu, groupDevices, linkOf, savedWay, wayOf, wifiWays } from '../src/devices/deviceModel.js';
 import { SavedWayChip, WayList } from '../src/devices/DeviceParts.jsx';
 import { statusLine } from '../src/devices/deviceText.js';
+import { DeviceCenter } from '../src/taskbar/DeviceCenter.jsx';
 import { useWifiSafetyStore } from '../src/devices/wifiSafety/wifiSafetyStore.js';
 import { AppMethod } from '../src/wireless/QrPairing.jsx';
 
@@ -196,5 +197,24 @@ describe('what is on the screen', () => {
     useCompanionStore.setState({ status: { supported: true, phones: [{ ...phone, phone: '2'.repeat(16), android_id: '' }, phone] } });
     render(<AppMethod />);
     expect(screen.getAllByRole('listitem')).toHaveLength(1);
+  });
+});
+
+describe('a phone that only controls this PC', () => {
+  const open = async (more) => {
+    useCompanionStore.setState({ status: status({ connected: true, control: true, ...more }) });
+    await act(async () => { render(<DeviceCenter />); });
+  };
+
+  it('"not connected" says that the remote is still on, and ends it', async () => {
+    await open();
+    expect(screen.getByText('Telefon kumandası açık')).toBeInTheDocument();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Kes' })); });
+    expect(api.post).toHaveBeenCalledWith('/api/companion/cut', { phone: '1'.repeat(16) });
+  });
+
+  it.each([[{ connected: false }], [{ control: false }]])('nothing is said of one that cannot: %o', async (more) => {
+    await open(more);
+    expect(screen.queryByText('Telefon kumandası açık')).toBeNull();
   });
 });

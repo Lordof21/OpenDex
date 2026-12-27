@@ -4,9 +4,10 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 
 const post = vi.fn();
 const put = vi.fn();
+const patch = vi.fn();
 vi.mock('../src/lib/api.js', async (importOriginal) => ({
   ...(await importOriginal()),
-  api: { get: vi.fn().mockResolvedValue({}), post: (...a) => post(...a), put: (...a) => put(...a) },
+  api: { get: vi.fn().mockResolvedValue({}), post: (...a) => post(...a), put: (...a) => put(...a), patch: (...a) => patch(...a) },
 }));
 const invokeShell = vi.fn();
 vi.mock('../src/lib/tauriShell.js', async (importOriginal) => ({ ...(await importOriginal()), invokeShell: (...a) => invokeShell(...a) }));
@@ -87,9 +88,9 @@ describe('the app in Settings', () => {
     await tell(SAME);
     const row = screen.getByRole('button', { name });
     expect(row).toHaveAttribute('aria-pressed', 'false');
-    put.mockImplementation(async (_path, body) => body);
+    patch.mockImplementation(async (_path, body) => body);
     await press(name);
-    expect(put).toHaveBeenCalledWith('/api/settings', expect.objectContaining({ [field]: true }));
+    expect(patch).toHaveBeenCalledWith('/api/settings', { [field]: true });
     expect(row).toHaveAttribute('aria-pressed', 'true');
   });
 
