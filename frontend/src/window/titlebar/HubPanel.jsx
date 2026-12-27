@@ -130,6 +130,8 @@ export const HubPanel = forwardRef(function HubPanel(
     keymapCount = 0,
     keymapEnabled = true,
     onToggleKeymap,
+    // Oyun kolu: `{ choice, options, now, hint, virtual, onChoice, onVirtual }` (gamepad/padChoice.js). Verilmezse (girişi olmayan pencere) yok.
+    pad,
     // "Ön-iniş" (telefona aktarırken): pencerenin kendi seçimi ve bu pencerede geçerli olan. Verilmezse (telefona aktarılamayan pencere) yok.
     prelandingMode = 'follow',
     prelandingEffective = 'auto',
@@ -207,6 +209,11 @@ export const HubPanel = forwardRef(function HubPanel(
       onToggle: keymapCount > 0 ? onToggleKeymap : undefined,
       extra: { testId: 'hub-keymap-edit', icon: <Keyboard />, label: t('hub.duzenle'), onClick: onKeymap },
     },
+    !isCrop && pad && {
+      group: 'game', about: pad.hint || t('pad.ne'), key: 'pad', testId: 'hub-pad', name: t('pad.oyun_kolu'), now: pad.now, hint: pad.hint,
+      value: pad.choice, onChange: pad.onChoice, options: pad.options,
+      extra: { testId: 'hub-virtual-pad', icon: <Gamepad2 />, label: t('pad.sanal_kol'), on: pad.virtual, onClick: pad.onVirtual },
+    },
     !isCrop && onFitMode && {
       group: 'picture', about: t('hub.ne_olcek'), key: 'fit', testId: 'hub-fit', name: t('window.olcek'), now: fitShortLabel(fitMode === 'auto' ? fitAuto : fitMode),
       hint: fitMode === 'auto' ? arrow(fitShortLabel(fitAuto)) : null, value: fitMode, onChange: onFitMode,
@@ -243,7 +250,7 @@ export const HubPanel = forwardRef(function HubPanel(
       exit={reduce ? { opacity: 0 } : { opacity: 0, y: -6, clipPath: [OPEN, CLOSED], transition: { duration: 0.16, ease: EASE.exit } }}
       transition={{ duration: 0.34, ease: EASE.enter, opacity: { duration: 0.12 } }}
       style={{ top: headerHeight + 4, maxHeight: `calc(100% - ${headerHeight + 8}px)`, width: layout.width }}
-      className={cn('absolute right-2 z-[120] isolate flex max-w-[calc(100%-16px)] select-none flex-col overflow-y-auto overflow-x-hidden rounded-[22px] border border-border/70 bg-popover/95 text-popover-foreground shadow-window liquid-edge [scrollbar-width:none]', layout.tight ? 'p-1.5' : 'p-2.5')}
+      className={cn('absolute right-2 z-[120] isolate flex max-w-[calc(100%-16px)] select-none flex-col overflow-y-auto overflow-x-hidden rounded-[22px] border border-border/70 text-popover-foreground shadow-window frost [scrollbar-width:none]', layout.tight ? 'p-1.5' : 'p-2.5')}
       role="dialog"
       aria-label={t('window.pencere_hub_i')}
       onPointerDown={(e) => e.stopPropagation()}
@@ -311,7 +318,7 @@ const filledGroups = (list, names) => names.map((group) => ({ group, items: inGr
 function Listed({ actions, settings, choiceSlots, settingSlots, open, setOpen, reduce }) {
   return (
     <div data-testid="hub-groups" data-form="list" className="flex flex-col gap-2.5">
-      <GameGroup items={inGroup(settings, 'game')} />
+      <GameGroup items={inGroup(settings, 'game')} open={open} setOpen={setOpen} choiceSlots={choiceSlots} reduce={reduce} />
       {filledGroups(actions, ['capture', 'window']).map((g) => <PillGroup key={g.group} {...g} />)}
       {filledGroups(settings, ['picture', 'phone']).map(({ group, items }) => {
         const mine = items.includes(open) ? open : null;
@@ -336,9 +343,10 @@ function Listed({ actions, settings, choiceSlots, settingSlots, open, setOpen, r
   );
 }
 
-/** The key layout, on its own line at the top: a press opens the editor, the switch beside it turns the layout off without deleting it. */
-function GameGroup({ items, bare = false }) {
-  const [item] = items;
+/** The key layout, on its own line at the top: a press opens the editor, the switch beside it turns the layout off without deleting it. The controller below. */
+function GameGroup({ items, bare = false, open, setOpen, choiceSlots, reduce }) {
+  const item = items.find((one) => one.key === 'keymap');
+  const pad = items.find((one) => one.key === 'pad');
   if (!item) return null;
   return (
     <section aria-label={GROUP_NAMES.game()}>
@@ -364,6 +372,11 @@ function GameGroup({ items, bare = false }) {
           </span>
         )}
       </div>
+      {pad && (
+        <div className="mt-1 overflow-hidden rounded-2xl bg-muted p-0.5">
+          <SettingLine item={pad} open={open === pad} setOpen={setOpen} choiceSlots={choiceSlots} reduce={reduce} />
+        </div>
+      )}
     </section>
   );
 }
@@ -384,10 +397,11 @@ function Paired({ actions, settings, choiceSlots, open, setOpen, reduce }) {
   const top = filledGroups(actions, ['capture', 'window']);
   const mid = filledGroups(settings, ['picture', 'phone']);
   const items = mid.flatMap((g) => g.items);
+  const mine = items.includes(open) ? open : null;       // the controller's choices unfold on their own line
   const split = (line) => ({ gridTemplateColumns: line.map((g) => `minmax(0, ${g.items.length}fr)`).join(' ') });
   return (
     <div data-testid="hub-groups" data-form="wide" className="flex flex-col gap-2.5">
-      <GameGroup items={inGroup(settings, 'game')} bare />
+      <GameGroup items={inGroup(settings, 'game')} bare open={open} setOpen={setOpen} choiceSlots={choiceSlots} reduce={reduce} />
       <div className="grid gap-2" style={split(top)}>
         {top.map((g) => (
           <section key={g.group} aria-label={GROUP_NAMES[g.group]()} className="min-w-0">
@@ -399,10 +413,10 @@ function Paired({ actions, settings, choiceSlots, open, setOpen, reduce }) {
       {items.length > 0 && (
         <section aria-label={mid.map((g) => GROUP_NAMES[g.group]()).join(', ')}>
           {/* The names of the groups; while a setting is open, what it is for. */}
-          {open
-            ? <span data-testid="hub-about" title={open.about} className={cn(HEADING, 'text-foreground')}>{open.about}</span>
+          {mine
+            ? <span data-testid="hub-about" title={mine.about} className={cn(HEADING, 'text-foreground')}>{mine.about}</span>
             : <div className="grid" style={split(mid)}>{mid.map((g) => <span key={g.group} className={HEADING.replace('truncate', 'whitespace-nowrap')}>{GROUP_NAMES[g.group]()}</span>)}</div>}
-          <Settings items={items} slots={items.length} choiceSlots={choiceSlots} open={open} setOpen={setOpen} reduce={reduce} divider={mid.length > 1 ? mid[0].items.length : 0} />
+          <Settings items={items} slots={items.length} choiceSlots={choiceSlots} open={mine} setOpen={setOpen} reduce={reduce} divider={mid.length > 1 ? mid[0].items.length : 0} />
         </section>
       )}
       {filledGroups(actions, ['app']).map((g) => <PillGroup key={g.group} {...g} short={g.items.length > 2} />)}
@@ -441,7 +455,7 @@ function SettingLine({ item, open, setOpen, choiceSlots, reduce }) {
     if (item.onPress) item.onPress();
     else setOpen(open ? null : item.key);
   };
-  const cramped = item.options.length + 2 > choiceSlots;      // no room beside the name: the choices go under it
+  const cramped = item.options.length + 2 + (item.extra ? 3 : 0) > choiceSlots;      // no room beside the name: the choices go under it
   const folded = 'inset(0% 0% 0% 78% round 16px)';
   return (
     <div className={cn('flex min-h-9 items-center rounded-[14px] transition-colors', open ? 'flex-wrap bg-background/40' : 'hover:bg-accent')}>
@@ -484,7 +498,8 @@ function Choices({ item, columns, size }) {
         <button
           type="button"
           data-testid={item.extra.testId}
-          className="flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-background px-3 text-[11px] font-semibold transition-colors hover:bg-accent [&_svg]:size-3.5"
+          aria-pressed={item.extra.on}
+          className={cn('flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 text-[11px] font-semibold transition-colors [&_svg]:size-3.5', item.extra.on ? 'bg-primary text-primary-foreground' : 'bg-background hover:bg-accent')}
           onPointerDown={stop}
           onClick={(e) => { stop(e); item.extra.onClick?.(e); }}
         >

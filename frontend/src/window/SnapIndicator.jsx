@@ -69,7 +69,7 @@ export default function SnapIndicator({ snapSide }) {
           initial={{ opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.05, duration: 0.15 }}
-          className="relative z-10 flex items-center gap-2 rounded-full border border-border bg-popover/95 px-4 py-2 text-xs font-semibold text-popover-foreground shadow-window liquid-edge"
+          className="relative z-10 flex items-center gap-2 rounded-full border border-border px-4 py-2 text-xs font-semibold text-popover-foreground shadow-window frost"
         >
           <Icon className="h-4 w-4 text-primary" />
           <span>{label}</span>

@@ -139,6 +139,8 @@ export default function TitleBar({
   const isFiles = isFilesWindow(win) || isUpdatesWindow(win);   // OpenDeX'in kendi araçları: telefon uygulaması değil
   // A real Android app + its own stream (not the Workspace container, Files/crop windows or the phone mirror): the only windows
   // that can have a web page to reload.
+  // Nor is the phone's own screen something to hand over to the phone.
+  const canMove = !isFiles && !isMirrorPackage(win.package);
   const hasAppSession = !win.isEcoWorkspace && !isFrontendOnlyWindow(win) && !isMirrorPackage(win.package);
 
   return (
@@ -162,7 +164,7 @@ export default function TitleBar({
       onContextMenu={(event) => {
         if (event.defaultPrevented) return;   // düğmenin kendi sağ tık menüsü zaten açıldı
         event.preventDefault();
-        if (isPip || isFiles) return;         // Dosyalar penceresi / PiP telefona aktarılmaz; yine de tarayıcı menüsü çıkmasın
+        if (isPip || !canMove) return;         // Dosyalar, telefonun kendi ekranı ve PiP telefona aktarılmaz; yine de tarayıcı menüsü çıkmasın
         setHandoffMenuAnchor({ x: event.clientX, y: event.clientY });
       }}
     >
@@ -225,7 +227,7 @@ export default function TitleBar({
             the icon, once the prediction is known (handoff_manager.HandoffManager.predict_seamless_handoff): green =
             this window's app handles both bits a move can never pre-settle and will not restart; amber = it may. The
             tooltip carries the same information in words — the dot alone is never the only cue. */}
-        {!isFiles && (density !== 'narrow' || isPip) && onPhone && (
+        {canMove && (density !== 'narrow' || isPip) && onPhone && (
           <WindowControl
             label={t('window.pc_ye_geri_al')}
             className="text-warning hover:text-warning"
@@ -235,7 +237,7 @@ export default function TitleBar({
             <PcReturnIcon className="size-4" />
           </WindowControl>
         )}
-        {!isFiles && (density !== 'narrow' || isPip) && !onPhone && (
+        {canMove && (density !== 'narrow' || isPip) && !onPhone && (
           <WindowControl
             label={
               win.seamlessHandoff === true

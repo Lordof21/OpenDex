@@ -13,7 +13,7 @@ describe('hubLayout', () => {
     ['a window with no size (hidden)', { width: 0, height: 0 }, { width: HUB_LIST_WIDTH, band: true, names: true }],
     ['a tall window: a line for each thing', { width: 1200, height: 900 }, { mode: 'list', width: HUB_LIST_WIDTH, side: false, band: true, names: true }],
     ['wide but not tall: groups side by side', { width: 900, height: 420 }, { mode: 'wide', width: HUB_WIDTH, actionSlots: 7, settingSlots: 5 }],
-    ['tall enough now that the picture settings share a line', { width: 900, height: 530 }, { mode: 'list' }],
+    ['tall enough now that the picture settings share a line', { width: 900, height: 574 }, { mode: 'list' }],
     ['narrow and tall', { width: 300, height: 700 }, { mode: 'list', width: 284 }],
     ['narrow and short: fewer slots', { width: 260, height: 300 }, { mode: 'compact', width: 244, band: true, names: true, actionSlots: 4, settingSlots: 3 }],
     ['short: the name band goes first', { width: 608, height: 200 }, { mode: 'compact', side: false, band: false, names: true }],
@@ -40,6 +40,7 @@ describe('HubPanel in its window', () => {
   });
 
   const nothing = () => {};
+  const PAD = { choice: 'auto', options: ['auto', 'native', 'touch', 'off'].map((value) => ({ value, label: value })), now: 'Gerçek kol', hint: 'Xbox', virtual: false, onChoice: nothing, onVirtual: nothing };
   const open = (width, height, props = {}) => {
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(width);
     vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(height);
@@ -62,9 +63,9 @@ describe('HubPanel in its window', () => {
   };
 
   it('with room everything is in sight, under the name of its group', () => {
-    open(900, 420, { onKeymap: nothing, onReloadPage: nothing });
+    open(900, 420, { onKeymap: nothing, onReloadPage: nothing, pad: PAD });
     const inGroup = (name) => within(screen.getByRole('region', { name })).getAllByRole('button').map((b) => b.dataset.testid);
-    expect(inGroup('Oyun ve tuşlar')).toEqual(['hub-keymap']);
+    expect(inGroup('Oyun ve tuşlar')).toEqual(['hub-keymap', 'hub-pad']);
     expect(inGroup('Yakala')).toEqual(['hub-shot', 'hub-area', 'hub-record']);
     expect(inGroup('Pencere')).toEqual(['hub-fullscreen', 'hub-pip', 'hub-top', 'hub-lock']);
     expect(inGroup('Görüntü, Telefona aktarım')).toEqual(['hub-fit', 'hub-dynamic-dp', 'hub-header', 'hub-prelanding']);
@@ -107,6 +108,18 @@ describe('HubPanel in its window', () => {
     expect(screen.queryByTestId('hub-about')).toBeNull();
     fireEvent.click(screen.getByTestId('hub-prelanding'));
     expect(screen.queryByTestId('hub-prelanding-choices')).toBeNull();
+  });
+
+  it.each([[900, 900], [900, 420]])('the controller has its own line under the key layout, with its four ways and the drawn one (%i × %i)', (width, height) => {
+    const pad = { ...PAD, onChoice: vi.fn(), onVirtual: vi.fn() };
+    open(width, height, { onKeymap: nothing, pad });
+    expect(screen.getByTestId('hub-pad')).toHaveTextContent(/Oyun kolu.*Xbox.*Gerçek kol/);
+    fireEvent.click(screen.getByTestId('hub-pad'));
+    expect(screen.queryByTestId('hub-about')).toBeNull();                        // the picture settings stay as they are
+    fireEvent.click(within(screen.getByTestId('hub-pad-choices')).getByRole('radio', { name: 'touch' }));
+    expect(pad.onChoice).toHaveBeenCalledWith('touch');
+    fireEvent.click(screen.getByTestId('hub-virtual-pad'));
+    expect(pad.onVirtual).toHaveBeenCalledTimes(1);
   });
 
   it('short: what does not fit is one click away, in the same row, and back again', () => {

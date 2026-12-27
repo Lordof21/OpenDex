@@ -38,7 +38,7 @@ export default function SnapLayoutMenu({ current, onPick }) {
       onClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => rovingKeys(e, '[role="menuitem"]', { orientation: 'both' })}
     >
-      <div className="rounded-[20px] border border-border/70 bg-popover/95 p-2.5 shadow-window liquid-edge">
+      <div className="rounded-[20px] border border-border/70 p-2.5 shadow-window frost">
         <div className="grid grid-cols-2 gap-2">
           {LAYOUTS.map((zones, index) => (
             <div key={index} className="relative h-[52px] rounded-md bg-muted/60" role="group">

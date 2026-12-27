@@ -15,10 +15,12 @@ export function scaleOf(canvas, getDeviceCoords) {
   return (at(x + half) - at(x - half)) / (2 * half) || 1;
 }
 
-/** `enabled`: off while the pointer belongs to a key layout or its editor. */
+/** `enabled`: off while the pointer belongs to a game (mouse look) or to the layout editor. A layout alone is no reason: two fingers in
+ *  YouTube scroll the same with and without one. */
 export function usePadAim({ canvasRef, touchRef, getDeviceCoords, enabled = true, deps = [] }) {
   const latest = useRef(getDeviceCoords);
   latest.current = getDeviceCoords;
+  const resting = useRef(null);       // where the pointer was when aiming was switched off: it may still lie there
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -44,12 +46,20 @@ export function usePadAim({ canvasRef, touchRef, getDeviceCoords, enabled = true
       if (place !== null) touchRef.current?.aimOff?.();
       place = null;
     };
+    // What was switched off comes back without waiting for the mouse to move: two fingers do not move it.
+    if (resting.current && canvas.matches(':hover')) {
+      place = resting.current;
+      tell();
+    }
+    resting.current = null;
     canvas.addEventListener('pointermove', onMove, { passive: true });
     canvas.addEventListener('pointerleave', onLeave);
     return () => {
       canvas.removeEventListener('pointermove', onMove);
       canvas.removeEventListener('pointerleave', onLeave);
+      const last = place;
       onLeave();
+      resting.current = last;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, ...deps]);

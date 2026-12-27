@@ -13,9 +13,9 @@ export const HUB_WIDE_WIDTH = 640;
 const ACTION_SLOT = 49;            // a 36 px disc and a short name under it
 const SETTING_SLOT = 62;           // a name over its value
 /** Room the grouped forms need (measured in a browser; a narrow list wraps its buttons onto more lines). */
-export const LIST_FROM = 482;
-export const NARROW_LIST_FROM = 558;
-export const WIDE_FROM = 316;
+export const LIST_FROM = 526;
+export const NARROW_LIST_FROM = 602;
+export const WIDE_FROM = 360;
 const LIST_ACROSS = 244;
 export const BAND_FROM = 172;      // room (window height minus the header and the margins) the full Hub needs
 export const NAMES_FROM = 138;

@@ -65,6 +65,17 @@ describe('TitleBar — Telefona nasıl aktarılsın menüsü', () => {
     expect(screen.queryByRole('menu')).toBeNull();
   });
 
+  it('telefonun kendi ekranı telefona aktarılmaz: ne düğme ne menü', async () => {
+    const mirror = { ...WIN, package: 'com.opendex.screen_mirror', title: 'Telefon ekranı' };
+    useWindowStore.setState({ windows: [mirror] });
+    bar(mirror);
+    expect(screen.queryByLabelText('Telefona aktar')).toBeNull();
+    fireEvent.contextMenu(screen.getByText('Telefon ekranı'), { clientX: 120, clientY: 30 });
+    expect(screen.queryByRole('menu')).toBeNull();
+    await useWindowStore.getState().handoffWindowToPhone('w1');
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
   it('"Telefona aktar" düğmesine sağ tık / basılı tutuş da aynı kartı açar ve tek menü açılır', async () => {
     vi.useFakeTimers();
     const spy = vi.spyOn(useWindowStore.getState(), 'handoffWindowToPhone').mockResolvedValue(undefined);

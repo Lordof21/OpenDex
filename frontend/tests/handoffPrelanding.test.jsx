@@ -134,37 +134,12 @@ describe('Hub', () => {
 
 describe('DeX Ayarları', () => {
   const renderPanel = () => render(<ThemeProvider><DexSettings onClose={() => {}} /></ThemeProvider>);
-  const openTab = (getByRole, name) => fireEvent.click(getByRole('tab', { name }));
 
-  it('Pencere: Genele uy + üç seçenek; seçim bu pencerenin kendi değeri olur', async () => {
-    const { container, getByRole } = renderPanel();
+  it('Davranış: the global setting is saved as one patch', async () => {
+    const { container } = renderPanel();
     await act(async () => {});
-    openTab(getByRole, /Pencere/);
-    fireEvent.click(container.querySelector('[data-section="win-prelanding"]'));
-    const group = container.querySelector('[data-window-setting="handoff_prelanding"]').closest('section');
-    expect(group).toHaveTextContent('Genel: Otomatik');
-    fireEvent.click(within(group).getByRole('button', { name: /^Açık/ }));
-    expect(windowOf('wx').overrides).toEqual({ handoff_prelanding: 'on' });
-    fireEvent.click(within(group).getByRole('button', { name: /^Genele uy/ }));
-    expect(windowOf('wx').overrides).toEqual({});
-    expect(saveSettings).not.toHaveBeenCalled();             // the global setting is untouched
-  });
-
-  it('Pencere: the mirror of the phone has nothing to hand off — no group', async () => {
-    useWindowStore.setState({ windows: [{ ...MIRROR }] });
-    const { container, getByRole } = renderPanel();
-    await act(async () => {});
-    openTab(getByRole, /Pencere/);
-    expect(container.querySelector('[data-window-setting="handoff_prelanding"]')).toBeNull();
-  });
-
-  it('Sistem: the global setting is saved as one patch', async () => {
-    const { container, getByRole } = renderPanel();
-    await act(async () => {});
-    openTab(getByRole, 'Sistem');
-    const head = container.querySelector('#dex-pane-system [data-section="default-prelanding"]');
-    fireEvent.click(head);
-    fireEvent.click(within(head.closest('section')).getByRole('button', { name: /^Kapalı/ }));
+    fireEvent.click(container.querySelector('[data-morph="behaviour"]'));
+    fireEvent.click(within(container.querySelector('[data-section="default-prelanding"]')).getByRole('radio', { name: /^Kapalı/ }));
     expect(saveSettings).toHaveBeenCalledWith({ handoff_prelanding: 'off' });
   });
 });

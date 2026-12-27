@@ -1,6 +1,7 @@
 // PC ⟷ phone continuity: handoff/reclaim, AppLock overlay state, and the
 // 2-phase Stealth DPI visual signal (vd_phase).
 
+import { isMirrorPackage } from '../mirrorPackage.js';
 import { api } from '../../lib/api.js';
 import { useSystemStore } from '../../state/systemStore.js';
 import { logger } from '../../lib/logger.js';
@@ -195,6 +196,7 @@ export function createContinuitySlice(set, get) {
      * ön-iniş seçimi (DeX Ayarları › Pencere / Hub) varsa istekle gider; yoksa backend genel ayarı kullanır (özel > genel).
      */
     async handoffWindowToPhone(windowId, windowing) {
+      if (isMirrorPackage(get().windows.find((w) => w.id === windowId)?.package)) return;
       // Akış numarası: tık → istek → backend logu tek zaman çizelgesinde eşleşir (Sistem & Teşhis → Logları kopyala).
       const op = newOpId();
       const L = logger.withOp(op);

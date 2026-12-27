@@ -26,6 +26,8 @@ import { useSystemStore } from '../state/systemStore.js';
 import KeymapperOverlay from '../keymapper/KeymapperOverlay.jsx';
 import MouseLookBadge from '../keymapper/MouseLookBadge.jsx';
 import { useMouseLook } from '../keymapper/useMouseLook.js';
+import { usePad } from '../gamepad/usePad.js';
+import VirtualPad from '../gamepad/VirtualPad.jsx';
 import LatencyHudOverlay from './LatencyHudOverlay.jsx';
 import { useHoverInject } from '../input/hoverInject.js';
 import StealthPhaseOverlay from './canvas-overlays/StealthPhaseOverlay.jsx';
@@ -461,6 +463,17 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
     },
   });
 
+  usePad({
+    canvasRef,
+    targetId: win.id,
+    pkg: win.package,
+    nodes: keymapNodes,
+    live: inputLive && !win.appLockPending && !phoneLocked,
+    sensitivity: mousePrefs.mouseSensitivity,
+    getFrame: () => ({ x: 0, y: 0, w: win.deviceW, h: win.deviceH }),
+    getTouch: () => touchRef.current,
+  });
+
   const onPointerDown = (e) => {
     if (e.button !== 0 || editorBlocksInput) return;
     hover.cancel();
@@ -489,7 +502,7 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
   });
   usePadAim({
     canvasRef, touchRef, getDeviceCoords: pointToPhone, deps: [win.id],
-    enabled: !editorBlocksInput && keymapNodes.length === 0 && !win.frozen && !win.minimized,
+    enabled: !editorBlocksInput && mouseLook.status !== 'locked' && !win.frozen && !win.minimized,
   });
 
   return (
@@ -560,6 +573,7 @@ export default function VideoCanvas({ win, isHeaderOpen = false, isResizing = fa
         />
       )}
       <MouseLookBadge status={mouseLook.status} />
+      {win.focused && !win.frozen && !win.minimized && !isEditingKeymap && <VirtualPad />}
 
       {/* Real-time Latency & Network Diagnostics HUD in top-right of screen */}
       <LatencyHudOverlay

@@ -14,6 +14,8 @@ import { handleKeymapperInput, releaseKeymapperInput } from '../keymapper/keymap
 import { useReleaseWhenHidden } from './useReleaseWhenHidden.js';
 import { hasLayout, layoutKey, useKeymapStore } from '../keymapper/keymapStore.js';
 import { useMouseLook } from '../keymapper/useMouseLook.js';
+import { usePad } from '../gamepad/usePad.js';
+import VirtualPad from '../gamepad/VirtualPad.jsx';
 import MouseLookBadge from '../keymapper/MouseLookBadge.jsx';
 import { workspaceTaskAt, workspaceTasksAbove } from './windowMath/index.js';
 import WorkspaceTaskFrame from './WorkspaceTaskFrame.jsx';
@@ -225,6 +227,17 @@ export default function WorkspaceCanvas({ win }) {
     },
   });
 
+  usePad({
+    canvasRef,
+    targetId: focusedTaskId,
+    pkg: focusedTask?.package,
+    nodes: keymapNodes,
+    live: inputLive,
+    sensitivity: mousePrefs.mouseSensitivity,
+    getFrame: getKeymapFrame,
+    getTouch: () => touchRef.current,
+  });
+
   // Wheel scroll / touchpad pinch — ported from VideoCanvas.jsx (same
   // kinetic-inertia model), also missing entirely before this fix.
   useWheelKineticScroll({
@@ -240,7 +253,7 @@ export default function WorkspaceCanvas({ win }) {
   });
   usePadAim({
     canvasRef, touchRef, getDeviceCoords: (e) => toStreamCoords(e.clientX, e.clientY), deps: [anchorId],
-    enabled: Boolean(anchorId) && hasLiveTasks && !keymapEditing && keymapNodes.length === 0,
+    enabled: Boolean(anchorId) && hasLiveTasks && !keymapEditing && mouseLook.status !== 'locked',
   });
 
   const viewport = computeWorkspaceViewport(
@@ -371,6 +384,7 @@ export default function WorkspaceCanvas({ win }) {
         />
       ))}
       <MouseLookBadge status={mouseLook.status} />
+      {inputLive && <VirtualPad />}
       {!hasLiveTasks && <div className="absolute inset-0 bg-video-backdrop" />}
       {!hasFrame && (
         <div className="absolute inset-0 flex items-center justify-center px-6 text-center text-xs text-scrim-foreground/50">

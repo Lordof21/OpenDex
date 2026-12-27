@@ -15,6 +15,7 @@ import { isFilesWindow } from '../filesWindow.js';
 import { isFrontendOnlyWindow } from '../frontendOnly.js';
 import { isMirrorPackage } from '../mirrorPackage.js';
 import { layoutKey, useKeymapStore } from '../../keymapper/keymapStore.js';
+import { usePadPanel } from '../../gamepad/usePadPanel.js';
 import {
   dynamicDpStatusOf,
   effectivePrelanding,
@@ -134,6 +135,8 @@ export function useWindowHub({
     setHubOpen(false);
   }, [win.id]);
 
+  const pad = usePadPanel(win.id, win.package);
+
   const setHeaderMode = useCallback((mode) => {
     useWindowStore.getState().setHeaderMode(win.id, mode);
   }, [win.id]);
@@ -193,6 +196,7 @@ export function useWindowHub({
     keymapCount,
     keymapEnabled,
     onToggleKeymap: hasKeymapEditor ? toggleKeymapEnabled : undefined,
+    pad: hasKeymapEditor ? pad : undefined,
     // Telefona aktarırken ön-iniş: pencerenin kendi seçimi ve bu pencerede geçerli olan (özel > genel). Yalnız telefona aktarılabilen
     // pencere (arkasında gerçek bir uygulama ve kendi akışı olan) sunar.
     prelandingMode: prelandingModeOf(win),

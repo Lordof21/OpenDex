@@ -47,7 +47,7 @@ export default function AltTabSwitcher() {
         initial={{ opacity: 0, scale: 0.96 }}
         animate={{ opacity: 1, scale: 1 }}
         transition={{ duration: 0.12 }}
-        className="flex max-w-[calc(100vw-48px)] flex-wrap justify-center gap-3 rounded-[24px] border border-border bg-popover/95 p-3 shadow-window liquid-edge"
+        className="flex max-w-[calc(100vw-48px)] flex-wrap justify-center gap-3 rounded-[24px] border border-border p-3 shadow-window frost"
       >
         {switcher.items.map((item, index) => {
           const card = cardOf(item);

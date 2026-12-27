@@ -406,7 +406,7 @@ function Picker({ area, winId, geom: liveGeom, rootRef }) {
       {/* The way to switch kind, to take the whole window, and to leave. */}
       {phase !== 'counting' && phase !== 'flash' && (
         <div className="pointer-events-none absolute flex justify-center" style={{ left: visible.x, top: visible.y + 10, width: visible.w }}>
-          <div className="pointer-events-auto flex max-w-full items-center gap-1 rounded-full border border-border/70 bg-popover/95 p-1 text-popover-foreground shadow-window liquid-edge" onPointerDown={(e) => e.stopPropagation()}>
+          <div className="pointer-events-auto flex max-w-full items-center gap-1 rounded-full border border-border/70 p-1 text-popover-foreground shadow-window frost" onPointerDown={(e) => e.stopPropagation()}>
             <div className="w-[216px] min-w-[150px] shrink">
               <Segmented
                 label={t('capture.tur')}
@@ -443,7 +443,7 @@ function Picker({ area, winId, geom: liveGeom, rootRef }) {
             top: rect.y + rect.h + 56 < visible.y + visible.h ? rect.y + rect.h + 10 : Math.max(visible.y + 62, rect.y - 52),
           }}
         >
-          <div className="pointer-events-auto flex items-center gap-1 rounded-full border border-border/70 bg-popover/95 p-1 shadow-window liquid-edge" onPointerDown={(e) => e.stopPropagation()}>
+          <div className="pointer-events-auto flex items-center gap-1 rounded-full border border-border/70 p-1 shadow-window frost" onPointerDown={(e) => e.stopPropagation()}>
             <Button size="lg" onClick={confirm} startIcon={mode === 'image' ? <Camera className="size-4" /> : <Video className="size-4" />}>
               {mode === 'image' ? t('capture.cek') : t('capture.kaydi_baslat')}
             </Button>
@@ -515,7 +515,7 @@ function Shelf({ item }) {
     <motion.div
       role="status"
       data-testid="capture-shelf"
-      className="pointer-events-auto absolute bottom-3 right-3 flex w-[min(320px,calc(100%-24px))] items-center gap-2.5 rounded-2xl border border-border/70 bg-popover/95 p-2 pr-1.5 text-popover-foreground shadow-window liquid-edge"
+      className="pointer-events-auto absolute bottom-3 right-3 flex w-[min(320px,calc(100%-24px))] items-center gap-2.5 rounded-2xl border border-border/70 p-2 pr-1.5 text-popover-foreground shadow-window frost"
       initial={reduce ? false : { opacity: 0, y: 12, scale: 0.96 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, y: 8, scale: 0.97 }}
