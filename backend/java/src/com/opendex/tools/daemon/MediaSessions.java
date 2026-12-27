@@ -359,7 +359,10 @@ public final class MediaSessions {
                         .put("speed", speed);
                 // Without a state nobody knows; the reader then tries.
                 if (state != null) {
-                    sessionObj.put("can_seek", duration > 0 && (state.getActions() & PlaybackState.ACTION_SEEK_TO) != 0);
+                    long can = state.getActions();
+                    sessionObj.put("can_seek", duration > 0 && (can & PlaybackState.ACTION_SEEK_TO) != 0)
+                            .put("can_prev", (can & PlaybackState.ACTION_SKIP_TO_PREVIOUS) != 0)
+                            .put("can_next", (can & PlaybackState.ACTION_SKIP_TO_NEXT) != 0);
                 }
 
                 sessionsArr.put(sessionObj);
@@ -402,7 +405,9 @@ public final class MediaSessions {
                .put("duration", mainSession.optLong("duration", 0))
                .put("speed", mainSession.optDouble("speed", 0.0))
                .put("sessions", sessionsArr);
-            if (mainSession.has("can_seek")) res.put("can_seek", mainSession.getBoolean("can_seek"));
+            for (String can : new String[]{"can_seek", "can_prev", "can_next"}) {
+                if (mainSession.has(can)) res.put(can, mainSession.getBoolean(can));
+            }
 
             return res;
         } catch (Throwable t) {
@@ -419,6 +424,8 @@ public final class MediaSessions {
                media.optString("state", "") + "|" +
                media.optBoolean("is_playing", false) + "|" +
                media.optLong("duration", 0) + "|" +
+               media.optBoolean("can_prev", false) + "|" +
+               media.optBoolean("can_next", false) + "|" +
                media.optString("album_art", "").hashCode();
     }
 

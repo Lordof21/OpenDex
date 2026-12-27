@@ -154,7 +154,7 @@ public class OpenDexDaemon {
             // a background task opened fullscreen through a real transition: drops the freeform scale it was drawn with
             "open_task",
             // OpenDeX's own phone app: how it is installed, its door, its keyboard
-            "companion_state", "companion_call", "companion_ime"
+            "companion_state", "companion_call", "companion_ime", "companion_awake"
     );
 
     // =========================================================================
@@ -408,6 +408,7 @@ public class OpenDexDaemon {
         ThermalEvents.start(scheduler);
         LockEvents.start(scheduler);
         NotificationEvents.start(scheduler);
+        AppAwake.start();
 
         ChangeWatch.start();   // package changes are pushed; this tick keeps everything else (measured: ~0.2 % of one core)
 

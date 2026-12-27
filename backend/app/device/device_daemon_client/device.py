@@ -130,6 +130,13 @@ class DeviceMixin:
         resp = await self._send_rpc_full(f"companion_ime {'on' if on else 'off'}", "companion_ime", timeout=4.0)
         return _payload(resp) if isinstance(resp, dict) else {"ok": False, "code": "timeout"}
 
+    async def companion_awake(self, on: bool) -> bool:
+        """The daemon keeps the phone from freezing the app, for as long as this connection goes through it (AppAwake.java)."""
+        if not self.supports("companion_awake"):
+            return False
+        resp = await self._send_rpc_full(f"companion_awake {'on' if on else 'off'}", "companion_awake", timeout=4.0)
+        return bool(resp and resp.get("ok"))
+
     async def thermal_state(self) -> dict[str, Any] | None:
         """thermal_update {status, temps} — PowerManager status + the thermal HAL's current temperatures."""
         return await self._read("thermal_get", "thermal_get")

@@ -860,6 +860,9 @@ public final class PureClassesSelfTest {
         p124.mkdir();
         write(new File(p124, "cmdline"), "com.app:push\0");
         write(new File(p124, "stat"), "124 (com.app:push) S 1 1 1 0 -1 0 0 0 0 0 1 1 0 0 20 0 2 0 4343 0 0\n");
+        eq(124, ProcProbe.pidOf(proc, "com.app:push", 0), "the process of this name");
+        eq(123, ProcProbe.pidOf(proc, "com.app", 124), "a number that belongs to another one now is looked up anew");
+        eq(0, ProcProbe.pidOf(proc, "com.ap", 123), "an app that does not run has none");
         File p125 = new File(proc, "125");
         p125.mkdir();
         write(new File(p125, "cmdline"), "com.other\0");

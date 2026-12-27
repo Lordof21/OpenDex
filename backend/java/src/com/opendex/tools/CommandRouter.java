@@ -384,6 +384,13 @@ final class CommandRouter {
                     if (!verb.equals("on") && !verb.equals("off")) return Json.obj("type", "companion_ime_result", "ok", false, "code", "missing_args");
                     return Companion.ime(verb.equals("on"));
                 }
+                case "companion_awake": {
+                    // companion_awake <on|off>
+                    String verb = parts.length > 1 ? parts[1] : "";
+                    if (!verb.equals("on") && !verb.equals("off")) return res.put("type", "companion_awake_result").put("ok", false).put("code", "missing_args");
+                    AppAwake.set(verb.equals("on"));
+                    return res.put("type", "companion_awake_result").put("ok", true);
+                }
                 case "status": return res.put("type", "status_result").put("ok", true)
                         .put("uptime_ms", System.currentTimeMillis() - START_TIME_MS)
                         .put("active_clients", activeClients.size())

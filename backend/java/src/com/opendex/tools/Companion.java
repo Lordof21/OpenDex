@@ -42,7 +42,7 @@ import java.util.concurrent.TimeoutException;
 final class Companion {
 
     /** The backend names it when it starts the daemon: a development build of the app is another package. */
-    private static final String APP = System.getProperty("opendex.app", "com.opendex.phone");
+    static final String APP = System.getProperty("opendex.app", "com.opendex.phone");
     private static final Uri DOOR = Uri.parse("content://" + APP + ".door");
     private static final String KEYBOARD = new ComponentName(APP, "com.opendex.phone.keys.OpenDexKeyboard").flattenToShortString();
     private static final String KEYBOARDS = "enabled_input_methods";
@@ -100,6 +100,10 @@ final class Companion {
 
     private static void missing(String field, Throwable t) {
         Log.warn("Companion", field + " not readable: " + t.getClass().getSimpleName());
+    }
+
+    static boolean isInstalled(Context context) {
+        return appInfo(context) != null;
     }
 
     private static PackageInfo appInfo(Context context) {
@@ -169,6 +173,11 @@ final class Companion {
         data.remove("ok");
         data.remove("code");
         return Json.put(res, "data", data);
+    }
+
+    /** Any question at the door: Android has to let a frozen app run so that it can answer. Waits for the answer. */
+    static void touch(Context context) {
+        context.getContentResolver().call(DOOR, "state", null, null);
     }
 
     private static JSONObject failed(String code) {

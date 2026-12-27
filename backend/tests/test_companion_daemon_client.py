@@ -61,3 +61,26 @@ async def test_the_keyboard_and_a_daemon_that_does_not_know_the_app():
     assert await old.companion_state() is None
     assert (await old.companion_call("state", {}))["code"] == (await old.companion_ime(True))["code"] == "daemon_not_supported"
     old._send_rpc_full.assert_not_awaited()
+
+
+async def test_the_app_is_kept_running_only_by_a_daemon_that_can():
+    client = _client({"type": "companion_awake_result", "ok": True})
+    assert await client.companion_awake(True) is True
+    assert client._send_rpc_full.await_args.args[0] == "companion_awake on"
+    old = _client({}, knows=False)
+    assert await old.companion_awake(True) is False
+    old._send_rpc_full.assert_not_awaited()
+
+
+@pytest.mark.parametrize(("serial", "on"), [("127.0.0.1:28130", True), ("192.168.1.4:5555", False), ("a1b2c3", False)])
+async def test_after_each_greeting_the_daemon_hears_whether_its_line_goes_through_the_app(serial, on):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from app.bootstrap.context import AppContext
+
+    context = SimpleNamespace(
+        serial=serial, daemon_client=SimpleNamespace(companion_awake=AsyncMock()),
+        companion=SimpleNamespace(check=AsyncMock(), keyboard_in_use=False))
+    await AppContext._on_daemon_there(context)
+    context.daemon_client.companion_awake.assert_awaited_once_with(on)

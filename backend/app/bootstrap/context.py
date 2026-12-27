@@ -324,6 +324,7 @@ class AppContext(SessionMixin, TransportMixin):
         # keeps reporting the bound device then, so the frontend doesn't take the blip for an unplug.
         self._transport_switching = False
         self._added: tuple[str, float] | None = None    # an added phone that waits for the cable, and until when (transport.py)
+        self._app_silent: tuple[float, float] | None = None   # adb's dead line through the app: seen first, and last (transport.py)
         self._app_line = asyncio.Lock()       # one at a time through the phone's app (transport.py)
         self.tcpip_closed_on_unbind = False   # the last unbind closed the password-less 5555 port (the UI says so)
         # The user's answer to "close the 5555 port?" for this leave (True close, False keep); None: the setting decides.
@@ -466,6 +467,7 @@ class AppContext(SessionMixin, TransportMixin):
 
     async def _on_daemon_there(self, **_payload) -> None:
         if self.serial:
+            await self.daemon_client.companion_awake(is_through_app(self.serial))
             await self.companion.check()
             if self.companion.keyboard_in_use:
                 await self.typer.left_over()

@@ -33,6 +33,17 @@ final class ProcProbe {
         return probe(new File("/proc"), packages);
     }
 
+    /** The process of this very name, or 0. A frozen one is listed like any other. {@code last}: where it was before, looked at first. */
+    static int pidOf(File proc, String name, int last) {
+        if (last > 0 && name.equals(processName(new File(proc, last + "/cmdline")))) return last;
+        String[] entries = proc.list();
+        if (entries == null) return 0;
+        for (String pid : entries) {
+            if (isDigits(pid) && name.equals(processName(new File(proc, pid + "/cmdline")))) return Integer.parseInt(pid);
+        }
+        return 0;
+    }
+
     static String probe(File proc, List<String> packages) {
         StringBuilder out = new StringBuilder(2048);
         String stat = read(new File(proc, "stat"));
