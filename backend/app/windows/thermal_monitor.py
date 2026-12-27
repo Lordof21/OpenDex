@@ -1,7 +1,7 @@
-"""Proactive thermal throttling.
+"""The phone's thermal status, as Android itself reports it.
 
-Instead of reacting to the 34ms→100ms latency jump after the fact, lower every window's fps/bitrate as soon as the
-device starts heating — automatic, no user setting.
+It is shown to the user and to the load monitor. No window's fps or bit rate follows it: whether that would help was never
+measured, and Android slows the phone down by itself.
 
 Where the thermal status comes from:
   * PUSH (normal): the on-device daemon's PowerManager thermal-status listener sends `thermal_update` on every change
@@ -119,6 +119,11 @@ class ThermalMonitor:
         self._last_level = level
         await self._on_throttle(level)
 
+    def forget_phone(self) -> bool:
+        """The session with this phone ended: the next one starts cool. True when the last status was not "none"."""
+        was_warm, self._last_level = self._last_level != ThermalLevel.NONE, ThermalLevel.NONE
+        return was_warm
+
     def _store_temperatures(self, temps: Any) -> None:
         if isinstance(temps, dict):
             clean = {r: float(v) for r, v in temps.items() if r in _TEMP_ROLES and isinstance(v, (int, float))}
@@ -162,8 +167,7 @@ class ThermalMonitor:
             except AdbError as exc:
                 log.debug("thermal poll failed (device busy/gone?): %s", exc)
             except Exception:
-                # Any other failure (e.g. the throttle callback) used to END this task silently — proactive
-                # throttling then never ran again for the rest of the session.
+                # Any other failure (e.g. the callback) used to END this task silently: no status for the rest of the session.
                 log.exception("thermal poll tick failed — monitor keeps running")
             if self.push_live and self._push_synced:
                 # The phone tells us when the status changes: nothing to ask. A pushed status, or the daemon's loss,

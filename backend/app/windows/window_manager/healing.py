@@ -7,6 +7,7 @@ import contextlib
 from ...device import daemon_registry
 from ...events import cancel_and_wait
 from ...logging_config import window_logger
+from ...schemas import ProjectSettings
 from ..scrcpy_launcher import end_lingering_servers
 from ..display_ids import is_virtual_display_id, known_display_id
 from .common import log
@@ -67,6 +68,30 @@ class HealingMixin:
         waiting = self._unreturned_members()
         if waiting:
             await self._return_workspace(waiting)
+
+    async def _revive_workspace_locked(self) -> None:
+        """Before anything joins the Workspace: a shared display that died is rebuilt with the members it had. The next join used
+        to put a fresh display in its place, and the heal, seeing a live server, never brought the old members back."""
+        if self._switch_windows is not None or not self._workspace_dead():
+            return
+        self._handoff.hold("heal")
+        try:
+            await self._heal_workspace()
+        finally:
+            self._handoff.release("heal")
+
+    async def _refresh_workspace_quality_locked(self, project: ProjectSettings) -> None:
+        """New quality settings: the shared display is built anew with them and its members return to their places on it
+        (the same way as on a transport switch). Nothing to do when the Workspace already streams like that."""
+        if self._switch_windows is not None or not self._eco_workspace.live_task_ids():
+            return
+        if self._eco_workspace.streams_with(project):
+            return
+        self._handoff.hold("quality")
+        try:
+            await self._return_workspace(await self._park_workspace_on_phone())
+        finally:
+            self._handoff.release("quality")
 
     async def heal_links(self) -> int:
         """The adb link to the phone came back after a drop (ConnectionSupervisor saw its transport cycle). A scrcpy
@@ -236,7 +261,9 @@ class HealingMixin:
                 try:
                     ok = await self._reconfigure.migrate_session_transport(window_id, new_serial)
                 except Exception as exc:
+                    log.exception("🔄 [WindowManager] %s yeni taşıyıcıya taşınamadı", window_id)
                     results.append(exc)
+                    await self._events.emit("migration_failed", window_id=window_id, new_serial=new_serial)
                     continue
                 results.append(ok)
                 await self._events.emit(

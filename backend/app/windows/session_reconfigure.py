@@ -262,6 +262,9 @@ class SessionReconfigurer:
                 # No session packet can arrive any more: a resize waiting for one learns it now, not after its timeout.
                 self._abort_pending_ack(window_id, "video pump ended")
                 s = self._sessions.get(window_id)
+                current = asyncio.current_task()
+                if current is not None and current.cancelling():
+                    s = None                         # ended from here (resize, freeze, close), and its caller waits: nothing to find out
                 if s is not None and not await self._died_with_link(s):
                     if broadcaster.frames_total == frames_before and await self._replace_dead_encoder(s):
                         pass
@@ -547,14 +550,15 @@ class SessionReconfigurer:
     async def _put_app_back(self, session: WindowSession, sockets: ScrcpySockets, serial: str) -> None:
         """A re-created window gets its app again: the task that is still alive somewhere (on the phone, where its old display
         left it, or on that old display when it is not gone yet) is MOVED, by its id and without an intent — same page, same
-        scroll, same half-written text. Started anew only when there is no such task. The phone mirror has no app. Never raises."""
+        scroll, same half-written text. Started anew only when there is no such task. The phone mirror has no app. An app the user
+        has on the PHONE stays there: only the window's display is new (a reclaim clears the flag before it asks). Never raises."""
         package, wlog = session.state.package, window_logger(__name__, session.state.window_id)
         display = None
         with contextlib.suppress(Exception):
             display = await session.server.wait_for_display_id()
         if display:
             session.state.display_id = str(display)
-        if is_mirror_package(package):
+        if is_mirror_package(package) or session.state.handoff_to_phone:
             return
         if is_virtual_display_id(display):
             # The setting died with the old display. Before the app comes: one that was held upright on the phone would turn this one.
@@ -990,7 +994,7 @@ class SessionReconfigurer:
         session.pump_task = None
 
         try:
-            await asyncio.wait_for(old_server.stop(), timeout=1.5)
+            await old_server.stop(patience_s=0.5)     # its link is on the way out: no point in waiting for the phone
         except Exception as stop_err:
             wlog.warning("Eski server durdurulurken gecikme/hata: %s", stop_err)
 

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from typing import TYPE_CHECKING, Any
 
 
@@ -38,6 +39,18 @@ from .identity import (
 from .session_base import SessionBase
 
 
+# A link that works once (a confirmation e-mail, a sign-in): asked for a second time it is spent.
+_ONE_TIME = re.compile(r"[?&#](?:\w*token|code|otp|nonce|ticket|\w*signature)=[^&#]{12,}", re.IGNORECASE)
+
+
+def _must_stay(state: dict[str, Any], resume: dict[str, Any] | None) -> str | None:
+    """Why this page must not be loaded again by itself, or None. The user can still change its site (the shortcut)."""
+    url = str(state.get("url", ""))
+    if state.get("dirty") or (resume is not None and resume.get("dirty") and _same_page(str(resume["url"]), url)):
+        return "yazılmış metin var"
+    return "tek kullanımlık adres" if _ONE_TIME.search(url) else None
+
+
 class DecisionMixin(SessionBase):
     async def start_reload(self, session_id: str, state: dict[str, Any], reason: str) -> None:
         """Gives the tab in front the right site, with its video / scroll put back once it has loaded."""
@@ -47,6 +60,11 @@ class DecisionMixin(SessionBase):
         # page the APP just reloaded at the top with its video at 0), so its probes describe something else. The capture is the
         # truth for the same page during this transition (a handoff, a reclaim, a resize — each brings its own capture).
         resume = _resume_state(self.w._resume)
+        kept = _must_stay(state, resume if self.w._this_move() else None)
+        if kept is not None:
+            self.rechecks.pop(session_id, None)
+            log.info("✋ [CDP_WATCHER: SİTE KİPİ] %s sekmesi olduğu gibi kalıyor (%s; istenen sebep: %s)", host_only(url), kept, reason)
+            return
         fresh = isinstance(state.get("since"), (int, float)) and state["since"] < _FRESH_LOAD_MS
         this_move = self.w._this_move()
         if resume is not None and (fresh or this_move) and _same_page(resume["url"], url):

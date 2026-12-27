@@ -55,10 +55,12 @@ def allocate_fps(
     device_profile: DeviceProfile,
     settings: Settings,
     custom_encoder_limit: int = 0,
+    reserved: int = 0,
 ) -> dict[str, int]:
     """Returns ``{window_id: fps}``; ``0`` means freeze (encoder session released).
 
-    Session budget = ``device_profile.encoder_limit`` (probed, not assumed).
+    Session budget = ``device_profile.encoder_limit`` (probed, not assumed), less the ``reserved`` ones
+    (the Workspace's shared display: one stream that is not among ``windows``).
     Minimized windows or budget-exhausted
     windows release encoder sessions.
     """
@@ -79,7 +81,7 @@ def allocate_fps(
 
     effective_limit = get_effective_encoder_limit(device_profile, custom_encoder_limit)
 
-    sessions_left = effective_limit
+    sessions_left = effective_limit - reserved
     for win in _priority_order(visible_candidates):
         if sessions_left <= 0:
             allocation[win.window_id] = FROZEN

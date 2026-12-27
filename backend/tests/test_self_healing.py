@@ -86,7 +86,8 @@ async def test_a_meant_stop_says_goodbye_and_takes_the_display_down():
     server, adb, control = _server()
     await server.stop()
     assert control.sent == [bytes([202])] and not launcher._LINGERING
-    assert any("wm display destroy 77" in c.args[0] for c in adb.shell.await_args_list)
+    # Android knows no `wm display destroy`: the display goes with its server.
+    assert not any("display destroy" in c.args[0] for c in adb.shell.await_args_list)
 
 
 @pytest.mark.parametrize("how", [{"alive": False}, {"broken": True}], ids=["process-gone", "socket-broken"])
@@ -121,7 +122,7 @@ def _reconfigurer(monkeypatch, tasks):
     monkeypatch.setattr(mod.android_shell, "bring_task_to_front", calls.front)
     me = SimpleNamespace(_adb=MagicMock(), _daemon_client_getter=lambda: None)
     session = SimpleNamespace(
-        state=SimpleNamespace(window_id="w", package="com.app.a", display_id="5"),
+        state=SimpleNamespace(window_id="w", package="com.app.a", display_id="5", handoff_to_phone=False),
         server=SimpleNamespace(wait_for_display_id=AsyncMock(return_value="9")),
     )
     control = _Control()

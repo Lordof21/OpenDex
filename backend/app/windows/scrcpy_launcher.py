@@ -36,6 +36,7 @@ from .. import vendor_check
 from ..config import Settings
 from ..device import android_shell
 from ..device.adb import Adb
+from ..events import close_writer, spawn_background
 from ..streams import video_stream
 from . import codec_choice, encoder_rescue
 from .display_ids import display_event_log, is_virtual_display_id
@@ -78,9 +79,7 @@ class ControlSocket:
             await self._writer.drain()
 
     async def close(self) -> None:
-        self._writer.close()
-        with contextlib.suppress(Exception):
-            await self._writer.wait_closed()
+        await close_writer(self._writer)
 
 
 # scrcpy control message: START_APP (type 16). App launch is NOT a server spawn
@@ -113,6 +112,9 @@ DISPLAY_LINGER_MS = 20_000
 
 # scids of servers that got no goodbye: they may be holding a display on the phone still (end_lingering_servers).
 _LINGERING: set[str] = set()
+
+# A server that starts normally answers within 1-3 s, also over a slow Wi-Fi link.
+HANDSHAKE_TIMEOUT_S = 15.0
 
 
 async def end_lingering_servers(adb: Adb, serial: str) -> None:
@@ -617,7 +619,25 @@ class ScrcpyServer:
 
     async def connect_sockets(
         self, *, video: bool = True, audio: bool = False, control: bool = True,
-        retries: int = 50, retry_delay_s: float = 0.15,
+        retries: int = 50, retry_delay_s: float = 0.15, timeout_s: float = HANDSHAKE_TIMEOUT_S,
+    ) -> ScrcpySockets:
+        """`_connect_sockets` with one time limit for the whole handshake: the device-wide window lock is held meanwhile, and a
+        server that stopped half way used to hold it for ever. Whatever fails, no socket it opened stays open."""
+        opened: list[asyncio.StreamWriter] = []
+        try:
+            async with asyncio.timeout(timeout_s):
+                return await self._connect_sockets(
+                    opened, video=video, audio=audio, control=control, retries=retries, retry_delay_s=retry_delay_s,
+                )
+        except BaseException as exc:
+            for writer in opened:
+                writer.close()
+            if isinstance(exc, TimeoutError):
+                raise ConnectionError(f"scrcpy server did not finish its handshake in {timeout_s:.0f} s") from exc
+            raise
+
+    async def _connect_sockets(
+        self, opened: list[asyncio.StreamWriter], *, video: bool, audio: bool, control: bool, retries: int, retry_delay_s: float,
     ) -> ScrcpySockets:
         """Connects in scrcpy's fixed order and performs the handshake.
 
@@ -629,7 +649,9 @@ class ScrcpyServer:
         assert self.local_port is not None, "start_forward() must run before connect_sockets()"
 
         async def _connect() -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
-            return await asyncio.open_connection("127.0.0.1", self.local_port)
+            pair = await asyncio.open_connection("127.0.0.1", self.local_port)
+            opened.append(pair[1])
+            return pair
 
         first: tuple[asyncio.StreamReader, asyncio.StreamWriter] | None = None
         last_exc: Exception | None = None
@@ -646,6 +668,9 @@ class ScrcpyServer:
                 last_exc = exc
                 if candidate is not None:
                     candidate[1].close()
+                    opened.remove(candidate[1])
+                if self._process is not None and self._process.returncode is not None:
+                    break                                # it died while starting: nobody is left to answer
                 await asyncio.sleep(retry_delay_s)
         if first is None:
             raise ConnectionError(
@@ -720,7 +745,7 @@ class ScrcpyServer:
         except Exception:  # noqa: BLE001 — a broken pipe or a stalled link
             return False
 
-    async def stop(self, *, evacuate: tuple[str, str] | None = None) -> None:
+    async def stop(self, *, evacuate: tuple[str, str] | None = None, patience_s: float = 2.0) -> None:
         """Close sockets FIRST, then let the on-device process exit on its own.
 
         `evacuate`: verilirse — (task_id, target_display_id) — VD imha
@@ -743,7 +768,47 @@ class ScrcpyServer:
         real encoder slot even though our own bookkeeping already considers
         the window closed (regression: closing one window and opening a
         second hit the 2-window ceiling as if the first was still open).
+
+        ``patience_s``: how long the process may take to end by itself. A caller in a hurry says so here instead of cutting this
+        off from outside: what is on THIS PC (the adb process, the port) is given back either way, also when it is cut off.
         """
+        try:
+            await self._end_on_phone(evacuate)
+            process = self._process
+            if process is not None and process.returncode is None:
+                with contextlib.suppress(asyncio.TimeoutError):
+                    await asyncio.wait_for(process.wait(), timeout=patience_s)
+        finally:
+            await asyncio.shield(spawn_background(self._release_pc_side(), name=f"scrcpy-release-{self.scid}"))
+
+    async def _release_pc_side(self) -> None:
+        """The adb process of this server ended, its port given back. Runs to its end even when `stop` is cancelled."""
+        process, self._process = self._process, None
+        if self._log_task:
+            self._log_task.cancel()
+            self._log_task = None
+        if self.display_id:
+            # The display dies with the server: its density target (android_shell's single-writer ledger) must not
+            # outlive it — a reused display id, or a rebooted phone, would otherwise have its first ('initial') write
+            # skipped as "superseded" by a value that belongs to a display that no longer exists.
+            android_shell.forget_display_density(self.display_id)
+            self.display_id = None
+        port, self.local_port = self.local_port, None
+        try:
+            if process is not None and process.returncode is None:
+                process.terminate()
+                with contextlib.suppress(asyncio.TimeoutError):
+                    await asyncio.wait_for(process.wait(), timeout=3)
+                if process.returncode is None:
+                    process.kill()
+        finally:
+            _FORWARDED.discard(self.socket_name)     # from here the reaper may take a forward that could not be removed
+            if port is not None:
+                await self._adb.forward_remove(port, serial=self._serial)
+
+    async def _end_on_phone(self, evacuate: tuple[str, str] | None) -> None:
+        """The sockets closed, which ends the server on the phone and its display with it. One that could not be told that this is
+        meant keeps its display for a while (display_linger)."""
         if self.display_id:
             # Its socket is about to close: a density write from here on goes through the daemon / adb instead.
             android_shell.unregister_vd_density_channel(self.display_id, self._density_sender)
@@ -754,8 +819,7 @@ class ScrcpyServer:
                 await move_task_to_display(self._adb, task_id, target_disp, serial=self._serial, daemon=self.daemon)
                 await asyncio.sleep(0.15)  # Let AOSP settle the stack on target display before teardown
 
-        lingers = self.supports("display_linger") and not await self._say_goodbye()
-        if lingers:
+        if self.supports("display_linger") and not await self._say_goodbye():
             _LINGERING.add(self.scid)
         if self._own_copy:
             self._own_copy = False
@@ -768,29 +832,3 @@ class ScrcpyServer:
             if self._sockets.control is not None:
                 await self._sockets.control.close()
             self._sockets = None
-        if self._process and self._process.returncode is None:
-            with contextlib.suppress(asyncio.TimeoutError):
-                await asyncio.wait_for(self._process.wait(), timeout=2)
-            if self._process.returncode is None:
-                self._process.terminate()
-                with contextlib.suppress(asyncio.TimeoutError):
-                    await asyncio.wait_for(self._process.wait(), timeout=3)
-                if self._process.returncode is None:
-                    self._process.kill()
-        self._process = None
-        if self._log_task:
-            self._log_task.cancel()
-            self._log_task = None
-        if self.local_port is not None:
-            await self._adb.forward_remove(self.local_port, serial=self._serial)
-            self.local_port = None
-        _FORWARDED.discard(self.socket_name)
-        if self.display_id:
-            # The display dies with the server: its density target (android_shell's single-writer ledger) must not
-            # outlive it — a reused display id, or a rebooted phone, would otherwise have its first ('initial') write
-            # skipped as "superseded" by a value that belongs to a display that no longer exists.
-            android_shell.forget_display_density(self.display_id)
-            if not lingers:      # else the apps are still on it
-                with contextlib.suppress(Exception):
-                    await self._adb.shell(f"wm display destroy {self.display_id}", serial=self._serial, timeout_s=3.0)
-            self.display_id = None

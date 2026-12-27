@@ -20,13 +20,19 @@ from ..logging_config import window_logger
 from ..schemas import VisibilityState
 from ..storage import settings_db
 from . import resource_budget
+from .eco_workspace.geometry import ANCHOR_MARKER
 from .spawn_profile import resolution_aware_bitrate
 
 if TYPE_CHECKING:
-    from ..schemas import DeviceProfile
+    from ..schemas import DeviceProfile, ProjectSettings
     from .window_manager import WindowSession
 
 log = logging.getLogger(__name__)
+
+
+def shared_stream(sessions: list[WindowSession]) -> bool:
+    """Is the Workspace's shared display being encoded? Its one stream belongs to the anchor session."""
+    return any(s.state.workspace_id == ANCHOR_MARKER and s.server.is_alive for s in sessions)
 
 
 class BudgetReallocator:
@@ -40,6 +46,7 @@ class BudgetReallocator:
         bump_z: Callable[[], int],
         freeze_locked: Callable[[str, str], Awaitable[None]],
         unfreeze_locked: Callable[[str], Awaitable[None]],
+        refresh_workspace: Callable[[ProjectSettings], Awaitable[None]] | None = None,
     ) -> None:
         self._events = events
         self._settings = settings
@@ -49,6 +56,8 @@ class BudgetReallocator:
         self._bump_z = bump_z
         self._freeze_locked = freeze_locked
         self._unfreeze_locked = unfreeze_locked
+        # The Workspace's shared display, rebuilt as a whole with new quality settings (its members have no server of their own).
+        self._refresh_workspace = refresh_workspace
 
     async def set_visibility(self, window_id: str, state: VisibilityState) -> None:
         session = self._sessions.get(window_id)
@@ -56,8 +65,7 @@ class BudgetReallocator:
             return
         session.state.visibility = state
         session.state.minimized = state == VisibilityState.MINIMIZED
-        if session.state.minimized:
-            session.state.handoff_to_phone = False
+        # Where the app is does not change either: one that stands on the phone stays there (handoff_to_phone is left alone).
         # Minimize/restore is a state of the PC window. The app on its virtual display is left exactly as it is: a HOME
         # key sent into the display could navigate the PHONE home on OEM builds, and a START_APP on restore is the app's
         # LAUNCHER intent, which drops a notification's deep-linked screen back onto the app's main page. A window
@@ -87,10 +95,16 @@ class BudgetReallocator:
         if profile is None:
             return
         project = await settings_db.get_project_settings()
-        windows = [s.state for s in self._sessions.values()]
+        # The Workspace is ONE stream however many apps are on it: it takes one place, and nothing on it is ever frozen (that
+        # would stop the shared display under every member).
+        shared = [s for s in self._sessions.values() if s.state.workspace_id is not None]
+        windows = [s.state for s in self._sessions.values() if s.state.workspace_id is None]
         allocation = resource_budget.allocate_fps(
-            windows, profile, self._settings, custom_encoder_limit=project.custom_encoder_limit
+            windows, profile, self._settings, custom_encoder_limit=project.custom_encoder_limit, reserved=1 if shared_stream(shared) else 0,
         )
+        for s in shared:
+            if not s.state.handoff_to_phone:
+                allocation[s.state.window_id] = s.max_fps or self._settings.DEFAULT_MAX_FPS
         await self.apply_fps_allocation(allocation)
 
     async def apply_fps_allocation(self, allocation: dict[str, int]) -> None:
@@ -107,7 +121,9 @@ class BudgetReallocator:
             session = self._sessions.get(window_id)
             if session is None:
                 continue
-            if fps == resource_budget.FROZEN and not session.state.frozen:
+            if session.state.workspace_id is not None:
+                pass  # streams through the shared display: never frozen or rebuilt on its own
+            elif fps == resource_budget.FROZEN and not session.state.frozen:
                 reason = "minimized" if session.state.minimized else "occluded"
                 await self._freeze_locked(window_id, reason)
             elif fps > 0 and session.state.frozen:
@@ -140,8 +156,8 @@ class BudgetReallocator:
         )
         for window_id in list(self._sessions):
             session = self._sessions.get(window_id)
-            if session is None:
-                continue
+            if session is None or session.state.workspace_id is not None:
+                continue  # Workspace members and their shared display: refreshed together below
             wlog = window_logger(__name__, window_id)
             wlog.info(
                 "reconfiguring encoder quality settings for %s: max_size=%d (target_display=%dx%d)",
@@ -166,3 +182,8 @@ class BudgetReallocator:
                 )
                 # Not re-raised: one window failing must not stop the
                 # settings save from applying to the rest.
+        if self._refresh_workspace is not None:
+            try:
+                await self._refresh_workspace(project)
+            except Exception:
+                log.exception("quality-settings refresh of the Workspace failed; its apps stay on the phone, ready to come back")

@@ -190,6 +190,13 @@ class CloseMixin:
         # Note: Master session audio is device-wide and persists even when all windows are closed; per-app audio
         # hands this app's sound back to the phone on its own (the session table drop above triggers it).
 
+    CLOSE_EACH_S = 1.0
+
+    def close_all_patience(self, base_s: float) -> float:
+        """How long `close_all` may take: they close one after the other, so the time goes with their number. A fixed limit cut the
+        last ones off before their apps were back on the phone."""
+        return base_s + self.CLOSE_EACH_S * len(self._sessions)
+
     async def close_all(self) -> None:
         await self._presence.shutdown()
         await self._linked_apps.shutdown()

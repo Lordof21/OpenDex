@@ -151,6 +151,7 @@ class WindowManager(
             bump_z=self._bump_z,
             freeze_locked=self._reconfigure.freeze,
             unfreeze_locked=self._reconfigure.unfreeze,
+            refresh_workspace=self._refresh_workspace_quality_locked,
         )
         self._handoff = HandoffManager(
             adb, settings, events, self._sessions,

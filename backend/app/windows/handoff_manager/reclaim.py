@@ -128,7 +128,12 @@ class ReclaimMixin:
             density_before, changed_at = await self._density_bracket_open(
                 pkg, phys_dpi, session.dpi or self._settings.VIRTUAL_DISPLAY_DPI,
             )
-        await self._unfreeze_locked(window_id)
+        was_on_phone, session.state.handoff_to_phone = session.state.handoff_to_phone, False   # the unfreeze may take the app now
+        try:
+            await self._unfreeze_locked(window_id)
+        except BaseException:
+            session.state.handoff_to_phone = was_on_phone
+            raise
         await self._land_on_vd(session, serial, None, wlog)
         if density_before is not None:
             self._density.schedule_settle(
@@ -182,6 +187,11 @@ class ReclaimMixin:
                 reorder_only=bool(task_id),
             )
 
+        # A start of its own can fail too (and its error is swallowed above): said to be done, it left a black window behind.
+        # Behind an app lock the app is legitimately not there yet.
+        if outcome == "relaunched" and not getattr(session, "applock", None) and not await self._arrived(pkg, disp_id, serial, wait_s=2.5):
+            raise RuntimeError(f"{pkg} PC penceresinde açılamadı. Uygulamayı telefonda açıp yeniden dene.")
+
         # Telefon tarafındaki sekme izleyicisini durdur (telefon kipi biter)
         with contextlib.suppress(Exception):
             stop_browser_auto_attach_watcher(pkg)
@@ -198,6 +208,22 @@ class ReclaimMixin:
             )
         return outcome
 
+    async def _arrived(self, pkg: str, disp_id: str, serial: str, *, wait_s: float) -> bool:
+        """Has the app a task on this display? Asked again for `wait_s`: Android books a move or a start a moment later. A phone
+        that cannot be asked is not a no."""
+        from app.device.deep_navigator import find_task_id_for_package
+
+        deadline = time.monotonic() + wait_s
+        while True:
+            try:
+                if await find_task_id_for_package(self._adb, pkg, display_id=str(disp_id), serial=serial):
+                    return True
+            except Exception:  # noqa: BLE001
+                return True
+            if time.monotonic() >= deadline:
+                return False
+            await asyncio.sleep(0.2)
+
     async def _reclaim_move_task(
         self, session: WindowSession, pkg: str, serial: str, disp_id: str, task_id: str | int | None, wlog: logging.LoggerAdapter,
     ) -> str:
@@ -213,6 +239,8 @@ class ReclaimMixin:
                     self._adb, task_id, disp_id, serial=serial, timeout_s=2.0, daemon=self._daemon_client_getter(),
                     mode=1, clear_bounds=True,
                 )
+                if not await self._arrived(pkg, disp_id, serial, wait_s=0.6):
+                    raise RuntimeError("görev pencerenin ekranında görünmüyor")
                 outcome = "moved"
                 # The task kept the mode it requested on the phone: a freeform handoff ("serbest pencere") must come
                 # back FULLSCREEN into the VD window, not as a small frame inside the stream.

@@ -126,6 +126,8 @@ const odxRestoreAll = async (saved) => {
 // The identity the page has NOW (the user agent override is the page's: its requests go out with it too).
 const odxIdentity = () => (navigator.userAgentData ? navigator.userAgentData.mobile : /Mobi/.test(navigator.userAgent));
 const odxFingerprint = async (ms = 1200) => {
+  // a link that works once is not asked for behind the user's back (session_decisions._ONE_TIME)
+  if (/[?&#](?:\w*token|code|otp|nonce|ticket|\w*signature)=[^&#]{12,}/i.test(location.href)) throw new Error('one-time address');
   const m = odxIdentity();       // which identity this request goes out with: two fetches under ONE identity compare nothing
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), ms);

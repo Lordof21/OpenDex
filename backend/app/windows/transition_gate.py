@@ -78,6 +78,9 @@ class TransitionGate:
                 await self._shell(_ENGAGE)
                 self._engaged = True
             except Exception as exc:  # noqa: BLE001 — iyileştirme; resize'ı bozmasın
+                # The answer was lost, perhaps not the command: taken as done, so that the value is given back afterwards.
+                # (Giving back what was never taken does nothing: the marker on the phone is missing.)
+                self._engaged = True
                 log.debug("[TransitionGate] kapatılamadı: %s", exc)
 
     def _cancel_restore(self) -> None:

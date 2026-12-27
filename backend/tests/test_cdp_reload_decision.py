@@ -1439,3 +1439,17 @@ async def test_a_watcher_that_cannot_reach_the_browser_does_not_hold_anyone_for_
         assert await watcher.wait_ready(2.0) is False
         assert asyncio.get_running_loop().time() - started < 0.5
     await _stop()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("state", [
+    {"dirty": True}, {"url": "https://a.example/confirm?token=0123456789abcdef0123"},
+], ids=["typed-text", "one-time-link"])
+async def test_a_page_that_would_lose_something_is_not_loaded_again_by_itself(state):
+    """Even for a certain reason (its address says desktop)."""
+    browser = _ReactiveBrowser({"A": _tab({**state, "fp": None})})
+    try:
+        _watcher, settled = await _watch(browser)
+        assert settled and not {"Page.reload", "Page.navigate"} & set(browser.methods("S_A"))
+    finally:
+        await _stop()

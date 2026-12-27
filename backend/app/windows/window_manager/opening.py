@@ -87,7 +87,10 @@ class OpenMixin:
                 return None
             if s.state.frozen:
                 try:
-                    await self._reconfigure.unfreeze(s.state.window_id)
+                    if s.state.handoff_to_phone:
+                        await self._reclaim_locked(s.state.window_id)   # frozen AND on the phone: the app comes along
+                    else:
+                        await self._reconfigure.unfreeze(s.state.window_id)
                 except Exception:
                     # A window frozen by a link drop whose rebuild keeps failing would otherwise answer EVERY open of this
                     # app with the same error: the user could neither close it nor reopen the app. Its server is gone

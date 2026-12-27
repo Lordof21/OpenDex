@@ -119,7 +119,25 @@ async def test_a_phone_that_fails_never_breaks_the_resize():
     ran = False
     async with gate.hold():
         ran = True
-    assert ran and not gate.engaged
+    assert ran
+
+
+async def test_a_command_whose_answer_was_lost_is_still_undone():
+    """The phone had already set the scale to 0; only the answer came too late. It used to stay 0 until the next resize."""
+    adb = _FakeAdb("1.0")
+    run = adb.shell
+
+    async def lost_once(command, **kwargs):
+        await run(command, **kwargs)
+        adb.shell = run
+        raise TimeoutError
+
+    adb.shell = lost_once
+    gate = _gate(adb)
+    async with gate.hold():
+        assert adb.scale == "0"
+    await _settle(gate)
+    assert adb.scale == "1.0" and not gate.engaged
 
 
 async def test_disabled_gate_touches_nothing():

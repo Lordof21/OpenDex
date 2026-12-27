@@ -113,6 +113,53 @@ class TestVideoHandshakeV4:
             await server.wait_closed()
 
 
+class TestHandshakeThatFails:
+    """The device-wide window lock is held during the handshake: it must end, and leave no socket open."""
+
+    async def _connect(self, respond, *, process=None, **limits):
+        ended = []
+
+        async def client(reader, writer):
+            await respond(writer)
+            await reader.read()                      # returns when OpenDeX closes its end
+            ended.append(True)
+            writer.close()
+
+        server = await asyncio.start_server(client, "127.0.0.1", 0)
+        srv = ScrcpyServer(adb=None, settings=Settings(), serial="SER")
+        srv.local_port = server.sockets[0].getsockname()[1]
+        srv._process = process
+        try:
+            with pytest.raises(ConnectionError):
+                await srv.connect_sockets(video=True, audio=False, control=True, **limits)
+            for _ in range(100):
+                if ended:
+                    break
+                await asyncio.sleep(0.01)
+        finally:
+            server.close()
+        return srv, ended
+
+    async def test_a_server_that_stops_half_way_is_given_up(self):
+        async def only_the_first_byte(writer):
+            writer.write(b"\x00")
+            await writer.drain()
+
+        srv, ended = await self._connect(only_the_first_byte, timeout_s=0.3)
+        assert len(ended) >= 1 and srv.sockets is None
+
+    async def test_a_server_that_died_while_starting_is_not_asked_again(self):
+        async def nothing(writer):
+            writer.close()
+
+        class Dead:
+            returncode = 1
+
+        started = asyncio.get_running_loop().time()
+        await self._connect(nothing, process=Dead())
+        assert asyncio.get_running_loop().time() - started < 1.5
+
+
 def test_serialize_scroll_wire_format():
     from app.input.touch_control import serialize_scroll
 
@@ -408,3 +455,28 @@ class TestStopOrdering:
         wait_index = order.events.index("process.wait")
         terminate_index = order.events.index("process.terminate")
         assert wait_index < terminate_index  # waited first, forced only as fallback
+
+    async def test_a_stop_that_is_cut_off_still_gives_back_the_process_and_the_port(self):
+        """USB <-> Wi-Fi: the old link is slow, and the caller did not wait. The old adb process and its port stayed for good."""
+        order = _Order()
+        server = _make_server_with_fakes(order, process_exits_immediately=False)
+        returned = []
+
+        async def forward_remove(port, serial=None):
+            returned.append(port)
+
+        server._adb.forward_remove = forward_remove
+        with pytest.raises(TimeoutError):
+            await asyncio.wait_for(server.stop(), 0.05)
+        for _ in range(50):
+            if returned:
+                break
+            await asyncio.sleep(0.01)
+        assert returned == [12345] and "process.terminate" in order.events and not server.is_alive
+
+    async def test_a_caller_in_a_hurry_waits_less(self):
+        order = _Order()
+        server = _make_server_with_fakes(order, process_exits_immediately=False)
+        started = asyncio.get_running_loop().time()
+        await server.stop(patience_s=0.05)
+        assert asyncio.get_running_loop().time() - started < 1.0

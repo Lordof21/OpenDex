@@ -32,7 +32,7 @@ class _FakeAdb:
         return ""
 
 
-def _build(monkeypatch, *, find_returns, move_raises: bool):
+def _build(monkeypatch, *, find_returns, move_raises: bool, starts: bool = True):
     adb = _FakeAdb()
     events = EventBus()
     seen: dict[str, dict] = {}
@@ -62,6 +62,9 @@ def _build(monkeypatch, *, find_returns, move_raises: bool):
             raise RuntimeError("Task not found: bayat kayıt")
 
     async def _fake_find(_adb, pkg, display_id=None, serial=None):
+        if str(display_id) == "7":      # the window's display: what was moved or started there
+            started = [c for c in adb.shell_calls if c.startswith("am start --display 7")]
+            return "42" if (moves and not move_raises) or (started and starts) else None
         return find_returns
 
     async def _fake_dpi(_adb, _serial):
@@ -111,6 +114,19 @@ async def test_stale_task_move_failure_falls_back_to_cold_relaunch(monkeypatch):
     assert starts, f"yeniden başlatma (am start --display 7 … {PKG}) çağrılmalı: {adb.shell_calls}"
     assert session.state.handoff_to_phone is False
     assert seen["result"]["outcome"] == "relaunched"
+
+
+@pytest.mark.asyncio
+async def test_an_app_that_does_not_come_is_not_reported_as_back(monkeypatch):
+    """It said "done" over a black window: the start's own error was swallowed."""
+    mgr, session, _adb, _moves, seen = _build(monkeypatch, find_returns="42", move_raises=True, starts=False)
+    clock = iter(range(100))
+    monkeypatch.setattr("app.windows.handoff_manager.reclaim.time", SimpleNamespace(monotonic=lambda: next(clock)))
+
+    with pytest.raises(RuntimeError):
+        await mgr.reclaim("w1")
+    await asyncio.sleep(0)
+    assert session.state.handoff_to_phone is True and "result" not in seen   # the card stays, it can be tried again
 
 
 @pytest.mark.asyncio
