@@ -5,6 +5,7 @@ The module can be imported anywhere, but a `WindowsShell` exists only on Windows
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import ctypes
 import os
 from concurrent.futures import ThreadPoolExecutor
@@ -18,6 +19,7 @@ from .protocol import Problem, Rect
 MOST = 59                              # the 60th place is the whole screen's
 MOST_KNOWN = 200
 TITLE, APP = 120, 60
+HIDDEN = 0.1                           # of a window: more than a notification covers
 
 # By the name of the program's file, which differs a little between the systems.
 _BROWSERS = frozenset((
@@ -85,6 +87,15 @@ class Glance(NamedTuple):
     rect: Rect
     is_minimized: bool
     has_popup: bool                    # a menu, a list or a question of its program lies over it
+    is_behind: bool = False            # another program's window hides a good part of it
+
+
+def hides(over: Rect, rect: Rect) -> bool:
+    """Whether that much of `rect` lies under `over` that it cannot be used as a picture of the window."""
+    width = min(over[2], rect[2]) - max(over[0], rect[0])
+    height = min(over[3], rect[3]) - max(over[1], rect[1])
+    whole = (rect[2] - rect[0]) * (rect[3] - rect[1])
+    return width > 0 and height > 0 and width * height > whole * HIDDEN
 
 
 class Shell(Protocol):
@@ -167,6 +178,7 @@ class WindowsShell:
             (user32.IsWindowVisible, wintypes.BOOL, (window,)),
             (user32.IsIconic, wintypes.BOOL, (window,)),
             (user32.GetWindowTextW, ctypes.c_int, (window, wintypes.LPWSTR, ctypes.c_int)),
+            (user32.GetWindowTextLengthW, ctypes.c_int, (window,)),
             (user32.GetClassNameW, ctypes.c_int, (window, wintypes.LPWSTR, ctypes.c_int)),
             (user32.GetWindowLongW, wintypes.DWORD, (window, ctypes.c_int)),
             (user32.GetWindowThreadProcessId, wintypes.DWORD, (window, number)),
@@ -198,21 +210,36 @@ class WindowsShell:
             return None
         rect = self.frame(window.handle)
         return Glance(rect, bool(self._user32.IsIconic(window.handle)),
-                      self._is_covered(window.handle, thread, rect))
+                      *self._above(window.handle, thread, pid.value, rect))
 
-    def _is_covered(self, handle: int, thread: int, rect: Rect) -> bool:
-        """By a window of the same thread: a capture of the window alone would not have it."""
-        found = False
+    def _above(self, handle: int, thread: int, pid: int, rect: Rect) -> tuple[bool, bool]:
+        """What lies over it: a window of the same thread, which a capture of the window alone would not have; and another
+        program's window, which a picture of its place on the screen would show instead."""
+        has_popup = is_behind = False
 
         def visit(other: int, _: int) -> bool:
-            nonlocal found
+            nonlocal has_popup, is_behind
             if other == handle:                # what comes now lies below it
                 return False
-            found = self._is_popup(other, thread, rect)
-            return not found
+            has_popup = has_popup or self._is_popup(other, thread, rect)
+            is_behind = is_behind or self._hides(other, pid, rect)
+            return not (has_popup and is_behind)
 
         self._user32.EnumWindows(self._visitor(visit), 0)
-        return found
+        return has_popup, is_behind
+
+    def _hides(self, other: int, pid: int, rect: Rect) -> bool:
+        """A note in the corner does not, and neither does what lets clicks through."""
+        user32 = self._user32
+        if not user32.IsWindowVisible(other) or user32.IsIconic(other):
+            return False
+        if not hides(self.frame(other), rect) or self._is_cloaked(other):
+            return False
+        if user32.GetWindowLongW(other, _EX_STYLE) & (_TOOL_WINDOW | _TRANSPARENT):
+            return False
+        kind = self._kind(other)
+        return kind not in _DESKTOP | _POPUPS and self._pid(other, kind) not in (pid, os.getpid()) and (
+            user32.GetWindowTextLengthW(other) > 0)
 
     def _is_popup(self, other: int, thread: int, rect: Rect) -> bool:
         user32 = self._user32
@@ -234,17 +261,20 @@ class WindowsShell:
     def still(self, window: Window | None, width: int) -> bytes | None:
         from . import stills               # Pillow: 10 MB that a touchpad never needs
 
-        if window is None:
-            return stills.of_screen(width)
-        if window.is_minimized or window.is_black:
-            return None
-        return stills.of_window(window.handle, self.frame(window.handle), width)
+        with contextlib.suppress(OSError):     # no memory: no picture this time
+            if window is None:
+                return stills.of_screen(width)
+            if not window.is_minimized and not window.is_black:
+                return stills.of_window(window.handle, self.frame(window.handle), width)
+        return None
 
     def icon(self, window: Window) -> bytes | None:
         from . import stills
 
         program = self._program(window.handle, window.pid)
-        return stills.of_icon(window.handle, program.path if program else "")
+        with contextlib.suppress(OSError):
+            return stills.of_icon(window.handle, program.path if program else "")
+        return None
 
     def frame(self, handle: int) -> Rect:
         """What is seen of it: around that, Windows keeps a border that nobody sees."""

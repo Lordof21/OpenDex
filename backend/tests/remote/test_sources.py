@@ -472,3 +472,30 @@ def test_the_real_mixer() -> None:
     mixer.set_main(before)
     assert mixer.main() == before
     assert all(app.program.name and 0 <= app.level <= 100 for app in mixer.apps())
+
+
+def test_a_new_thread_waits_for_the_old_one(speakers: Speakers, box: Box) -> None:
+    """A phone that is back at once: two of them used the same things for a moment."""
+    one = Sources(lambda: Machine(Volumes(speakers, PROGRAMS.get), box, lambda: ""))
+    import threading
+
+    holds, seen = threading.Event(), []
+    looks = one._watch
+
+    async def slow(over: Any) -> None:
+        seen.append("in")
+        if len(seen) == 1:
+            holds.wait(5)
+        await looks(over)
+        seen.append("out")
+
+    one._watch = slow  # type: ignore[method-assign]
+    one.start()
+    one.stop()
+    one.start()
+    second = one._thread
+    one.stop()
+    holds.set()
+    assert second is not None
+    second.join(5)
+    assert seen == ["in", "out", "in", "out"]

@@ -60,8 +60,11 @@ class LinuxExplorer:
         for tool in _TOOLS:
             if shutil.which(tool[0]) is None:
                 continue
-            done = subprocess.run(tool, input=text.encode("utf-8", "replace"), timeout=posix.TOOL_S,
-                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            try:
+                done = subprocess.run(tool, input=text.encode("utf-8", "replace"), timeout=posix.TOOL_S,
+                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except (subprocess.TimeoutExpired, OSError):
+                continue                       # the next one may do
             if done.returncode == 0:
                 return
         raise OSError("nobody takes the text")

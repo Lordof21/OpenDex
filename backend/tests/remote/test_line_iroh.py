@@ -166,13 +166,12 @@ async def test_a_no_ends_the_pairing(pc: Pc) -> None:
     await pc.until(pc.remote.over.is_set)
 
 
-async def test_a_wrong_proof_uses_the_code_up(pc: Pc) -> None:
+async def test_a_wrong_proof_does_not_use_the_code_up(pc: Pc) -> None:
+    """Anybody in the network could end a pairing with it, without having seen the code."""
     url = pc.remote.qr.open()
     guess = await pc.stranger("ab" * 8, STRANGER)
     assert await closed(asyncio.create_task(guess.pair(url, code_proof="0" * 64)))
-    assert not pc.remote.qr.is_open
-    late = await pc.stranger("ab" * 8, STRANGER)
-    assert await late.pair(url) is None
+    assert pc.remote.qr.is_open
 
 
 async def test_a_code_works_for_two_minutes_and_a_new_one_ends_it(

@@ -335,3 +335,14 @@ async def test_another_phone_does_not_answer_for_it(pc: Pc, phone: PhoneEnd) -> 
     asked = Asked(pc, phone)
     pc.remote.files.chosen("9" * 16, asked.number, [])
     assert asked.ends == []
+
+
+def test_a_place_that_is_taken_at_the_last_moment_is_not_written_over(tmp_path: Path) -> None:
+    from opendex_remote.files import _take
+
+    part, place = tmp_path / "a.part", tmp_path / "a.txt"
+    part.write_text("new")
+    place.write_text("old")
+    with pytest.raises(FileExistsError):
+        _take(part, place)
+    assert place.read_text() == "old" and part.exists()

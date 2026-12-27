@@ -116,14 +116,26 @@ class Backend:
                 for listener in self.listeners:
                     await listener.joined()
                 async for text in events:
-                    event = json.loads(text)
-                    for listener in self.listeners:
-                        listener.heard(event["type"], event["payload"])
+                    self._pass_on(text)
         except (OSError, WebSocketException, Problem, ValueError, KeyError) as error:
             log.info("no events of the backend: %s", type(error).__name__)
         finally:
             for listener in self.listeners:
                 listener.left()
+
+    def _pass_on(self, text: str | bytes) -> None:
+        """One event that nobody understands costs that event: it used to end the listening, for as long as a phone stayed."""
+        try:
+            event = json.loads(text)
+            kind, payload = event["type"], event["payload"]
+        except (ValueError, KeyError, TypeError) as error:
+            log.warning("an event of the backend makes no sense: %s", type(error).__name__)
+            return
+        for listener in self.listeners:
+            try:
+                listener.heard(kind, payload)
+            except Exception:
+                log.exception("the event %s was not understood", kind)
 
     def line(self, path: str) -> Any:
         """One of the backend's channels, to be entered. Raises OSError while there is no backend."""

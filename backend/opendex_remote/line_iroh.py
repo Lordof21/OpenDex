@@ -58,6 +58,9 @@ class IrohReader:
             self._reading.cancel()
 
 
+SEND_OUT_S = 5.0        # for what a channel has still to say when it ends
+
+
 class IrohWriter:
     """Telling does not wait; what was told leaves in order."""
 
@@ -293,4 +296,5 @@ class IrohLine:
             log.info("a wireless connection was turned away: %s", problem)
         finally:
             channel.end()
-            await channel.writer.sending
+            await asyncio.wait((channel.writer.sending,), timeout=SEND_OUT_S)
+            channel.writer.sending.cancel()    # a jammed line would hold it for half a minute

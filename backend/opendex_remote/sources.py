@@ -238,6 +238,7 @@ class Sources:
         self._open_machine = open_machine or _open_machine
         self._clock = clock
         self._thread: threading.Thread | None = None
+        self._last: threading.Thread | None = None          # also after `stop`: it may not be over yet
         self._over = threading.Event()
         self._loop: asyncio.AbstractEventLoop
         self._wake: asyncio.Event
@@ -257,12 +258,12 @@ class Sources:
 
     def start(self) -> None:
         self._over = threading.Event()
-        self._thread = threading.Thread(
-            target=self._run, args=(self._over,), name="media", daemon=True)
+        self._thread = self._last = threading.Thread(
+            target=self._run, args=(self._over, self._last), name="media", daemon=True)
         self._thread.start()
 
     def stop(self) -> None:
-        """Does not wait: a new start may overlap with the end of the old one."""
+        """Does not wait: the thread of a new start does, before it touches what the old one still uses."""
         self._over.set()
         self._thread = None
         self.messages = Messages()
@@ -345,7 +346,9 @@ class Sources:
 
     # --- the thread `media` ---
 
-    def _run(self, over: threading.Event) -> None:
+    def _run(self, over: threading.Event, before: threading.Thread | None) -> None:
+        if before is not None:
+            before.join()
         try:
             asyncio.run(self._watch(over))
         except Exception:

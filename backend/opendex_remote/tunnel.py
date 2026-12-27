@@ -107,6 +107,9 @@ class Tunnel:
         for door in self._doors.values():
             door.server.close()
         self._doors.clear()
+        for serving in self._serving.values():
+            for task in tuple(serving):
+                task.cancel()
 
     async def serve(self, channel: Channel, phone: Phone) -> None:
         """One connection of the phone carries one of adb's, and ends with it."""

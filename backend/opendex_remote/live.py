@@ -25,7 +25,7 @@ if TYPE_CHECKING:
     from .mobile_view import MobileView
     from .pointer import InputThread
     from .win_input import WinInput
-    from .windows import Window, Windows
+    from .windows import Glance, Window, Windows
 
 log = logging.getLogger(__name__)
 
@@ -99,6 +99,9 @@ class View:
         self._popup = False                    # a menu lies over the window
         self._shape: Rect | None = None        # of the window in the present picture
         self._is_place = False                 # the picture does not follow the window
+        self.is_behind = False                 # and another window lies there now; the phone knows it
+        self._was_clean = True                 # the last look found nothing but the window in that place
+        self._left_out = False                 # frames were not sent: only a key frame can follow
         self._frame = 0
         self._rects: dict[int, Rect] = {}      # of the last frames
         self.task = asyncio.create_task(self._run())
@@ -117,7 +120,7 @@ class View:
     def under_finger(self, frame: int) -> Rect | None:
         """What a finger has touched, or None when it cannot have meant this window: as a mouse, or
         while the picture changes. A finger on a very old frame means what has not moved since."""
-        if self.input != "touch" or self._chain is None or self._again:
+        if self.input != "touch" or self._chain is None or self._again or self.is_behind:
             return None
         return self.rect(frame) or self.rect()
 
@@ -189,6 +192,7 @@ class View:
                 self._live.family = opened.family
                 self._is_place = opened.is_place
                 self._chain = chain
+                self._was_clean, self._left_out = True, False
                 self._say_opened(opened)
                 if not self._again:
                     await self._send(chain, opened, Pace(wish.rate))
@@ -228,10 +232,15 @@ class View:
         self._told = None
         async for frame in chain.frames():
             video = await self._channel()
-            if video is not self._told and not frame.is_key:
+            if not await self._shows_window():
+                self._left_out = True          # the phone keeps the last one that did
+                chain.taken()
+                continue
+            if (video is not self._told or self._left_out) and not frame.is_key:
                 chain.ask_key()                # the decoder of a new channel has nothing to go on
                 chain.taken()
                 continue
+            self._left_out = False
             self._frame = (self._frame + 1) % 2**32
             self._rects[self._frame] = frame.rect
             if len(self._rects) > MOST_RECTS:
@@ -249,6 +258,24 @@ class View:
             if rate is not None:
                 chain.set_rate(rate)
             chain.taken()
+
+    async def _shows_window(self) -> bool:
+        """A place on the screen may hold what lies behind a window that is being dragged, or another program's window over
+        it. This look comes after the frame, so the one before has to agree: it may have changed in between."""
+        window = self.ask.window
+        if window is None or not self._is_place:
+            return True
+        is_clean = self._is_clean(await self._live.windows.glance(window))
+        before, self._was_clean = self._was_clean, is_clean
+        return is_clean and before
+
+    def _is_clean(self, glance: Glance) -> bool:
+        return not self._is_place or glance.rect == self._shape and not glance.is_behind
+
+    def _tell_behind(self, is_behind: bool) -> None:
+        if is_behind != self.is_behind:
+            self.is_behind = is_behind
+            self._control.tell("view.behind", view=self.number, on=is_behind)
 
     async def _channel(self) -> Channel:
         try:
@@ -303,6 +330,7 @@ class View:
         """What happens to the window at the PC while it is shown."""
         window = self.ask.window
         before, same = None, 0
+        was_behind, was_clean = False, True
         while window is not None and self._over is None:
             await asyncio.sleep(GLANCE_S)
             chain = self._chain
@@ -318,6 +346,15 @@ class View:
                 return
             if self._chain is not chain:
                 continue                       # begun anew meanwhile: this look was not at what is shown now
+            behind = self._is_place and glance.is_behind
+            if behind == was_behind:           # twice: a window that only passes is no news
+                self._tell_behind(behind)
+            was_behind = behind
+            is_clean = self._is_clean(glance)
+            if is_clean and was_clean and self._left_out:
+                self._was_clean = True         # nothing may move any more, and the phone still has an old picture
+                self.key()
+            was_clean = is_clean
             same = same + 1 if glance.rect == before else 0
             before = glance.rect
             fits = (glance.rect == self._shape if self._is_place
@@ -358,6 +395,11 @@ class Live:
     def view(self, phone: str, number: int) -> View | None:
         view = self._view
         return view if view and view.phone == phone and view.number == number else None
+
+    def is_behind(self, phone: str) -> bool:
+        """What this phone looks at lies under another window: a click would go to that one."""
+        view = self._view
+        return view is not None and view.phone == phone and view.is_behind
 
     async def front(self, phone: str) -> Window | None:
         """The window that this phone looks at, now in front of all others: a key goes to it."""
@@ -509,5 +551,5 @@ class Live:
 
 
 async def _drop(spare: asyncio.Task[Chain]) -> None:
-    with contextlib.suppress(OSError):         # it has not even started
+    with contextlib.suppress(OSError, Problem, asyncio.CancelledError):    # it has not even started
         await (await spare).close()

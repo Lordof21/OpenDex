@@ -227,6 +227,60 @@ async def test_a_window_that_moves_is_shown_anew_once(
         pc.places.at[NOTES.handle] = (left + 5, top + 5, right + 5, bottom + 5)
 
 
+async def test_a_window_behind_another_one_keeps_its_last_picture(pc: Pc, viewer: Viewer) -> None:
+    """A place on the screen would show the other window, and a finger would reach that one."""
+    viewer.chains.is_place = True
+    video = await viewer.watch((await viewer.open())["data"]["view"])
+    assert (await shown(video))[2] is True
+    pc.shell.is_behind = True
+    assert await viewer.phone.hears("view.behind") == {"t": "view.behind", "view": 1, "on": True}
+    said = len(viewer.chain.said)
+    viewer.chain.gives(data=b"the other window")
+    await pc.until(lambda: len(viewer.chain.said) > said)          # taken from the encoder, and not sent
+    pc.shell.is_behind = False
+    assert (await viewer.phone.hears("view.behind"))["on"] is False
+    _, _, is_key, _, data = await shown(video)
+    assert is_key and data == b"picture", "the frames that were left out are missing to every other one"
+
+
+async def test_what_lies_behind_a_dragged_window_is_not_shown(pc: Pc, viewer: Viewer, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(live, "SETTLED", 10_000)                   # still in the hand
+    viewer.chains.is_place = True
+    video = await viewer.watch((await viewer.open())["data"]["view"])
+    await shown(video)
+    home = pc.places.at[NOTES.handle]
+    pc.places.at[NOTES.handle] = (home[0] + 40, home[1], home[2] + 40, home[3])
+    said = len(viewer.chain.said)
+    viewer.chain.gives(data=b"wallpaper")
+    await pc.until(lambda: len(viewer.chain.said) > said)
+    pc.places.at[NOTES.handle] = home
+    _, _, is_key, rect, data = await shown(video)
+    assert is_key and rect == home and data == b"picture"
+
+
+async def test_a_capture_of_the_window_itself_does_not_care_what_is_over_it(pc: Pc, viewer: Viewer) -> None:
+    video = await viewer.watch((await viewer.open())["data"]["view"])
+    await shown(video)
+    pc.shell.is_behind = True
+    await asyncio.sleep(0.05)
+    viewer.chain.gives(data=b"next")
+    assert (await shown(video))[4] == b"next"
+
+
+async def test_the_first_click_brings_a_window_that_is_behind_to_the_front(pc: Pc, viewer: Viewer) -> None:
+    viewer.chains.is_place = True
+    await viewer.open()
+    pc.shell.is_behind = True
+    await viewer.phone.hears("view.behind")
+    brought = pc.places.moves.count(("bring", NOTES.handle))
+    for down in (True, False):
+        viewer.phone.tell("press", b="left", down=down, g=1, s=1, x=0, y=0)
+    await pc.until(lambda: pc.places.moves.count(("bring", NOTES.handle)) == brought + 1)
+    viewer.phone.tell("ping", n=1)
+    await viewer.phone.hears("pong")
+    assert not [one for one in pc.win.events if one[0] == "left"], "it would have reached the other window"
+
+
 @pytest.mark.parametrize(("then", "code"), [(None, "window_gone"), (DOWN, "window_minimized")])
 async def test_the_window_goes(pc: Pc, viewer: Viewer, then: Any, code: str) -> None:
     await viewer.open()

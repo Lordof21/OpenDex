@@ -154,6 +154,8 @@ def _screen(index: int, job: dict[str, Any]) -> str:
 def fitted(rect: Rect, most: tuple[int, int]) -> tuple[int, int]:
     """The size of the picture: never larger than the source, and even, as encoders want it."""
     width, height = rect[2] - rect[0], rect[3] - rect[1]
+    if width <= 0 or height <= 0:
+        raise ValueError("the source has no size")
     scale = min(1.0, most[0] / width, most[1] / height)
     return max(2, int(width * scale) & ~1), max(2, int(height * scale) & ~1)
 
@@ -329,6 +331,9 @@ class Chain:
         except Unavailable as error:
             self._fail(error.code, str(error))
             return
+        except _errors() as error:             # the window closed at this moment
+            self._fail("view_failed", str(error))
+            return
         threading.Thread(target=self._pull, args=(picture,), daemon=True).start()
         try:
             while self._over is None:
@@ -457,8 +462,10 @@ def frame_of(window: int) -> Rect:
     """The window as it is seen, without the border around it that Windows keeps invisible."""
     extended_frame_bounds = 9
     rect = wintypes.RECT()
-    ctypes.WinDLL("dwmapi").DwmGetWindowAttribute(
+    failed = ctypes.WinDLL("dwmapi").DwmGetWindowAttribute(
         wintypes.HWND(window), extended_frame_bounds, ctypes.byref(rect), ctypes.sizeof(rect))
+    if failed:
+        raise OSError("the window is gone")
     return rect.left, rect.top, rect.right, rect.bottom
 
 

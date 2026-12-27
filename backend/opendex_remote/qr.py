@@ -93,12 +93,13 @@ class QrPairing:
     async def serve(self, channel: IrohChannel, hello: dict[str, Any]) -> None:
         """The channel `pair`, after its greeting. Raises Problem when it came to no pairing."""
         code, is_open = self._code, self.is_open
-        self._code = None                      # used, whatever comes of it
         if code is None or not is_open or hello["endpoint"] != channel.endpoint:
             raise self._closed(channel)
         ends = hello["endpoint"], self._remote.about()["endpoint"]
+        # Somebody who has not seen the code cannot use it up either: it has 128 bits, guessing is no way.
         if not hmac.compare_digest(hello["code_proof"], proof(code, *ends)):
             raise self._closed(channel)
+        self._code = None                      # used, whatever comes of it
         answer = asyncio.get_running_loop().create_future()
         self._asked = asked = Asked(
             digits(code, *ends), hello["phone"], hello["model"], self._known(hello) is not None, answer)

@@ -3,6 +3,7 @@ to its owner. Makes no Windows call itself."""
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import math
 import time
@@ -18,7 +19,7 @@ from .pointer import RECENT_MS, SCROLL, ZOOM, Pointer, since
 from .protocol import Beat, Motion, Problem, Touch
 from .sources import NOTHING, PHONE_APP, stamped
 from .touch import Touchscreen, on_screen
-from .win_input import FINGER_LIFTS
+from .win_input import FINGER_LANDS, FINGER_LIFTS
 from .window_list import WindowList
 
 if TYPE_CHECKING:
@@ -91,6 +92,7 @@ class Session:
         self._volumes = -1                     # the number of its last wish
         self._surface = "none"                 # what it shows
         self._wants_to_feel = False
+        self._unmeant: set[str] = set()        # buttons that only brought a window to the front
         self._owns_fingers = False             # its touchpad is in front: the phone's own shortcuts are off
         self._devret: dict[str, Any] | None = None         # the list of apps that it has
         self._icons: set[str] = set()          # and the pictures
@@ -332,6 +334,8 @@ class Session:
         if rect is None:
             self._holding.discard(TOUCHING)
             self._remote.input.post(self._screen.cancel)
+            if any(finger.phase == FINGER_LANDS for finger in touch.fingers):
+                self._brings_front()
             return
         self._remote.input.post(self._screen.frame, touch.fingers, rect)
         self._note_finger()
@@ -355,6 +359,12 @@ class Session:
     def _on_press(self, message: dict[str, Any]) -> None:
         self._beaten = self._heard
         button, down = message["b"], message["down"]
+        if down and self._brings_front():
+            self._unmeant.add(button)
+        if button in self._unmeant:            # nor its end, which follows
+            if not down:
+                self._unmeant.discard(button)
+            return
         (self._holding.add if down else self._holding.discard)(button)
         place = (message["g"], message["s"], message["x"], message["y"])
         self._remote.input.post(self._pointer.press, button, down, *place)
@@ -363,6 +373,17 @@ class Session:
             if not down:
                 pointer = self._remote.desk.pointer()
                 self._clicked((pointer.x, pointer.y) if pointer else None)
+
+    def _brings_front(self) -> bool:
+        """The first touch of a window that lies under another one only brings it to the front."""
+        if not self._open() or not self._remote.live.is_behind(self.phone.id):
+            return False
+        self._later(self._bring_front())
+        return True
+
+    async def _bring_front(self) -> None:
+        with contextlib.suppress(Problem):     # a program that hangs stays where it is
+            await self._remote.live.front(self.phone.id)
 
     def _clicked(self, at: tuple[int, int] | None) -> None:
         if self._looking is not None:

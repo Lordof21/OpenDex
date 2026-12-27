@@ -5,6 +5,7 @@ from __future__ import annotations
 import ctypes
 import os
 import subprocess
+import sys
 from typing import TYPE_CHECKING, Any, cast
 
 from ..picture_memory import Origin, fill
@@ -79,10 +80,15 @@ def pipeline(stream: int, size: tuple[int, int]) -> list[str]:
     ]
 
 
+# Looked up here: between fork and exec of a program with threads nothing may be loaded any more.
+_prctl = getattr(ctypes.CDLL(None), "prctl", None) if sys.platform == "linux" else None
+
+
 def _end_with_me() -> None:
     """The process of a picture is killed, not asked, and has no time to end others."""
     dies_with_parent, kill = 1, 9
-    ctypes.CDLL(None).prctl(dies_with_parent, kill)
+    if _prctl is not None:
+        _prctl(dies_with_parent, kill)
 
 
 class PipeWireGrabber:
@@ -96,6 +102,7 @@ class PipeWireGrabber:
     def __del__(self) -> None:
         if hasattr(self, "_program"):
             self._program.kill()
+            self._program.wait()
 
     def pull(self) -> VideoFrame:
         from av.error import EOFError as Ended

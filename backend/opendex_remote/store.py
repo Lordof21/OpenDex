@@ -40,6 +40,9 @@ class Phone:
     places: tuple[str, ...] = ()    # where it was in the network the last time
 
 
+LOCKED_WAITS_S = (0.1, 0.2, 0.4, 0.8, 1.5)       # nothing runs yet that this would hold up
+
+
 class Store:
     """Everything stays in memory; the file follows each change. Belongs to the event loop."""
 
@@ -55,7 +58,7 @@ class Store:
         """An unreadable file is put aside and the phones have to be paired again: starting with
         nothing beats not starting."""
         try:
-            stored = json.loads(self._path.read_text("utf-8"))
+            stored = json.loads(self._read())
             phones = [_phone(entry) for entry in stored["phones"]]
             pc, secret = str(stored["pc"]), bytes.fromhex(stored["secret"])
             if len(secret) != 32:
@@ -68,6 +71,17 @@ class Store:
             return
         self.pc, self.secret = pc, secret
         self._phones = {phone.id: phone for phone in phones}
+
+    def _read(self) -> str:
+        """A virus scanner or a backup holds the file for a moment. It is not put aside for that: the pairings would be gone."""
+        for wait in LOCKED_WAITS_S:
+            try:
+                return self._path.read_text("utf-8")
+            except FileNotFoundError:
+                raise
+            except OSError:
+                time.sleep(wait)
+        return self._path.read_text("utf-8")
 
     def find(self, phone: str) -> Phone | None:
         return self._phones.get(phone)

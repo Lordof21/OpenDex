@@ -511,3 +511,24 @@ def test_the_sockets_of_this_system_are_named_as_the_code_thinks() -> None:
     if sys.platform.startswith("linux"):
         assert socket.AF_NETLINK
     assert Monitor(0, 0, 1, 1, 1.0).scale == 1
+
+
+def test_a_clipboard_tool_that_hangs_does_not_stop_the_next_one(monkeypatch: pytest.MonkeyPatch) -> None:
+    import subprocess
+    from types import SimpleNamespace
+
+    from opendex_remote.linux import hands
+
+    asked = []
+
+    def run(tool: list[str], **_more: Any) -> Any:
+        asked.append(tool[0])
+        if len(asked) == 1:
+            raise subprocess.TimeoutExpired(tool, 1)
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(hands.posix, "shell_copy", lambda _text: False)
+    monkeypatch.setattr(hands.shutil, "which", lambda name: name)
+    monkeypatch.setattr(hands.subprocess, "run", run)
+    hands.LinuxExplorer(None).copy("x")  # type: ignore[arg-type]
+    assert len(asked) == 2

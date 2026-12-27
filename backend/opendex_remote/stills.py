@@ -96,6 +96,9 @@ class _Sheet:
         self._pixels = ctypes.c_void_p()
         self._bitmap = _gdi32.CreateDIBSection(
             self.canvas, ctypes.byref(info), 0, ctypes.byref(self._pixels), None, 0)
+        if not self._bitmap or not self._pixels.value:      # out of memory: whatever was there would be the picture
+            _gdi32.DeleteDC(self.canvas)
+            raise OSError("no memory for a picture")
         self._before = _gdi32.SelectObject(self.canvas, self._bitmap)
 
     def read(self) -> bytes:

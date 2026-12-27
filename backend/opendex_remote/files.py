@@ -9,9 +9,11 @@ import contextlib
 import errno
 import hashlib
 import logging
+import os
 import re
 import secrets
 import shutil
+import sys
 import time
 import unicodedata
 from collections import OrderedDict
@@ -98,6 +100,20 @@ def _is_hidden(char: str) -> bool:
     """Control characters, half a surrogate pair, and the marks for the writing direction."""
     return unicodedata.category(char) in ("Cc", "Cs") or char in "\u200e\u200f\u061c" or (
         "\u202a" <= char <= "\u202e" or "\u2066" <= char <= "\u2069")
+
+
+def _take(part: Path, place: Path) -> Path:
+    """FileExistsError when the place is taken. Renaming says so by itself only on Windows; elsewhere it writes over it."""
+    if sys.platform == "win32":
+        return part.rename(place)
+    try:
+        os.link(part, place)
+    except FileExistsError:
+        raise
+    except OSError:                            # a file system without links
+        return part.rename(place)
+    part.unlink()
+    return place
 
 
 class Files:
@@ -227,10 +243,10 @@ class Files:
         while True:
             place = wanted if count == 1 else wanted.with_stem(f"{wanted.stem} ({count})")
             count += 1
-            if place.exists():
+            if place.exists() or place.is_symlink():
                 continue
             try:
-                return file.part.rename(place)
+                return _take(file.part, place)
             except FileExistsError:            # it came at the same moment
                 continue
 

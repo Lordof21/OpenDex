@@ -295,3 +295,11 @@ def test_every_click_arrives_in_a_real_window() -> None:
     window.destroy()
     thread.stop()
     assert clicks == [target] * 200
+
+
+def test_a_release_that_is_refused_again_and_again_waits_once(user32: User32) -> None:
+    keyboard = WinInput()
+    keyboard.allowed = lambda: False  # type: ignore[method-assign]
+    for _ in range(5):
+        keyboard.keys(((0x41, False),))
+    assert len(keyboard._owed) == 1

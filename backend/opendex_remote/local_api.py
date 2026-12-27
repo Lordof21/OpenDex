@@ -98,6 +98,10 @@ class HostChannel:
             data = await self._works[asked["t"]](asked)
         except Problem as problem:
             self._channel.tell("result", rid=rid, ok=False, code=problem.code)
+        except Exception:
+            # A mistake in one work is its answer, not the end of the line to OpenDeX.
+            log.exception("%s went wrong", message.get("t"))
+            self._channel.tell("result", rid=rid, ok=False, code="lost")
         else:
             more = {} if data is None else {"data": data}
             self._channel.tell("result", rid=rid, ok=True, **more)

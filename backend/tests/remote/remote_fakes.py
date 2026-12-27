@@ -326,6 +326,7 @@ class FakeShell:
     def __init__(self, places: FakePlaces) -> None:
         self.places = places
         self.has_popup = False
+        self.is_behind = False
         self.windows: list[Window] = []
         self.black: set[int] = set()           # give no picture
         self.asked: list[tuple[Any, ...]] = []
@@ -338,7 +339,7 @@ class FakeShell:
         rect = self.places.at.get(window.handle)
         if rect is None:
             return None
-        return Glance(rect, rect == DOWN, self.has_popup)
+        return Glance(rect, rect == DOWN, self.has_popup, self.is_behind)
 
     def still(self, window: Window | None, width: int) -> bytes | None:
         self.asked.append(("still", window and window.handle, width))

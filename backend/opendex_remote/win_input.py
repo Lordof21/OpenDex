@@ -357,7 +357,8 @@ class WinInput:
                 self._owed.clear()
                 return True
         self.refused += 1
-        self._owed = [event for event in due if _releases(event)]
+        # Each release once: a window of higher rights in front refuses them for as long as it stays.
+        self._owed = list({bytes(event): event for event in due if _releases(event)}.values())
         return False
 
 
