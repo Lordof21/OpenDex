@@ -3,9 +3,7 @@
 All notable changes are recorded here, in the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format. The project is pre-1.0 (first public build: 0.9); the history before this file
 is in `git log` (mostly in Turkish).
 
-## [Unreleased]
-
-These go into the packages of 0.9.6 when its downloads open.
+## [0.9.6] - 2026-12
 
 ### Added
 
@@ -13,43 +11,6 @@ These go into the packages of 0.9.6 when its downloads open.
 - **A controller on the screen** for those who have none, to use with the mouse. With a real one connected it shows what is pressed.
 - **Where the sound of the phone plays**, from the phone app: in the volume panel DeX, phone or both for the music or video that is playing. A player with other tracks also has *previous* and *next* there.
 - A point of a key layout has two inputs, the keyboard (or mouse) and the controller, and the badges over the game show the one that is in the hand. The templates come with both, and an older layout is filled in with one click.
-
-### Changed
-
-- **The panels are new, on one grid of tiles**: quick control center, tray panel, device center, notification center, DeX settings and phone load. Black is what is on; a tile grows into its page while the page under it steps back, and folds back into its place. One page used to fade out before the next came, with an empty panel in between.
-  - *Frosted glass*: what lies behind a panel, a menu or a window's Hub is really blurred now, and its contrast is pressed together, so the text stays readable over a black cover in light mode and over a white page in dark mode. The buttons on a cover have it too, and the cover melts into the panel step by step.
-  - *Tray panel*: the three tabs are the phone app's own bar at the bottom. Draw along it and the pages follow the pointer, also half way; one round button beside it leads into DeX. Apps stand on icons of one shape.
-  - *Control center*: what is playing with its cover, the four sounds of the phone as tall bars, where they come out, the clipboard on one line.
-  - *Wi-Fi and Bluetooth*: one list each, connecting and disconnecting with one press on the row, and one large button where the radio is off.
-  - *Device center*: the phone drawn as full as its battery, USB and Wi-Fi as two tiles; how Wi-Fi is encrypted and the live readings have pages of their own.
-  - *Notification center*: the date and the focus timer moved to the top, which leaves the height to the notifications. The date opens a calendar of two months, the timer a large ring.
-  - *DeX settings*: *This window* on top with a quick choice (close, medium, wide) and the way into all of its settings, *All windows* below it. The tray panel shows the very same page for a window. Real resolution and the text size lock are only in *Settings* now; the title bar is a choice of two that say what they do.
-- A tooltip is never cut off by the edge of a panel any more, and a tile whose text did not fit says it in full.
-- The phone app's touchpad: three fingers switch windows after 3 mm (it was 8), a window every 7 mm, and at the edge of the phone they go on by themselves, so every window can be reached. The other swipes of three and four fingers need 5 mm.
-- The DeX panel leaves picture fit, header and pre-landing of a window to its Hub, and says in green and red whether a video codec runs on a chip.
-- **The key layout editor is new.** One capsule at the edge of the picture instead of three floating windows: touch a point and the capsule becomes its panel, then press the key and the controller button that it should have, one after the other. The two modes *Test* and *Play* are now one, *Try it*.
-- The phone-side server is scrcpy 5.2 (it was 4.1). A link that takes no picture for ten seconds counts as dropped, and the windows survive it as they do any other drop.
-
-### Fixed
-
-- **The encrypted line comes back by itself.** Xiaomi's HyperOS froze the phone app while another app was opening and sometimes left it frozen, until the user opened it. OpenDeX now takes its own app out of battery saving (what *No restrictions* does in the phone's settings), and its helper on the phone looks after it as well. Two more faults stood behind it: the app gave up at once when a line broke that had stood for more than three minutes, and it had two ends of the same identity in the network, so the PC's call went to the one that does not listen. After a hard break the PC's call replaces the dead line at once (14 s instead of 28 in our test), and the app is started again after an update.
-- **Turning on the phone's Wi-Fi asks first when the PC is on the phone's hotspot.** The phone closed the hotspot, and OpenDeX and the PC's internet went with it. The same for turning off the Wi-Fi that both are on.
-- A fixed DPI is a choice like the others and no longer tells you to "turn on fit to content".
-- **Two fingers on the pad scroll a DeX window all the way.** Every scroll ended 40 ms after it had begun, and the next one often did nothing: Android gives the focus to the display that was touched last, and the app took that for the end of its own gesture.
-- A group of notifications opens and closes in one movement. It grew a second time when the text wrapped anew, and shrank with a jump after closing.
-- *Reply* asks the phone once more before it speaks of missing notification access, and nobody is sent to the phone's settings for an access that is already given.
-- After a restart of OpenDeX a dead encrypted line is hung up and dialled anew. The phone could stay "offline" with the advice to pull a cable that was not there.
-- The window page of the DeX panel shows density, resolution and text size lock at once, without an empty half and without scrolling. For the mirrored phone it shows the phone's own resolution, and that window no longer offers *Send to phone*.
-- Fingers on the pad or on the PC's picture fold the open bar with the three screens at once.
-- Once a phone comes through its app's encrypted line, its password-less 5555 address is forgotten, so nothing goes back to it by mistake.
-- The phone app's own standing notices ("Waiting for your PC to call") no longer lie in the notification center.
-- A pulled cable no longer leaves the windows waiting for it: when the phone app is connected, the session goes on through its encrypted Wi-Fi line. And a Wi-Fi line that adb kept as "offline" is dialled anew instead of staying dead until you disconnect.
-- Two fingers on the phone app's touchpad scrolled an app late and in steps when it had a key layout (YouTube, Chrome…). They are real fingers there too now, and go on after a short break of the connection without moving the pointer first.
-
-## [0.9.6] - 2026-12
-
-### Added
-
 - **OpenDeX has a phone app of its own.** Optional, for Android 10 and later; it is inside OpenDeX and installed from there (*Settings › Phone app*), or added with a QR code and the four digits that the phone shows. With it the phone controls the computer:
   - **Touchpad** with one to four fingers: tap, scroll with momentum, pinch, drag, switch windows and desktops. In OpenDeX's own windows the fingers arrive as real touches. A list of all gestures shows which ones you have tried, plays each one and lets you practise without the PC noticing.
   - **Keyboard** with suggestions and corrections, and a row with Ctrl, Alt, Win, Esc and the arrows. It comes when a click or a tap goes into a text box on the PC.
@@ -77,6 +38,19 @@ These go into the packages of 0.9.6 when its downloads open.
 
 ### Changed
 
+- **The panels are new, on one grid of tiles**: quick control center, tray panel, device center, notification center, DeX settings and phone load. Black is what is on; a tile grows into its page while the page under it steps back, and folds back into its place. One page used to fade out before the next came, with an empty panel in between.
+  - *Frosted glass*: what lies behind a panel, a menu or a window's Hub is really blurred now, and its contrast is pressed together, so the text stays readable over a black cover in light mode and over a white page in dark mode. The buttons on a cover have it too, and the cover melts into the panel step by step.
+  - *Tray panel*: the three tabs are the phone app's own bar at the bottom. Draw along it and the pages follow the pointer, also half way; one round button beside it leads into DeX. Apps stand on icons of one shape.
+  - *Control center*: what is playing with its cover, the four sounds of the phone as tall bars, where they come out, the clipboard on one line.
+  - *Wi-Fi and Bluetooth*: one list each, connecting and disconnecting with one press on the row, and one large button where the radio is off.
+  - *Device center*: the phone drawn as full as its battery, USB and Wi-Fi as two tiles; how Wi-Fi is encrypted and the live readings have pages of their own.
+  - *Notification center*: the date and the focus timer moved to the top, which leaves the height to the notifications. The date opens a calendar of two months, the timer a large ring.
+  - *DeX settings*: *This window* on top with a quick choice (close, medium, wide) and the way into all of its settings, *All windows* below it. The tray panel shows the very same page for a window. Real resolution and the text size lock are only in *Settings* now; the title bar is a choice of two that say what they do.
+- A tooltip is never cut off by the edge of a panel any more, and a tile whose text did not fit says it in full.
+- The phone app's touchpad: three fingers switch windows after 3 mm (it was 8), a window every 7 mm, and at the edge of the phone they go on by themselves, so every window can be reached. The other swipes of three and four fingers need 5 mm.
+- The DeX panel leaves picture fit, header and pre-landing of a window to its Hub, and says in green and red whether a video codec runs on a chip.
+- **The key layout editor is new.** One capsule at the edge of the picture instead of three floating windows: touch a point and the capsule becomes its panel, then press the key and the controller button that it should have, one after the other. The two modes *Test* and *Play* are now one, *Try it*.
+- The phone-side server is scrcpy 5.2 (it was 4.1). A link that takes no picture for ten seconds counts as dropped, and the windows survive it as they do any other drop.
 - The buttons on the phone's pad and on a live picture are one body: the upper one becomes the panel that it opens, and all of it draws back into the tabs when those open, which are one bar in the middle for every screen. Nothing is laid out or drawn anew while it moves. The icons move by their own lines, and what is on or pressed is light with a dark icon.
 - **The PC's picture on the phone has the screen to itself.** The buttons draw back to the edge when the finger goes into the picture, or after three seconds, and leave a thin line there; a touch on it brings them back. The size of an enlarged picture is shown only while it changes. With a screen reader on, everything stays.
 - The first connection is one screen: only what is wrong with the setup, two notes about the phone, and *Open your first app*. A new version and the 2.4 GHz hint wait for the next session.
@@ -93,6 +67,19 @@ These go into the packages of 0.9.6 when its downloads open.
 
 ### Fixed
 
+- **The encrypted line comes back by itself.** Xiaomi's HyperOS froze the phone app while another app was opening and sometimes left it frozen, until the user opened it. OpenDeX now takes its own app out of battery saving (what *No restrictions* does in the phone's settings), and its helper on the phone looks after it as well. Two more faults stood behind it: the app gave up at once when a line broke that had stood for more than three minutes, and it had two ends of the same identity in the network, so the PC's call went to the one that does not listen. After a hard break the PC's call replaces the dead line at once (14 s instead of 28 in our test), and the app is started again after an update.
+- **Turning on the phone's Wi-Fi asks first when the PC is on the phone's hotspot.** The phone closed the hotspot, and OpenDeX and the PC's internet went with it. The same for turning off the Wi-Fi that both are on.
+- A fixed DPI is a choice like the others and no longer tells you to "turn on fit to content".
+- **Two fingers on the pad scroll a DeX window all the way.** Every scroll ended 40 ms after it had begun, and the next one often did nothing: Android gives the focus to the display that was touched last, and the app took that for the end of its own gesture.
+- A group of notifications opens and closes in one movement. It grew a second time when the text wrapped anew, and shrank with a jump after closing.
+- *Reply* asks the phone once more before it speaks of missing notification access, and nobody is sent to the phone's settings for an access that is already given.
+- After a restart of OpenDeX a dead encrypted line is hung up and dialled anew. The phone could stay "offline" with the advice to pull a cable that was not there.
+- The window page of the DeX panel shows density, resolution and text size lock at once, without an empty half and without scrolling. For the mirrored phone it shows the phone's own resolution, and that window no longer offers *Send to phone*.
+- Fingers on the pad or on the PC's picture fold the open bar with the three screens at once.
+- Once a phone comes through its app's encrypted line, its password-less 5555 address is forgotten, so nothing goes back to it by mistake.
+- The phone app's own standing notices ("Waiting for your PC to call") no longer lie in the notification center.
+- A pulled cable no longer leaves the windows waiting for it: when the phone app is connected, the session goes on through its encrypted Wi-Fi line. And a Wi-Fi line that adb kept as "offline" is dialled anew instead of staying dead until you disconnect.
+- Two fingers on the phone app's touchpad scrolled an app late and in steps when it had a key layout (YouTube, Chrome…). They are real fingers there too now, and go on after a short break of the connection without moving the pointer first.
 - **Apps are heard on Android 16.** The phone refused the recording because OpenDeX did not say clearly enough who asks. It asks as the shell now, by three ways one after the other, never from the microphone. A phone that refuses all of them gets one common stream instead of silence, and the window says so.
 - **A window opened right after another one no longer dies** with "Aborted": the first server deleted the file that the second had just been given.
 - **Phones whose video encoder crashes** (Galaxy A15, A50, Note 10 and others) open windows: the crash is noticed, and the next encoder is asked.
