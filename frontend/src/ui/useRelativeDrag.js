@@ -25,6 +25,9 @@ export const DRAG_SLOP_PX = 4;
 const NAV_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End']);
 const EPS = 1e-9;
 
+/** Where the pointer is along the way the value grows. */
+const along = (e, axis) => (axis === 'y' ? -e.clientY : e.clientX);
+
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
 function decimalsOf(n) {
@@ -83,6 +86,7 @@ export function useRelativeDrag({
   pageSteps = 5,
   holdoffMs = 0,
   grabRadius = THUMB_GRAB_RADIUS_PX,
+  axis = 'x',                 // 'y': a tall bar, up is more
   anywhere = false,           // no knob: a drag may start anywhere on the track (the value still moves relatively)
 }) {
   const trackRef = useRef(null);
@@ -94,9 +98,9 @@ export function useRelativeDrag({
   const percentage = max > min ? clamp(((shown - min) / (max - min)) * 100, 0, 100) : 0;
 
   // Olay işleyicileri en güncel prop'ları okur (ref) — interval/klavye tekrarında bayat değer kalmaz.
-  const latest = useRef({ min, max, step, disabled, onChange, onCommit, pageSteps, holdoffMs, grabRadius, anywhere, external });
+  const latest = useRef({ min, max, step, disabled, onChange, onCommit, pageSteps, holdoffMs, grabRadius, anywhere, axis, external });
   useLayoutEffect(() => {
-    latest.current = { min, max, step, disabled, onChange, onCommit, pageSteps, holdoffMs, grabRadius, anywhere, external };
+    latest.current = { min, max, step, disabled, onChange, onCommit, pageSteps, holdoffMs, grabRadius, anywhere, axis, external };
   });
 
   const draftRef = useRef(null); // `draft`'ın eşzamanlı aynası (bir render'ı beklemeden okunur)
@@ -199,7 +203,7 @@ export function useRelativeDrag({
     }
     clearHold();
     gestureBaseRef.current = null;
-    sessionRef.current = { pointerId: e.pointerId, x0: e.clientX, v0, width: rect.width, last: v0, el, moving: !L.anywhere };
+    sessionRef.current = { pointerId: e.pointerId, x0: along(e, L.axis), v0, width: L.axis === 'y' ? rect.height : rect.width, last: v0, el, moving: !L.anywhere };
     setIsDragging(true);
     el.focus?.({ preventScroll: true });
   };
@@ -208,9 +212,9 @@ export function useRelativeDrag({
     const s = sessionRef.current;
     if (!s || e.pointerId !== s.pointerId) return;
     const L = latest.current;
-    if (!s.moving && Math.abs(e.clientX - s.x0) < DRAG_SLOP_PX) return;
+    if (!s.moving && Math.abs(along(e, L.axis) - s.x0) < DRAG_SLOP_PX) return;
     s.moving = true;
-    const next = valueFromDrag({ startValue: s.v0, dx: e.clientX - s.x0, width: s.width, min: L.min, max: L.max, step: L.step });
+    const next = valueFromDrag({ startValue: s.v0, dx: along(e, L.axis) - s.x0, width: s.width, min: L.min, max: L.max, step: L.step });
     if (next !== s.last) {
       s.last = next;
       emit(next);
@@ -293,7 +297,7 @@ export function useRelativeDrag({
   const sliderProps = {
     role: 'slider',
     tabIndex: disabled ? -1 : 0,
-    'aria-orientation': 'horizontal',
+    'aria-orientation': axis === 'y' ? 'vertical' : 'horizontal',
     'aria-valuemin': min,
     'aria-valuemax': max,
     'aria-valuenow': shown,

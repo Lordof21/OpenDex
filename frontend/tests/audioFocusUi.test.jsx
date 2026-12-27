@@ -250,7 +250,7 @@ describe('"bir uygulama durdu" kartı', () => {
 });
 
 describe('DeX ayarları kısayolu', () => {
-  it('Sistem sekmesi durumu gösterir ve tek tıkla Ses kartına götürür (ayrı bir ayar kopyası değil)', () => {
+  it('ana sayfadaki karo durumu gösterir ve tek tıkla Ses kartına götürür (ayrı bir ayar kopyası değil)', () => {
     seed({ state: 'on', enabled: true, owner: 'opendex' });
     useWindowStore.setState({ windows: [] });
     const onClose = vi.fn();
@@ -259,7 +259,7 @@ describe('DeX ayarları kısayolu', () => {
         <DexSettings onClose={onClose} />
       </ThemeProvider>,
     );
-    const pane = container.querySelector('#dex-pane-system');
+    const pane = container.querySelector('[data-dex-page="home"]');
     expect(pane).toHaveTextContent('Çoklu uygulama sesi');
     expect(pane).toHaveTextContent('Açık');
     fireEvent.click(screen.getByTestId('dex-multi-focus-open'));
@@ -281,7 +281,7 @@ describe('bellek (RAM) notu', () => {
     expect(screen.queryByTestId('multi-focus-ram-tip')).toBeNull();
   });
 
-  it('DeX ayarları › Sistem aynı notu taşır', () => {
+  it('DeX ayarları aynı notu taşır', () => {
     seed({ state: 'on', enabled: true, owner: 'opendex' });
     useWindowStore.setState({ windows: [] });
     render(

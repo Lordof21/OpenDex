@@ -20,8 +20,6 @@ export const EASE = { enter: easeOutEnter, move: [0.65, 0, 0.35, 1], calm: [0.22
 export const DUR = { instant: 0.09, fast: 0.15, base: 0.22, slow: 0.32 };
 /** Kayan hap: yöne bakan kenar önce varır, öteki yetişir — hap uzar, asla ölçeklenmez. */
 export const PILL = { lead: { duration: 0.24, ease: EASE.calm }, trail: { duration: 0.38, ease: EASE.move } };
-export const PANE_SHIFT_PX = 14;
-export const paneTransition = { duration: DUR.base, ease: EASE.enter };
 
 export const windowVariants = {
   initial: { opacity: 0, scale: 0.96, y: 8 },
@@ -82,17 +80,6 @@ export const staggerItem = {
 
 // ── Anahtar (Switch) izi: SettingsPanel ve DexSettings'teki tek yay ──────────────────────────────────────────
 export const switchSpring = { type: 'spring', stiffness: 520, damping: 38 };
-
-// ── Panel içi alt görünüm geçişi (QuickSettings ana ⇄ mikser/wifi/bluetooth/pil) ─────────────────────────────
-// Kullanım: <motion.div key="…" {...subviewMotion(1)}> — ana görünüm -1 (soldan), alt görünümler 1 (sağdan).
-export function subviewMotion(dir = 1) {
-  return {
-    initial: { opacity: 0, x: 12 * dir },
-    animate: { opacity: 1, x: 0 },
-    exit: { opacity: 0, x: 12 * dir },
-    transition: { duration: 0.16 },
-  };
-}
 
 // ── Bağlam menüsü / açılır menü (eski tw-animate "animate-in fade-in zoom-in-95" yerine; v3'te o sınıflar yok) ──
 export const menuVariants = {

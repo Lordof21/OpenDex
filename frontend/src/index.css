@@ -208,6 +208,9 @@
 
      CAM    (.liquid-glass, .liquid-glass-panel)  gerçek bulanıklık. YALNIZ kapak üstünde yüzen küçük kontroller ve mini oynatıcı kartı:
                                                   arkası gerçekten görünen, küçük, canlı video OLMAYAN yerler.
+     BUZ    (.frost)                              gerçek bulanıklık + arkanın KONTRASTI sıkıştırılır: paneller, Hub, menüler (açık kaldıkları
+                                                  sürece var olan yüzeyler; sürekli duran ya da oyunun üstünde kalanlar KENAR'dır). Arkada ne olursa olsun (açık temada siyah kapak, koyu temada
+                                                  beyaz sayfa) zemin kendi tonunun yakınında kalır, yazı okunur; renk yine de sızar.
      KENAR  (.liquid-edge)                        bulanıklık YOK: yalnız yansıma ve ince beyaz kenarlar (arka plan resmi olarak). %90+ opak
                                                   menü / diyalog / panel / ipucu ve canlı video üstündeki her şey. Maliyeti sıfır.
      MICA   (.mica)                               görev çubuğu: duvar kâğıdının BİR KEZ küçültülüp bulandırılmış kopyası (WallpaperLayer →
@@ -220,12 +223,21 @@
   --glass-saturate: 1.7;
   --glass-brightness: 1.06;
   --glass-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate)) brightness(var(--glass-brightness));
+  /* BUZ: siyah → 0.24, beyaz → 1 (açık); siyah → 0.10, beyaz → 0.42 (koyu). Üstüne --frost-tint oranında panel rengi biner. */
+  --frost-filter: blur(36px) saturate(1.8) contrast(0.6) brightness(1.2);
+  --frost-tint: 74%;
+  --chip-tint: 64%;
   /* kenar katmanları: sol üstten eğri yansıma, karşı kenarın ışığı, üstte parlak / altta sönük ince çizgi */
   --edge-layers:
     radial-gradient(130% 70% at 16% -14%, rgb(255 255 255 / 0.2), transparent 60%),
     radial-gradient(90% 50% at 84% 116%, rgb(255 255 255 / 0.09), transparent 70%),
     linear-gradient(to bottom, rgb(255 255 255 / 0.5) 0 1px, transparent 1px),
     linear-gradient(to top, rgb(255 255 255 / 0.12) 0 1px, transparent 1px);
+}
+
+.dark {
+  --frost-filter: blur(36px) saturate(1.7) contrast(0.6) brightness(0.52);
+  --frost-tint: 76%;
 }
 
 /* "Sıvı cam" (iOS 26'nın liquid glass'ının CSS karşılığı): kapağın üstünde yüzen küçük yuvarlaklar (kapak sekmeleri, rozetler, geri
@@ -237,9 +249,10 @@
 @layer components {
   .liquid-glass {
     isolation: isolate;
-    background: linear-gradient(140deg, color-mix(in oklab, var(--background) 46%, transparent), color-mix(in oklab, var(--background) 20%, transparent));
-    -webkit-backdrop-filter: var(--glass-filter);
-    backdrop-filter: var(--glass-filter);
+    /* Kapak ne renk olursa olsun üstündeki yazı okunur: BUZ'un süzgeci, daha ince bir ton. */
+    background: color-mix(in oklab, var(--popover) var(--chip-tint), transparent);
+    -webkit-backdrop-filter: var(--frost-filter);
+    backdrop-filter: var(--frost-filter);
     box-shadow:
       inset 0 1px 1px 0 rgb(255 255 255 / 0.6),
       inset 0 -1px 1px 0 rgb(255 255 255 / 0.18),
@@ -290,6 +303,39 @@
     background-repeat: no-repeat;
     background-image: var(--edge-layers);
   }
+  .frost {
+    background-color: color-mix(in oklab, var(--popover) var(--frost-tint), transparent);
+    background-repeat: no-repeat;
+    background-image: var(--edge-layers);
+    -webkit-backdrop-filter: var(--frost-filter);
+    backdrop-filter: var(--frost-filter);
+  }
+  /* Buzun içindeki kartlar da camdır: ikinci bir bulanıklık yok, yalnız daha dolu bir ton. */
+  .frost .bg-card { background-color: color-mix(in oklab, var(--card) 72%, transparent); }
+  .frost .bg-muted { background-color: color-mix(in oklab, var(--foreground) 7%, transparent); }
+  /* AŞAMALI (iPhone'daki gibi): bulanıklık kenardan içeri doğru azalır. Kapağın altı başlığın zeminine böyle erir. İki katman: ince ve
+     geniş, kalın ve dar; ikisi de maskeyle solar. Yalnız duran bir resmin üstünde. */
+  .frost-fade-up::before,
+  .frost-fade-up::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0 0;
+    pointer-events: none;
+  }
+  .frost-fade-up::before {
+    height: 46%;
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+    -webkit-mask-image: linear-gradient(to top, #000 45%, transparent);
+    mask-image: linear-gradient(to top, #000 45%, transparent);
+  }
+  .frost-fade-up::after {
+    height: 28%;
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+    -webkit-mask-image: linear-gradient(to top, #000 40%, transparent);
+    mask-image: linear-gradient(to top, #000 40%, transparent);
+  }
   /* CAM (panel): kenar + gerçek bulanıklık. Yalnız arkası gerçekten görünen küçük kartlarda (mini oynatıcı). */
   .liquid-glass-panel {
     -webkit-backdrop-filter: var(--glass-filter);
@@ -321,11 +367,15 @@
   @media (prefers-reduced-transparency: reduce) {
     .liquid-glass,
     .liquid-glass-panel,
+    .frost,
+    .frost-fade-up::before,
+    .frost-fade-up::after,
     .glass-veil {
       -webkit-backdrop-filter: none;
       backdrop-filter: none;
     }
-    .liquid-glass { background: var(--popover); }
+    .liquid-glass,
+    .frost { background: var(--popover); }
     .liquid-glass::before,
     .liquid-glass::after { display: none; }
     .liquid-edge,
@@ -455,6 +505,13 @@
   .notification-header::after { content: ""; position: absolute; inset-inline: 16px; bottom: -1px; height: 1px; background: linear-gradient(to right, var(--notification-accent), transparent 42%); opacity: 0.55; }
   .notification-card::before { content: ""; position: absolute; inset-block: 9px; left: 0; width: 2px; border-radius: 0 2px 2px 0; background: var(--notification-accent); opacity: 0.72; }
   .dex-scroll, .notification-scroll { scroll-behavior: smooth; }
+  /* A panel's scroll area whose bar has its place kept free (8 px at the edge): nothing moves sideways when it comes. No `scrollbar-width`
+     here: with it Chromium ignores the ::-webkit- rules and draws its own bar with arrows. */
+  .panel-scroll { scrollbar-gutter: stable; }
+  .panel-scroll::-webkit-scrollbar { width: 8px; }
+  .panel-scroll::-webkit-scrollbar-track { background: transparent; }
+  .panel-scroll::-webkit-scrollbar-thumb { background: color-mix(in oklab, currentColor 24%, transparent); border-radius: 999px; border: 2px solid transparent; background-clip: padding-box; }
+  .panel-scroll::-webkit-scrollbar-thumb:hover { background-color: color-mix(in oklab, currentColor 40%, transparent); }
   .dex-scroll, .notification-scroll, .files-scroll { scrollbar-width: thin; scrollbar-color: color-mix(in oklab, var(--taskbar-foreground) 24%, transparent) transparent; }
   :is(.dex-scroll, .notification-scroll, .files-scroll)::-webkit-scrollbar { width: 8px; height: 8px; }
   :is(.dex-scroll, .notification-scroll, .files-scroll)::-webkit-scrollbar-track { background: transparent; }
@@ -640,13 +697,14 @@
 /* Kapağın erimesi: üstte rozetler için hafif gölge; kapağın üst %55'i tamamen açık, yalnız alt kısım panel yüzeyine
    erir (başlık kapağa 48 px biner — 294 px kapakta alt %16 — o bölge ≈%80+ yüzeydir — okunurluk korunur, kapak "beyazlamaz"). */
 .media-poster-fade {
-  /* Üst: rozetler okunsun diye ince karartma. Alt: yalnız son %12 panel yüzeyine erir — kapak kırpılmaz, kenarı sert kalmaz. */
+  /* Üst: rozetler okunsun diye ince karartma. Alt: aşamalı bulanıklıkla (.frost-fade-up) birlikte panel yüzeyine erir — sert bir çizgi kalmaz. */
   background: linear-gradient(180deg,
     color-mix(in oklab, var(--scrim) 38%, transparent) 0%,
     transparent 22%,
-    transparent 88%,
-    color-mix(in oklab, var(--media-surface) 55%, transparent) 95%,
-    var(--media-surface) 100%);
+    transparent 62%,
+    color-mix(in oklab, var(--media-surface) 30%, transparent) 76%,
+    color-mix(in oklab, var(--media-surface) 72%, transparent) 88%,
+    var(--media-surface) 98%);
 }
 /* Tepsi panelinde kapağın kutusu başlığın altına kadar iner ve durum satırı son 28 px'e düşer: erime daha erken başlar. */
 .media-poster-fade-panel {
@@ -810,199 +868,8 @@
 }
 /* Oynat ⇄ Duraklat: üçgen ikiye ayrılıp iki çubuğa dönüşür (yollar mediaCenterModel.js'te, komut sayıları eşit). */
 .media-glyph-path { transition: d 220ms cubic-bezier(0.22, 1, 0.36, 1); }
-/* Theme-matching custom tooltip for placeholder/hover descriptions */
-[data-tooltip] {
-  position: relative;
-}
-/* A hidden tooltip is still a box (opacity 0), and an absolutely placed box counts towards its scroll container's scrollable
-   area: a nowrap tooltip on a button near a panel's edge gave that panel a horizontal scrollbar for nothing (the "Çok kanallı
-   mikser" output selector). Hidden, it is shrunk to nothing (`scale: 0`, separate from `transform`, which the variants
-   below own) — only after the fade-out (the 150 ms delay); shown, it is full size at once and fades in as before. */
-[data-tooltip]::after,
-[data-tooltip]::before {
-  position: absolute;
-  left: 50%;
-  pointer-events: none;
-  opacity: 0;
-  scale: 0;
-  transform: translateX(-50%) translateY(4px);
-  transition: opacity 150ms ease, transform 150ms ease, scale 0s linear 150ms;
-  z-index: 60;
-}
-[data-tooltip]::after {
-  content: attr(data-tooltip);
-  bottom: calc(100% + 6px);
-  padding: 4px 8px;
-  border-radius: 6px;
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 1.2;
-  white-space: nowrap;
-  color: var(--popover-foreground);
-  background-color: var(--popover);
-  border: 1px solid var(--border);
-  box-shadow: 0 6px 18px color-mix(in oklab, var(--window-shadow) 30%, transparent), 0 1px 3px color-mix(in oklab, var(--window-shadow-tight) 25%, transparent);
-}
-[data-tooltip]::before {
-  content: "";
-  bottom: calc(100% + 1px);
-  border-width: 5px;
-  border-style: solid;
-  border-color: var(--border) transparent transparent transparent;
-}
-[data-tooltip]:hover::after,
-[data-tooltip]:focus-visible::after,
-[data-tooltip]:hover::before,
-[data-tooltip]:focus-visible::before {
-  opacity: 1;
-  scale: 1;
-  transform: translateX(-50%) translateY(0);
-  transition: opacity 150ms ease, transform 150ms ease, scale 0s;
-}
-
-/* Cümle uzunluğundaki ipucu (ayar açıklamaları): tek satıra uzamaz, en çok 220 px genişlikte satırlara bölünür. */
-[data-tooltip-wrap]::after {
-  width: max-content;
-  max-width: 220px;
-  white-space: normal;
-  text-align: left;
-}
-[data-tooltip-position="bottom"]::after {
-  top: calc(100% + 6px);
-  bottom: auto;
-  transform: translateX(-50%) translateY(-4px);
-}
-[data-tooltip-position="bottom"]::before {
-  top: calc(100% + 1px);
-  bottom: auto;
-  border-color: transparent transparent var(--border) transparent;
-}
-[data-tooltip-position="bottom"]:hover::after,
-[data-tooltip-position="bottom"]:focus-visible::after {
-  transform: translateX(-50%) translateY(0);
-}
-
-/* Sağa açılan ipucu: sol kenardaki dikey araç çubukları (tuş düzeni paleti) için — ortalanmış ipucu ekranın dışına taşardı. */
-[data-tooltip-position="right"]::after {
-  left: calc(100% + 8px);
-  top: 50%;
-  bottom: auto;
-  transform: translateY(-50%) translateX(-4px);
-}
-[data-tooltip-position="right"]::before {
-  left: calc(100% + 3px);
-  top: 50%;
-  bottom: auto;
-  border-color: transparent var(--border) transparent transparent;
-  transform: translateY(-50%) translateX(-4px);
-}
-[data-tooltip-position="right"]:hover::after,
-[data-tooltip-position="right"]:focus-visible::after,
-[data-tooltip-position="right"]:hover::before,
-[data-tooltip-position="right"]:focus-visible::before {
-  transform: translateY(-50%) translateX(0);
-}
-
-/* Görev çubuğunda ipucu niyet gecikmesiyle açılır: fare çubuğun üstünden geçerken her düğmede yanıp sönmesin. Gecikme yalnız AÇILIŞTA
-   uygulanır (hedef durumun geçişi); kapanış anında, klavye odağı (focus-visible) gecikmesiz kalır. */
-.taskbar-surface [data-tooltip]:hover::after,
-.taskbar-surface [data-tooltip]:hover::before {
-  transition-delay: 380ms;
-}
-.taskbar-surface [data-tooltip]:focus-visible::after,
-.taskbar-surface [data-tooltip]:focus-visible::before {
-  transition-delay: 0ms;
-}
-@media (prefers-reduced-motion: reduce) {
-  [data-tooltip]::after,
-  [data-tooltip]::before {
-    transition-duration: 0.01ms;
-  }
-}
-
-[data-tooltip-align="end"]::after,
-[data-tooltip-align="end"]::before {
-  left: auto;
-  right: 0;
-  transform: translateY(4px);
-}
-[data-tooltip-align="end"]:hover::after,
-[data-tooltip-align="end"]:focus-visible::after,
-[data-tooltip-align="end"]:hover::before,
-[data-tooltip-align="end"]:focus-visible::before {
-  transform: translateY(0);
-}
-[data-tooltip-align="end"]::after {
-  right: -2px;
-}
-[data-tooltip-align="end"]::before {
-  right: 10px;
-}
-/* Sol kenardaki düğmeler (Medya merkezi kapak rozeti): ipucu düğmenin sol kenarına hizalanır, panelin kırpmasına girmez. */
-[data-tooltip-align="start"]::after,
-[data-tooltip-align="start"]::before {
-  left: 0;
-  right: auto;
-  transform: translateY(4px);
-}
-[data-tooltip-position="bottom"][data-tooltip-align="start"]::after,
-[data-tooltip-position="bottom"][data-tooltip-align="start"]::before {
-  transform: translateY(-4px);
-}
-[data-tooltip-align="start"]:hover::after,
-[data-tooltip-align="start"]:focus-visible::after,
-[data-tooltip-align="start"]:hover::before,
-[data-tooltip-align="start"]:focus-visible::before {
-  transform: translateY(0);
-}
-[data-tooltip-align="start"]::after {
-  left: -2px;
-}
-[data-tooltip-align="start"]::before {
-  left: 10px;
-}
-/* Üstte-sonda hizalı (bottom + end): giriş yönü aşağı doğrudur. */
-[data-tooltip-position="bottom"][data-tooltip-align="end"]::after,
-[data-tooltip-position="bottom"][data-tooltip-align="end"]::before {
-  transform: translateY(-4px);
-}
-[data-tooltip-position="bottom"][data-tooltip-align="end"]:hover::after,
-[data-tooltip-position="bottom"][data-tooltip-align="end"]:focus-visible::after,
-[data-tooltip-position="bottom"][data-tooltip-align="end"]:hover::before,
-[data-tooltip-position="bottom"][data-tooltip-align="end"]:focus-visible::before {
-  transform: translateY(0);
-}
-/* Bildirim merkezi: panel ekranın üstüne 16 px kala biter ve overflow-hidden'dır — yukarı açılan ipucu kırpılır. Bu yüzden panelin İÇİNDEKİ
-   tüm ipuçları aşağı açılır (görev çubuğu ve diğer yüzeyler yukarıda kalır). Seçici özgüllüğü [data-tooltip-*] kurallarının üstündedir. */
-.notification-panel [data-tooltip]::after {
-  top: calc(100% + 6px);
-  bottom: auto;
-  transform: translateX(-50%) translateY(-4px);
-}
-.notification-panel [data-tooltip]::before {
-  top: calc(100% + 1px);
-  bottom: auto;
-  border-color: transparent transparent var(--border) transparent;
-  transform: translateX(-50%) translateY(-4px);
-}
-.notification-panel [data-tooltip]:hover::after,
-.notification-panel [data-tooltip]:focus-visible::after,
-.notification-panel [data-tooltip]:hover::before,
-.notification-panel [data-tooltip]:focus-visible::before {
-  transform: translateX(-50%) translateY(0);
-}
-/* Sağ kenardaki düğmeler: ipucu düğmenin sağ kenarına hizalanır (panelin kırpmasına girmesin). */
-.notification-panel [data-tooltip-align="end"]::after,
-.notification-panel [data-tooltip-align="end"]::before {
-  transform: translateY(-4px);
-}
-.notification-panel [data-tooltip-align="end"]:hover::after,
-.notification-panel [data-tooltip-align="end"]:focus-visible::after,
-.notification-panel [data-tooltip-align="end"]:hover::before,
-.notification-panel [data-tooltip-align="end"]:focus-visible::before {
-  transform: translateY(0);
-}
-
+/* Every tooltip is drawn by one layer above the page (ui/Tooltips.jsx), never by the element: a box drawn by the element is cut at the
+   edge of whatever clips it. */
 /* ── Shimmer & Scanline Animations for Skeleton States ──────────────────────── */
 @keyframes shimmer {
   0% {
@@ -1234,14 +1101,6 @@ html.palette-mono.dark {
 /* The tray panel's cards share one corner (taskbar pages shown inside it use rounded-lg). */
 html.flyout-mono .rounded-lg { border-radius: 14px; }
 html.flyout-mono [data-testid="footprint-view"] .rounded-md { border-radius: 14px; }
-/* The tray panel draws its tooltips itself (ui/FlyoutTooltips.jsx): the element-drawn ones are cut at its edges. */
-html.flyout-mono [data-tooltip]::after,
-html.flyout-mono [data-tooltip]::before { content: none; }
-/* So does a panel of the taskbar (PanelShell mounts the same layer): two boxes would show for one chip — the element-drawn one cut at the
-   panel's edge beside the placed one. Buttons of the bar itself keep the element-drawn tooltip. */
-[data-taskbar-panel] [data-tooltip]::after,
-[data-taskbar-panel] [data-tooltip]::before { content: none; }
-
 /* The apps a letter-rail jump landed on: a soft ring and wash that fade out, so the eye finds where the list scrolled to. */
 @keyframes apps-landed {
   0% { background-color: color-mix(in oklab, var(--primary) 16%, transparent); box-shadow: 0 0 0 2px color-mix(in oklab, var(--primary) 55%, transparent); }

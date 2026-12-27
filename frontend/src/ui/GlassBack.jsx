@@ -5,10 +5,11 @@ import { ChevronLeft } from 'lucide-react';
 import { cn } from '../lib/utils.js';
 import { t } from '../i18n/index.js';
 
-export function GlassBack({ onClick, label = t('flyout.geri'), className }) {
+export function GlassBack({ onClick, label = t('flyout.geri'), className, ...rest }) {
   return (
     <button
       type="button"
+      {...rest}
       aria-label={label}
       onClick={onClick}
       className={cn(

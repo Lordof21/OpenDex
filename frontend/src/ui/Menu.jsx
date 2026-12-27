@@ -36,7 +36,7 @@ export const MenuSurface = forwardRef(function MenuSurface({ className, children
       initial="initial"
       animate="animate"
       exit="exit"
-      className={cn('overflow-hidden rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-window outline-none liquid-edge', className)}
+      className={cn('overflow-hidden rounded-xl border border-border p-1 text-popover-foreground shadow-window outline-none frost', className)}
       {...props}
     >
       {children}

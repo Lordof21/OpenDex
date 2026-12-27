@@ -21,16 +21,22 @@ describe('glass tiers', () => {
     expect(usersOf(/backdrop-blur(?!-none)|backdropFilter|backdrop-filter/)).toEqual([]);
   });
 
-  it('in the stylesheet every backdrop-filter is the one token (or off)', () => {
+  it('in the stylesheet every backdrop-filter is one of the two tokens, the two steps of the progressive one, or off', () => {
     const css = fs.readFileSync(path.join(SRC, 'index.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     const values = [...css.matchAll(/(?:-webkit-)?backdrop-filter:\s*([^;]+);/g)].map((m) => m[1].trim());
     expect(values.length).toBeGreaterThan(0);
-    for (const value of values) expect(['var(--glass-filter)', 'none']).toContain(value);
+    for (const value of values) expect(['var(--glass-filter)', 'var(--frost-filter)', 'blur(6px)', 'blur(20px)', 'none']).toContain(value);
   });
 
   it('the real blur (.liquid-glass-panel) stays on the small cards that float over a cover; the removed scrim class is gone', () => {
     expect(usersOf(/liquid-glass-panel/)).toEqual(['taskbar/media-center/SessionPeek.jsx']);
     expect(usersOf(/liquid-glass-scrim/)).toEqual([]);
+  });
+
+  it('frost is for what is open for a moment; what stays (settings, a pad or a badge over a game) keeps the free edge tier', () => {
+    const frosted = usersOf(/(^|[\s"'`])frost(?![-\w])/m);
+    for (const panel of ['taskbar/PanelShell.jsx', 'taskbar/DeviceCenter.jsx', 'taskbar/ClockCalendar.jsx', 'window/titlebar/HubPanel.jsx', 'ui/Menu.jsx']) expect(frosted).toContain(panel);
+    for (const stays of ['settings/SettingsPanel.jsx', 'gamepad/VirtualPad.jsx', 'keymapper/MouseLookBadge.jsx', 'window/LatencyHudOverlay.jsx']) expect(frosted).not.toContain(stays);
   });
 
   it('the veil blur (.glass-veil) is the canvas overlays\' own: they cover a picture that is not moving', () => {

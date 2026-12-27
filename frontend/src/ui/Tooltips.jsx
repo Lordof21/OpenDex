@@ -1,9 +1,10 @@
-// Every tooltip of the tray panel, in the app's own style. The panel is 376×560: a tooltip drawn by the element itself
-// (CSS ::after) is cut at its edges and a `title` is the system's plain box, so both are replaced by one layer that places
-// the box inside the panel. A `title` is lifted off its element while the pointer is on it and put back afterwards.
+// Every tooltip of a page (`data-tooltip`, `title`), in the app's own style, drawn above everything: a box drawn by the element itself is
+// cut where a panel, a scrolling list or the window ends, and a `title` is the system's plain box. Mounted ONCE per page (main.jsx, the
+// tray panel). A `title` is lifted off its element while the pointer is on it and put back afterwards.
 //
-// `titlesOnly`: the one instance of a whole page (main.jsx) — it takes the plain `title`s that no panel's own layer sees (the app drawer, the
-// title bars, Settings…) and leaves alone what has its own tooltip (`data-tooltip`: drawn by CSS) and what sits inside a panel (its own layer).
+//   data-tooltip            the text; none is shown when it only repeats a name that is on screen in full
+//   data-tooltip-cut        shown only while something inside the element is cut short (a tile whose value did not fit)
+//   data-tooltip-position   'bottom' | 'right': where it prefers to open (above by default); it turns round when there is no room
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -12,6 +13,7 @@ import { Z_INDEX } from './zIndex.js';
 export const TOOLTIP_DELAY_MS = 350;
 const EDGE = 6;
 const GAP = 7;
+const WIDE = 160;
 
 /** A name that is already on screen in full says nothing new in a box. */
 function repeatsItself(element, text) {
@@ -19,7 +21,9 @@ function repeatsItself(element, text) {
   return ![element, ...element.querySelectorAll('*')].some((node) => node.scrollWidth > node.clientWidth);
 }
 
-export default function FlyoutTooltips({ titlesOnly = false }) {
+const cutShort = (element) => [element, ...element.querySelectorAll('*')].some((node) => node.scrollWidth > node.clientWidth + 1 || node.scrollHeight > node.clientHeight + 6);
+
+export default function Tooltips() {
   const [tip, setTip] = useState(null);     // { text, rect }
   const [place, setPlace] = useState(null);
   const box = useRef(null);
@@ -28,6 +32,7 @@ export default function FlyoutTooltips({ titlesOnly = false }) {
     let owner = null;
     let lifted = null;                      // the `title` to give back
     let timer = null;
+    let x = null;                           // where the pointer is: over a wide row the box opens there, not in the row's middle
     const leave = () => {
       clearTimeout(timer);
       if (owner && lifted !== null && !owner.hasAttribute('title')) owner.setAttribute('title', lifted);
@@ -36,11 +41,10 @@ export default function FlyoutTooltips({ titlesOnly = false }) {
       setTip(null);
     };
     const enter = (target) => {
-      const element = target?.closest?.(titlesOnly ? '[title]' : '[data-tooltip], [title]');
+      const element = target?.closest?.('[data-tooltip], [title]');
       if (element === owner) return;
       leave();
       if (!element) return;
-      if (titlesOnly && (element.hasAttribute('data-tooltip') || element.closest('[data-taskbar-panel]'))) return;
       const title = element.getAttribute('title');
       const text = (element.getAttribute('data-tooltip') || title || '').trim();
       owner = element;
@@ -51,12 +55,16 @@ export default function FlyoutTooltips({ titlesOnly = false }) {
         if (!element.hasAttribute('aria-label') && !element.textContent.trim()) element.setAttribute('aria-label', title);
       }
       if (!text || repeatsItself(element, text)) return;
-      timer = setTimeout(() => { if (element.isConnected) setTip({ text, rect: element.getBoundingClientRect() }); }, TOOLTIP_DELAY_MS);
+      if (element.hasAttribute('data-tooltip-cut') && !cutShort(element)) return;
+      timer = setTimeout(() => {
+        if (element.isConnected) setTip({ text, rect: element.getBoundingClientRect(), at: x, side: element.dataset.tooltipPosition });
+      }, TOOLTIP_DELAY_MS);
     };
-    const onOver = (event) => enter(event.target);
+    const onOver = (event) => { x = event.clientX; enter(event.target); };
+    const onMove = (event) => { x = event.clientX; };
     const onOut = (event) => { if (!event.relatedTarget) leave(); };
-    const onFocus = (event) => { if (event.target.matches?.(':focus-visible')) enter(event.target); };
-    const listeners = [['pointerover', onOver], ['pointerout', onOut], ['focusin', onFocus], ['focusout', leave], ['pointerdown', leave], ['keydown', leave], ['scroll', leave], ['blur', leave]];
+    const onFocus = (event) => { if (event.target.matches?.(':focus-visible')) { x = null; enter(event.target); } };
+    const listeners = [['pointerover', onOver], ['pointerout', onOut], ['pointermove', onMove], ['focusin', onFocus], ['focusout', leave], ['pointerdown', leave], ['keydown', leave], ['scroll', leave], ['blur', leave]];
     listeners.forEach(([type, listener]) => document.addEventListener(type, listener, true));
     return () => {
       leave();
@@ -68,10 +76,17 @@ export default function FlyoutTooltips({ titlesOnly = false }) {
   useLayoutEffect(() => {
     if (!tip || !box.current) return setPlace(null);
     const { offsetWidth: width, offsetHeight: height } = box.current;
-    const above = tip.rect.top - GAP - height;
-    const top = above >= EDGE ? above : tip.rect.bottom + GAP;
-    const left = Math.min(Math.max(EDGE, tip.rect.left + tip.rect.width / 2 - width / 2), window.innerWidth - width - EDGE);
-    return setPlace({ top, left, from: above >= EDGE ? 4 : -4 });
+    const { rect, at, side } = tip;
+    if (side === 'right' && rect.right + GAP + width <= window.innerWidth - EDGE) {
+      return setPlace({ top: Math.max(EDGE, rect.top + rect.height / 2 - height / 2), left: rect.right + GAP, from: 0 });
+    }
+    const above = rect.top - GAP - height;
+    const below = rect.bottom + GAP;
+    const fitsBelow = below + height <= window.innerHeight - EDGE;
+    const up = side === 'bottom' && fitsBelow ? false : above >= EDGE || !fitsBelow;
+    const middle = rect.width > WIDE && at != null ? Math.min(Math.max(at, rect.left), rect.right) : rect.left + rect.width / 2;
+    const left = Math.min(Math.max(EDGE, middle - width / 2), window.innerWidth - width - EDGE);
+    return setPlace({ top: up ? Math.max(EDGE, above) : below, left, from: up ? 4 : -4 });
   }, [tip]);
 
   return createPortal(
@@ -81,7 +96,7 @@ export default function FlyoutTooltips({ titlesOnly = false }) {
           key={tip.text}
           ref={box}
           role="tooltip"
-          className="pointer-events-none fixed w-max max-w-[240px] rounded-md border border-border bg-popover px-2 py-1 text-[11px] font-medium leading-[1.3] text-popover-foreground shadow-md"
+          className="pointer-events-none fixed w-max max-w-[260px] whitespace-pre-line rounded-[10px] border border-border bg-popover px-2.5 py-1.5 text-[11px] font-medium leading-[1.3] text-popover-foreground shadow-md"
           style={{ zIndex: Z_INDEX.flyoutNested + 1, top: place?.top ?? 0, left: place?.left ?? 0, visibility: place ? 'visible' : 'hidden' }}
           initial={{ opacity: 0, y: 4 }}
           animate={{ opacity: place ? 1 : 0, y: place ? 0 : place?.from ?? 4 }}

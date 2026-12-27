@@ -77,5 +77,25 @@ export function useSlidingPill(trackRef, activeKey, { axis = 'x', radius = 999, 
     return () => observer.disconnect();
   }, [trackRef, layoutKey]);
 
-  return { clipPath, opacity };
+  /** A finger holds the pill: it stands `at` (1.5: half way between the second and the third), and nothing is chosen yet. */
+  const slideTo = useCallback((at) => {
+    const track = trackRef.current;
+    const items = track ? [...track.querySelectorAll(':scope > [data-pill-item]')] : [];
+    if (!items.length) return;
+    const from = items[Math.min(items.length - 1, Math.max(0, Math.floor(at)))];
+    const to = items[Math.min(items.length - 1, Math.max(0, Math.ceil(at)))];
+    const part = at - Math.floor(at);
+    const start = from.offsetLeft + (to.offsetLeft - from.offsetLeft) * part;
+    const width = from.offsetWidth + (to.offsetWidth - from.offsetWidth) * part;
+    left.jump(start);
+    right.jump(track.clientWidth - start - width);
+    target.current = { ...target.current, left: start, right: track.clientWidth - start - width };
+  }, [trackRef, left, right]);
+  /** Let go: from where it stands to the chosen one, also when that is the one it was on. */
+  const release = useCallback(() => {
+    lastKey.current = null;
+    placeRef.current();
+  }, []);
+
+  return { clipPath, opacity, slideTo, release };
 }

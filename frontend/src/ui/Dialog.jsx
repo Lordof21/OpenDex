@@ -60,7 +60,7 @@ export function Dialog({
             {...cardProps}
             onClick={(e) => e.stopPropagation()}
             className={cn(
-              'w-full max-w-md rounded-2xl border border-border/80 bg-popover/95 text-popover-foreground shadow-window liquid-edge',
+              'w-full max-w-md rounded-2xl border border-border/80 text-popover-foreground shadow-window frost',
               align !== 'top' && 'my-auto',
               className,
             )}

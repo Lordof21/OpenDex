@@ -12,6 +12,7 @@ import SettingsPanel from './settings/SettingsPanel.jsx';
 import ConnectDialog from './devices/ConnectDialog.jsx';
 import WifiSafetyDialog from './devices/wifiSafety/WifiSafetyDialog.jsx';
 import PortExitDialog from './devices/wifiSafety/PortExitDialog.jsx';
+import RadioGuardDialog from './devices/RadioGuardDialog.jsx';
 import HotspotBandHint from './wireless/HotspotBandHint.jsx';
 import { useAppSearchSync } from './links/useAppSearchSync.js';
 import { useWindowsToasts } from './winToasts/useWindowsToasts.js';
@@ -253,6 +254,7 @@ export default function App() {
           <ConnectDialog open={showConnect} onClose={dismissConnect} />
           <WifiSafetyDialog />
           <PortExitDialog />
+          <RadioGuardDialog />
           <HotspotBandHint />
           <DropHint over={dropOver} />
           <SetupDialog />

@@ -9,6 +9,7 @@
 //   Corners         a card 16 px, a part inside a card 12 px, pills and buttons fully round.
 //   Type            title 12–12.5 semibold, line 11, second line 10.5; a label over a group 11.5 semibold, sentence case;
 //                   a chip 10. Nothing smaller, nothing in capitals.
+// The tiles of the panels (corner 18 px, panel 400×580) and what ink means there: ui/Bento.jsx. How a tile opens: ui/Morph.jsx.
 export const PILL_ROW = 'flex h-12 items-center rounded-full border border-border/70 bg-card p-[3px] shadow-xs';
 export const PILL_ROW_SM = 'flex h-10 items-center rounded-full border border-border/70 bg-card p-[3px] shadow-xs';
 export const DISC = 'size-10 rounded-full';
