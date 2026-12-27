@@ -119,3 +119,13 @@ async def test_an_app_that_takes_no_files_keeps_the_file_in_the_inbox(tmp_path):
     photo.write_bytes(b"x")
     result = await df.share(_adb(start="Error: Activity not started, unable to resolve Intent"), "S", str(photo), "com.x.y", "7")
     assert (result.ok, result.code, result.phone_path) == (False, "not_accepted", f"{df.PHONE_INBOX}/a.jpg")
+
+
+@pytest.mark.asyncio
+async def test_a_bundle_that_would_fill_the_disk_is_not_unpacked(tmp_path, monkeypatch):
+    path = tmp_path / "bomb.apks"
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as bundle:
+        bundle.writestr("base.apk", b"\0" * 2_000_000)
+    monkeypatch.setattr(df.shutil, "disk_usage", lambda _p: MagicMock(free=df.KEEP_FREE_BYTES + 1_000_000))
+    with pytest.raises(df.UnreadableFile):
+        await df.install(_adb(), "S", str(path))

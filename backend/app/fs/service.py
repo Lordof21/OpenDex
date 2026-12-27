@@ -11,6 +11,7 @@ import logging
 import os
 import secrets
 import shutil
+import stat as stat_mod
 import subprocess
 import sys
 import tempfile
@@ -25,7 +26,7 @@ from ..device.daemon_auth import load_or_create_token
 from ..events import EventBus, cancel_and_wait, spawn_background
 from .adb_sync import AdbSync
 from .content import ContentPolicy, policy_for
-from .errors import FsError
+from .errors import FsError, from_oserror
 from .memcache import MemoryCache, purge_legacy_disk_cache
 from .models import Entry, Location
 from .names import comparison_key, unique_name, validate_name, windows_safe_name
@@ -43,6 +44,12 @@ TRASH_DIR = ".opendex-trash"
 SEARCH_MAX_QUERY = 100
 SEARCH_LIMIT = 500
 PLACE_CAPACITY_TIMEOUT_S = 1.5
+
+
+def _refuse_programs(name: str) -> None:
+    """`name` as Windows would open it: 'a.exe.' and 'a.exe ' are 'a.exe' there."""
+    if "." + windows_safe_name(name).rsplit(".", 1)[-1].lower() in RISKY_EXTENSIONS:
+        raise FsError("permission", "Bu dosya türü güvenlik nedeniyle doğrudan açılmaz; klasörde gösterin.")
 
 
 @dataclass(slots=True)
@@ -312,7 +319,13 @@ class FsService:
             # temporary name, so it works on Windows shares and on the phone's shared storage alike.
             hop = provider.join(provider.parent(source), f".{secrets.token_hex(4)}.opdx-rename")
             await provider.rename(source, hop)
-            await provider.rename(hop, target)
+            try:
+                await provider.rename(hop, target)
+            except BaseException:
+                # Under its hidden temporary name the file would look lost: it gets its old name back.
+                with contextlib.suppress(Exception):
+                    await asyncio.shield(provider.rename(hop, source))
+                raise
         else:
             await provider.rename(source, target)
         self._changed(Location(loc.provider, provider.parent(source), loc.device))
@@ -389,14 +402,22 @@ class FsService:
         return results
 
     async def trash_delete(self, device: str | None, ids: list[str] | None) -> int:
-        """Empties the bin (`ids` None) or removes the given items for good."""
+        """Empties the bin (`ids` None) or removes the given items for good. Returns how many are really gone; what the
+        phone did not delete stays in the bin, and when that is all of them its reason is raised."""
         phone = self.phone(device)
         gone = 0
+        refused: FsError | None = None
         for item in await self.store.trash(phone.serial, ids):
-            with contextlib.suppress(FsError):
+            try:
                 await phone.delete(phone.parent(item.trash_path))
+            except FsError as exc:
+                if exc.code != "not_found":
+                    refused = refused or exc                    # still on the phone: forgetting it would leave it there for good
+                    continue
             await self.store.forget_trash([item.id])
             gone += 1
+        if refused is not None and not gone:
+            raise refused
         return gone
 
     async def purge_trash(self, device: str | None) -> int:
@@ -406,7 +427,9 @@ class FsService:
         phone = self.phone(device)
         cutoff = time.time() - days * 86400
         old = [t.id for t in await self.store.trash(phone.serial) if t.deleted < cutoff]
-        return await self.trash_delete(phone.serial, old) if old else 0
+        with contextlib.suppress(FsError):                     # the next connection tries again
+            return await self.trash_delete(phone.serial, old) if old else 0
+        return 0
 
     # ------------------------------------------------------------------ transfers
 
@@ -441,7 +464,12 @@ class FsService:
         """What the preview endpoint may serve: the PC file itself, or the phone file fetched INTO MEMORY (never to the disk)."""
         if loc.provider == "pc":
             path = self.roots.check(loc.path)
-            st = await asyncio.to_thread(path.stat)
+            try:
+                st = await asyncio.to_thread(path.stat)
+            except OSError as exc:
+                raise from_oserror(exc, loc.path) from exc
+            if stat_mod.S_ISDIR(st.st_mode):
+                raise FsError("is_a_dir", path=loc.path)
             return ContentFile(policy_for(path.name), path.name, st.st_size, path=path)
         phone = self.phone(loc.device)
         canonical = phone.canonical(loc.path)
@@ -494,12 +522,9 @@ class FsService:
         when the backend starts and stops."""
         if loc.provider == "pc":
             path = self.roots.check(loc.path)
-            name = path.name
+            _refuse_programs(path.name)
         else:
-            name = loc.path.rsplit("/", 1)[-1]
-        if os.path.splitext(name)[1].lower() in RISKY_EXTENSIONS:
-            raise FsError("permission", "Bu dosya türü güvenlik nedeniyle doğrudan açılmaz; klasörde gösterin.")
-        if loc.provider != "pc":
+            _refuse_programs(self.phone(loc.device).canonical(loc.path).rsplit("/", 1)[-1])
             path = await self._stage_phone_file(loc)
         await asyncio.to_thread(_open_default, path)
 
@@ -511,6 +536,7 @@ class FsService:
             raise FsError("is_a_dir", path=canonical)
         folder = self._staged_dir / secrets.token_hex(6)
         target = folder / windows_safe_name(entry.name)
+        _refuse_programs(target.name)                          # the name that is opened, not the one on the phone
         await asyncio.to_thread(folder.mkdir, parents=True)
         reader = await phone.open_reader(canonical)
         try:

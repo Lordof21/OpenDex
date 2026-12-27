@@ -10,7 +10,7 @@ from ..models import Entry, Location
 from ..names import comparison_key, unique_name
 from ..providers.base import FsProvider, ResumeRejected
 from .records import (
-    DEVICE_WAIT_S, MEDIA_EXTENSIONS, RETRIES,
+    DEVICE_PROBE_S, DEVICE_WAIT_S, MEDIA_EXTENSIONS, PROBE_TIMEOUT_S, RETRIES,
     RETRY_DELAY_S, TRANSIENT, Conflict, DirIndex, FileTask, ResumePoint, TransferJob,
 )
 from .helpers import _parent_of
@@ -48,6 +48,7 @@ class FilesMixin:
         job.current = (job.current + [task.name])[-3:]
         try:
             while True:
+                returns = self._returns(task)
                 try:
                     if task.decided is None:
                         decision = await self._decide(job, task, dest, index)
@@ -58,18 +59,22 @@ class FilesMixin:
                     await self._copy(job, task, src, dest, *task.decided)
                     return
                 except FsError as exc:
-                    kept = task.resume.offset if task.resume is not None else 0     # bytes a retry will not have to send again
+                    # bytes a retry will not have to send again
+                    kept = task.counted if task.copied else task.resume.offset if task.resume is not None else 0
                     job.done_bytes -= task.counted - kept
                     task.counted = kept
                     if exc.code in TRANSIENT and task.attempts < RETRIES and not job.cancelled:
                         task.attempts += 1
                         if exc.code == "device_offline":
-                            await self._wait_for_device(job, task)
+                            await self._wait_for_device(job, task, returns)
                         else:
                             await self._sleep(RETRY_DELAY_S * task.attempts)
                         continue
                     job.done_bytes -= task.counted
                     task.counted = 0
+                    if task.copied:                              # the copy is there all the same, next to its source
+                        job.touched[task.dest_dir.key()] = task.dest_dir
+                        self._changed(task.dest_dir)
                     job.give_up_on(task, exc)
                     return
         finally:
@@ -80,16 +85,50 @@ class FilesMixin:
                 job.current.remove(task.name)
             self._publish(job)
 
-    async def _wait_for_device(self, job: TransferJob, task: FileTask) -> None:
-        """Parks the whole job until the device that dropped is reachable again (the service calls `device_online`)."""
-        events = [self._online.setdefault(d, asyncio.Event()) for d in {task.src.device, task.dest_dir.device} if d]
+    @staticmethod
+    def _devices_of(task: FileTask) -> set[str]:
+        return {d for d in (task.src.device, task.dest_dir.device) if d}
+
+    def _returns(self, task: FileTask) -> int:
+        """How often the devices of this file have come back so far."""
+        return sum(self._came_back.get(d, 0) for d in self._devices_of(task))
+
+    async def _reachable(self, task: FileTask) -> bool:
+        """Do the devices of this file answer? The link can drop and return without anybody announcing it."""
+        for loc in (task.src, task.dest_dir):
+            if not loc.device:
+                continue
+            try:
+                async with asyncio.timeout(PROBE_TIMEOUT_S):
+                    await self._provider_for(loc).stat(loc.path)
+            except TimeoutError:
+                return False
+            except FsError as exc:
+                if exc.code in ("device_offline", "timeout"):
+                    return False                               # any other answer IS an answer
+        return True
+
+    async def _wait_for_device(self, job: TransferJob, task: FileTask, returns: int) -> None:
+        """Parks the whole job until the device that dropped is reachable again (the service calls `device_online`).
+        `returns`: `_returns` when the failed attempt began. A device that has come back since is there already, and its
+        announcement will not be repeated: waiting for it would park the job until DEVICE_WAIT_S is over."""
+        if self._returns(task) != returns:
+            return
+        events = [self._online.setdefault(d, asyncio.Event()) for d in self._devices_of(task)]
         for event in events:
             event.clear()
         job.pause_reason = "device_offline"
         job.gate.clear()
         self._publish(job, force=True)
         try:
-            await asyncio.wait_for(asyncio.gather(*(e.wait() for e in events)), DEVICE_WAIT_S)
+            async with asyncio.timeout(DEVICE_WAIT_S):
+                while True:
+                    try:
+                        await asyncio.wait_for(asyncio.gather(*(e.wait() for e in events)), DEVICE_PROBE_S)
+                        break
+                    except TimeoutError:
+                        if await self._reachable(task):
+                            break
         except TimeoutError as exc:
             raise FsError("device_offline", "Cihaz geri gelmedi; işlem durduruldu.") from exc
         finally:
@@ -160,6 +199,9 @@ class FilesMixin:
     async def _copy(self, job: TransferJob, task: FileTask, src: FsProvider, dest: FsProvider, name: str, overwrite: bool) -> None:
         final = dest.join(task.dest_dir.path, name)
         move = job.spec.op == "move"
+        if task.copied:
+            await self._drop_source(job, task, src, final)
+            return
         here = task.src.provider == task.dest_dir.provider and task.src.device == task.dest_dir.device
         if move and here and not overwrite:
             try:
@@ -237,10 +279,21 @@ class FilesMixin:
         if temp:
             await self._store.remove_partial(task.dest_dir.provider, task.dest_dir.device, temp)   # committed: nothing to sweep
         await self._verify(dest, final, reader.size, digest)
-        self._file_done(job, task, final)
         if move:
-            await src.delete(task.src.path)                       # only now — copied, size-checked, optionally hashed
-            self._source_moved(task)
+            task.copied = True                                    # a retry must not meet its own copy as "already exists"
+            await self._drop_source(job, task, src, final)
+        else:
+            self._file_done(job, task, final)
+
+    async def _drop_source(self, job: TransferJob, task: FileTask, src: FsProvider, final: str) -> None:
+        """The second half of a move: only after the copy is complete, size-checked and, when asked for, hashed."""
+        try:
+            await src.delete(task.src.path)
+        except FsError as exc:
+            if exc.code != "not_found":                           # an attempt whose answer was lost has deleted it
+                raise
+        self._file_done(job, task, final)
+        self._source_moved(task)
 
     async def _continue_point(self, job: TransferJob, task: FileTask, src: FsProvider, dest: FsProvider) -> int:
         """Where a cut copy of `task` can carry on, or 0 once its leftover is dropped. It needs a source that can start at a

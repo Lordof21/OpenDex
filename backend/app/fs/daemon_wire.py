@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+from collections.abc import Iterator
 from typing import Any
 
 from .errors import ERROR_TABLE, FsError
@@ -23,6 +24,9 @@ FLAG_SYMLINK = 1
 FLAG_HIDDEN = 2
 MAX_BATCH = 500
 MAX_PAGE = 2000
+# What fits into one batch argument. A jar older than this file measures the whole LIST with the limit for one path (8192
+# base64 characters), so 500 photo paths were refused as `bad_request`; lists are cut to that for every jar.
+MAX_BATCH_BYTES = 8192 // 4 * 3
 
 
 def b64(text: str) -> str:
@@ -40,6 +44,21 @@ def _batch(paths: list[str]) -> str:
     if not paths or len(paths) > MAX_BATCH or any(not p or "\n" in p for p in paths):
         raise FsError("bad_request", "Geçersiz toplu istek.")
     return b64("\n".join(paths))
+
+
+def batches(paths: list[str]) -> Iterator[list[str]]:
+    """`paths` in lists the daemon takes: at most MAX_BATCH of them and MAX_BATCH_BYTES together."""
+    batch: list[str] = []
+    size = 0
+    for path in paths:
+        length = len(path.encode("utf-8")) + 1                 # the line break between two
+        if batch and (len(batch) == MAX_BATCH or size + length > MAX_BATCH_BYTES):
+            yield batch
+            batch, size = [], 0
+        batch.append(path)
+        size += length
+    if batch:
+        yield batch
 
 
 def roots_request() -> str:

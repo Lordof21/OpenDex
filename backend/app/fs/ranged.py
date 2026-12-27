@@ -30,7 +30,7 @@ def parse_range(header: str | None, size: int) -> tuple[int, int] | None | str:
         return None
     if not start_s:                                             # "-N": the last N bytes
         length = int(end_s)
-        if length == 0:
+        if length == 0 or size == 0:
             return "invalid"
         return max(0, size - length), size - 1
     start = int(start_s)

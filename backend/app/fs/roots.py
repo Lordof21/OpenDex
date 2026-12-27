@@ -153,7 +153,13 @@ class RootRegistry:
             resolved = os.path.realpath(raw)
         else:
             trimmed = raw.rstrip("\\/") or raw
-            resolved = os.path.join(os.path.realpath(os.path.dirname(trimmed) or trimmed), os.path.basename(trimmed))
+            leaf = os.path.basename(trimmed)
+            if leaf in (".", "..") or (_IS_WINDOWS and leaf and not leaf.rstrip(" .")):
+                # Not a name but a way to somewhere else: 'Desktop\\..' would pass as something inside Desktop and then
+                # delete the folder ABOVE it. (Windows drops trailing dots and spaces, so '.. ' is the same trick.)
+                raise FsError("bad_request", "Geçersiz yol.")
+            # No leaf: a drive or the root itself ('C:' alone would mean the current folder of that drive).
+            resolved = os.path.join(os.path.realpath(os.path.dirname(trimmed)), leaf) if leaf else os.path.realpath(raw)
         candidate = os.path.normcase(resolved)
         if self._denied(candidate):
             raise FsError("outside_roots", path=raw)

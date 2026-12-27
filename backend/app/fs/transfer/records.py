@@ -28,6 +28,8 @@ MAX_RECORDED = 50                        # errors / renames kept on a job
 RETRIES = 2
 RETRY_DELAY_S = 1.0
 DEVICE_WAIT_S = 600.0
+DEVICE_PROBE_S = 10.0                    # how often a parked job asks the phone itself
+PROBE_TIMEOUT_S = 5.0
 EMIT_INTERVAL_S = 0.2
 CHANGED_INTERVAL_S = 1.0
 SPEED_WINDOW_S = 3.0
@@ -97,6 +99,7 @@ class FileTask:
     attempts: int = 0
     resume: ResumePoint | None = None    # set while a cut copy waits to be continued (providers permitting)
     digest: Any = None                   # the running hash of the bytes before `resume.offset` (verify jobs)
+    copied: bool = False                 # it is at the destination, checked: a move only has to delete the source now
     reached: int = 0                     # the furthest byte any cut attempt got to: only going PAST it counts as progress
 
 

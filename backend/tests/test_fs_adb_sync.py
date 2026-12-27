@@ -220,3 +220,17 @@ async def test_concurrent_sessions_do_not_interfere(server):
 
     a, b = await asyncio.gather(read("/sdcard/x1"), read("/sdcard/x2"))
     assert a == b"1" * 200_000 and b == b"2" * 200_000
+
+
+async def test_an_adb_server_that_accepts_and_never_answers_is_a_timeout():
+    async def mute(reader, writer):
+        await reader.read()
+        writer.close()
+
+    quiet = await asyncio.start_server(mute, "127.0.0.1", 0)
+    sync = AdbSync(port=quiet.sockets[0].getsockname()[1], connect_timeout=0.1, idle_timeout=0.1)
+    for ask in (sync.open("SER1"), sync.open_exec("SER1", "cat x")):
+        with pytest.raises(FsError) as err:
+            await asyncio.wait_for(ask, 3)
+        assert err.value.code == "timeout"
+    quiet.close()

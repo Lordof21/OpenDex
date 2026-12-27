@@ -40,6 +40,7 @@ class TransferEngine(FoldersMixin, FilesMixin):
         self._last_emit: dict[str, float] = {}
         self._changed_at: dict[str, float] = {}
         self._online: dict[str, asyncio.Event] = {}
+        self._came_back: dict[str, int] = {}                       # device -> how often `device_online` was told of it
 
     # ------------------------------------------------------------------ the API
 
@@ -123,6 +124,7 @@ class TransferEngine(FoldersMixin, FilesMixin):
 
     def device_online(self, serial: str) -> None:
         """The service reports a device reachable again: jobs parked for it go on."""
+        self._came_back[serial] = self._came_back.get(serial, 0) + 1
         event = self._online.get(serial)
         if event is not None:
             event.set()

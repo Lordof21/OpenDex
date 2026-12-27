@@ -4,6 +4,7 @@ import os
 
 import pytest
 
+from app.fs import daemon_wire as wire
 from app.fs.adb_sync import SYNC_DATA_MAX, AdbSync
 from app.fs.errors import FsError
 from app.fs.providers.phone import PARTIAL_NAME, PhoneProvider
@@ -334,3 +335,15 @@ async def test_upload_failure_surfaces_adbds_reason_and_cleans_up(rig):
         await writer.commit(mtime=None)
     assert err.value.code == "permission"
     assert not any(p.endswith(".part") for p in rig.dev.files)
+
+
+async def test_long_lists_reach_the_daemon_in_pieces_an_old_jar_accepts(rig):
+    """The jar measures the whole list with the limit of one path: 8192 base64 characters."""
+    paths = [f"{ROOT}/DCIM/Camera/IMG_20260101_{i:06}_a_longer_name.jpg" for i in range(300)]
+    found = await rig.fs.stat_many(paths)
+    await rig.fs.scan(paths)
+    assert len(found) == 300
+    for command in ("fs_stat_many", "fs_scan"):
+        sent = [line.split(" ")[1] for line in rig.daemon.calls if line.startswith(command + " ")]
+        assert len(sent) > 1 and all(len(arg) <= 8192 for arg in sent)
+        assert [p for arg in sent for p in wire.unb64(arg).split("\n")] == paths

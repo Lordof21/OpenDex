@@ -17,6 +17,7 @@ from collections import OrderedDict
 
 from ..device import tools_jar
 from ..device.adb import Adb
+from ..events import cancel_and_wait
 
 log = logging.getLogger(__name__)
 
@@ -25,6 +26,10 @@ ICON_CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
 _PKG_LOCKS: dict[str, asyncio.Lock] = {}
 _PREFETCH_TASK: asyncio.Task | None = None
+
+
+async def stop_prefetch() -> None:
+    await cancel_and_wait(_PREFETCH_TASK)
 
 # Icons already read from the folder, newest last: an icon is shown many times (desktop, taskbar, launcher, previews) and used to be read
 # from disk and scanned for its PNG header on every one of them. The entry is checked against the file's size and time, so a refreshed icon

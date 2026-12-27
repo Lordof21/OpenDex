@@ -23,6 +23,7 @@ import time
 from dataclasses import dataclass
 from collections.abc import AsyncIterator
 
+from ..events import close_writer
 from .errors import FsError
 
 SYNC_DATA_MAX = 64 * 1024               # adbd refuses a DATA frame above this
@@ -287,9 +288,7 @@ class SyncSession:
             with contextlib.suppress(Exception):
                 self._writer.write(_frame(b"QUIT", b""))
                 await asyncio.wait_for(self._writer.drain(), 1.0)
-        self._writer.close()
-        with contextlib.suppress(Exception):
-            await asyncio.wait_for(self._writer.wait_closed(), 1.0)
+        await close_writer(self._writer)
 
 
 class ExecStream:
@@ -312,9 +311,7 @@ class ExecStream:
             yield data
 
     async def aclose(self) -> None:
-        self._writer.close()                                  # hanging up ends the command (SIGPIPE) on the phone
-        with contextlib.suppress(Exception):
-            await asyncio.wait_for(self._writer.wait_closed(), 1.0)
+        await close_writer(self._writer)                      # hanging up ends the command (SIGPIPE) on the phone
 
 
 class AdbSync:
@@ -335,8 +332,17 @@ class AdbSync:
                 "device_offline", "adb sunucusuna bağlanılamadı.", detail=f"{self._host}:{self._port}: {exc}"
             ) from exc
 
+    async def _service(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter, request: str) -> None:
+        """One request and the verdict on it. `host…` is answered by the server itself, everything else by the phone — which
+        never answers over a stalled link."""
+        try:
+            async with asyncio.timeout(self._connect if request.startswith("host") else self._idle):
+                await self._ask_service(reader, writer, request)
+        except TimeoutError as exc:
+            raise FsError("timeout", "Cihaz yanıt vermedi.") from exc
+
     @staticmethod
-    async def _service(reader: asyncio.StreamReader, writer: asyncio.StreamWriter, request: str) -> None:
+    async def _ask_service(reader: asyncio.StreamReader, writer: asyncio.StreamWriter, request: str) -> None:
         payload = request.encode("utf-8")
         writer.write(f"{len(payload):04x}".encode("ascii") + payload)
         await writer.drain()
@@ -358,8 +364,9 @@ class AdbSync:
         reader, writer = await self._connect_to_server()
         try:
             await self._service(reader, writer, f"host-serial:{serial}:features")
-            length = int((await reader.readexactly(4)).decode("ascii"), 16)
-            text = (await reader.readexactly(length)).decode("ascii", "replace")
+            async with asyncio.timeout(self._connect):
+                length = int((await reader.readexactly(4)).decode("ascii"), 16)
+                text = (await reader.readexactly(length)).decode("ascii", "replace")
             found = frozenset(f for f in text.split(",") if f)
         except (asyncio.IncompleteReadError, ValueError, OSError):
             found = frozenset()                                 # an ancient adb server: v1 of everything

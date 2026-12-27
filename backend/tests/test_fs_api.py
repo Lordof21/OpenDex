@@ -13,6 +13,7 @@ from PIL import Image
 
 from app.config import Settings
 from app.fs.adb_sync import AdbSync
+from app.fs.errors import FsError
 from app.fs.providers.phone import PhoneProvider
 from app.main import create_app
 from app.storage import settings_db
@@ -526,3 +527,75 @@ async def test_a_dropped_device_wakes_a_parked_transfer_through_the_event_bus(en
     await env.ctx.event_bus.emit("device_reconnected", android_id="x")
     await asyncio.sleep(0.05)
     assert called == ["SER1"]
+
+
+async def test_a_path_that_ends_in_dotdot_deletes_nothing(env):
+    """It used to pass as an entry of Documents, and `permanent` removed the whole folder above."""
+    (env.docs / "a.txt").write_text("x")
+    for path in (f"{env.docs}{os.sep}..", f"{env.docs}{os.sep}."):
+        res = await env.client.post("/api/fs/delete", json={"items": [{"provider": "pc", "path": path}], "permanent": True})
+        assert res.json()["results"][0]["error"]["code"] == "bad_request"
+    assert (env.docs / "a.txt").exists()
+
+
+@pytest.mark.parametrize("spelling", ["evil.exe", "evil.exe/", "evil.exe.", "evil.bat ", "evil.exe/."])
+async def test_open_refuses_a_phone_program_however_it_is_spelled(env, monkeypatch, spelling):
+    opened = []
+    monkeypatch.setattr("app.fs.service._open_default", opened.append)
+    name = spelling.split("/")[0]
+    env.dev.add_file(f"{ROOT}/Download/{name}", b"MZ")
+    res = await env.client.post("/api/fs/open", json={"location": {"provider": "phone", "path": f"/sdcard/Download/{spelling}"}})
+    assert res.status_code == 403 and res.json()["code"] == "permission" and opened == []
+
+
+async def test_what_the_phone_does_not_delete_stays_in_the_bin(env, monkeypatch):
+    for name in ("a.txt", "b.txt"):
+        env.dev.add_file(f"{ROOT}/Download/{name}", b"x")
+        await env.client.post("/api/fs/delete", json={"items": [{"provider": "phone", "path": f"/sdcard/Download/{name}"}]})
+    phone = env.ctx.fs._phones["SER1"]
+    delete, asked = phone.delete, []
+
+    async def refuses_once(path):
+        asked.append(path)
+        if len(asked) == 1:
+            raise FsError("device_offline")
+        await delete(path)
+
+    monkeypatch.setattr(phone, "delete", refuses_once)
+    assert (await env.client.post("/api/fs/trash/delete", json={})).json() == {"deleted": 1}
+    assert len((await env.client.get("/api/fs/trash")).json()["items"]) == 1                # its file is still on the phone
+
+    asked.clear()
+    res = await env.client.post("/api/fs/trash/delete", json={})
+    assert res.status_code >= 400 and res.json()["code"] == "device_offline"                # none of them: that is not "0 deleted"
+    assert (await env.client.post("/api/fs/trash/delete", json={})).json() == {"deleted": 1}
+
+
+async def test_a_case_only_rename_that_breaks_half_way_gets_the_old_name_back(env, monkeypatch):
+    phone = env.ctx.fs._phones["SER1"]
+    rename, calls = phone.rename, []
+
+    async def breaks_second(src, dst, **kw):
+        calls.append(dst)
+        if len(calls) == 2:
+            raise FsError("device_offline")
+        await rename(src, dst, **kw)
+
+    monkeypatch.setattr(phone, "rename", breaks_second)
+    res = await env.client.post("/api/fs/rename", json={"location": {"provider": "phone", "path": "/sdcard/Download/notes.txt"}, "name": "NOTES.txt"})
+    assert res.status_code >= 400
+    assert [p for p in env.dev.files if p.startswith(f"{ROOT}/Download/")] == [f"{ROOT}/Download/notes.txt"]
+
+
+async def test_a_preview_of_a_file_that_is_gone_or_a_folder_is_a_clean_error(env):
+    (env.docs / "sub").mkdir()
+    gone = await env.client.get("/api/fs/content", params={"provider": "pc", "path": str(env.docs / "gone.pdf")})
+    folder = await env.client.get("/api/fs/content", params={"provider": "pc", "path": str(env.docs / "sub")})
+    assert (gone.status_code, gone.json()["code"]) == (404, "not_found")
+    assert folder.json()["code"] == "is_a_dir"
+
+
+async def test_the_last_bytes_of_an_empty_file_are_not_satisfiable(env):
+    (env.docs / "empty.txt").write_bytes(b"")
+    res = await env.client.get("/api/fs/content", params={"provider": "pc", "path": str(env.docs / "empty.txt")}, headers={"Range": "bytes=-10"})
+    assert res.status_code == 416

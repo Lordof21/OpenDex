@@ -33,7 +33,8 @@ class FoldersMixin:
                 continue
             name = target_name(entry.name or src.basename(src_loc.path), dest)
             if entry.is_dir:
-                name = await self._free_folder_name(job, dest, index, name)
+                beside = here and _same(src.parent(src_loc.path), spec.dest.path, src)
+                name = await self._free_folder_name(job, dest, index, name, beside=beside)
                 await self._plan_folder(job, src, src_loc, dest, name)
             else:
                 job.files.append(FileTask(src_loc, spec.dest, name, entry.size, entry.mtime))
@@ -42,13 +43,14 @@ class FoldersMixin:
             job.scanned += 1
             self._publish(job)
 
-    async def _free_folder_name(self, job: TransferJob, dest: FsProvider, index: DirIndex, name: str) -> str:
+    async def _free_folder_name(self, job: TransferJob, dest: FsProvider, index: DirIndex, name: str, *, beside: bool = False) -> str:
         """A source folder merges into a destination folder of the same name; if a FILE holds the name, the folder is
-        renamed (keep both) — a folder never replaces a file."""
+        renamed (keep both) — a folder never replaces a file. `beside`: copied into the folder it is in, where the folder of
+        the same name is the source itself, so the copy gets a name of its own."""
         entries, claimed = await index.load(job.spec.dest, dest)
         key = comparison_key(name, casefold=dest.casefold)
         existing = entries.get(key)
-        if existing is not None and not existing.is_dir:
+        if existing is not None and (beside or not existing.is_dir):
             fresh = unique_name(name, set(entries) | claimed, casefold=dest.casefold)
             job.note_rename(name, fresh)
             name, key = fresh, comparison_key(fresh, casefold=dest.casefold)

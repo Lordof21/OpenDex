@@ -18,6 +18,9 @@ from ..device.adb import Adb
 
 log = logging.getLogger(__name__)
 
+MAX_BUNDLE_APKS = 512                  # one for each language, screen density and processor: a few dozen in practice
+KEEP_FREE_BYTES = 1 << 30              # what unpacking a bundle leaves on the PC's disk
+
 PHONE_INBOX = "/storage/emulated/0/Download/OpenDeX"
 INSTALL_TIMEOUT_S = 300.0
 PUSH_TIMEOUT_S = 600.0
@@ -68,9 +71,11 @@ def _unpack_bundle(path: str, folder: str) -> list[str]:
     """The APKs inside a bundle, under their own base names (a name in the archive never chooses a folder)."""
     out: list[str] = []
     with zipfile.ZipFile(path) as bundle:
-        for index, item in enumerate(bundle.infolist()):
-            if item.is_dir() or not item.filename.lower().endswith(".apk"):
-                continue
+        apks = [item for item in bundle.infolist() if not item.is_dir() and item.filename.lower().endswith(".apk")]
+        # A small archive can unpack to anything; `file_size` is also where zipfile stops reading an entry.
+        if len(apks) > MAX_BUNDLE_APKS or sum(item.file_size for item in apks) > shutil.disk_usage(folder).free - KEEP_FREE_BYTES:
+            raise UnreadableFile(path)
+        for index, item in enumerate(apks):
             target = os.path.join(folder, f"{index}.apk")
             with bundle.open(item) as source, open(target, "wb") as sink:
                 shutil.copyfileobj(source, sink)

@@ -1,4 +1,5 @@
 """The PC allow-list: what may be browsed, and every way a path tries to leave it."""
+import os
 import sys
 
 import pytest
@@ -171,3 +172,28 @@ def test_phone_path_rejects_line_breaks_that_would_start_a_second_daemon_command
     for raw in ("/sdcard/a\nping", "/sdcard/a\rb"):
         with pytest.raises(FsError):
             normalize_phone_path(raw)
+
+
+@pytest.mark.parametrize("tail", ["..", ".", "../", "sub/.."])
+def test_a_dotdot_leaf_is_refused_when_the_leaf_is_not_followed(tree, tail):
+    """`Documents/..` looked like an entry of Documents, and deleting it deleted the folder above."""
+    docs, roots = tree / "Documents", registry(tree)
+    (docs / "sub").mkdir(exist_ok=True)
+    with pytest.raises(FsError) as err:
+        roots.check(str(docs) + os.sep + tail.replace("/", os.sep), follow_leaf=False)
+    assert err.value.code == "bad_request"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows drops trailing dots and spaces")
+@pytest.mark.parametrize("tail", [".. ", ". ", "...", " "])
+def test_a_windows_spelling_of_dotdot_is_refused_too(tree, tail):
+    docs, roots = tree / "Documents", registry(tree)
+    with pytest.raises(FsError):
+        roots.check(f"{docs}\\{tail}", follow_leaf=False)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="drive letters")
+def test_a_bare_drive_is_the_drive_and_never_its_current_folder(tmp_path):
+    drive = os.path.splitdrive(os.getcwd())[0] + "\\"
+    roots = RootRegistry(access="all", known={}, home=tmp_path)
+    assert str(roots.check(drive, follow_leaf=False)) == drive and roots.is_root(drive)

@@ -641,3 +641,79 @@ async def test_speed_and_eta_come_from_a_sliding_window(rig):
     job.sample()
     assert job.speed == 0.0 and job.eta is None
     assert hashlib.sha256(b"").hexdigest()                                    # (keeps the import used)
+
+
+async def test_a_move_whose_source_is_not_deleted_at_first_deletes_it_and_copies_nothing_twice(rig):
+    rig.dev.add_file(f"{ROOT}/DCIM/a.jpg", b"A" * 1000)
+    delete, reads, tries = rig.phone.delete, [], []
+    open_reader = rig.phone.open_reader
+
+    async def flaky(path):
+        tries.append(path)
+        if len(tries) == 1:
+            raise FsError("timeout")
+        await delete(path)
+
+    async def counted(path, **kw):
+        reads.append(path)
+        return await open_reader(path, **kw)
+
+    rig.phone.delete, rig.phone.open_reader = flaky, counted
+    job = await rig.run("move", [rig.ph(f"{ROOT}/DCIM/a.jpg")], rig.pc())
+    assert job.state == "completed" and job.errors == [] and len(reads) == 1 and len(tries) == 2
+    assert (job.done_files, job.failed, job.done_bytes) == (1, 0, 1000)
+    assert f"{ROOT}/DCIM/a.jpg" not in rig.dev.files and [p.name for p in rig.pc_dir.iterdir()] == ["a.jpg"]
+
+
+async def test_a_move_whose_source_cannot_be_deleted_says_so(rig):
+    rig.dev.add_file(f"{ROOT}/DCIM/a.jpg", b"A" * 1000)
+
+    async def never(path):
+        raise FsError("permission")
+
+    rig.phone.delete = never
+    job = await rig.run("move", [rig.ph(f"{ROOT}/DCIM/a.jpg")], rig.pc())
+    assert (job.done_files, job.failed) == (0, 1) and job.errors[0]["code"] == "permission"
+    assert (rig.pc_dir / "a.jpg").exists() and f"{ROOT}/DCIM/a.jpg" in rig.dev.files
+
+
+async def test_a_phone_that_is_back_before_the_worker_noticed_is_not_waited_for(rig):
+    rig.dev.add_file(f"{ROOT}/DCIM/a.jpg", b"A" * 1000)
+    open_reader, tries = rig.phone.open_reader, []
+
+    async def fails_late(path, **kw):
+        tries.append(path)
+        if len(tries) == 1:
+            rig.engine.device_online("SER1")              # dropped and back while this attempt was still failing
+            raise FsError("device_offline")
+        return await open_reader(path, **kw)
+
+    rig.phone.open_reader = fails_late
+    job = await rig.run("copy", [rig.ph(f"{ROOT}/DCIM/a.jpg")], rig.pc(), timeout=3)
+    assert job.state == "completed" and job.errors == [] and len(tries) == 2
+
+
+async def test_a_parked_job_goes_on_when_the_phone_answers_without_being_announced(rig, monkeypatch):
+    monkeypatch.setattr("app.fs.transfer.files.DEVICE_PROBE_S", 0.05)
+    rig.dev.add_file(f"{ROOT}/DCIM/a.jpg", b"A" * 1000)
+    open_reader, tries = rig.phone.open_reader, []
+
+    async def fails_once(path, **kw):
+        tries.append(path)
+        if len(tries) == 1:
+            raise FsError("device_offline")
+        return await open_reader(path, **kw)
+
+    rig.phone.open_reader = fails_once
+    job = await rig.run("copy", [rig.ph(f"{ROOT}/DCIM/a.jpg")], rig.pc(), timeout=3)
+    assert job.state == "completed" and job.errors == []
+
+
+@pytest.mark.parametrize("policy", ["keep_both", "replace", "ask"])
+async def test_a_folder_copied_into_its_own_place_becomes_a_second_folder(rig, policy):
+    (rig.pc_dir / "Tatil").mkdir()
+    (rig.pc_dir / "Tatil" / "a.txt").write_text("a")
+    job = await rig.run("copy", [rig.pc("Tatil")], rig.pc(), policy=policy)
+    assert job.state == "completed" and job.errors == []
+    assert sorted(p.name for p in rig.pc_dir.iterdir()) == ["Tatil", "Tatil (2)"]
+    assert [[f.name for f in (rig.pc_dir / d).iterdir()] for d in ("Tatil", "Tatil (2)")] == [["a.txt"], ["a.txt"]]

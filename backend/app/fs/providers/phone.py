@@ -315,8 +315,7 @@ class PhoneProvider:
         """Entries for many paths, None for each that is gone; the daemon does it in one round trip."""
         norms = [normalize_phone_path(p) for p in paths]
         out: list[Entry | None] = []
-        for start in range(0, len(norms), wire.MAX_BATCH):
-            chunk = norms[start:start + wire.MAX_BATCH]
+        for chunk in wire.batches(norms):
             reply = await self._ask(wire.stat_many_request(chunk))
             if reply is not None:
                 out.extend(None if raw is None else wire.parse_item(raw) for raw in reply.get("items") or [])
@@ -451,10 +450,9 @@ class PhoneProvider:
 
     async def scan(self, paths: list[str]) -> None:
         """Best effort: tell the media scanner about files that were just written, so Gallery and Music find them."""
-        norms = [normalize_phone_path(p) for p in paths][: wire.MAX_BATCH]
-        if norms:
+        for chunk in wire.batches([normalize_phone_path(p) for p in paths]):
             try:
-                await self._ask(wire.scan_request(norms))
+                await self._ask(wire.scan_request(chunk))
             except FsError:
                 pass
 
