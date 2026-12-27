@@ -24,7 +24,7 @@ def pub(tmp_path, monkeypatch):
     (release / "opendex.exe").write_bytes(b"app")
     (release / "opendex-backend.exe").write_bytes(b"sidecar")
     (release / "vendor" / "opendex-tools.jar").write_bytes(b"jar")
-    (release / "vendor" / "scrcpy-server-v4.1-opendex").write_bytes(b"scrcpy")
+    (release / "vendor" / "scrcpy-server-v5.2-opendex").write_bytes(b"scrcpy")
     (release / "remote" / "iroh").mkdir(parents=True)
     (release / "remote" / "opendex-remote.exe").write_bytes(b"remote")
     (release / "remote" / "iroh" / "iroh_ffi.dll").write_bytes(b"iroh")
@@ -49,7 +49,7 @@ def test_publishes_zip_installer_and_checksums_of_this_build(pub):
             "OpenDeX/LICENSE", "OpenDeX/LICENSES/Apache-2.0.txt", "OpenDeX/THIRD_PARTY_NOTICES.md",
             "OpenDeX/opendex-backend.exe", "OpenDeX/opendex.exe",
             "OpenDeX/remote/iroh/iroh_ffi.dll", "OpenDeX/remote/opendex-remote.exe",
-            "OpenDeX/vendor/opendex-tools.jar", "OpenDeX/vendor/scrcpy-server-v4.1-opendex",
+            "OpenDeX/vendor/opendex-tools.jar", "OpenDeX/vendor/scrcpy-server-v5.2-opendex",
         ]
     assert (out / "OpenDeX_0.1.0_x64_tr-TR.msi").read_bytes() == b"msi"
     sums = (out / "SHA256SUMS.txt").read_text(encoding="utf-8").splitlines()
@@ -82,7 +82,7 @@ def test_old_prebuilt_vendor_files_do_not_block_a_publish_but_a_stale_jar_does(p
     import os
 
     old = time.time() - 86400 * 30
-    os.utime(pub.RELEASE_DIR / "vendor" / "scrcpy-server-v4.1-opendex", (old, old))
+    os.utime(pub.RELEASE_DIR / "vendor" / "scrcpy-server-v5.2-opendex", (old, old))
     pub.publish(since=time.time() - 3600)
 
     os.utime(pub.RELEASE_DIR / "vendor" / "opendex-tools.jar", (old, old))

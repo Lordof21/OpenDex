@@ -16,7 +16,7 @@ Announced as "keyframe_request"; a server that does not announce it is never
 sent type 201.
 ---
 diff --git a/server/src/main/java/com/genymobile/scrcpy/Server.java b/server/src/main/java/com/genymobile/scrcpy/Server.java
-index beb4e5c..f3cf9f3 100644
+index 80a3ad6..3d3110b 100644
 --- a/server/src/main/java/com/genymobile/scrcpy/Server.java
 +++ b/server/src/main/java/com/genymobile/scrcpy/Server.java
 @@ -69,7 +69,7 @@ public final class Server {
@@ -116,7 +116,7 @@ index 2d86ec3..3397b8a 100644
          this.runningMediaCodec = runningMediaCodec;
      }
 diff --git a/server/src/main/java/com/genymobile/scrcpy/video/SurfaceEncoder.java b/server/src/main/java/com/genymobile/scrcpy/video/SurfaceEncoder.java
-index 7be3429..83adf64 100644
+index ae17d58..0259dbe 100644
 --- a/server/src/main/java/com/genymobile/scrcpy/video/SurfaceEncoder.java
 +++ b/server/src/main/java/com/genymobile/scrcpy/video/SurfaceEncoder.java
 @@ -28,7 +28,9 @@ import java.util.concurrent.atomic.AtomicBoolean;

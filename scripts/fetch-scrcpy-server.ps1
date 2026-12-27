@@ -2,7 +2,7 @@
 # Version is pinned in backend/app/config.py (SCRCPY_CLIENT_VERSION) — keep both in sync.
 
 $ErrorActionPreference = "Stop"
-$version = "4.1"
+$version = "5.2"
 $dest = Join-Path $PSScriptRoot "..\backend\vendor\scrcpy-server-v$version"
 $url = "https://github.com/Genymobile/scrcpy/releases/download/v$version/scrcpy-server-v$version"
 

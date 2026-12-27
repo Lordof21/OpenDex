@@ -24,8 +24,6 @@ to the tracker (no capture reset follows it).
  .../genymobile/scrcpy/control/Controller.java |  8 ++++
  .../display/DisplayResizeDebouncer.java       | 43 +++++++++++++++----
  .../scrcpy/video/NewDisplayCapture.java       | 39 ++++++++++++-----
- 5 files changed, 108 insertions(+), 18 deletions(-)
-
 diff --git a/server/src/main/java/com/genymobile/scrcpy/control/ControlMessage.java b/server/src/main/java/com/genymobile/scrcpy/control/ControlMessage.java
 index 777873b..d49ef25 100644
 --- a/server/src/main/java/com/genymobile/scrcpy/control/ControlMessage.java
@@ -222,10 +220,10 @@ index 71591ec..c7decc2 100644
      }
  
 diff --git a/server/src/main/java/com/genymobile/scrcpy/video/NewDisplayCapture.java b/server/src/main/java/com/genymobile/scrcpy/video/NewDisplayCapture.java
-index e933d0f..256da5c 100644
+index 5b6fbc3..c9da3b4 100644
 --- a/server/src/main/java/com/genymobile/scrcpy/video/NewDisplayCapture.java
 +++ b/server/src/main/java/com/genymobile/scrcpy/video/NewDisplayCapture.java
-@@ -329,18 +329,28 @@ public class NewDisplayCapture extends SurfaceCapture {
+@@ -353,24 +353,33 @@ public class NewDisplayCapture extends SurfaceCapture {
      }
  
      public void requestResize(int width, int height) {
@@ -241,12 +239,22 @@ index e933d0f..256da5c 100644
          }
  
 -        VideoConstraints constraints = getVideoConstraints(); // synchronized
--        Size newSize = new Size(width, height).constrain(constraints, false);
+-        if (constraints == null) {
+-            // init() has not been called yet, there is no display to resize
+-            Ln.w(getClass().getSimpleName() + ": resize request (" + width + "x" + height + ") before initialization ignored");
+-            return;
 +        Size newSize = null;
 +        if (width != 0 || height != 0) {
 +            VideoConstraints constraints = getVideoConstraints(); // synchronized
++            if (constraints == null) {
++                // init() has not been called yet, there is no display to resize
++                Ln.w(getClass().getSimpleName() + ": resize request (" + width + "x" + height + ") before initialization ignored");
++                return;
++            }
 +            newSize = new Size(width, height).constrain(constraints, false);
-+        }
+         }
+-
+-        Size newSize = new Size(width, height).constrain(constraints, false);
          if (Ln.isEnabled(Ln.Level.VERBOSE)) {
 -            Ln.v(getClass().getSimpleName() + ": requestResize(" + width + ", " + height + ")");
 +            Ln.v(getClass().getSimpleName() + ": requestResize(" + width + ", " + height + ", " + dpi + ")");
@@ -258,7 +266,7 @@ index e933d0f..256da5c 100644
      }
  
      private synchronized void setCurrentVirtualDisplay(VirtualDisplay virtualDisplay) {
-@@ -355,18 +365,27 @@ public class NewDisplayCapture extends SurfaceCapture {
+@@ -385,18 +394,27 @@ public class NewDisplayCapture extends SurfaceCapture {
          this.videoConstraints = videoConstraints;
      }
  

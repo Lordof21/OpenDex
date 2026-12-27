@@ -15,7 +15,7 @@ import { t } from '../../i18n/index.js';
 
 const SYSTEM_ROWS = [
   { id: 'version', label: t('settings.opendex_surumu'), value: '—' },       // gerçek sürüm: Güncellemeler mağazasından (arka uç)
-  { label: t('settings.scrcpy_core'), value: 'v4.1' },
+  { label: t('settings.scrcpy_core'), value: 'v5.2' },
   { label: t('settings.a_v_senkronizasyon_saati'), value: 'PTS Monotonic Sync' },
   { label: t('settings.ses_aktarim_protokolu'), value: '48kHz PCM Dual Playback' },
   { label: t('settings.encoder_limiti'), value: '16', hint: t('settings.dogrulanmis') },

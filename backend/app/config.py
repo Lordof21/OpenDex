@@ -83,12 +83,13 @@ class Settings(BaseSettings):
     # The default device serial for adb commands that name none (a USB serial or `host:port`); unset: adb's own default.
     ADB_SERIAL: str | None = None
     # The scrcpy protocol version the backend speaks; it selects vendor/scrcpy-server-v<version>[-opendex].
-    SCRCPY_CLIENT_VERSION: str = "4.1"
+    SCRCPY_CLIENT_VERSION: str = "5.2"
     # Which scrcpy-server binary is pushed. "opendex": the patched build of
     # the same version (backend/scrcpy — leading-edge resize debouncer, OPENDEX_RESIZE, bitrate on reset), "upstream":
     # Genymobile's release, "auto": the patched build when vendor/ has it, else upstream. Resolved to "upstream" or
     # "opendex" at load. What a running server can do is learned from its own announcement, never from this setting,
-    # so the wrong binary under either name only means today's behaviour. Rollback: "upstream".
+    # so the wrong binary under either name only means today's behaviour. Rollback: "upstream", or
+    # SCRCPY_CLIENT_VERSION=4.1 (its two servers are still in vendor/).
     SCRCPY_SERVER_FLAVOR: Literal["auto", "upstream", "opendex"] = "auto"
     # None: derived from the flavor (vendor/scrcpy-server-v<version>[-opendex]). An explicit path is used as given.
     SCRCPY_SERVER_PATH: Path | None = None

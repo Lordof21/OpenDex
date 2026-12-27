@@ -288,6 +288,7 @@ class ScrcpyServer:
         self.daemon = daemon
         self.encoder: tuple[str, str | None] | None = None      # the codec and the encoder's name this server was asked for
         self.renew()
+        self._may_open_uhid: bool | None = None
         self._own_copy = False                # device_path may be there and no server has run that would delete it
         self.local_port: int | None = None
         self.display_id: str | None = None
@@ -319,6 +320,15 @@ class ScrcpyServer:
         announcement is read — and always with an upstream server — the answer is False and the caller does what it
         did before the patched server existed. Never send a patched-only message without it."""
         return feature in self.features
+
+    async def may_open_uhid(self) -> bool:
+        """Whether the shell may make input devices on this phone. Asked once; no answer counts as no."""
+        if self._may_open_uhid is None:
+            out = ""
+            with contextlib.suppress(Exception):
+                out = await self._adb.shell("[ -r /dev/uhid ] && [ -w /dev/uhid ] && echo ok; true", serial=self._serial, timeout_s=3.0)
+            self._may_open_uhid = "ok" in out
+        return self._may_open_uhid
 
     @property
     def is_alive(self) -> bool:

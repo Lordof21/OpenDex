@@ -1,4 +1,4 @@
-"""Builds OpenDex's patched scrcpy-server: upstream v4.1 + backend/scrcpy/patches → vendor/scrcpy-server-v4.1-opendex.
+"""Builds OpenDex's patched scrcpy-server: upstream v5.2 + backend/scrcpy/patches → vendor/scrcpy-server-v5.2-opendex.
 
     python backend/scrcpy/build.py               # clone (once), apply the patches, compile, write the binary + .sha256
     python backend/scrcpy/build.py --apply-only  # only check that the patches still apply (no Android SDK needed)
@@ -6,7 +6,7 @@
 The same steps as upstream's server/build_without_gradle.sh (platform >= 31 branch: d8), in Python so it runs the
 same on Windows, macOS and Linux. Needs git, a JDK (javac/java: JAVA_HOME, PATH or Android Studio's bundled JBR) and
 the Android SDK (ANDROID_HOME / ANDROID_SDK_ROOT, else the default install location) with the platform and
-build-tools upstream builds with — install them with:  sdkmanager "platforms;android-36" "build-tools;36.0.0"
+build-tools upstream builds with — install them with:  sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
 (other versions: ANDROID_PLATFORM / ANDROID_BUILD_TOOLS, exactly as with upstream's script).
 
 Upstream is pinned to a tag AND its commit: a moved tag stops the build instead of silently building something else.
@@ -25,9 +25,9 @@ import sys
 from pathlib import Path
 
 SCRCPY_REPO = "https://github.com/Genymobile/scrcpy.git"
-SCRCPY_TAG = "v4.1"
-SCRCPY_COMMIT = "2926c06c5dc3064ae6d8db706f1a98a37cfcf3f0"
-VERSION_NAME = "4.1"  # unchanged: the server checks the client's version against it (Options.java)
+SCRCPY_TAG = "v5.2"
+SCRCPY_COMMIT = "ac19d5fc07d4fa6c14afd90c9f882952f7a5b59b"
+VERSION_NAME = "5.2"  # upstream's own: the server checks the client's version against it (Options.java)
 
 HERE = Path(__file__).resolve().parent
 PATCHES_DIR = HERE / "patches"
@@ -108,8 +108,8 @@ def find_jdk_tool(name: str) -> Path:
 
 def toolchain() -> dict[str, Path]:
     sdk = find_sdk()
-    platform_dir = sdk / "platforms" / f"android-{os.environ.get('ANDROID_PLATFORM', '36')}"
-    build_tools = sdk / "build-tools" / os.environ.get("ANDROID_BUILD_TOOLS", "36.0.0")
+    platform_dir = sdk / "platforms" / f"android-{os.environ.get('ANDROID_PLATFORM', '37.0')}"
+    build_tools = sdk / "build-tools" / os.environ.get("ANDROID_BUILD_TOOLS", "37.0.0")
     tools = {
         "android_jar": platform_dir / "android.jar",
         "framework_aidl": platform_dir / "framework.aidl",
@@ -123,7 +123,7 @@ def toolchain() -> dict[str, Path]:
     if missing:
         raise BuildError(
             "missing from the Android SDK / JDK:\n  " + "\n  ".join(missing)
-            + '\ninstall them with: sdkmanager "platforms;android-36" "build-tools;36.0.0"'
+            + '\ninstall them with: sdkmanager "platforms;android-37.0" "build-tools;37.0.0"'
         )
     return tools
 

@@ -8,11 +8,6 @@ requested; the capture reset that resize causes applies it (KEY_BIT_RATE on
 the reused MediaFormat, so it also holds for later resets). A bigger display
 gets its bigger bit rate without rebuilding the encoder session.
 ---
- .../com/genymobile/scrcpy/control/Controller.java   |  4 ++++
- .../com/genymobile/scrcpy/video/CaptureControl.java | 13 +++++++++++++
- .../com/genymobile/scrcpy/video/SurfaceEncoder.java |  6 ++++++
- 3 files changed, 23 insertions(+)
-
 diff --git a/server/src/main/java/com/genymobile/scrcpy/control/Controller.java b/server/src/main/java/com/genymobile/scrcpy/control/Controller.java
 index 732691d..e939ffb 100644
 --- a/server/src/main/java/com/genymobile/scrcpy/control/Controller.java
@@ -60,10 +55,10 @@ index 7933ea7..2d86ec3 100644
          this.runningMediaCodec = runningMediaCodec;
      }
 diff --git a/server/src/main/java/com/genymobile/scrcpy/video/SurfaceEncoder.java b/server/src/main/java/com/genymobile/scrcpy/video/SurfaceEncoder.java
-index a52d428..7be3429 100644
+index c2d0a46..ae17d58 100644
 --- a/server/src/main/java/com/genymobile/scrcpy/video/SurfaceEncoder.java
 +++ b/server/src/main/java/com/genymobile/scrcpy/video/SurfaceEncoder.java
-@@ -120,6 +120,12 @@ public class SurfaceEncoder implements AsyncProcessor {
+@@ -124,6 +124,12 @@ public class SurfaceEncoder implements AsyncProcessor {
  
                  format.setInteger(MediaFormat.KEY_WIDTH, size.getWidth());
                  format.setInteger(MediaFormat.KEY_HEIGHT, size.getHeight());

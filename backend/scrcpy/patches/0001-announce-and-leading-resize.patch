@@ -6,7 +6,7 @@ Subject: [PATCH 1/3] OpenDex: capability announcement, leading-edge resize
 
 - Server: "OpenDex: features=leading_resize,opendex_resize,bitrate_on_reset"
   at INFO, so the client learns what this server can do without a version
-  bump (VERSION_NAME stays "4.1") and without changing the log level.
+  bump (VERSION_NAME stays upstream's) and without changing the log level.
 - SurfaceEncoder: "OpenDex: size_alignment=<px>" at INFO (upstream prints it
   at DEBUG only): lets the client predict what a flex resize really yields.
 - DisplayResizeDebouncer: leading edge instead of a fixed 300 ms delay. A
@@ -17,23 +17,19 @@ Subject: [PATCH 1/3] OpenDex: capability announcement, leading-edge resize
  .../main/java/com/genymobile/scrcpy/Options.java  |  8 ++++++++
  .../main/java/com/genymobile/scrcpy/Server.java   |  2 ++
  .../scrcpy/display/DisplayResizeDebouncer.java    | 15 +++++++++++----
- .../scrcpy/video/NewDisplayCapture.java           |  4 +++-
- .../genymobile/scrcpy/video/SurfaceEncoder.java   |  1 +
- 5 files changed, 25 insertions(+), 5 deletions(-)
-
 diff --git a/server/src/main/java/com/genymobile/scrcpy/Options.java b/server/src/main/java/com/genymobile/scrcpy/Options.java
-index 26a6ba9..1258c0a 100644
+index 6075429..a09809e 100644
 --- a/server/src/main/java/com/genymobile/scrcpy/Options.java
 +++ b/server/src/main/java/com/genymobile/scrcpy/Options.java
-@@ -68,6 +68,7 @@ public class Options {
-     private boolean vdDestroyContent = true;
-     private boolean vdSystemDecorations = true;
+@@ -70,6 +70,7 @@ public class Options {
+     private boolean vdDesktopMode;
+     private String vdName = "scrcpy";
      private boolean flexDisplay;
 +    private int resizeMinIntervalMs = 300; // OpenDex: least time between two flex display resizes
  
      private boolean keepActive;
      private boolean ignoreVideoEncoderConstraints;
-@@ -275,6 +276,10 @@ public class Options {
+@@ -285,6 +286,10 @@ public class Options {
          return flexDisplay;
      }
  
@@ -44,7 +40,7 @@ index 26a6ba9..1258c0a 100644
      public boolean getIgnoreVideoEncoderConstraints() {
          return ignoreVideoEncoderConstraints;
      }
-@@ -533,6 +538,9 @@ public class Options {
+@@ -552,6 +557,9 @@ public class Options {
                  case "flex_display":
                      options.flexDisplay = Boolean.parseBoolean(value);
                      break;
@@ -55,7 +51,7 @@ index 26a6ba9..1258c0a 100644
                      Pair<Orientation.Lock, Orientation> pair = parseCaptureOrientation(value);
                      options.captureOrientationLock = pair.first;
 diff --git a/server/src/main/java/com/genymobile/scrcpy/Server.java b/server/src/main/java/com/genymobile/scrcpy/Server.java
-index d7d1a76..beb4e5c 100644
+index 2843dda..80a3ad6 100644
 --- a/server/src/main/java/com/genymobile/scrcpy/Server.java
 +++ b/server/src/main/java/com/genymobile/scrcpy/Server.java
 @@ -69,6 +69,8 @@ public final class Server {
@@ -121,39 +117,35 @@ index 0b961c6..71591ec 100644
          request = size;
          notify();
 diff --git a/server/src/main/java/com/genymobile/scrcpy/video/NewDisplayCapture.java b/server/src/main/java/com/genymobile/scrcpy/video/NewDisplayCapture.java
-index 5ed4c73..e933d0f 100644
+index 732fbb1..5b6fbc3 100644
 --- a/server/src/main/java/com/genymobile/scrcpy/video/NewDisplayCapture.java
 +++ b/server/src/main/java/com/genymobile/scrcpy/video/NewDisplayCapture.java
-@@ -61,6 +61,7 @@ public class NewDisplayCapture extends SurfaceCapture {
-     private final boolean vdDestroyContent;
-     private final boolean vdSystemDecorations;
+@@ -64,6 +64,7 @@ public class NewDisplayCapture extends SurfaceCapture {
+     private final boolean vdDesktopMode;
+     private final String vdName;
      private final boolean flexDisplay;
 +    private final int resizeMinIntervalMs;
  
      private VideoConstraints videoConstraints;
  
-@@ -88,6 +89,7 @@ public class NewDisplayCapture extends SurfaceCapture {
-         this.vdDestroyContent = options.getVDDestroyContent();
-         this.vdSystemDecorations = options.getVDSystemDecorations();
+@@ -96,10 +97,11 @@ public class NewDisplayCapture extends SurfaceCapture {
+         }
+         this.vdName = options.getVDName();
          this.flexDisplay = options.getFlexDisplay();
 +        this.resizeMinIntervalMs = options.getResizeMinIntervalMs();
-     }
  
-     @Override
-@@ -102,7 +104,7 @@ public class NewDisplayCapture extends SurfaceCapture {
-             }
- 
+         if (flexDisplay) {
              tracker = new DisplayPropertiesTracker();
 -            debouncer = new DisplayResizeDebouncer(this::triggerResize);
 +            debouncer = new DisplayResizeDebouncer(this::triggerResize, resizeMinIntervalMs);
-             debouncer.start();
- 
-             // Hardcode default values if not defined
+         } else {
+             tracker = null;
+             debouncer = null;
 diff --git a/server/src/main/java/com/genymobile/scrcpy/video/SurfaceEncoder.java b/server/src/main/java/com/genymobile/scrcpy/video/SurfaceEncoder.java
-index 539681b..a52d428 100644
+index 12255fb..c2d0a46 100644
 --- a/server/src/main/java/com/genymobile/scrcpy/video/SurfaceEncoder.java
 +++ b/server/src/main/java/com/genymobile/scrcpy/video/SurfaceEncoder.java
-@@ -90,6 +90,7 @@ public class SurfaceEncoder implements AsyncProcessor {
+@@ -91,6 +91,7 @@ public class SurfaceEncoder implements AsyncProcessor {
              alignment = minSizeAlignment;
              Ln.d("Actual video size alignment: " + alignment + "px");
          }

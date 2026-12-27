@@ -1,4 +1,4 @@
-"""The patched scrcpy-server "4.1-opendex" (backend/scrcpy): which binary is pushed, the option only it gets, and
+"""The patched scrcpy-server "5.2-opendex" (backend/scrcpy): which binary is pushed, the option only it gets, and
 what the backend learns from its announcement."""
 import pytest
 
@@ -11,12 +11,12 @@ from app.windows.scrcpy_launcher import ScrcpyServer
 def vendor(tmp_path, monkeypatch):
     monkeypatch.setattr(config_module, "VENDOR_DIR", tmp_path / "vendor")
     (tmp_path / "vendor").mkdir()
-    (tmp_path / "vendor" / "scrcpy-server-v4.1").write_bytes(b"upstream")
+    (tmp_path / "vendor" / "scrcpy-server-v5.2").write_bytes(b"upstream")
     return tmp_path / "vendor"
 
 
 def _patched(vendor):
-    (vendor / "scrcpy-server-v4.1-opendex").write_bytes(b"patched")
+    (vendor / "scrcpy-server-v5.2-opendex").write_bytes(b"patched")
 
 
 # ------------------------------------------------------------------ which binary
@@ -25,20 +25,20 @@ def _patched(vendor):
 def test_auto_uses_upstream_until_the_patched_build_is_there(vendor):
     settings = Settings(SCRCPY_SERVER_FLAVOR="auto")
     assert settings.SCRCPY_SERVER_FLAVOR == "upstream"
-    assert settings.SCRCPY_SERVER_PATH == vendor / "scrcpy-server-v4.1"
+    assert settings.SCRCPY_SERVER_PATH == vendor / "scrcpy-server-v5.2"
 
 
 def test_auto_uses_the_patched_build_once_it_is_there(vendor):
     _patched(vendor)
     settings = Settings(SCRCPY_SERVER_FLAVOR="auto")
     assert settings.SCRCPY_SERVER_FLAVOR == "opendex"
-    assert settings.SCRCPY_SERVER_PATH == vendor / "scrcpy-server-v4.1-opendex"
+    assert settings.SCRCPY_SERVER_PATH == vendor / "scrcpy-server-v5.2-opendex"
 
 
 def test_upstream_is_the_rollback_even_with_the_patched_build_present(vendor):
     _patched(vendor)
     settings = Settings(SCRCPY_SERVER_FLAVOR="upstream")
-    assert settings.SCRCPY_SERVER_PATH == vendor / "scrcpy-server-v4.1"
+    assert settings.SCRCPY_SERVER_PATH == vendor / "scrcpy-server-v5.2"
 
 
 def test_an_explicit_path_is_used_as_given_and_auto_does_not_guess_its_flavor(vendor, tmp_path):
@@ -51,7 +51,7 @@ def test_an_explicit_path_is_used_as_given_and_auto_does_not_guess_its_flavor(ve
 
 def test_the_flavor_comes_from_the_environment(vendor, monkeypatch):
     monkeypatch.setenv("OPENDEX_SCRCPY_SERVER_FLAVOR", "opendex")
-    assert Settings().SCRCPY_SERVER_PATH == vendor / "scrcpy-server-v4.1-opendex"
+    assert Settings().SCRCPY_SERVER_PATH == vendor / "scrcpy-server-v5.2-opendex"
 
 
 # ------------------------------------------------------------------ the patched-only option

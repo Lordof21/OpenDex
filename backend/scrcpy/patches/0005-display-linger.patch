@@ -17,18 +17,18 @@ process.
 Announced as "display_linger"; type 202 is never sent to a server without it.
 ---
 diff --git a/server/src/main/java/com/genymobile/scrcpy/Options.java b/server/src/main/java/com/genymobile/scrcpy/Options.java
-index cb119c9..09c0141 100644
+index a09809e..88fd369 100644
 --- a/server/src/main/java/com/genymobile/scrcpy/Options.java
 +++ b/server/src/main/java/com/genymobile/scrcpy/Options.java
-@@ -68,6 +68,7 @@ public class Options {
-     private boolean vdDestroyContent = true;
-     private boolean vdSystemDecorations = true;
+@@ -70,6 +70,7 @@ public class Options {
+     private boolean vdDesktopMode;
+     private String vdName = "scrcpy";
      private boolean flexDisplay;
 +    private int lingerMs; // OpenDex: how long a virtual display outlives a dropped link (0: not at all)
      private int resizeMinIntervalMs = 300; // OpenDex: least time between two flex display resizes
  
      private boolean keepActive;
-@@ -276,6 +277,10 @@ public class Options {
+@@ -286,6 +287,10 @@ public class Options {
          return flexDisplay;
      }
  
@@ -39,7 +39,7 @@ index cb119c9..09c0141 100644
      public int getResizeMinIntervalMs() {
          return resizeMinIntervalMs;
      }
-@@ -538,6 +543,9 @@ public class Options {
+@@ -557,6 +562,9 @@ public class Options {
                  case "flex_display":
                      options.flexDisplay = Boolean.parseBoolean(value);
                      break;
@@ -50,7 +50,7 @@ index cb119c9..09c0141 100644
                      options.resizeMinIntervalMs = Integer.parseInt(value);
                      break;
 diff --git a/server/src/main/java/com/genymobile/scrcpy/Server.java b/server/src/main/java/com/genymobile/scrcpy/Server.java
-index b98ccbc..72d2bf3 100644
+index 3d3110b..a9aef97 100644
 --- a/server/src/main/java/com/genymobile/scrcpy/Server.java
 +++ b/server/src/main/java/com/genymobile/scrcpy/Server.java
 @@ -23,6 +23,7 @@ import com.genymobile.scrcpy.video.ScreenCapture;
@@ -79,7 +79,7 @@ index b98ccbc..72d2bf3 100644
          CleanUp cleanUp = null;
  
          if (options.getCleanup()) {
-@@ -193,6 +196,7 @@ public final class Server {
+@@ -192,6 +195,7 @@ public final class Server {
              }
  
              connection.close();
@@ -88,7 +88,7 @@ index b98ccbc..72d2bf3 100644
      }
  
 diff --git a/server/src/main/java/com/genymobile/scrcpy/control/ControlMessage.java b/server/src/main/java/com/genymobile/scrcpy/control/ControlMessage.java
-index f1175c6..2323a76 100644
+index 412804b..2323a76 100644
 --- a/server/src/main/java/com/genymobile/scrcpy/control/ControlMessage.java
 +++ b/server/src/main/java/com/genymobile/scrcpy/control/ControlMessage.java
 @@ -34,6 +34,7 @@ public final class ControlMessage {
@@ -100,7 +100,7 @@ index f1175c6..2323a76 100644
      public static final long SEQUENCE_INVALID = 0;
  
 diff --git a/server/src/main/java/com/genymobile/scrcpy/control/ControlMessageReader.java b/server/src/main/java/com/genymobile/scrcpy/control/ControlMessageReader.java
-index ea4ff82..db66084 100644
+index 647a3d7..db66084 100644
 --- a/server/src/main/java/com/genymobile/scrcpy/control/ControlMessageReader.java
 +++ b/server/src/main/java/com/genymobile/scrcpy/control/ControlMessageReader.java
 @@ -48,6 +48,7 @@ public class ControlMessageReader {
@@ -112,7 +112,7 @@ index ea4ff82..db66084 100644
              case ControlMessage.TYPE_CAMERA_ZOOM_OUT:
                  return ControlMessage.createEmpty(type);
 diff --git a/server/src/main/java/com/genymobile/scrcpy/control/Controller.java b/server/src/main/java/com/genymobile/scrcpy/control/Controller.java
-index 33c62c0..c7c0367 100644
+index 4d61784..c7c0367 100644
 --- a/server/src/main/java/com/genymobile/scrcpy/control/Controller.java
 +++ b/server/src/main/java/com/genymobile/scrcpy/control/Controller.java
 @@ -12,6 +12,7 @@ import com.genymobile.scrcpy.model.Position;
@@ -274,10 +274,10 @@ index 0000000..11dd83e
 +    }
 +}
 diff --git a/server/src/main/java/com/genymobile/scrcpy/video/NewDisplayCapture.java b/server/src/main/java/com/genymobile/scrcpy/video/NewDisplayCapture.java
-index 0e3869a..7967f85 100644
+index c9da3b4..a5ab8c8 100644
 --- a/server/src/main/java/com/genymobile/scrcpy/video/NewDisplayCapture.java
 +++ b/server/src/main/java/com/genymobile/scrcpy/video/NewDisplayCapture.java
-@@ -305,7 +305,9 @@ public class NewDisplayCapture extends SurfaceCapture {
+@@ -329,7 +329,9 @@ public class NewDisplayCapture extends SurfaceCapture {
          if (virtualDisplay != null) {
              // synchronized with triggerResize()
              synchronized (this) {
@@ -289,12 +289,16 @@ index 0e3869a..7967f85 100644
              }
          }
 diff --git a/server/src/main/java/com/genymobile/scrcpy/video/SurfaceEncoder.java b/server/src/main/java/com/genymobile/scrcpy/video/SurfaceEncoder.java
-index e613d91..d213bbc 100644
+index 0259dbe..9e3025b 100644
 --- a/server/src/main/java/com/genymobile/scrcpy/video/SurfaceEncoder.java
 +++ b/server/src/main/java/com/genymobile/scrcpy/video/SurfaceEncoder.java
-@@ -371,6 +371,8 @@ public class SurfaceEncoder implements AsyncProcessor {
-                 // Broken pipe is expected on close, because the socket is closed by the client
-                 if (!IO.isBrokenPipe(e)) {
+@@ -376,9 +376,12 @@ public class SurfaceEncoder implements AsyncProcessor {
+             } catch (IOException e) {
+                 if (IO.isEAgain(e)) {
+                     Ln.e("Video socket send timeout");
++                    DisplayLinger.clientGone(); // OpenDex: a link that takes nothing for 10 s is a dropped one
+                 } else if (!IO.isBrokenPipe(e)) {
+                     // Broken pipe is expected on close, because the socket is closed by the client
                      Ln.e("Video encoding error", e);
 +                } else {
 +                    DisplayLinger.clientGone();
