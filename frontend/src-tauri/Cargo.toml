@@ -29,7 +29,7 @@ webview2-com = "0.39"
 # features: the phone's notifications as Windows notifications (src/win_toasts.rs). The rest: shortcuts and window identity
 # (src/app_links.rs). Devices, NetworkManagement and Power: the last phone turns up (src/arrival.rs). Accessibility, HiDpi and Security: the button beside Windows' "Open" window (src/file_dialog.rs). The crate itself
 # is already built for tao.
-windows = { version = "0.62", features = [
+windows = { version = "0.101", features = [
   "Data_Xml_Dom",
   "Foundation",
   "Foundation_Collections",
