@@ -193,7 +193,7 @@ jobs:
       actions: read        # SignPath reads the unsigned artifact of this run
     steps:
       - name: Sign with SignPath (free for open source, via the SignPath Foundation)
-        uses: signpath/github-action-submit-signing-request@ced31329c0317e779dad2eec2a7c3bb46ea1343e # v1.3
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
