@@ -69,7 +69,7 @@ def bypasses(module, tree):
             found.append(f"{module}:{call.lineno} .{name}(…) is low-level adb — use Adb.shell / Adb.shell_bytes")
         elif name == "run" and _first_string_arg(call) in DEVICE_SIDE_RUN:
             found.append(f"{module}:{call.lineno} .run({_first_string_arg(call)!r}, …) runs on the phone — use Adb.shell / Adb.shell_bytes")
-        elif name == "create_subprocess_exec":
+        elif name == "create_subprocess_exec" and module != "device/spawning.py":        # Adb's own way to start it
             found.append(f"{module}:{call.lineno} starts a process of its own — adb processes belong to Adb")
     for node in ast.walk(tree):
         if isinstance(node, ast.Attribute) and node.attr in {"ADB_PATH", "adb_path"} and module not in {"config.py", "bootstrap/context.py"}:

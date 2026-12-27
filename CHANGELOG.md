@@ -31,11 +31,13 @@ is in `git log` (mostly in Turkish).
 - **Ctrl+Tab switches windows**, last used first (Windows keeps Alt+Tab for itself). **F1** lists every shortcut. A system-wide key (*Ctrl+Alt+Shift+O*, can be changed) brings OpenDeX in front or hides it.
 - **Settings open on one page** with the twelve used most; *Advanced* shows the rest, and the search reaches all of it. The interface's language and size (100 / 115 / 130 %) are in *Settings › Appearance*.
 - **The phone app works with macOS and Linux, too** (Apple silicon from macOS 14 on; x86-64): touchpad, keyboard, volume, files, the encrypted line and the PC's screen on the phone. What a system does not offer has no button on the phone, and a permission that is missing is said there in words. Written without either system at hand: `docs/DEVICE_CHECKLIST.md` has what still has to be tried.
+- **Which video codecs your phone encodes and this computer decodes** is shown in *Settings › Stream* and in the quick settings. A codec that the phone has no encoder for cannot be chosen, *Automatic* names the one it takes now, and it asks for one that the phone encodes with its chip.
 - **A Windows installer that asks for its language** (15 of them). It replaces the .msi of the earlier releases.
 
 ### Changed
 
 - The buttons on the phone's pad and on a live picture are one body: the upper one becomes the panel that it opens, and all of it draws back into the tabs when those open, which are one bar in the middle for every screen. Nothing is laid out or drawn anew while it moves. The icons move by their own lines, and what is on or pressed is light with a dark icon.
+- **The PC's picture on the phone has the screen to itself.** The buttons draw back to the edge when the finger goes into the picture, or after three seconds, and leave a thin line there; a touch on it brings them back. The size of an enlarged picture is shown only while it changes. With a screen reader on, everything stays.
 - The first connection is one screen: only what is wrong with the setup, two notes about the phone, and *Open your first app*. A new version and the 2.4 GHz hint wait for the next session.
 - The tray menu, start-up messages and the app lock's messages follow the interface's language; the backend sends reasons, not sentences.
 - Settings are named after what they do: *Dynamic DP* is *Fit content*, *Flex DP lock* is *Keep text size while resizing*, *Pre-landing* is *Resize before moving to the phone*.
@@ -43,10 +45,28 @@ is in `git log` (mostly in Turkish).
 
 ### Security
 
+- **The API token is never part of an address.** Pictures load signed addresses that open only themselves and run out after a day; WebSockets offer the token in the handshake.
+- A damaged scrcpy server or phone helper is noticed (SHA-256) and not sent to the phone.
+- A log that is pasted into a bug report names neither the user's account nor the phone's serial, its Android ID or its address on the internet.
 - **A pairing link asks on the phone first.** Any web page and any app can open such a link, and the computer behind it could have confirmed the four digits by itself. Only a code that the app's own camera has read goes on without the question.
 
 ### Fixed
 
+- **Apps are heard on Android 16.** The phone refused the recording because OpenDeX did not say clearly enough who asks. It asks as the shell now, by three ways one after the other, never from the microphone. A phone that refuses all of them gets one common stream instead of silence, and the window says so.
+- **A window opened right after another one no longer dies** with "Aborted": the first server deleted the file that the second had just been given.
+- **Phones whose video encoder crashes** (Galaxy A15, A50, Note 10 and others) open windows: the crash is noticed, and the next encoder is asked.
+- **An encoder that starts and never delivers a picture** is noticed after 2.5 seconds: it is started again, and then the window is built anew at a size that such encoders take.
+- **"Phone screen off" darkens the panel only.** On Android 14 the phone was locked instead, and later the mirrored picture froze.
+- One broken connection no longer ends the phone helper's sound channel until its next start.
+- **Korean, Japanese and Chinese, the emoji panel (Win+.) and voice typing** reach the phone's text boxes.
+- *Refresh* takes only uninstalled apps off the desktop. An app that was just being updated lost its place.
+- A phone that is not charging stays awake while a window is open, as long as its battery is above 20 %.
+- Windows stay within reach when the desktop gets smaller: another monitor, a lower resolution.
+- What was measured about a phone is no longer forgotten at its next connection.
+- A notification's own button is pressed: "Call back" could become "previous track", and "Mute thread" was taken for "mark as read".
+- `ANDROID_ADB_SERVER_PORT` is followed everywhere.
+- Settings survive a change of the database's shape: the file is brought up to date, after a copy, instead of being set aside.
+- Cancelling a request in the instant in which adb was being started could leave it waiting for ever.
 - The phone app's list of sounds is no longer empty in the packaged app: a part of Windows' media interface was not packed. The build checks for it now, and the levels are shown even when the players cannot be read.
 - Scrolling with two fingers on the touchpad throws an OpenDeX window's page as far as the fingers did. The phone measured the speed from when the movements arrived over the network, so the same gesture stopped at once or shot away.
 - Scrolling an OpenDeX window from the phone's touchpad no longer sticks. Each new stroke first waited 60 ms for the finger that ends the last glide, the throw was drawn in four coarse steps, and movements that the network held back made the page jump. That finger now goes on with the stroke, and the page follows evenly.

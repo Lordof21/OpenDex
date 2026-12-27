@@ -1,3 +1,4 @@
+import asyncio
 import os
 import sys
 import tempfile
@@ -31,6 +32,19 @@ os.environ.setdefault(
 
 from app.config import Settings  # noqa: E402
 from app.storage import settings_db  # noqa: E402
+
+# No test talks to a real adb: on a developer's PC it is there (and so is their phone), on a runner it is not. What starts it gets the
+# answer of a PC without one. A test that wants an adb puts its own fake over `create_subprocess_exec`.
+_create_subprocess_exec = asyncio.create_subprocess_exec
+
+
+async def _no_adb(*command, **kwargs):
+    if Path(str(command[0])).stem.lower() == "adb":
+        raise FileNotFoundError("adb (tests start none, see conftest.py)")
+    return await _create_subprocess_exec(*command, **kwargs)
+
+
+asyncio.create_subprocess_exec = _no_adb
 
 # Tests must be hermetic regardless of a developer's local backend/.env (e.g.
 # OPENDEX_ENABLE_FLEX_DISPLAY=true, set for manual real-device testing) —

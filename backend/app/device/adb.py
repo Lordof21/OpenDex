@@ -29,6 +29,7 @@ from opendex_remote.protocol import TUNNEL_PORTS
 from ..logging_config import BackoffLogLimiter
 from ..privacy import mask_user_paths
 from .daemon_auth import TOKEN_ENV
+from .spawning import spawn
 
 from ..telemetry.adb_meter import meter as adb_meter
 
@@ -177,7 +178,7 @@ class Adb:
 
     async def _server_command(self, command: str) -> None:
         with contextlib.suppress(OSError, asyncio.TimeoutError):
-            proc = await asyncio.create_subprocess_exec(
+            proc = await spawn(
                 self._adb, command, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
             )
             try:
@@ -229,7 +230,7 @@ class Adb:
         cmd = self._build(args, serial)
         log.debug("exec: %s", mask_user_paths(" ".join(shlex.quote(a) for a in _redacted(cmd))))
         try:
-            proc = await asyncio.create_subprocess_exec(
+            proc = await spawn(
                 *cmd,
                 stdin=asyncio.subprocess.PIPE if stdin is not None else None,
                 stdout=asyncio.subprocess.PIPE,
@@ -391,7 +392,7 @@ class Adb:
         guarantee would have to be rebuilt). Only the scrcpy launcher may call this (tests/test_shell_routing_guard.py)."""
         await self._ensure_server()
         cmd = self._build(["shell", command], serial)
-        return await asyncio.create_subprocess_exec(
+        return await spawn(
             *cmd,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.STDOUT,
@@ -401,7 +402,7 @@ class Adb:
         """`adb shell <command>` that lives until its input is closed — by us, or by the end of the connection, whatever ends it.
         For what the phone has to undo by itself then (device/three_fingers.py). Not daemon-routed for the same reason."""
         await self._ensure_server()
-        return await asyncio.create_subprocess_exec(
+        return await spawn(
             *self._build(["shell", command], serial),
             stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
         )
@@ -421,7 +422,7 @@ class Adb:
         too slow). Static: AdbSetup asks about ANY adb binary, before this Adb has one that works. `adb version` does not
         start the adb server."""
         try:
-            proc = await asyncio.create_subprocess_exec(
+            proc = await spawn(
                 path, "version", stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
             )
         except (OSError, ValueError):
@@ -469,7 +470,7 @@ class Adb:
         stream rather than a request/response, so it stays on adb."""
         await self._ensure_server()
         cmd = self._build(["logcat"] + list(args), serial)
-        return await asyncio.create_subprocess_exec(
+        return await spawn(
             *cmd,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL,

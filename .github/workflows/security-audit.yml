@@ -1,0 +1,65 @@
+name: Known vulnerabilities
+
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "backend/uv.lock"
+      - "backend/opendex_remote/requirements*.txt"
+      - "frontend/package-lock.json"
+      - "mobile/package-lock.json"
+      - "frontend/src-tauri/Cargo.lock"
+      - "frontend/src-tauri/deny.toml"
+      - ".github/workflows/security-audit.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      # Pillow <= 13.0.0, ImageMath dividing by -1 (no fixed version yet, December 2026): nothing here uses ImageMath.
+      IGNORED: --ignore-vuln GHSA-rr9w-vmjp-9cg9 --ignore-vuln CVE-2026-137940
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+      - name: The backend and its tools
+        run: |
+          uv export --locked --all-extras --no-emit-project -q > "$RUNNER_TEMP/backend.txt"
+          uvx pip-audit --strict --disable-pip --require-hashes -r "$RUNNER_TEMP/backend.txt" $IGNORED
+      - name: The remote control process
+        run: for list in opendex_remote/requirements*.txt; do uvx pip-audit --disable-pip --no-deps -r "$list" $IGNORED; done
+
+  npm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      # What users get must be clean. What only builds and tests (vite 5, vitest 1, jsdom: their fixes are new major versions) is shown.
+      - name: The desktop interface
+        working-directory: frontend
+        run: npm audit --omit=dev --audit-level=high
+      - name: The desktop interface's tools
+        working-directory: frontend
+        run: npm audit --audit-level=high || echo "::warning::npm audit found something in the build and test tools"
+      # react-native-svg brings css-select and domutils (high, no fixed version): they read style sheets inside SVG files, and the app
+      # draws only its own icons.
+      - name: The phone app
+        working-directory: mobile
+        run: npm audit --omit=dev --audit-level=critical
+
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          manifest-path: frontend/src-tauri/Cargo.toml

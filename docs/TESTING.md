@@ -15,7 +15,8 @@ What is tested, how to run it, what each layer can and cannot prove — and the 
 
 ```bash
 cd backend  && python -m pytest -q              # backend (≈ 1–2 min)
-cd backend  && python -m ruff check app         # lint — what CI enforces
+cd backend  && python -m ruff check app opendex_remote && python -m mypy     # what CI enforces
+cd frontend && npm run lint -- --quiet          # ESLint (also in mobile/)
 cd frontend && npm test                         # frontend (≈ 1 min)
 cd frontend && npm run build                    # the bundle still builds
 python scripts/docgen.py --check                # generated docs are current

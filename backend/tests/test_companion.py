@@ -196,7 +196,7 @@ class Phone:
     async def push_data(self, data):
         await asyncio.sleep(0)
         self.copied += data
-        if self.unplug_at == "copy" and len(self.copied) > 2 * module.CHUNK:
+        if self.unplug_at == "copy" and len(self.copied) > 2 * module.rules.CHUNK:
             self.unplug_at, self.there = None, False
             raise FsError("device_offline")
 
@@ -281,10 +281,10 @@ class Remote:
 
 @pytest.fixture(autouse=True)
 def our_key(monkeypatch):
-    monkeypatch.setattr(module, "CERT_SHA256", OURS)
+    monkeypatch.setattr(module.rules, "CERT_SHA256", OURS)
 
 
-def apk(version, protocol=5, cert=OURS, size=5 * module.CHUNK):
+def apk(version, protocol=5, cert=OURS, size=5 * module.rules.CHUNK):
     return json.dumps([version, protocol, cert]).encode().ljust(size)
 
 
@@ -336,7 +336,7 @@ class Pc:
 @pytest.fixture
 async def phone(tmp_path, monkeypatch):
     await settings_db.init(tmp_path / "settings.db")
-    monkeypatch.setattr(module, "GREETING_TIMEOUT_S", 0.2)
+    monkeypatch.setattr(module.rules, "GREETING_TIMEOUT_S", 0.2)
     return Phone()
 
 
@@ -452,7 +452,7 @@ async def test_no_space_says_how_much(pc, phone):
     phone.more = {"free_bytes": 1000}
     assert (await pc.companion.check())["obstacle"] == "no_space"
     job = await pc.run("install")
-    assert (job.step, job.code, job.need_bytes, job.free_bytes) == ("blocked", "no_space", module.NEEDED_BYTES, 1000)
+    assert (job.step, job.code, job.need_bytes, job.free_bytes) == ("blocked", "no_space", module.rules.NEEDED_BYTES, 1000)
 
 
 async def test_a_locked_phone_is_woken_and_goes_on_when_it_is_unlocked(pc, phone):
@@ -470,7 +470,7 @@ async def test_a_locked_phone_is_woken_and_goes_on_when_it_is_unlocked(pc, phone
 
 async def test_a_file_on_its_way_is_not_cut_off(pc, phone, monkeypatch):
     phone.app, phone.door, pc.remote.pairs = (19, 5, OURS), {"sending": True}, {"a1": PHONE}
-    monkeypatch.setattr(module, "WAIT_LIMIT_S", 0)
+    monkeypatch.setattr(module.rules, "WAIT_LIMIT_S", 0)
     await pc.run("update")
     assert pc.steps == ["checking", "blocked:busy"] and phone.app[0] == 19
 
@@ -644,7 +644,7 @@ async def test_a_package_that_is_not_the_described_one_counts_as_missing(pc, tmp
 
 async def test_a_package_of_another_signer_counts_as_missing(phone, tmp_path, monkeypatch):
     assert await Pc(tmp_path / "one", phone, cert=THEIRS).companion.bundled() is None
-    monkeypatch.setattr(module, "CERT_SHA256", "")          # before there is a key
+    monkeypatch.setattr(module.rules, "CERT_SHA256", "")          # before there is a key
     assert await Pc(tmp_path / "two", phone, cert="").companion.bundled() is None
 
 
@@ -721,7 +721,7 @@ async def test_the_app_shows_the_session_and_may_end_it(pc, phone, monkeypatch):
     await pc.run("install")
     press = {"package": APP, "tag": "opendex.disconnect"}
     assert phone.sessions == [0] and not pc.companion.asks_to_disconnect(press), "no session yet"
-    monkeypatch.setattr(module, "TELL_EVERY_S", 0.01)
+    monkeypatch.setattr(module.rules, "TELL_EVERY_S", 0.01)
     await pc.companion.on_ready("CABLE")
     for _ in range(100):
         if len(phone.sessions) > 3:
@@ -795,7 +795,7 @@ ITS_PAGE = "am start -a android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"
 
 @pytest.fixture
 def quick(monkeypatch):
-    monkeypatch.setattr(module, "LISTENER_TIMEOUT_S", 0.0)
+    monkeypatch.setattr(module.rules, "LISTENER_TIMEOUT_S", 0.0)
 
 
 async def test_notification_access_is_given_and_taken_back(pc, phone, quick):
@@ -894,7 +894,7 @@ async def test_the_control_process_hears_once_who_is_wanted(pc, phone):
 
 
 async def test_an_app_that_does_not_come_has_to_be_opened(pc, phone, monkeypatch):
-    monkeypatch.setattr(module, "APP_COMES_S", 0.01)
+    monkeypatch.setattr(module.rules, "APP_COMES_S", 0.01)
     _tunnel(pc, phone, here=[False])
     with pytest.raises(NotNow) as refused:
         await pc.companion.open_tunnel("a1", 5555, None)
@@ -943,7 +943,7 @@ async def test_an_added_phone_goes_by_its_number_until_adb_has_named_it(pc, phon
     monkeypatch.setattr(type(pc.remote), "status", property(lambda _self: {"phones": [
         {"phone": PHONE, "android_id": names[0], "connected": True, "tunnel_here": here[0]}]}))
     pc.remote.call = call
-    monkeypatch.setattr(module, "APP_COMES_S", 0.01)
+    monkeypatch.setattr(module.rules, "APP_COMES_S", 0.01)
     with pytest.raises(NotNow) as refused:
         await pc.companion.open_tunnel_of(PHONE, 5555)
     assert refused.value.code == "app_silent" and pc.remote.asked[-1] == ("tunnel", False)

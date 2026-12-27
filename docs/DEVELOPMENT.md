@@ -107,7 +107,7 @@ phone**: the image has no `adb` and no `vendor/` binaries. It exists to exercise
 # backend
 cd backend
 python -m pytest -q                      # ≈ 2000 tests, no phone, ≈ 1–2 min
-python -m ruff check app                 # what CI enforces (pyflakes rules)
+python -m ruff check app opendex_remote  # what CI enforces, with `python -m mypy` (rules: pyproject.toml)
 
 # frontend
 cd frontend

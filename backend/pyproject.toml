@@ -35,6 +35,8 @@ dev = [
     "psutil>=7",
 ]
 
+build = ["nuitka>=4.2", "zstandard>=0.22"]     # build_nuitka.py
+
 [tool.setuptools.packages.find]
 include = ["app*", "opendex_remote*"]
 

@@ -1,0 +1,39 @@
+# Weekly; small updates come together, a new major version alone. It also moves the commit hashes in .github/workflows.
+version: 2
+updates:
+  - package-ecosystem: uv
+    directory: /backend
+    schedule: { interval: weekly }
+    groups: { small: { update-types: [minor, patch] } }
+    ignore:
+      - dependency-name: iroh              # the same version as the phone app's (mobile/modules/opendex/android), changed by hand in both
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule: { interval: weekly }
+    groups: { small: { update-types: [minor, patch] } }
+
+  - package-ecosystem: npm
+    directory: /mobile
+    schedule: { interval: weekly }
+    groups: { small: { update-types: [minor, patch] } }
+    ignore:                                # Expo names the versions that fit together: `npx expo install --fix`
+      - dependency-name: "react*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "expo*"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: cargo
+    directory: /frontend/src-tauri
+    schedule: { interval: weekly }
+    groups: { small: { update-types: [minor, patch] } }
+
+  - package-ecosystem: gradle
+    directory: /mobile/modules/opendex/android
+    schedule: { interval: weekly }
+    groups: { small: { update-types: [minor, patch] } }
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    groups: { small: { update-types: [minor, patch] } }
