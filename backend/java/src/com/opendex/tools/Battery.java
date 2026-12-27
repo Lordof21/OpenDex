@@ -171,7 +171,7 @@ final class Battery {
                 .put("level", b.getIntExtra("level", 100)).put("scale", b.getIntExtra("scale", 100))
                 .put("status", status).put("is_charging", status == 2 || status == 5)
                 .put("charging_type", "NONE")
-                .put("health", b.getIntExtra("health", 2) == 2 ? "GOOD" : "OVERHEAT")
+                .put("health", BatteryFacts.healthName(b.getIntExtra("health", 1)))
                 .put("technology", b.getStringExtra("technology"))
                 .put("temperature_c", b.getIntExtra("temperature", 0) / 10.0)
                 .put("voltage_mv", b.getIntExtra("voltage", 0));
@@ -184,11 +184,11 @@ final class Battery {
         if (value > 0 && value != Integer.MIN_VALUE) Json.put(r, key, value);
     }
 
-    private static volatile boolean designTried;
-    private static volatile double designMah = -1;
+    private static boolean designTried;
+    private static double designMah = -1;
 
     /** The phone's rated capacity (mAh) from the framework's own power profile (the figure `dumpsys batterystats` prints as "Capacity:"). */
-    private static double designCapacityMah(Context ctx) {
+    private static synchronized double designCapacityMah(Context ctx) {
         if (designTried) return designMah;
         designTried = true;
         try {

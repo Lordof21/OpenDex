@@ -5,29 +5,27 @@ import android.content.ComponentName;
 import android.content.Intent;
 import android.graphics.Rect;
 import android.os.IBinder;
-import org.json.JSONObject;
+
 import com.opendex.tools.Binders;
 import com.opendex.tools.Json;
 import com.opendex.tools.Log;
+import com.opendex.tools.MiniWindowFacts;
 import com.opendex.tools.ShellContext;
 
 import org.json.JSONObject;
+
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
-import java.util.*;
-import java.util.concurrent.*;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import java.util.List;
 
-import static com.opendex.tools.daemon.DaemonState.*;
-import static com.opendex.tools.daemon.Reflect.*;
-import static com.opendex.tools.daemon.Exec.*;
-import static com.opendex.tools.daemon.MediaArtwork.*;
-import static com.opendex.tools.daemon.MediaSessions.*;
-import static com.opendex.tools.daemon.TaskLookup.*;
-import static com.opendex.tools.daemon.TaskWindowing.*;
-import static com.opendex.tools.daemon.DisplayControl.*;
-import static com.opendex.tools.daemon.HardwareControl.*;
+import static com.opendex.tools.daemon.Exec.execCommand;
+import static com.opendex.tools.daemon.Exec.execCommandOk;
+import static com.opendex.tools.daemon.Reflect.invokeReturn;
+import static com.opendex.tools.daemon.Reflect.invokeVoid;
+import static com.opendex.tools.daemon.TaskLookup.findTaskInfo;
+import static com.opendex.tools.daemon.TaskLookup.findTaskToken;
+import static com.opendex.tools.daemon.TaskLookup.rootTasks;
+import static com.opendex.tools.daemon.TaskLookup.windowingMode;
 
 /** Changing tasks: moving between displays, windowing mode, bounds, per-task density, freeform starts. */
 public final class TaskWindowing {
@@ -231,12 +229,8 @@ public final class TaskWindowing {
                 Object wct = wctClass.getDeclaredConstructor().newInstance();
 
                 // 1. Reparent to target display area
-                try {
-                    wctClass.getMethod("reparent", tokenClass, tokenClass, boolean.class)
-                            .invoke(wct, taskToken, targetTdaToken, true);
-                } catch (Throwable t) {
-                    Log.warn("Daemon", "wct.reparent reflection failed: " + t);
-                }
+                wctClass.getMethod("reparent", tokenClass, tokenClass, boolean.class)
+                        .invoke(wct, taskToken, targetTdaToken, true);       // without it nothing moves: the other way is taken
 
                 // 2. Set windowing mode if specified (1=fullscreen, 5=freeform)
                 if (windowingMode > 0) {
@@ -304,8 +298,8 @@ public final class TaskWindowing {
             }
         }
 
-        Log.info("Daemon", "⚡ [WCT:TIER2_BINDER_SUCCESS] taskId=" + taskId + " -> display=" + targetDisplayId
-                + " ok=" + moveOk + " mode=" + windowingMode);
+        Log.info("Daemon", (moveOk ? "⚡ [WCT:TIER2_BINDER_SUCCESS] taskId=" : "❌ [WCT:TIER2_BINDER_FAILED] taskId=") + taskId + " -> display=" + targetDisplayId
+                + " mode=" + windowingMode);
         return Json.put(Json.put(res, "ok", moveOk), "tier", "atm_binder");
     }
 
@@ -621,40 +615,11 @@ public final class TaskWindowing {
         if (taskId <= 0) return false;
         try {
             String dump = execCommand("dumpsys activity service com.android.systemui/.SystemUIService WMShell dump");
-            if (dump != null && !dump.isEmpty()) {
-                int taskIdx = dump.indexOf("mTaskId=" + taskId);
-                if (taskIdx >= 0) {
-                    int nextTaskIdx = dump.indexOf("MiuiFreeformModeTaskInfo", taskIdx + 10);
-                    String block = nextTaskIdx > taskIdx ? dump.substring(taskIdx, nextTaskIdx) : dump.substring(taskIdx);
-
-                    int cx = -1;
-                    int cy = -1;
-
-                    Matcher mCx = Pattern.compile("folmeCenterX=([\\d.]+)").matcher(block);
-                    Matcher mCy = Pattern.compile("destinationActualTopY=([\\d.]+)").matcher(block);
-                    Matcher mH = Pattern.compile("folmeHeight=([\\d.]+)").matcher(block);
-                    if (mCx.find() && mCy.find()) {
-                        cx = (int) Float.parseFloat(mCx.group(1));
-                        float h = mH.find() ? Float.parseFloat(mH.group(1)) : 200f;
-                        cy = (int) (Float.parseFloat(mCy.group(1)) + h / 2f);
-                    } else {
-                        Matcher mBounds = Pattern.compile("smallWindowBounds=\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]").matcher(block);
-                        if (mBounds.find()) {
-                            int l = Integer.parseInt(mBounds.group(1));
-                            int t = Integer.parseInt(mBounds.group(2));
-                            int r = Integer.parseInt(mBounds.group(3));
-                            int b = Integer.parseInt(mBounds.group(4));
-                            cx = (l + r) / 2;
-                            cy = (t + b) / 2;
-                        }
-                    }
-
-                    if (cx > 0 && cy > 0) {
-                        Log.info("Daemon", "restoreMiniTask: triggering tap on display 0 at (" + cx + ", " + cy + ") for taskId=" + taskId);
-                        execCommand("input -d 0 tap " + cx + " " + cy);
-                        return true;
-                    }
-                }
+            int[] at = MiniWindowFacts.centre(dump, taskId);
+            if (at != null) {
+                Log.info("Daemon", "restoreMiniTask: triggering tap on display 0 at (" + at[0] + ", " + at[1] + ") for taskId=" + taskId);
+                execCommand("input -d 0 tap " + at[0] + " " + at[1]);
+                return true;
             }
             // No position in the dump: a guessed point would tap whatever the phone shows there, so nothing is sent.
             Log.warn("Daemon", "restoreMiniTask: mini window position not found for taskId=" + taskId + "; no tap");

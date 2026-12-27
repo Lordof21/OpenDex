@@ -3,27 +3,23 @@ package com.opendex.tools.daemon;
 import android.content.ComponentName;
 import android.graphics.Rect;
 import android.os.Build;
-import org.json.JSONArray;
-import org.json.JSONObject;
+
 import com.opendex.tools.Binders;
 import com.opendex.tools.Json;
 import com.opendex.tools.Log;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
-import java.lang.reflect.Field;
-import java.util.*;
-import java.util.concurrent.*;
 
-import static com.opendex.tools.daemon.DaemonState.*;
-import static com.opendex.tools.daemon.Reflect.*;
-import static com.opendex.tools.daemon.Exec.*;
-import static com.opendex.tools.daemon.MediaArtwork.*;
-import static com.opendex.tools.daemon.MediaSessions.*;
-import static com.opendex.tools.daemon.TaskLookup.*;
-import static com.opendex.tools.daemon.TaskWindowing.*;
-import static com.opendex.tools.daemon.DisplayControl.*;
-import static com.opendex.tools.daemon.HardwareControl.*;
+import java.lang.reflect.Field;
+import java.util.Collections;
+import java.util.List;
+
+import static com.opendex.tools.daemon.Reflect.boolField;
+import static com.opendex.tools.daemon.Reflect.firstField;
+import static com.opendex.tools.daemon.Reflect.intField;
+import static com.opendex.tools.daemon.Reflect.invokeReturn;
+import static com.opendex.tools.daemon.Reflect.listOf;
 
 /** Reading tasks from ActivityTaskManager: focus, lists, lookups, geometry. */
 public final class TaskLookup {

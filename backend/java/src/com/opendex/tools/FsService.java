@@ -108,7 +108,9 @@ final class FsService {
                 String to = need(r.args[1]);
                 Path source = policy.entry(from);
                 if (policy.isProtected(source)) throw new FsOps.Failure("permission", "protected folder");
-                FsOps.rename(source, policy.forCreate(to), FsWire.flag(r.args[2], 'o'));
+                Path target = policy.forCreate(to);
+                if (policy.isProtected(target)) throw new FsOps.Failure("permission", "protected folder");
+                FsOps.rename(source, target, FsWire.flag(r.args[2], 'o'));
                 return Json.obj("type", type, "ok", true);
             }
             case "fs_delete": {

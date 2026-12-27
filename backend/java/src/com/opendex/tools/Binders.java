@@ -30,6 +30,18 @@ public final class Binders {
         });
     }
 
+    private static IBinder system;          // kept: a link to its death goes with it
+
+    /** Runs {@code then} when Android's system process, which every one of these services lives in, dies. */
+    static void onSystemDeath(Runnable then) {
+        try {
+            system = (IBinder) Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, "activity");
+            system.linkToDeath(then::run, 0);
+        } catch (Throwable t) {
+            Log.warn("Binders", "a restart of the system will go unnoticed: " + Json.reason(t));
+        }
+    }
+
     /** IActivityTaskManager (Android 10+ "activity_task"; older/OEM builds expose it under "activity"). */
     public static Object activityTaskManager() {
         Object atm = service("activity_task", "android.app.IActivityTaskManager$Stub");

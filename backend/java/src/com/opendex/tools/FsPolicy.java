@@ -125,7 +125,8 @@ final class FsPolicy {
         Path result = existing(existing.toString());
         for (Path part : existing.relativize(path)) {
             String name = part.toString();
-            if (name.isEmpty() || name.getBytes(StandardCharsets.UTF_8).length > 255) {
+            if (name.isEmpty()) continue;                 // the folder is there already
+            if (name.getBytes(StandardCharsets.UTF_8).length > 255) {
                 throw new FsOps.Failure("invalid_name", "name over 255 bytes");
             }
             result = result.resolve(name);

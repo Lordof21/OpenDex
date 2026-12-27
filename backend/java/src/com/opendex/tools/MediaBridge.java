@@ -16,7 +16,7 @@ package com.opendex.tools;
 public class MediaBridge {
 
     public static void main(String[] args) {
-        String cmd = args.length > 0 ? args[0].toLowerCase() : "get";
+        String cmd = args.length > 0 ? args[0].toLowerCase(java.util.Locale.ROOT) : "get";
         try {
             if ("get".equals(cmd)) {
                 System.out.println(com.opendex.tools.daemon.MediaSessions.getMediaJson(packageArg(args, 1), true));

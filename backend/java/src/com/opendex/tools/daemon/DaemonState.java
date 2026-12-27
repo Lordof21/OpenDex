@@ -1,21 +1,12 @@
 package com.opendex.tools.daemon;
 
 import android.content.Context;
+
 import com.opendex.tools.Log;
 import com.opendex.tools.SystemContext;
 
-import java.util.*;
-import java.util.concurrent.*;
-
-import static com.opendex.tools.daemon.DaemonState.*;
-import static com.opendex.tools.daemon.Reflect.*;
-import static com.opendex.tools.daemon.Exec.*;
-import static com.opendex.tools.daemon.MediaArtwork.*;
-import static com.opendex.tools.daemon.MediaSessions.*;
-import static com.opendex.tools.daemon.TaskLookup.*;
-import static com.opendex.tools.daemon.TaskWindowing.*;
-import static com.opendex.tools.daemon.DisplayControl.*;
-import static com.opendex.tools.daemon.HardwareControl.*;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
 
 /** What the daemon's subsystems share: the scheduler, the start time, the system context and the connected clients. */
 public final class DaemonState {

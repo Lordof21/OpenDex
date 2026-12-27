@@ -33,6 +33,7 @@ final class FsWire {
     static final int MAX_PAGE = 2000;
     static final int MAX_PATH_BYTES = 4096;
     static final int MAX_BATCH = 500;
+    static final int MAX_BATCH_BYTES = 512 * 1024;
     static final int MIN_THUMB_PX = 32;
     static final int MAX_THUMB_PX = 1024;
 
@@ -52,13 +53,13 @@ final class FsWire {
     }
 
     static boolean isFsCommand(String commandWord) {
-        return commandWord != null && commandWord.toLowerCase().startsWith("fs_");
+        return commandWord != null && commandWord.toLowerCase(java.util.Locale.ROOT).startsWith("fs_");
     }
 
     /** Splits a request line and checks the argument count of the command; nothing is decoded yet. */
     static Request parse(String line) {
         String[] parts = line.trim().split("\\s+");
-        String command = parts[0].toLowerCase();
+        String command = parts[0].toLowerCase(java.util.Locale.ROOT);
         int want;
         switch (command) {
             case "fs_roots": want = 0; break;
@@ -79,14 +80,18 @@ final class FsWire {
 
     /** Strict decode: valid base64, valid UTF-8, no NUL, at most {@link #MAX_PATH_BYTES} bytes per path — else null. */
     static String decode(String b64) {
-        if (b64 == null || b64.isEmpty() || b64.length() > MAX_PATH_BYTES * 2) return null;
+        return decode(b64, MAX_PATH_BYTES);
+    }
+
+    private static String decode(String b64, int maxBytes) {
+        if (b64 == null || b64.isEmpty() || b64.length() > (maxBytes + 2) / 3 * 4) return null;
         byte[] raw;
         try {
             raw = Base64.getDecoder().decode(b64);
         } catch (IllegalArgumentException e) {
             return null;
         }
-        if (raw.length > MAX_BATCH * (MAX_PATH_BYTES + 1)) return null;
+        if (raw.length > maxBytes) return null;
         try {
             String text = StandardCharsets.UTF_8.newDecoder()
                     .onMalformedInput(CodingErrorAction.REPORT)
@@ -100,7 +105,7 @@ final class FsWire {
 
     /** A list of paths (batch commands): base64 of the paths joined by '\n'. Null when malformed or over the limits. */
     static List<String> decodeBatch(String b64) {
-        String text = decode(b64);
+        String text = decode(b64, MAX_BATCH_BYTES);
         if (text == null) return null;
         List<String> out = new ArrayList<>();
         for (String path : text.split("\n", -1)) {
@@ -134,7 +139,7 @@ final class FsWire {
     static int thumbKind(String fileName) {
         int dot = fileName.lastIndexOf('.');
         if (dot < 0 || dot == fileName.length() - 1) return THUMB_NONE;
-        switch (fileName.substring(dot + 1).toLowerCase()) {
+        switch (fileName.substring(dot + 1).toLowerCase(java.util.Locale.ROOT)) {
             case "jpg": case "jpeg": case "png": case "webp": case "gif": case "bmp": case "heic": case "heif": case "avif": case "dng":
                 return THUMB_IMAGE;
             case "mp4": case "mkv": case "webm": case "3gp": case "mov": case "avi": case "m4v": case "ts":

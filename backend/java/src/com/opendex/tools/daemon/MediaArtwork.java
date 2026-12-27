@@ -6,21 +6,19 @@ import android.graphics.BitmapFactory;
 import android.media.MediaMetadata;
 import android.net.Uri;
 import android.util.Base64;
+
 import com.opendex.tools.Log;
 
 import java.io.ByteArrayOutputStream;
-import java.util.*;
-import java.util.concurrent.*;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
-import static com.opendex.tools.daemon.DaemonState.*;
-import static com.opendex.tools.daemon.Reflect.*;
-import static com.opendex.tools.daemon.Exec.*;
-import static com.opendex.tools.daemon.MediaArtwork.*;
-import static com.opendex.tools.daemon.MediaSessions.*;
-import static com.opendex.tools.daemon.TaskLookup.*;
-import static com.opendex.tools.daemon.TaskWindowing.*;
-import static com.opendex.tools.daemon.DisplayControl.*;
-import static com.opendex.tools.daemon.HardwareControl.*;
+import static com.opendex.tools.daemon.DaemonState.clients;
+import static com.opendex.tools.daemon.DaemonState.getSystemContext;
+import static com.opendex.tools.daemon.MediaSessions.triggerInstantMediaBroadcast;
 
 /** Cover art of the playing track: found, decoded and cached per track. */
 public final class MediaArtwork {
@@ -62,7 +60,7 @@ public final class MediaArtwork {
             if (keys != null) {
                 for (String k : keys) {
                     if (k != null) {
-                        String lk = k.toLowerCase();
+                        String lk = k.toLowerCase(java.util.Locale.ROOT);
                         if (lk.contains("art") || lk.contains("icon") || lk.contains("thumb") || lk.contains("picture") || lk.contains("image") || lk.contains("cover")) {
                             try {
                                 Bitmap b = meta.getBitmap(k);
@@ -100,7 +98,7 @@ public final class MediaArtwork {
             if (keys != null) {
                 for (String k : keys) {
                     if (k != null) {
-                        String lk = k.toLowerCase();
+                        String lk = k.toLowerCase(java.util.Locale.ROOT);
                         if (lk.contains("uri") || lk.contains("url")) {
                             CharSequence cs = meta.getText(k);
                             if (cs != null && cs.length() > 0) {
@@ -132,24 +130,49 @@ public final class MediaArtwork {
                         }
                     }
                 }
-            } else if ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme)) {
-                try {
-                    java.net.URL url = new java.net.URL(uriStr);
-                    java.net.HttpURLConnection conn = (java.net.HttpURLConnection) url.openConnection();
-                    conn.setConnectTimeout(2500);
-                    conn.setReadTimeout(3000);
-                    conn.setInstanceFollowRedirects(true);
-                    try (java.io.InputStream is = conn.getInputStream()) {
-                        if (is != null) {
-                            return BitmapFactory.decodeStream(is);
-                        }
-                    }
-                } catch (Throwable ignored) {}
             }
         } catch (Throwable t) {
             Log.warn("Daemon", "Failed to decode URI to Bitmap: " + uriStr + " -> " + t.getMessage());
         }
         return null;
+    }
+
+    private static boolean isWeb(String uri) {
+        return uri.startsWith("http://") || uri.startsWith("https://");
+    }
+
+    private static Bitmap download(String address) {
+        try {
+            java.net.HttpURLConnection conn = (java.net.HttpURLConnection) new java.net.URL(address).openConnection();
+            conn.setConnectTimeout(2500);
+            conn.setReadTimeout(3000);
+            conn.setInstanceFollowRedirects(true);
+            try (java.io.InputStream is = conn.getInputStream()) {
+                return BitmapFactory.decodeStream(is);
+            }
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** Covers that are only an address are fetched here, never on the thread that also carries focus, tasks and the screen's timer. */
+    private static final ExecutorService downloads = Executors.newFixedThreadPool(2, r -> {
+        Thread t = new Thread(r, "OpenDex-Cover");
+        t.setDaemon(true);
+        return t;
+    });
+    /** package → the track whose cover is on its way; a newer track's takes its place. */
+    private static final Map<String, String> onTheWay = new ConcurrentHashMap<>();
+
+    /** Told to every PC when it is there; the address itself when it cannot be had (the page then tries). */
+    private static void fetchCover(String pkg, String trackKey, String address) {
+        if (trackKey.equals(onTheWay.put(pkg, trackKey))) return;
+        downloads.execute(() -> {
+            String cover = bitmapToBase64(download(address));
+            if (!onTheWay.remove(pkg, trackKey)) return;
+            artCache.put(pkg, new CachedArt(trackKey, cover.isEmpty() ? address : cover));
+            triggerInstantMediaBroadcast();
+        });
     }
 
     public static String bitmapToBase64(Bitmap art) {
@@ -212,8 +235,14 @@ public final class MediaArtwork {
         if (art == null) {
             String uriStr = extractUriFromMetadata(meta);
             if (uriStr != null && !uriStr.isEmpty()) {
+                if (isWeb(uriStr)) {
+                    if (sameTrack && !cached.base64OrUri.isEmpty()) return cached.base64OrUri;
+                    if (clients.isEmpty()) return uriStr;            // the one-shot tool: nobody is there to be told later
+                    fetchCover(pkg, trackKey, uriStr);
+                    return "";
+                }
                 art = decodeUriToBitmap(uriStr);
-                if (art == null && (uriStr.startsWith("http://") || uriStr.startsWith("https://") || uriStr.startsWith("data:"))) {
+                if (art == null && uriStr.startsWith("data:")) {
                     artCache.put(pkg, new CachedArt(trackKey, uriStr));
                     return uriStr;
                 }

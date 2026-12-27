@@ -317,6 +317,7 @@ final class NotificationEvents extends NotificationListenerService {
                 if (sbn != null && key.equals(sbn.getKey())) target = sbn;
             }
             if (target == null) return true;
+            if (!target.isClearable()) return false;             // Android refuses: no need to wait and see
             java.util.List<String> keys = new java.util.ArrayList<>();
             keys.add(key);
             if (!isSummary(target)) {

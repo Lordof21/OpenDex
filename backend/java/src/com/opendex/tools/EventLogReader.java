@@ -12,6 +12,7 @@ import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -53,7 +54,7 @@ final class EventLogReader {
         long[] start = parseEpoch(since);
         if (start == null) return Json.put(Json.put(res, "ok", false), "error", "bad_since");
 
-        JSONArray lines = new JSONArray();
+        ArrayDeque<String> lines = new ArrayDeque<>();      // the newest: what is asked about has just happened
         LocalSocket socket = new LocalSocket(LocalSocket.SOCKET_SEQPACKET);
         try {
             socket.connect(new LocalSocketAddress("logdr", LocalSocketAddress.Namespace.RESERVED));
@@ -65,18 +66,20 @@ final class EventLogReader {
             InputStream in = socket.getInputStream();
             byte[] packet = new byte[MAX_PACKET];
             int n;
-            while ((n = in.read(packet)) > 0 && lines.length() < MAX_LINES) {
+            while ((n = in.read(packet)) > 0) {
                 String line = decode(packet, n, wanted);
-                if (line != null) lines.put(line);
+                if (line == null) continue;
+                if (lines.size() == MAX_LINES) lines.pollFirst();
+                lines.addLast(line);
             }
         } catch (Throwable t) {
             // A timeout after some lines is still an answer (logd closes the socket when the dump is done).
-            if (lines.length() == 0) return Json.put(Json.put(res, "ok", false), "error", Json.reason(t));
+            if (lines.isEmpty()) return Json.put(Json.put(res, "ok", false), "error", Json.reason(t));
         } finally {
             try { socket.close(); } catch (Throwable ignored) {}
         }
         Json.put(res, "ok", true);
-        Json.put(res, "lines", lines);
+        Json.put(res, "lines", new JSONArray(lines));
         Json.put(res, "took_ms", (System.nanoTime() - started) / 1_000_000);
         return res;
     }

@@ -3,6 +3,7 @@ package com.opendex.tools;
 import android.app.ActivityOptions;
 import android.app.Notification;
 import android.app.PendingIntent;
+import android.os.Build;
 import android.service.notification.StatusBarNotification;
 
 import org.json.JSONObject;
@@ -12,8 +13,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 
 /**
- * Notification click / action / clear through IStatusBarService + INotificationManager, and `launch` (the notification's own
- * PendingIntent sent onto a chosen display; daemon only — it needs the live listener). Runs as a one-shot CLI
+ * What is done with a notification. Opening it (`launch`, onto a chosen display) and its buttons (`press`, `call`) send its own
+ * PendingIntents, for which the daemon's live listener is needed: IStatusBarService's onNotificationClick / ActionClick only
+ * WRITE DOWN that something was pressed, SystemUI sends the intent itself. `clear` and `clear_all` also run as a one-shot CLI
  * (`app_process … NotificationInvoker <args>`, prints one JSON line) or inside the daemon (`notif_invoke <args>` —
  * the same {@link #run} without starting a JVM per click).
  */
@@ -30,11 +32,14 @@ public class NotificationInvoker {
         if ("launch".equals(args[0])) {
             // launch <base64 key> <display id>
             String launchKey = decodeKey(args.length > 1 ? args[1] : "");
-            int displayId = 0;
-            if (args.length > 2) {
-                try { displayId = Integer.parseInt(args[2]); } catch (Throwable ignored) {}
-            }
+            Integer displayId = number(args, 2);
+            if (displayId == null) return Json.obj("ok", false, "error", "bad_display");
             return launchToDisplay(launchKey, displayId);
+        }
+        if ("press".equals(args[0])) {
+            // press <base64 key> <button, from 0>
+            Integer index = number(args, 2);
+            return press(decodeKey(args.length > 1 ? args[1] : ""), index == null ? -1 : index);
         }
         if ("call".equals(args[0])) {
             // call <base64 key> answer|decline
@@ -44,18 +49,9 @@ public class NotificationInvoker {
         boolean isClear = "clear".equals(args[0]);
         boolean isClearAll = "clear_all".equals(args[0]);
 
-        String raw = isClear ? (args.length > 1 ? args[1] : "") : args[0];
-        String key = raw;
-        try {
-            // Check if base64 encoded
-            byte[] decoded = Base64.getDecoder().decode(raw);
-            String candidate = new String(decoded, StandardCharsets.UTF_8);
-            if (candidate.contains("|") || candidate.contains(".")) {
-                key = candidate;
-            }
-        } catch (Throwable ignored) {
-            key = raw;
-        }
+        if (!isClear && !isClearAll) return Json.obj("ok", false, "error", "unknown_command");
+
+        String key = isClear ? decodeKey(args.length > 1 ? args[1] : "") : "";
 
         try {
             Object sb = Binders.service("statusbar", "com.android.internal.statusbar.IStatusBarService$Stub");
@@ -85,146 +81,103 @@ public class NotificationInvoker {
                 return Json.obj("ok", true, "action", "onClearAllNotifications", "userId", userId, "sbCleared", sbCleared);
             }
 
-            if (isClear) {
-                if (key.isEmpty()) {
-                    return Json.obj("ok", false, "error", "missing_clear_key");
-                }
-                Boolean dismissed = NotificationEvents.dismiss(key);
-                if (dismissed != null) {
-                    return Json.obj("ok", true, "action", "clear", "key", key, "via", "listener", "cleared", dismissed);
-                }
-                String pkg = args.length > 2 ? args[2] : "";
-                int userId = 0;
-                int rawId = 0;
-                String tag = null;
-
-                if (key.contains("|")) {
-                    String[] parts = key.split("\\|");
-                    if (parts.length >= 1) {
-                        try { userId = Integer.parseInt(parts[0]); } catch (Throwable ignored) {}
-                    }
-                    if (parts.length >= 2 && (pkg.isEmpty() || "null".equals(pkg))) {
-                        pkg = parts[1];
-                    }
-                    if (parts.length >= 3) {
-                        try { rawId = Integer.parseInt(parts[2]); } catch (Throwable ignored) {}
-                    }
-                    if (parts.length >= 4) {
-                        tag = parts[3];
-                        if ("null".equals(tag) || tag.isEmpty()) {
-                            tag = null;
-                        }
-                    }
-                }
-                if (args.length > 3) {
-                    try { userId = Integer.parseInt(args[3]); } catch (Throwable ignored) {}
-                }
-
-                // 1. Direct cancel via INotificationManager (app level, cancels group children and summary)
-                if (!pkg.isEmpty()) {
-                    cancelViaNotificationManager(pkg, tag, rawId, userId);
-                    if (tag != null) {
-                        cancelViaNotificationManager(pkg, null, rawId, userId);
-                        if (rawId != 1) {
-                            cancelViaNotificationManager(pkg, null, 1, userId);
-                        }
-                    }
-                }
-
-                // 2. Status bar shade dismiss via IStatusBarService (SystemUI level)
-                Object nv = obtainVisibility(Class.forName("com.android.internal.statusbar.NotificationVisibility"), key);
-
-                boolean sbCleared = false;
-                for (Method m : sb.getClass().getMethods()) {
-                    if ("onNotificationClear".equals(m.getName())) {
-                        Class<?>[] pts = m.getParameterTypes();
-                        if (pts.length == 6) {
-                            m.invoke(sb, pkg, userId, key, 1, 1, nv);
-                            sbCleared = true;
-                            break;
-                        } else if (pts.length == 4) {
-                            m.invoke(sb, pkg, null, 0, userId);
-                            sbCleared = true;
-                            break;
-                        } else if (pts.length == 7 && pts[6] == boolean.class) { // Android 17
-                            m.invoke(sb, pkg, userId, key, 1, 1, nv, false);
-                            sbCleared = true;
-                            break;
-                        }
-                    }
-                }
-                return Json.obj("ok", true, "action", "clear", "key", key, "sbCleared", sbCleared);
+            if (key.isEmpty()) {
+                return Json.obj("ok", false, "error", "missing_clear_key");
             }
-
-            int actionIndex = -1;
-            if (args.length > 1) {
-                try {
-                    actionIndex = Integer.parseInt(args[1]);
-                } catch (Throwable ignored) {}
+            Boolean dismissed = NotificationEvents.dismiss(key);
+            if (dismissed != null) {
+                return Json.obj("ok", true, "action", "clear", "key", key, "via", "listener", "cleared", dismissed);
             }
+            String pkg = args.length > 2 ? args[2] : "";
+            int userId = 0;
+            int rawId = 0;
+            String tag = null;
 
-            if (actionIndex >= 0) {
-                for (Method m : sb.getClass().getMethods()) {
-                    if ("onNotificationActionClick".equals(m.getName())) {
-                        try {
-                            Class<?>[] pTypes = m.getParameterTypes();
-                            Object[] callArgs = new Object[pTypes.length];
-                            for (int i = 0; i < pTypes.length; i++) {
-                                Class<?> pt = pTypes[i];
-                                if (pt == String.class) {
-                                    callArgs[i] = key;
-                                } else if (pt == int.class || pt == Integer.class) {
-                                    callArgs[i] = actionIndex;
-                                } else if (pt == boolean.class || pt == Boolean.class) {
-                                    callArgs[i] = false;
-                                } else if (pt.getName().contains("NotificationVisibility")) {
-                                    callArgs[i] = obtainVisibility(pt, key);
-                                } else if (pt.getName().contains("Notification$Action")) {
-                                    callArgs[i] = placeholderAction();
-                                } else {
-                                    callArgs[i] = null;
-                                }
-                            }
-                            m.invoke(sb, callArgs);
-                            return Json.obj("ok", true, "action", "onNotificationActionClick", "key", key, "index", actionIndex);
-                        } catch (Throwable actErr) {
-                            Throwable cause = actErr instanceof java.lang.reflect.InvocationTargetException
-                                    ? ((java.lang.reflect.InvocationTargetException) actErr).getTargetException() : actErr;
-                            Log.warn("NotificationInvoker", "action click failed, falling back to the content click: " + cause);
-                        }
+            if (key.contains("|")) {
+                String[] parts = key.split("\\|");
+                if (parts.length >= 1) {
+                    try { userId = Integer.parseInt(parts[0]); } catch (Throwable ignored) {}
+                }
+                if (parts.length >= 2 && (pkg.isEmpty() || "null".equals(pkg))) {
+                    pkg = parts[1];
+                }
+                if (parts.length >= 3) {
+                    try { rawId = Integer.parseInt(parts[2]); } catch (Throwable ignored) {}
+                }
+                if (parts.length >= 4) {
+                    tag = parts[3];
+                    if ("null".equals(tag) || tag.isEmpty()) {
+                        tag = null;
                     }
                 }
             }
-
-            if (clickViaStatusBar(key)) {
-                return Json.obj("ok", true, "action", "onNotificationClick", "key", key);
+            if (args.length > 3) {
+                try { userId = Integer.parseInt(args[3]); } catch (Throwable ignored) {}
             }
-            return Json.obj("ok", false, "error", "method_not_found");
+
+            // 1. Direct cancel via INotificationManager (app level, cancels group children and summary)
+            if (!pkg.isEmpty()) {
+                cancelViaNotificationManager(pkg, tag, rawId, userId);
+            }
+
+            // 2. Status bar shade dismiss via IStatusBarService (SystemUI level)
+            Object nv = obtainVisibility(Class.forName("com.android.internal.statusbar.NotificationVisibility"), key);
+
+            boolean sbCleared = false;
+            for (Method m : sb.getClass().getMethods()) {
+                if ("onNotificationClear".equals(m.getName())) {
+                    Class<?>[] pts = m.getParameterTypes();
+                    if (pts.length == 6) {
+                        m.invoke(sb, pkg, userId, key, 1, 1, nv);
+                        sbCleared = true;
+                        break;
+                    } else if (pts.length == 4) {
+                        m.invoke(sb, pkg, null, 0, userId);
+                        sbCleared = true;
+                        break;
+                    } else if (pts.length == 7 && pts[6] == boolean.class) { // Android 17
+                        m.invoke(sb, pkg, userId, key, 1, 1, nv, false);
+                        sbCleared = true;
+                        break;
+                    }
+                }
+            }
+            return Json.obj("ok", true, "action", "clear", "key", key, "sbCleared", sbCleared);
         } catch (Throwable t) {
             return Json.obj("ok", false, "error", Json.reason(t));
         }
     }
 
-    static boolean clickViaStatusBar(String key) {
+    private static Integer number(String[] args, int at) {
         try {
-            Object sb = Binders.service("statusbar", "com.android.internal.statusbar.IStatusBarService$Stub");
-            if (sb == null) return false;
-            for (Method m : sb.getClass().getMethods()) {
-                if ("onNotificationClick".equals(m.getName())) {
-                    Object nv = obtainVisibility(m.getParameterTypes()[1], key);
-                    m.invoke(sb, key, nv);
-                    return true;
-                }
-            }
-        } catch (Throwable t) {
-            Log.warn("NotificationInvoker", "clickViaStatusBar failed: " + Json.reason(t));
+            return Integer.valueOf(args[at]);
+        } catch (RuntimeException missing) {
+            return null;
         }
-        return false;
+    }
+
+    /** Presses one of the notification's own buttons: sends the intent that stands behind it. */
+    static JSONObject press(String key, int index) {
+        if (!NotificationEvents.isConnected()) return Json.obj("ok", false, "error", "listener_not_connected");
+        StatusBarNotification sbn = NotificationEvents.findNotification(key);
+        Notification n = sbn == null || !key.equals(sbn.getKey()) ? null : sbn.getNotification();
+        if (n == null) return Json.obj("ok", false, "error", "notification_not_found");
+        Notification.Action button = n.actions == null || index < 0 || index >= n.actions.length ? null : n.actions[index];
+        if (button == null || button.actionIntent == null) return Json.obj("ok", false, "error", "no_such_action", "package", sbn.getPackageName());
+        if (Build.VERSION.SDK_INT >= 31 && button.isAuthenticationRequired() && Boolean.TRUE.equals(LockEvents.locked())) {
+            return Json.obj("ok", false, "error", "phone_locked", "package", sbn.getPackageName());
+        }
+        try {
+            button.actionIntent.send(null, 0, null, null, null, null, startOptions(0).toBundle());
+        } catch (Throwable t) {
+            return Json.obj("ok", false, "error", Json.reason(t), "package", sbn.getPackageName());
+        }
+        return Json.obj("ok", true, "action", "press", "index", index, "package", sbn.getPackageName());
     }
 
     /**
      * NotificationVisibility.obtain(key) — single-argument on newer builds, (key, rank, count, visible) on older ones;
-     * null when neither exists. Shared by the clear, action-click and click paths (previously copied three times).
+     * null when neither exists.
      */
     private static Object obtainVisibility(Class<?> nvClass, String key) {
         try {
@@ -232,24 +185,6 @@ public class NotificationInvoker {
         } catch (Throwable ignored) {}
         try {
             return nvClass.getMethod("obtain", String.class, int.class, int.class, boolean.class).invoke(null, key, 0, 1, true);
-        } catch (Throwable ignored) {}
-        return null;
-    }
-
-    /** onNotificationActionClick's Notification.Action argument (only logged by the system): an empty action. */
-    private static Object placeholderAction() {
-        try {
-            Class<?> actClass = Class.forName("android.app.Notification$Action");
-            java.lang.reflect.Constructor<?> ctor = actClass.getDeclaredConstructor(int.class, CharSequence.class, android.app.PendingIntent.class);
-            ctor.setAccessible(true);
-            return ctor.newInstance(0, "", null);
-        } catch (Throwable ignored) {}
-        try {
-            Class<?> builderClass = Class.forName("android.app.Notification$Action$Builder");
-            java.lang.reflect.Constructor<?> bCtor = builderClass.getDeclaredConstructor(android.graphics.drawable.Icon.class, CharSequence.class, android.app.PendingIntent.class);
-            bCtor.setAccessible(true);
-            Object builder = bCtor.newInstance(null, "", null);
-            return builderClass.getMethod("build").invoke(builder);
         } catch (Throwable ignored) {}
         return null;
     }
@@ -357,11 +292,7 @@ public class NotificationInvoker {
                 launchMethod = "pending_intent_default";
             } catch (Throwable t2) {
                 lastError = t2;
-                Log.warn("NotificationInvoker", "pi.send default also failed: " + Json.reason(t2) + ", falling back to statusbar click");
-                if (clickViaStatusBar(key)) {
-                    sent = true;
-                    launchMethod = "statusbar_click";
-                }
+                Log.warn("NotificationInvoker", "pi.send default also failed: " + Json.reason(t2));
             }
         }
 
@@ -375,11 +306,11 @@ public class NotificationInvoker {
         int flags = n.flags;
         if ((flags & Notification.FLAG_AUTO_CANCEL) != 0
                 && (flags & (Notification.FLAG_ONGOING_EVENT | Notification.FLAG_FOREGROUND_SERVICE)) == 0) {
-            cancelViaNotificationManager(sbn.getPackageName(), sbn.getTag(), sbn.getId(), NotificationEvents.userId(sbn));
-            cleared = true;
+            cleared = Boolean.TRUE.equals(NotificationEvents.dismiss(sbn.getKey()));
         }
-        return Json.obj("ok", true, "action", "launch", "package", sbn.getPackageName(), "display", displayId,
-                "kind", kind, "sender_mode", senderMode, "cleared", cleared);
+        return Json.obj("ok", true, "action", "launch", "package", sbn.getPackageName(),
+                // Without our options Android chooses the screen: the phone's own.
+                "display", launchMethod.equals("pending_intent_default") ? 0 : displayId, "method", launchMethod, "kind", kind, "sender_mode", senderMode, "cleared", cleared);
     }
 
     /**

@@ -11,27 +11,34 @@ import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.IBinder;
 import android.os.SystemClock;
-import org.json.JSONArray;
-import org.json.JSONObject;
+
 import com.opendex.tools.Binders;
 import com.opendex.tools.Json;
 import com.opendex.tools.Log;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
-import java.lang.reflect.Method;
-import java.util.*;
-import java.util.concurrent.*;
 
-import static com.opendex.tools.daemon.DaemonState.*;
-import static com.opendex.tools.daemon.Reflect.*;
-import static com.opendex.tools.daemon.Exec.*;
-import static com.opendex.tools.daemon.MediaArtwork.*;
-import static com.opendex.tools.daemon.MediaSessions.*;
-import static com.opendex.tools.daemon.TaskLookup.*;
-import static com.opendex.tools.daemon.TaskWindowing.*;
-import static com.opendex.tools.daemon.DisplayControl.*;
-import static com.opendex.tools.daemon.HardwareControl.*;
+import java.lang.reflect.Method;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+
+import static com.opendex.tools.daemon.DaemonState.START_TIME_MS;
+import static com.opendex.tools.daemon.DaemonState.clients;
+import static com.opendex.tools.daemon.DaemonState.getSystemContext;
+import static com.opendex.tools.daemon.DaemonState.scheduler;
+import static com.opendex.tools.daemon.Exec.execCommand;
+import static com.opendex.tools.daemon.MediaArtwork.CachedArt;
+import static com.opendex.tools.daemon.MediaArtwork.artCache;
+import static com.opendex.tools.daemon.MediaArtwork.getOrExtractArtwork;
+import static com.opendex.tools.daemon.MediaArtwork.trackKeyOf;
+import static com.opendex.tools.daemon.Reflect.invokeReturn;
+import static com.opendex.tools.daemon.Reflect.invokeVoid;
 
 /** The phone's media sessions: snapshots, realtime callbacks and playback commands. */
 public final class MediaSessions {
@@ -45,7 +52,7 @@ public final class MediaSessions {
      */
     public static boolean tryKeyEventFallback(String action) {
         int keyCode = 0;
-        switch (action.toLowerCase()) {
+        switch (action.toLowerCase(java.util.Locale.ROOT)) {
             case "play": keyCode = 126; break;
             case "pause": keyCode = 127; break;
             case "toggle": case "play_pause": keyCode = 85; break;
@@ -67,7 +74,7 @@ public final class MediaSessions {
      * appears (instead of waiting for the 1.2 s poller). A step is a no-op once the cover is known or the track changed
      * (the newer metadata callback owns its own ladder).
      */
-    public static void scheduleArtSettle(final String pkg, MediaMetadata metadata) {
+    public static void scheduleArtSettle(final String pkg, final MediaController mc, MediaMetadata metadata) {
         if (pkg == null || metadata == null) return;
         final String trackKey = trackKeyOf(metadata, pkg);
         for (long delay : ART_SETTLE_DELAYS_MS) {
@@ -77,8 +84,7 @@ public final class MediaSessions {
                     if (cached != null && trackKey.equals(cached.trackKey) && cached.base64OrUri != null && !cached.base64OrUri.isEmpty()) {
                         return; // already announced
                     }
-                    MediaController mc = activeMediaControllers.get(pkg);
-                    MediaMetadata current = mc != null ? mc.getMetadata() : null;
+                    MediaMetadata current = mc.getMetadata();
                     if (current == null || !trackKey.equals(trackKeyOf(current, pkg))) return; // track changed
                     if (!getOrExtractArtwork(current, pkg, trackKey, false).isEmpty()) {
                         Log.info("RealtimeMedia", "🖼️ [ART:SETTLED] " + pkg + " cover arrived after " + delay + "ms");
@@ -106,9 +112,38 @@ public final class MediaSessions {
     // ── Realtime Push MediaSession Listeners ─────────────────────────────────
     public static HandlerThread mediaListenerThread = null;
     public static Handler mediaListenerHandler = null;
-    public static final Map<String, MediaController.Callback> activeMediaCallbacks = new ConcurrentHashMap<>();
-    public static final Map<String, MediaController> activeMediaControllers = new ConcurrentHashMap<>();
-    public static Object sessionsChangedListener = null;
+    /** By session, not by app: a player may open a new session (or have two), and each one is listened to. */
+    private static final Map<MediaSession.Token, Bound> boundSessions = new ConcurrentHashMap<>();
+    private static Object sessionsChangedListener = null;            // kept: the system holds it weakly
+    /** The players' own events arrive; polling them is then only a safety net. */
+    public static volatile boolean mediaPushLive = false;
+
+    private static final class Bound {
+        final MediaController controller;
+        final MediaController.Callback callback;
+
+        Bound(MediaController controller, MediaController.Callback callback) {
+            this.controller = controller;
+            this.callback = callback;
+        }
+    }
+
+    /**
+     * Android gives every app process the list of its media services when it starts; app_process gets none, and newer versions
+     * (seen on 17) then cannot even make a MediaSessionManager. An Android without it, or with it set, is left as it is.
+     */
+    private static void provideMediaServices() {
+        for (String owner : new String[] {"android.media.MediaFrameworkPlatformInitializer", "android.media.MediaFrameworkInitializer"}) {
+            try {
+                Class<?> list = Class.forName("android.media.MediaServiceManager");
+                Class<?> holder = Class.forName(owner);
+                if (holder.getMethod("getMediaServiceManager").invoke(null) != null) continue;
+                holder.getMethod("setMediaServiceManager", list).invoke(null, list.getDeclaredConstructor().newInstance());
+            } catch (Throwable t) {
+                Log.info("RealtimeMedia", owner + " not set: " + t);
+            }
+        }
+    }
 
     public static synchronized void initRealtimeMediaListeners() {
         if (mediaListenerThread != null && mediaListenerThread.isAlive()) return;
@@ -123,6 +158,7 @@ public final class MediaSessions {
             mediaListenerThread.start();
             mediaListenerHandler = new Handler(mediaListenerThread.getLooper());
 
+            provideMediaServices();
             MediaSessionManager msm = (MediaSessionManager) ctx.getSystemService(Context.MEDIA_SESSION_SERVICE);
             if (msm != null) {
                 MediaSessionManager.OnActiveSessionsChangedListener listener = new MediaSessionManager.OnActiveSessionsChangedListener() {
@@ -138,6 +174,7 @@ public final class MediaSessions {
 
                 List<MediaController> active = msm.getActiveSessions(null);
                 syncMediaControllers(active);
+                mediaPushLive = true;
                 Log.info("RealtimeMedia", "✅ Realtime MediaSessionManager listener registered!");
             }
         } catch (Throwable t) {
@@ -146,14 +183,15 @@ public final class MediaSessions {
     }
 
     /**
-     * Idempotent: registers the realtime callback for this controller's package if it isn't bound yet. NEVER unbinds
+     * Idempotent: registers the realtime callback for this session if it isn't bound yet. NEVER unbinds
      * anything else — safe to call per session from anywhere (getMediaJson's single-token path used to go through the
      * pruning sync below, so with two active sessions each call unbound the other one's callback).
      */
     public static void bindController(final MediaController controller) {
         if (controller == null || mediaListenerHandler == null) return;
         final String pkg = controller.getPackageName();
-        if (pkg == null || pkg.isEmpty() || activeMediaCallbacks.containsKey(pkg)) return;
+        final MediaSession.Token session = controller.getSessionToken();
+        if (pkg == null || pkg.isEmpty() || session == null || boundSessions.containsKey(session)) return;
 
         MediaController.Callback cb = new MediaController.Callback() {
             @Override
@@ -166,22 +204,20 @@ public final class MediaSessions {
             public void onMetadataChanged(MediaMetadata metadata) {
                 Log.info("RealtimeMedia", "⚡ [PUSH:TRACK_CHANGE] " + pkg + " track/meta changed!");
                 triggerInstantMediaBroadcast();
-                scheduleArtSettle(pkg, metadata); // title first, cover a moment later: retry until the cover arrives
+                scheduleArtSettle(pkg, controller, metadata); // title first, cover a moment later: retry until the cover arrives
             }
 
             @Override
             public void onSessionDestroyed() {
                 Log.info("RealtimeMedia", "⚡ [PUSH:DESTROYED] " + pkg);
-                activeMediaCallbacks.remove(pkg);
-                activeMediaControllers.remove(pkg);
+                boundSessions.remove(session);
                 triggerInstantMediaBroadcast();
             }
         };
 
         try {
             controller.registerCallback(cb, mediaListenerHandler);
-            activeMediaCallbacks.put(pkg, cb);
-            activeMediaControllers.put(pkg, controller);
+            boundSessions.put(session, new Bound(controller, cb));
             Log.info("RealtimeMedia", "Bound realtime MediaController.Callback to: " + pkg);
         } catch (Throwable t) {
             Log.warn("RealtimeMedia", "Failed to register callback for " + pkg + ": " + t.getMessage());
@@ -194,32 +230,22 @@ public final class MediaSessions {
      */
     public static void syncMediaControllers(List<MediaController> controllers) {
         if (controllers == null || mediaListenerHandler == null) return;
-        Set<String> currentPkgs = new HashSet<>();
-
-        for (final MediaController controller : controllers) {
+        Set<MediaSession.Token> listed = new HashSet<>();
+        for (MediaController controller : controllers) {
             if (controller == null) continue;
-            final String pkg = controller.getPackageName();
-            if (pkg == null || pkg.isEmpty()) continue;
-            currentPkgs.add(pkg);
+            listed.add(controller.getSessionToken());
             bindController(controller);
         }
-
-        // Cleanup controllers that are no longer active
-        Iterator<Map.Entry<String, MediaController.Callback>> it = activeMediaCallbacks.entrySet().iterator();
-        while (it.hasNext()) {
-            Map.Entry<String, MediaController.Callback> entry = it.next();
-            if (!currentPkgs.contains(entry.getKey())) {
-                try {
-                    MediaController mc = activeMediaControllers.remove(entry.getKey());
-                    if (mc != null) mc.unregisterCallback(entry.getValue());
-                } catch (Throwable ignored) {}
-                it.remove();
-            }
+        for (Iterator<Map.Entry<MediaSession.Token, Bound>> it = boundSessions.entrySet().iterator(); it.hasNext(); ) {
+            Map.Entry<MediaSession.Token, Bound> entry = it.next();
+            if (listed.contains(entry.getKey())) continue;
+            it.remove();
+            try { entry.getValue().controller.unregisterCallback(entry.getValue().callback); } catch (Throwable ignored) {}
         }
     }
 
     public static void ensureControllerCallbackForToken(Object token) {
-        if (mediaListenerHandler == null || !(token instanceof MediaSession.Token)) return;
+        if (mediaListenerHandler == null || !(token instanceof MediaSession.Token) || boundSessions.containsKey(token)) return;
         try {
             Context ctx = getSystemContext();
             if (ctx == null) return;
@@ -324,7 +350,7 @@ public final class MediaSessions {
                 int stateCode = (state != null) ? state.getState() : 0;
                 String stateStr = "NONE";
                 if (state != null) {
-                    if (stateCode == PlaybackState.STATE_PLAYING && speed > 0) {
+                    if (stateCode == PlaybackState.STATE_PLAYING && speed > 0 && state.getLastPositionUpdateTime() > 0) {
                         pos += (long) ((SystemClock.elapsedRealtime() - state.getLastPositionUpdateTime()) * speed);
                     }
                     switch (stateCode) {
@@ -479,7 +505,7 @@ public final class MediaSessions {
         Object controller = getActiveSessionController(pkg);
         if (controller == null) return false;
 
-        String act = action.toLowerCase();
+        String act = action.toLowerCase(java.util.Locale.ROOT);
         if ("prev".equals(act)) act = "previous"; // AIDL method is previous(), not prev()
 
         if ("toggle".equals(act) || "play_pause".equals(act)) {

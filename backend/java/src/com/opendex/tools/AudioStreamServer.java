@@ -116,9 +116,12 @@ final class AudioStreamServer {
     }
 
     private static void rememberEnd(byte[] frame) {
+        Consumer now;
         synchronized (lock) {
-            unreportedEnds.add(((frame[0] & 0xFF) << 8) | (frame[1] & 0xFF));
+            now = consumer;
+            if (now == null) unreportedEnds.add(((frame[0] & 0xFF) << 8) | (frame[1] & 0xFF));
         }
+        if (now != null) now.offer(frame);          // the next one is here already
     }
 
     private static void detach(Consumer c) {
@@ -132,7 +135,7 @@ final class AudioStreamServer {
         private final OutputStream out;
         private final LinkedBlockingDeque<byte[]> queue = new LinkedBlockingDeque<>();
         private final Thread writer;
-        private boolean closed;          // guarded by this
+        private volatile boolean closed;          // written under this
         private long dropped;
 
         Consumer(LocalSocket socket, OutputStream out) {
@@ -194,7 +197,7 @@ final class AudioStreamServer {
                 if (isEnd(frame)) rememberEnd(frame);
             }
             queue.clear();
-            try { socket.close(); } catch (Throwable ignored) {}
+            Sockets.end(socket);
         }
     }
 }

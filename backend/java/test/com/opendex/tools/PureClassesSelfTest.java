@@ -105,6 +105,9 @@ public final class PureClassesSelfTest {
                 multiFocusFacts();
                 companionFacts();
                 replyFacts();
+                miniWindowFacts();
+                clientConnection();
+                if (posix) exec();
                 System.out.println("ALL OK (" + checks + " checks)");
         }
     }
@@ -247,6 +250,10 @@ public final class PureClassesSelfTest {
         eq(null, BatteryFacts.activeUsbType(null), "no value");
         isTrue(BatteryFacts.uevent(null).isEmpty(), "no uevent, no fields");
 
+        eq("GOOD", BatteryFacts.healthName(2), "good");
+        eq("COLD", BatteryFacts.healthName(7), "a cold battery is not an overheated one");
+        eq("UNKNOWN", BatteryFacts.healthName(1), "unknown");
+
         eq(7, BatteryFacts.parseInt("abc", 7), "garbage → fallback");
         eq(12L, BatteryFacts.parseLong("  12 ", 0), "whitespace");
         eq(-1, BatteryFacts.parseInt("99999999999", -1), "out of int range → fallback");
@@ -337,6 +344,53 @@ public final class PureClassesSelfTest {
         int crossings = 0;
         for (int i = from + 1; i < to; i++) if ((x[i - 1] < 0) != (x[i] < 0)) crossings++;
         return crossings;
+    }
+
+    // ------------------------------------------------------------------ MiniWindowFacts (HyperOS's mini windows in SystemUI's dump)
+
+    private static void miniWindowFacts() {
+        String dump = "MiuiFreeformModeTaskInfo{ mTaskId=123 folmeCenterX=900.0 destinationActualTopY=100.0 folmeHeight=400.0 }\n"
+                + "MiuiFreeformModeTaskInfo{ mTaskId=12 smallWindowBounds=[10,20][110,220] }\n";
+        eq("[60, 120]", Arrays.toString(MiniWindowFacts.centre(dump, 12)), "task 12 is not task 123");
+        eq("[900, 300]", Arrays.toString(MiniWindowFacts.centre(dump, 123)), "centre, top and height");
+        eq(null, MiniWindowFacts.centre(dump, 1), "a task that is not there");
+        eq(null, MiniWindowFacts.centre("mTaskId=7 no numbers", 7), "no position: nothing is tapped");
+        eq(null, MiniWindowFacts.centre(null, 7), "no dump");
+    }
+
+    // ------------------------------------------------------------------ ClientConnection
+
+    /** A client that has stopped reading: the writer waits inside a write when the connection is closed. */
+    private static void clientConnection() throws Exception {
+        java.io.PipedInputStream unread = new java.io.PipedInputStream(16);
+        java.io.PrintWriter out = new java.io.PrintWriter(new java.io.OutputStreamWriter(new java.io.PipedOutputStream(unread), StandardCharsets.UTF_8));
+        java.util.concurrent.atomic.AtomicInteger gone = new java.util.concurrent.atomic.AtomicInteger();
+        ClientConnection client = new ClientConnection(() -> {
+            try { unread.close(); } catch (IOException ignored) {}
+        }, out, c -> gone.incrementAndGet());
+        StringBuilder big = new StringBuilder();
+        for (int i = 0; i < 20_000; i++) big.append('x');
+        client.enqueueResponse(big.toString());
+        Thread.sleep(300);
+        Thread closing = new Thread(client::close);
+        closing.setDaemon(true);
+        closing.start();
+        closing.join(5000);
+        isTrue(!closing.isAlive(), "close() does not wait for a client that does not read");
+        client.close();
+        eq(1, gone.get(), "the end of a connection is told once");
+    }
+
+    // ------------------------------------------------------------------ Exec
+
+    private static void exec() {
+        isTrue(com.opendex.tools.daemon.Exec.execCommandOk("yes | head -c 300000"), "a command that writes more than a pipe holds still ends");
+        isTrue(!com.opendex.tools.daemon.Exec.execCommandOk("exit 3"), "a failure is one");
+        long started = System.nanoTime();
+        isTrue(!com.opendex.tools.daemon.Exec.execCommandOk("sleep 20"), "a command that hangs is ended");
+        isTrue(System.nanoTime() - started < 8_000_000_000L, "within its ceiling");
+        eq("a\nb", com.opendex.tools.daemon.Exec.execCommand("echo a; echo b"), "the output");
+        isTrue(com.opendex.tools.daemon.Exec.execCommand("yes | head -c 900000").length() <= com.opendex.tools.daemon.Exec.EXEC_MAX_CHARS, "what is kept is capped");
     }
 
     // ------------------------------------------------------------------ MultiFocusFacts (the audio dump's multi-focus line)
@@ -916,6 +970,11 @@ public final class PureClassesSelfTest {
         many.setLength(many.length() - 1);
         eq(null, FsWire.decodeBatch(FsWire.encode(many.toString())), "over MAX_BATCH entries is refused");
 
+        StringBuilder photos = new StringBuilder();
+        for (int i = 0; i < FsWire.MAX_BATCH; i++) photos.append(i == 0 ? "" : "\n").append("/storage/emulated/0/DCIM/Camera/IMG_20261227_1200").append(1000 + i).append(".jpg");
+        eq(FsWire.MAX_BATCH, FsWire.decodeBatch(FsWire.encode(photos.toString())).size(), "a full batch of ordinary photos fits");
+        eq(null, FsWire.decode(FsWire.encode(photos.toString())), "one path is still limited to one path's length");
+
         eq(FsWire.DEFAULT_PAGE, FsWire.clampPage("x"), "a garbage page size gets the default");
         eq(1, FsWire.clampPage("0"), "page size is at least 1");
         eq(FsWire.MAX_PAGE, FsWire.clampPage("999999"), "and at most MAX_PAGE");
@@ -923,6 +982,14 @@ public final class PureClassesSelfTest {
         eq(FsWire.MAX_THUMB_PX, FsWire.clampThumb("5000"), "thumbnail edge is capped");
         eq(FsWire.THUMB_IMAGE, FsWire.thumbKind("IMG_1.JPG"), "thumbKind image, case-insensitive");
         eq(FsWire.THUMB_VIDEO, FsWire.thumbKind("a.b.mp4"), "thumbKind video");
+        java.util.Locale before = java.util.Locale.getDefault();
+        try {
+            java.util.Locale.setDefault(new java.util.Locale("tr", "TR"));
+            for (String name : new String[] {"A.HEIC", "A.HEIF", "A.GIF"}) eq(FsWire.THUMB_IMAGE, FsWire.thumbKind(name), name + " on a Turkish phone");
+            isTrue(FsWire.isFsCommand("FS_LIST") && FsWire.parse("FS_LIST a b c").error == null, "commands on a Turkish phone");
+        } finally {
+            java.util.Locale.setDefault(before);
+        }
         eq(FsWire.THUMB_NONE, FsWire.thumbKind("README"), "no extension: no thumbnail");
         eq(FsWire.THUMB_NONE, FsWire.thumbKind("archive."), "a trailing dot: no thumbnail");
         isTrue(FsWire.flag("p", 'p') && !FsWire.flag("-", 'p') && !FsWire.flag("pp", 'p') && !FsWire.flag(null, 'p'), "flags");
@@ -989,6 +1056,7 @@ public final class PureClassesSelfTest {
 
         eq(new File(root, "n1/n2/n3").getPath(), policy.forCreateWithParents(root + "/n1/n2/n3").toString(), "mkdir -p: the missing parents are appended to the deepest existing folder");
         eq(new File(dcim, "x/y").getPath(), policy.forCreateWithParents(root + "/DCIM/x/y").toString(), "mkdir -p under an existing folder");
+        eq(dcim.getPath(), policy.forCreateWithParents(root + "/DCIM").toString(), "mkdir -p of a folder that is there");
         eq("outside_roots", code(() -> policy.forCreateWithParents(root + "/escape-link/new/deeper")), "mkdir -p cannot start from a link that leads out");
         eq("outside_roots", code(() -> policy.forCreateWithParents(root + "/../outside/new")), "mkdir -p cannot climb out");
         eq("invalid_name", code(() -> policy.forCreateWithParents(root + "/n1/" + longName)), "mkdir -p: a missing part over 255 bytes");

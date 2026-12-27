@@ -18,5 +18,7 @@ public class LocalSocket implements Closeable {
     }
 
     public OutputStream getOutputStream() { return written; }
+    public void shutdownInput() {}
+    public void shutdownOutput() {}
     @Override public void close() { closed = true; }
 }

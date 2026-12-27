@@ -1,27 +1,26 @@
 package com.opendex.tools.daemon;
 
 import android.content.Context;
-import android.os.IBinder;
 import android.os.PowerManager;
-import org.json.JSONObject;
+
 import com.opendex.tools.Binders;
 import com.opendex.tools.Json;
 import com.opendex.tools.Log;
 
 import org.json.JSONObject;
-import java.io.File;
-import java.util.*;
-import java.util.concurrent.*;
 
-import static com.opendex.tools.daemon.DaemonState.*;
-import static com.opendex.tools.daemon.Reflect.*;
-import static com.opendex.tools.daemon.Exec.*;
-import static com.opendex.tools.daemon.MediaArtwork.*;
-import static com.opendex.tools.daemon.MediaSessions.*;
-import static com.opendex.tools.daemon.TaskLookup.*;
-import static com.opendex.tools.daemon.TaskWindowing.*;
-import static com.opendex.tools.daemon.DisplayControl.*;
-import static com.opendex.tools.daemon.HardwareControl.*;
+import java.io.File;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+
+import static com.opendex.tools.daemon.DaemonState.clients;
+import static com.opendex.tools.daemon.DaemonState.getSystemContext;
+import static com.opendex.tools.daemon.DaemonState.scheduler;
+import static com.opendex.tools.daemon.Exec.execCommand;
+import static com.opendex.tools.daemon.Exec.execCommandOk;
+import static com.opendex.tools.daemon.Reflect.invokeReturn;
+import static com.opendex.tools.daemon.Reflect.invokeVoid;
 
 /** Display power (with the fail-safe that lights a panel we blanked), forced density and the power state. */
 public final class DisplayControl {

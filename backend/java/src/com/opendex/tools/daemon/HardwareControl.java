@@ -1,11 +1,11 @@
 package com.opendex.tools.daemon;
 
 import android.content.Context;
+import android.hardware.camera2.CameraManager;
 import android.media.AudioManager;
 import android.os.Build;
 import android.provider.Settings;
-import org.json.JSONArray;
-import org.json.JSONObject;
+
 import com.opendex.tools.Json;
 import com.opendex.tools.LockEvents;
 import com.opendex.tools.Log;
@@ -13,18 +13,11 @@ import com.opendex.tools.ShellContext;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
-import java.util.*;
-import java.util.concurrent.*;
 
-import static com.opendex.tools.daemon.DaemonState.*;
-import static com.opendex.tools.daemon.Reflect.*;
-import static com.opendex.tools.daemon.Exec.*;
-import static com.opendex.tools.daemon.MediaArtwork.*;
-import static com.opendex.tools.daemon.MediaSessions.*;
-import static com.opendex.tools.daemon.TaskLookup.*;
-import static com.opendex.tools.daemon.TaskWindowing.*;
-import static com.opendex.tools.daemon.DisplayControl.*;
-import static com.opendex.tools.daemon.HardwareControl.*;
+import static com.opendex.tools.daemon.DaemonState.getSystemContext;
+import static com.opendex.tools.daemon.DisplayControl.setDisplayPower;
+import static com.opendex.tools.daemon.Exec.execCommand;
+import static com.opendex.tools.daemon.Exec.execCommandOk;
 
 /** Volumes and the phone's toggles (Wi-Fi, Bluetooth, mobile data, rotation lock, mute, torch). */
 public final class HardwareControl {
@@ -76,14 +69,88 @@ public final class HardwareControl {
     /** One read of the toggles through `cr`; throws what the Settings provider throws (a SecurityException for a wrong identity). */
     public static Toggles readToggles(android.content.ContentResolver cr, Context audioContext) {
         Toggles t = new Toggles();
-        t.wifi = Settings.Global.getInt(cr, "wifi_on", 0) == 1;
-        t.bt = Settings.Global.getInt(cr, "bluetooth_on", 0) == 1;
+        t.wifi = isOn(Settings.Global.getInt(cr, "wifi_on", 0));
+        t.bt = isOn(Settings.Global.getInt(cr, "bluetooth_on", 0));
         t.airplane = Settings.Global.getInt(cr, "airplane_mode_on", 0) == 1;
         t.mobileData = Settings.Global.getInt(cr, "mobile_data", 0) == 1;
         t.rotLock = Settings.System.getInt(cr, "accelerometer_rotation", 1) == 0;
         AudioManager am = (AudioManager) audioContext.getSystemService(Context.AUDIO_SERVICE);
         if (am != null) t.mute = (am.getRingerMode() == AudioManager.RINGER_MODE_SILENT);
         return t;
+    }
+
+    /** 2: switched on again by hand in airplane mode. (3 is off: airplane mode did that.) */
+    private static boolean isOn(int setting) {
+        return setting == 1 || setting == 2;
+    }
+
+    private static AudioManager audio() {
+        Context ctx = getSystemContext();
+        return ctx == null ? null : (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
+    }
+
+    /** Sets the volume and answers with the one the phone then has: Android may refuse (Do Not Disturb, the hearing limit). */
+    public static JSONObject setVolume(int stream, int value) {
+        JSONObject res = Json.obj("type", "volume_set_result", "stream_id", stream);
+        String command = "cmd audio set-volume " + stream + " " + value;
+        AudioManager am = audio();
+        if (am == null) return Json.put(Json.put(res, "ok", execCommandOk(command)), "value", value);
+        int least = Build.VERSION.SDK_INT >= 28 ? am.getStreamMinVolume(stream) : 0;
+        int wanted = Math.max(least, Math.min(value, am.getStreamMaxVolume(stream)));
+        try {
+            am.setStreamVolume(stream, wanted, 0);
+        } catch (Throwable refused) {
+            Log.warn("Audio", "volume of stream " + stream + " refused: " + Json.reason(refused));
+        }
+        if (am.getStreamVolume(stream) != wanted) execCommandOk(command);
+        int now = am.getStreamVolume(stream);
+        return Json.put(Json.put(res, "ok", now == wanted), "value", now);
+    }
+
+    /** Flips one toggle; ok only when the phone took it. */
+    public static JSONObject setHardwareState(String key, boolean on) {
+        JSONObject res = Json.obj("type", "state_set_result", "key", key, "value", on);
+        try {
+            Boolean ok = flip(key, on);
+            if (ok == null) return Json.put(Json.put(res, "ok", false), "error", "unknown_state_key");
+            return Json.put(res, "ok", ok);
+        } catch (Throwable t) {
+            return Json.put(Json.put(res, "ok", false), "error", Json.reason(t));
+        }
+    }
+
+    /** null: no such toggle. */
+    private static Boolean flip(String key, boolean on) throws Exception {
+        String word = on ? "enable" : "disable";
+        switch (key) {
+            case "wifi": return execCommandOk("svc wifi " + word);
+            case "bluetooth": return execCommandOk("svc bluetooth " + word);
+            case "mobile_data": return execCommandOk("svc data " + word);
+            case "rotation_lock": return execCommandOk("settings put system accelerometer_rotation " + (on ? "0" : "1"));
+            case "airplane_mode":
+                // Newer Android tells the radios only this way: the broadcast below is closed to the shell there.
+                return execCommandOk("cmd connectivity airplane-mode " + word)
+                        || execCommandOk("settings put global airplane_mode_on " + (on ? "1" : "0")
+                                + " && am broadcast -a android.intent.action.AIRPLANE_MODE --ez state " + on);
+            case "mute": {
+                int mode = on ? AudioManager.RINGER_MODE_SILENT : AudioManager.RINGER_MODE_NORMAL;
+                boolean said = execCommandOk("cmd audio set-ringer-mode " + (on ? "SILENT" : "NORMAL"));
+                AudioManager am = audio();
+                if (am == null) return said;
+                if (am.getRingerMode() != mode) am.setRingerMode(mode);
+                return am.getRingerMode() == mode;
+            }
+            case "torch": {
+                CameraManager cameras = (CameraManager) getSystemContext().getSystemService(Context.CAMERA_SERVICE);
+                String[] ids = cameras == null ? null : cameras.getCameraIdList();
+                if (ids == null || ids.length == 0) return false;
+                cameras.setTorchMode(ids[0], on);
+                lastTorchState = on;
+                return true;
+            }
+            case "display_power": return setDisplayPower(0, on);
+            default: return null;
+        }
     }
 
     public static void noteStatesPath(String path) {

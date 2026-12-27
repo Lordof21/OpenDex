@@ -15,6 +15,19 @@ final class BatteryFacts {
 
     private BatteryFacts() {}
 
+    /** BatteryManager.BATTERY_HEALTH_* in words. */
+    static String healthName(int health) {
+        switch (health) {
+            case 2: return "GOOD";
+            case 3: return "OVERHEAT";
+            case 4: return "DEAD";
+            case 5: return "OVER_VOLTAGE";
+            case 6: return "FAILURE";
+            case 7: return "COLD";
+            default: return "UNKNOWN";
+        }
+    }
+
     /** "  level: 80" lines → {level: "80", …}. The FIRST occurrence of a key wins (the first block of the dump is the live one). */
     static Map<String, String> colonFields(String dump) {
         Map<String, String> f = new HashMap<>();

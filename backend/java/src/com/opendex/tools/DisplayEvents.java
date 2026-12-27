@@ -16,13 +16,17 @@ import org.json.JSONObject;
  */
 final class DisplayEvents implements DisplayManager.DisplayListener {
 
-    private static DisplayManager displayManager;
+    private static boolean started;
     private static HandlerThread thread;
 
-    private DisplayEvents() {}
+    private final DisplayManager displays;
+
+    private DisplayEvents(DisplayManager displays) {
+        this.displays = displays;
+    }
 
     static synchronized void start() {
-        if (displayManager != null) return;
+        if (started) return;
         try {
             Context ctx = SystemContext.get();
             if (ctx == null) throw new IllegalStateException("no system context: " + SystemContext.lastError());
@@ -31,8 +35,8 @@ final class DisplayEvents implements DisplayManager.DisplayListener {
             thread = new HandlerThread("OpenDex-Displays");
             thread.setDaemon(true);
             thread.start();
-            dm.registerDisplayListener(new DisplayEvents(), new Handler(thread.getLooper()));
-            displayManager = dm;
+            dm.registerDisplayListener(new DisplayEvents(dm), new Handler(thread.getLooper()));
+            started = true;
             Log.info("DisplayEvents", "DisplayListener registered");
         } catch (Throwable t) {
             Log.warn("DisplayEvents", "DisplayListener unavailable: " + t);
@@ -45,7 +49,7 @@ final class DisplayEvents implements DisplayManager.DisplayListener {
     public void onDisplayAdded(int displayId) {
         JSONObject ev = Json.obj("type", "display_added", "id", displayId);
         try {
-            Display d = displayManager.getDisplay(displayId);
+            Display d = displays.getDisplay(displayId);
             if (d != null) {
                 Point size = new Point();
                 d.getRealSize(size);

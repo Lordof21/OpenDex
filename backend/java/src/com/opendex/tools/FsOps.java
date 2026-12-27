@@ -88,7 +88,7 @@ final class FsOps {
         if (e instanceof DirectoryNotEmptyException) return new Failure("not_empty", reason);
         if (e instanceof NotDirectoryException) return new Failure("not_a_dir", reason);
         if (e instanceof AtomicMoveNotSupportedException) return new Failure("cross_device", reason);
-        String lowered = reason.toLowerCase();
+        String lowered = reason.toLowerCase(java.util.Locale.ROOT);
         if (lowered.contains("read-only file system")) return new Failure("read_only", reason);
         if (lowered.contains("no space left") || lowered.contains("quota")) return new Failure("no_space", reason);
         if (lowered.contains("cross-device") || lowered.contains("different file system")) return new Failure("cross_device", reason);

@@ -27,10 +27,12 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.SynchronousQueue;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
@@ -53,8 +55,9 @@ final class Companion {
     /** The app itself waits up to five seconds for the messaging app. */
     private static final long REPLY_MS = 6000;
 
-    /** A call that waits for the app may outlive its deadline; its thread is then left behind, not the daemon's pool. */
-    private static final ExecutorService calls = Executors.newCachedThreadPool(r -> {
+    /** A call that waits for the app may outlive its deadline; its thread is then left behind, not the daemon's pool. So many
+     * left behind, and the app answers nobody: more of them would wait as long. */
+    private static final ExecutorService calls = new ThreadPoolExecutor(0, 6, 30, TimeUnit.SECONDS, new SynchronousQueue<>(), r -> {
         Thread t = new Thread(r, "OpenDex-Companion");
         t.setDaemon(true);
         return t;
@@ -149,7 +152,7 @@ final class Companion {
         if (context == null) return failed("no_context");
         if (!METHODS.contains(method)) return failed("not_allowed");
         if (appInfo(context) == null) return failed("not_installed");
-        Future<JSONObject> waiting = calls.submit(() -> {
+        Callable<JSONObject> asking = () -> {
             Bundle extras = new Bundle();
             extras.putString("json", Base64.encodeToString(input.toString().getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP));
             Bundle answer = context.getContentResolver().call(DOOR, method, null, extras);
@@ -158,10 +161,12 @@ final class Companion {
             if (answer == null && !method.equals("reply")) answer = context.getContentResolver().call(DOOR, method, null, extras);
             if (answer == null) return failed(method.equals("reply") ? "timeout" : "door_error");
             return opened(answer.getString("json"));
-        });
+        };
         JSONObject res;
         try {
-            res = waiting.get(method.equals("reply") ? REPLY_MS : CALL_MS, TimeUnit.MILLISECONDS);
+            res = calls.submit(asking).get(method.equals("reply") ? REPLY_MS : CALL_MS, TimeUnit.MILLISECONDS);
+        } catch (RejectedExecutionException waitingAlready) {
+            res = failed("busy");
         } catch (TimeoutException slow) {
             res = failed("timeout");
         } catch (InterruptedException stopping) {

@@ -59,7 +59,7 @@ final class AudioRouter {
         /** Unknown words are rejected (null), never silently mapped to "pc". */
         static Route parse(String s) {
             if (s == null) return null;
-            switch (s.toLowerCase()) {
+            switch (s.toLowerCase(java.util.Locale.ROOT)) {
                 case "pc": return PC;
                 case "both": return BOTH;
                 case "phone": return PHONE;
@@ -68,7 +68,7 @@ final class AudioRouter {
         }
 
         String wire() {
-            return name().toLowerCase();
+            return name().toLowerCase(java.util.Locale.ROOT);
         }
     }
 

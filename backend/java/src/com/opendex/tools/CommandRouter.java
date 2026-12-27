@@ -1,27 +1,50 @@
 package com.opendex.tools;
 
-import android.content.Context;
 import android.graphics.Rect;
-import android.hardware.camera2.CameraManager;
-import android.media.AudioManager;
 import android.util.Base64;
-import org.json.JSONObject;
 
 import org.json.JSONObject;
+
 import java.nio.charset.StandardCharsets;
-import java.util.*;
-import java.util.concurrent.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
 
-import static com.opendex.tools.daemon.DaemonState.*;
-import static com.opendex.tools.daemon.Reflect.*;
-import static com.opendex.tools.daemon.Exec.*;
-import static com.opendex.tools.daemon.MediaArtwork.*;
-import static com.opendex.tools.daemon.MediaSessions.*;
-import static com.opendex.tools.daemon.TaskLookup.*;
-import static com.opendex.tools.daemon.TaskWindowing.*;
-import static com.opendex.tools.daemon.DisplayControl.*;
-import static com.opendex.tools.daemon.HardwareControl.*;
-import static com.opendex.tools.OpenDexDaemon.*;
+import static com.opendex.tools.OpenDexDaemon.PROTOCOL_VERSION;
+import static com.opendex.tools.OpenDexDaemon.activeClients;
+import static com.opendex.tools.OpenDexDaemon.broadcast;
+import static com.opendex.tools.daemon.DaemonState.START_TIME_MS;
+import static com.opendex.tools.daemon.DaemonState.sanitizePkg;
+import static com.opendex.tools.daemon.DaemonState.scheduler;
+import static com.opendex.tools.daemon.DisplayControl.keepAwake;
+import static com.opendex.tools.daemon.DisplayControl.powerStateJson;
+import static com.opendex.tools.daemon.DisplayControl.setDisplayDensity;
+import static com.opendex.tools.daemon.DisplayControl.setDisplayPower;
+import static com.opendex.tools.daemon.HardwareControl.getHardwareStatesJson;
+import static com.opendex.tools.daemon.HardwareControl.getVolumesJson;
+import static com.opendex.tools.daemon.HardwareControl.setHardwareState;
+import static com.opendex.tools.daemon.HardwareControl.setVolume;
+import static com.opendex.tools.daemon.MediaSessions.executeMediaCommand;
+import static com.opendex.tools.daemon.MediaSessions.getMediaJson;
+import static com.opendex.tools.daemon.MediaSessions.withMediaFailure;
+import static com.opendex.tools.daemon.TaskLookup.findTaskJson;
+import static com.opendex.tools.daemon.TaskLookup.getFocusedWindowJson;
+import static com.opendex.tools.daemon.TaskLookup.getTaskGeometry;
+import static com.opendex.tools.daemon.TaskLookup.taskInfoJson;
+import static com.opendex.tools.daemon.TaskLookup.topActivitiesJson;
+import static com.opendex.tools.daemon.TaskWindowing.moveTaskToDisplay;
+import static com.opendex.tools.daemon.TaskWindowing.moveTaskWct;
+import static com.opendex.tools.daemon.TaskWindowing.openTask;
+import static com.opendex.tools.daemon.TaskWindowing.parkTask;
+import static com.opendex.tools.daemon.TaskWindowing.parseRect;
+import static com.opendex.tools.daemon.TaskWindowing.reorderTask;
+import static com.opendex.tools.daemon.TaskWindowing.restartTaskTopActivity;
+import static com.opendex.tools.daemon.TaskWindowing.restoreMiniTask;
+import static com.opendex.tools.daemon.TaskWindowing.setTaskDensity;
+import static com.opendex.tools.daemon.TaskWindowing.setTaskWindowing;
+import static com.opendex.tools.daemon.TaskWindowing.startFreeform;
+import static com.opendex.tools.daemon.TaskWindowing.taskDensityInfo;
 
 /** One line of the daemon protocol in, one JSON reply out. */
 final class CommandRouter {
@@ -79,7 +102,7 @@ final class CommandRouter {
     // =========================================================================
 
     static JSONObject handleCommand(String line, String[] parts) {
-        String cmd = parts[0].toLowerCase();
+        String cmd = parts[0].toLowerCase(java.util.Locale.ROOT);
         JSONObject res = new JSONObject();
         try {
             switch (cmd) {
@@ -137,39 +160,23 @@ final class CommandRouter {
                     return res.put("type", "set_task_windowing_result").put("ok", ok).put("task_id", taskId).put("mode", windowingMode);
                 }
                 case "get_task_geometry": {
-                    int taskId = -1;
-                    if (parts.length > 1) {
-                        try {
-                            taskId = Integer.parseInt(parts[1]);
-                        } catch (Throwable ignored) {}
-                    }
-                    return getTaskGeometry(taskId);
+                    return getTaskGeometry(parts.length > 1 ? Integer.parseInt(parts[1]) : -1);
                 }
                 case "move_task_wct": {
-                    int taskId = -1;
-                    int displayId = 0;
-                    int mode = 0;
-                    int density = 0;
-                    String boundsArg = "false";
-                    try {
-                        if (parts.length > 1) taskId = Integer.parseInt(parts[1]);
-                        if (parts.length > 2) displayId = Integer.parseInt(parts[2]);
-                        if (parts.length > 3) mode = Integer.parseInt(parts[3]);
-                        if (parts.length > 4) boundsArg = parts[4];
-                        if (parts.length > 5) density = Integer.parseInt(parts[5]);
-                    } catch (Throwable ignored) {}
+                    // A number that cannot be read is an error, never 0: display 0 is the phone's own screen.
+                    if (parts.length < 3) return res.put("type", "move_task_wct_result").put("ok", false).put("error", "bad_args");
+                    int taskId = Integer.parseInt(parts[1]);
+                    int displayId = Integer.parseInt(parts[2]);
+                    int mode = parts.length > 3 ? Integer.parseInt(parts[3]) : 0;
+                    String boundsArg = parts.length > 4 ? parts[4] : "false";
+                    int density = parts.length > 5 ? Integer.parseInt(parts[5]) : 0;
                     Rect place = parseRect(boundsArg);
                     boolean clearBounds = place == null && "true".equalsIgnoreCase(boundsArg);
                     return moveTaskWct(taskId, displayId, mode, clearBounds, place, density);
                 }
                 case "park_task": {
-                    int taskId = -1;
-                    int displayId = 0;
-                    try {
-                        if (parts.length > 1) taskId = Integer.parseInt(parts[1]);
-                        if (parts.length > 2) displayId = Integer.parseInt(parts[2]);
-                    } catch (Throwable ignored) {}
-                    return parkTask(taskId, displayId);
+                    if (parts.length < 3) return res.put("type", "park_task_result").put("ok", false).put("error", "bad_args");
+                    return parkTask(Integer.parseInt(parts[1]), Integer.parseInt(parts[2]));
                 }
                 case "task_reorder": {
                     int taskId = -1;
@@ -188,57 +195,27 @@ final class CommandRouter {
                 }
                 case "move_task_to_display":
                 case "move_task": {
-                    int taskId = -1;
-                    int displayId = 0;
-                    try {
-                        if (parts.length > 1) taskId = Integer.parseInt(parts[1]);
-                        if (parts.length > 2) displayId = Integer.parseInt(parts[2]);
-                    } catch (Throwable ignored) {}
-                    if (taskId <= 0) {
-                        return res.put("type", "move_task_result").put("ok", false).put("error", "bad_args");
-                    }
+                    if (parts.length < 3) return res.put("type", "move_task_result").put("ok", false).put("error", "bad_args");
+                    int taskId = Integer.parseInt(parts[1]);
+                    int displayId = Integer.parseInt(parts[2]);
                     boolean ok = moveTaskToDisplay(taskId, displayId);
                     return res.put("type", "move_task_result").put("ok", ok).put("task_id", taskId).put("display_id", displayId);
                 }
                 case "volumes_get": return getVolumesJson();
                 case "volume_set": {
                     if (parts.length < 3) return res.put("type", "volume_set_result").put("ok", false).put("error", "missing_args");
-                    int sId = Integer.parseInt(parts[1]), val = Integer.parseInt(parts[2]);
-                    AudioManager am = (AudioManager) getSystemContext().getSystemService(Context.AUDIO_SERVICE);
-                    if (am != null) am.setStreamVolume(sId, val, 0);
-                    execCommand("cmd audio set-volume " + sId + " " + val);
+                    JSONObject done = setVolume(Integer.parseInt(parts[1]), Integer.parseInt(parts[2]));
                     broadcast(getVolumesJson().toString());
-                    return res.put("type", "volume_set_result").put("ok", true).put("stream_id", sId).put("value", val);
+                    return done;
                 }
                 case "states_get": return getHardwareStatesJson();
                 case "state_set": {
                     if (parts.length < 3) return res.put("type", "state_set_result").put("ok", false).put("error", "missing_args");
-                    String k = parts[1].toLowerCase();
+                    String k = parts[1].toLowerCase(java.util.Locale.ROOT);
                     boolean v = "true".equalsIgnoreCase(parts[2]) || "1".equals(parts[2]);
-                    // Unknown key falls through to the else — must NOT silently
-                    // report ok:true for a typo'd or unsupported state key.
-                    if ("wifi".equals(k)) execCommand(v ? "svc wifi enable" : "svc wifi disable");
-                    else if ("bluetooth".equals(k)) execCommand(v ? "svc bluetooth enable" : "svc bluetooth disable");
-                    else if ("mobile_data".equals(k)) execCommand(v ? "svc data enable" : "svc data disable");
-                    else if ("airplane_mode".equals(k)) {
-                        execCommand("settings put global airplane_mode_on " + (v ? "1" : "0"));
-                        execCommand("am broadcast -a android.intent.action.AIRPLANE_MODE --ez state " + v);
-                    } else if ("rotation_lock".equals(k)) execCommand("settings put system accelerometer_rotation " + (v ? "0" : "1"));
-                    else if ("mute".equals(k)) execCommand("cmd audio set-ringer-mode " + (v ? "SILENT" : "NORMAL"));
-                    else if ("torch".equals(k)) {
-                        CameraManager cm = (CameraManager) getSystemContext().getSystemService(Context.CAMERA_SERVICE);
-                        if (cm != null) {
-                            String[] ids = cm.getCameraIdList();
-                            if (ids != null && ids.length > 0) {
-                                cm.setTorchMode(ids[0], v);
-                                lastTorchState = v;
-                            }
-                        }
-                    } else if ("display_power".equals(k)) setDisplayPower(0, v);
-                    else return res.put("type", "state_set_result").put("ok", false).put("error", "unknown_state_key");
-
+                    JSONObject done = setHardwareState(k, v);
                     broadcast(getHardwareStatesJson().toString());
-                    return res.put("type", "state_set_result").put("ok", true).put("key", k).put("value", v);
+                    return done;
                 }
                 case "battery_get": return Battery.updateJson();
                 case "battery_health": return Battery.health();
@@ -312,7 +289,7 @@ final class CommandRouter {
                 case "audio_multi_focus": {
                     // audio_multi_focus get | audio_multi_focus set <true|false>; replies audio_multi_focus_result
                     // {ok, enabled?, requested?, applied?, error?} — `applied` is the READ-BACK, not the call's return
-                    String verb = parts.length > 1 ? parts[1].toLowerCase() : "get";
+                    String verb = parts.length > 1 ? parts[1].toLowerCase(java.util.Locale.ROOT) : "get";
                     if ("get".equals(verb)) return MultiAudioFocus.get();
                     if ("set".equals(verb) && parts.length > 2
                             && ("true".equalsIgnoreCase(parts[2]) || "false".equalsIgnoreCase(parts[2]))) {
@@ -327,7 +304,7 @@ final class CommandRouter {
                 case "bt_disconnect":
                 case "bt_forget":
                     // bt_<verb> <AA:BB:CC:DD:EE:FF>; replies bt_result {ok, error?, status?}
-                    return Bluetooth.action(cmd.substring(3), parts.length > 1 ? parts[1].toUpperCase() : null);
+                    return Bluetooth.action(cmd.substring(3), parts.length > 1 ? parts[1].toUpperCase(java.util.Locale.ROOT) : null);
                 case "wifi_connect_saved": {
                     // wifi_connect_saved <netId> — join a saved network without its passphrase
                     int netId;
@@ -401,7 +378,7 @@ final class CommandRouter {
                 default: return res.put("type", "error").put("message", "unknown_command");
             }
         } catch (Throwable t) {
-            return Json.obj("type", "error", "message", t.getMessage());
+            return Json.obj("type", "error", "message", Json.reason(t));
         }
     }
 }

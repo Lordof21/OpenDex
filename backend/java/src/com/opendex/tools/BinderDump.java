@@ -8,8 +8,10 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.SynchronousQueue;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -27,7 +29,7 @@ final class BinderDump {
             "battery", "SurfaceFlinger", "window"));
 
     private static final int MAX_BYTES = 8 * 1024 * 1024;
-    private static final ExecutorService READERS = Executors.newCachedThreadPool(r -> {
+    private static final ExecutorService READERS = new ThreadPoolExecutor(0, 4, 30, TimeUnit.SECONDS, new SynchronousQueue<>(), r -> {
         Thread t = new Thread(r, "OpenDex-DumpReader");
         t.setDaemon(true);
         return t;
@@ -43,7 +45,7 @@ final class BinderDump {
 
         ParcelFileDescriptor[] pipe = ParcelFileDescriptor.createPipe();
         final ParcelFileDescriptor readEnd = pipe[0];
-        Future<String> text = READERS.submit((Callable<String>) () -> {
+        Callable<String> reading = () -> {
             try (InputStream in = new ParcelFileDescriptor.AutoCloseInputStream(readEnd)) {
                 ByteArrayOutputStream out = new ByteArrayOutputStream(16 * 1024);
                 byte[] buf = new byte[16 * 1024];
@@ -54,7 +56,15 @@ final class BinderDump {
                 }
                 return new String(out.toByteArray(), StandardCharsets.UTF_8);
             }
-        });
+        };
+        Future<String> text;
+        try {
+            text = READERS.submit(reading);
+        } catch (RejectedExecutionException busy) {
+            readEnd.close();
+            pipe[1].close();
+            throw new IllegalStateException("too many dumps at once");
+        }
         try {
             binder.dumpAsync(pipe[1].getFileDescriptor(), args == null ? new String[0] : args);
         } finally {

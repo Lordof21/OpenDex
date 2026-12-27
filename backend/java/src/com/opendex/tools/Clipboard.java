@@ -8,6 +8,7 @@ import android.net.Uri;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.PersistableBundle;
+import android.system.Os;
 
 import org.json.JSONObject;
 
@@ -125,12 +126,18 @@ final class Clipboard {
         boolean image = uri != null && description != null && description.hasMimeType("image/*");
         File dir = new File(DIR);
         if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("cannot make " + DIR);
+        Os.chmod(DIR, 0700);             // what was copied is for nobody else on the phone
         if (image) {
             File out = new File(dir, "out.img");
-            InputStream in = ShellContext.get().getContentResolver().openInputStream(uri);
-            if (in == null) return Json.put(res, "kind", "none");
-            long size = copy(in, new FileOutputStream(out));
-            if (size > LIMIT) return Json.put(res, "kind", "too_large");
+            long size;
+            try (InputStream in = ShellContext.get().getContentResolver().openInputStream(uri)) {
+                if (in == null) return Json.put(res, "kind", "none");
+                size = copy(in, out);
+            }
+            if (size > LIMIT) {
+                out.delete();
+                return Json.put(res, "kind", "too_large");
+            }
             Json.put(res, "path", out.getPath());
             Json.put(res, "size", size);
             return Json.put(res, "kind", "image");
@@ -157,15 +164,15 @@ final class Clipboard {
                 throw new IOException("refused: " + value);
             }
             byte[] bytes = new byte[(int) file.length()];
+            int at = 0;
             try (InputStream in = new FileInputStream(file)) {
-                int at = 0;
                 while (at < bytes.length) {
                     int n = in.read(bytes, at, bytes.length - at);
                     if (n < 0) break;
                     at += n;
                 }
             }
-            clip = ClipData.newPlainText("OpenDeX", new String(bytes, StandardCharsets.UTF_8));
+            clip = ClipData.newPlainText("OpenDeX", new String(bytes, 0, at, StandardCharsets.UTF_8));
         } else if ("uri".equals(kind) && value.startsWith("content://media/")) {
             clip = ClipData.newUri(ShellContext.get().getContentResolver(), "OpenDeX", Uri.parse(value));
         } else {
@@ -178,12 +185,12 @@ final class Clipboard {
         return Json.put(res, "stamp", description == null ? 0L : description.getTimestamp());
     }
 
-    private static long copy(InputStream in, OutputStream out) throws IOException {
+    private static long copy(InputStream in, File out) throws IOException {
         long total = 0;
         byte[] buffer = new byte[64 * 1024];
-        try (InputStream source = in; OutputStream sink = out) {
+        try (OutputStream sink = new FileOutputStream(out)) {
             int n;
-            while ((n = source.read(buffer)) > 0 && total <= LIMIT) {
+            while ((n = in.read(buffer)) > 0 && total <= LIMIT) {
                 sink.write(buffer, 0, n);
                 total += n;
             }

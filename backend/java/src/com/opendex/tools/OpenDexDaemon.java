@@ -4,11 +4,12 @@ import android.net.Credentials;
 import android.net.LocalServerSocket;
 import android.net.LocalSocket;
 import android.os.PowerManager;
-import org.json.JSONArray;
-import org.json.JSONObject;
+
+import com.opendex.tools.daemon.DaemonState;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
+
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
@@ -16,21 +17,35 @@ import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.io.PrintWriter;
 import java.nio.charset.StandardCharsets;
-import java.util.*;
-import java.util.concurrent.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import static com.opendex.tools.daemon.DaemonState.*;
-import static com.opendex.tools.daemon.Reflect.*;
-import static com.opendex.tools.daemon.Exec.*;
-import static com.opendex.tools.daemon.MediaArtwork.*;
-import static com.opendex.tools.daemon.MediaSessions.*;
-import static com.opendex.tools.daemon.TaskLookup.*;
-import static com.opendex.tools.daemon.TaskWindowing.*;
-import static com.opendex.tools.daemon.DisplayControl.*;
-import static com.opendex.tools.daemon.HardwareControl.*;
-import com.opendex.tools.daemon.DaemonState;
+import static com.opendex.tools.daemon.DaemonState.scheduler;
+import static com.opendex.tools.daemon.DisplayControl.cancelScreenRestore;
+import static com.opendex.tools.daemon.DisplayControl.isScreenBlankedByUs;
+import static com.opendex.tools.daemon.DisplayControl.restoreScreenIfOurs;
+import static com.opendex.tools.daemon.DisplayControl.restoreScreenLeftBlankedByPreviousRun;
+import static com.opendex.tools.daemon.DisplayControl.scheduleScreenRestore;
+import static com.opendex.tools.daemon.HardwareControl.getHardwareStatesJson;
+import static com.opendex.tools.daemon.HardwareControl.getVolumesJson;
+import static com.opendex.tools.daemon.HardwareControl.statesRetryAtMs;
+import static com.opendex.tools.daemon.MediaSessions.getMediaJson;
+import static com.opendex.tools.daemon.MediaSessions.initRealtimeMediaListeners;
+import static com.opendex.tools.daemon.MediaSessions.mediaDiffKey;
+import static com.opendex.tools.daemon.MediaSessions.mediaListenerThread;
+import static com.opendex.tools.daemon.MediaSessions.mediaPushLive;
+import static com.opendex.tools.daemon.TaskLookup.getFocusedWindowJson;
 
 /**
  * OpenDeX Persistent Event & Bridge Daemon.
@@ -251,93 +266,12 @@ public class OpenDexDaemon {
         broadcast(focus);
     }
 
-    static final class ClientConnection {
-        private static final int MAX_QUEUED_EVENTS = 64;
-        /** A client that stops reading must not make us hold unbounded replies. */
-        private static final long MAX_QUEUED_RESPONSE_BYTES = 32L * 1024 * 1024;
-
-        private final LocalSocket socket;
-        private final PrintWriter writer;
-        /** Pushed events (media, focus, battery…): lossy by design — a slow client gets the newest, not a backlog. */
-        private final ArrayDeque<String> events = new ArrayDeque<>();
-        /** Replies to the client's own requests: NEVER dropped. A lost reply reads as a dead daemon to its caller. */
-        private final ArrayDeque<String> responses = new ArrayDeque<>();
-        private long queuedResponseBytes = 0;
-        private final Thread writerThread;
-        private volatile boolean closed = false;
-
-        ClientConnection(LocalSocket socket, PrintWriter writer) {
-            this.socket = socket;
-            this.writer = writer;
-            this.writerThread = new Thread(this::writeLoop, "OpenDex-Writer");
-            this.writerThread.setDaemon(true);
-            this.writerThread.start();
-        }
-
-        /** A pushed event (lossy: the oldest queued event goes first when the client lags). */
-        void enqueue(String json) {
-            synchronized (this) {
-                if (closed) return;
-                if (events.size() >= MAX_QUEUED_EVENTS) events.pollFirst();
-                events.addLast(json);
-                notifyAll();
-            }
-        }
-
-        /** The reply to one of this client's requests (kept in order, sent before any pending event). */
-        void enqueueResponse(String json) {
-            boolean overflow;
-            synchronized (this) {
-                if (closed) return;
-                responses.addLast(json);
-                queuedResponseBytes += json.length();
-                overflow = queuedResponseBytes > MAX_QUEUED_RESPONSE_BYTES;
-                notifyAll();
-            }
-            if (overflow) {
-                Log.warn("Conn", "Client is not reading its replies; dropping the connection");
-                close();
-            }
-        }
-
-        private synchronized String take() throws InterruptedException {
-            while (!closed && responses.isEmpty() && events.isEmpty()) wait();
-            if (closed) throw new InterruptedException();
-            if (!responses.isEmpty()) {
-                String r = responses.pollFirst();
-                queuedResponseBytes -= r.length();
-                return r;
-            }
-            return events.pollFirst();
-        }
-
-        private void writeLoop() {
-            try {
-                while (!Thread.currentThread().isInterrupted()) {
-                    writer.println(take());
-                    writer.flush();
-                    if (writer.checkError()) break; // PrintWriter swallows IOExceptions — this is the only signal
-                }
-            } catch (InterruptedException ignored) {
-            } catch (Throwable t) { Log.warn("Conn", "Writer died: " + t.getMessage()); }
-            finally { close(); }
-        }
-
-        void close() {
-            if (closed) return;
-            synchronized (this) {
-                closed = true;
-                notifyAll();
-            }
-            writerThread.interrupt();
-            try { writer.close(); } catch (Throwable ignored) {}
-            try { socket.close(); } catch (Throwable ignored) {}
-            activeClients.remove(this);
-            if (activeClients.isEmpty()) {
-                lastClientDisconnectedTime = System.currentTimeMillis();
-                onLastClientGone();
-            }
-        }
+    /** A PC has left. */
+    private static void clientGone(ClientConnection conn) {
+        activeClients.remove(conn);
+        if (!activeClients.isEmpty()) return;
+        lastClientDisconnectedTime = System.currentTimeMillis();
+        onLastClientGone();
     }
 
     // =========================================================================
@@ -400,6 +334,12 @@ public class OpenDexDaemon {
         });
         restoreScreenLeftBlankedByPreviousRun();
 
+        // Every service and listener of this process belongs to Android's system process. When that one restarts they are all
+        // dead: a new daemon starts clean, this one would only seem to work.
+        Binders.onSystemDeath(() -> {
+            Log.error("Daemon", "Android's system process is gone; ending with it");
+            Runtime.getRuntime().halt(1);
+        });
         Battery.init();
         initRealtimeMediaListeners();
         AudioStreamServer.startAcceptLoop();
@@ -431,11 +371,13 @@ public class OpenDexDaemon {
                     // Diff key excludes "position" (ticks every second while playing);
                     // includes "state" so PAUSED<->STOPPED<->BUFFERING transitions are
                     // never silently swallowed by the is_playing boolean alone.
-                    JSONObject mediaObj = getMediaJson(null, false);
-                    String mediaKey = mediaDiffKey(mediaObj);
-                    if (!mediaKey.equals(lastMediaKey)) { lastMediaKey = mediaKey; broadcast(mediaObj.toString()); }
-
+                    // The players tell us themselves (MediaSessions); then this is only a slow safety net.
                     tick++;
+                    if (!mediaPushLive || tick % 3 == 0) {
+                        JSONObject mediaObj = getMediaJson(null, false);
+                        String mediaKey = mediaDiffKey(mediaObj);
+                        if (!mediaKey.equals(lastMediaKey)) { lastMediaKey = mediaKey; broadcast(mediaObj.toString()); }
+                    }
 
                     // Push mode (TaskStackListener): focus and tasks arrive as events; this poll is only a slow
                     // safety net (every 5th tick ≈ 6 s). Without the listener it stays primary, as before.
@@ -457,6 +399,7 @@ public class OpenDexDaemon {
             // would keep "pc"-routed apps silent on the phone.
             restoreScreenIfOurs("shutdown");
             AudioRouter.stopAll();
+            Companion.releaseIme();          // nobody types through our keyboard any more: the user gets a visible one
             TaskEvents.stop();
             NotificationEvents.stop();
             for (ClientConnection c : activeClients) c.close();
@@ -497,7 +440,7 @@ public class OpenDexDaemon {
                             authProof = authenticate(client, in, out);
                             if (authProof == null) return;
                         }
-                        conn = new ClientConnection(client, out);
+                        conn = new ClientConnection(() -> Sockets.end(client), out, OpenDexDaemon::clientGone);
                         activeClients.add(conn);
                         lastClientDisconnectedTime = 0;
                         cancelScreenRestore();
@@ -570,7 +513,7 @@ public class OpenDexDaemon {
                                 if (id != null) Json.put(resp, "req_id", id);
                                 caller.enqueueResponse(resp.toString());
                             };
-                            String verb = parts[0].toLowerCase();
+                            String verb = parts[0].toLowerCase(java.util.Locale.ROOT);
                             if ("ping".equals(verb)) reply.run();
                             else if (POOLED_COMMANDS.contains(verb)) rpcPool.execute(reply);
                             else ordered.execute(reply);
