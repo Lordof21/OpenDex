@@ -48,6 +48,7 @@ def make(before="USB", *, ports=None, paired=True, verified=True, lost=False, re
     ctx.companion.can_tunnel = MagicMock(return_value=paired)
     ctx.companion.open_tunnel = AsyncMock(return_value=APP, side_effect=NotNow(refuses) if refuses else None)
     ctx.companion.close_tunnel = AsyncMock()
+    ctx.companion.apps_here = MagicMock(return_value=frozenset({"AID"}))
 
     async def switch(serial):
         order.append("switch")
@@ -112,6 +113,29 @@ async def test_a_failure_leaves_the_session_where_it_was(changes, code):
     if "quiesce" in ctx.order:
         assert ctx.order[-1] == "rebuild"
         ctx.companion.close_tunnel.assert_awaited_with("AID")
+
+
+async def test_a_line_left_over_from_before_is_hung_up_first():
+    """OpenDeX was started anew: adb still lists the old line as offline and would only say "already connected"."""
+    ctx = make(None, ports={"service.adb.tcp.port": 5555})
+    left_over = [DeviceInfo(serial=APP, state=DeviceState.OFFLINE)]
+
+    def listed():
+        return left_over or [DeviceInfo(serial=APP, state=DeviceState.DEVICE)]
+
+    ctx.device_manager.current = MagicMock(side_effect=listed)
+    ctx.device_manager.list_devices = AsyncMock(side_effect=listed)
+    ctx.adb.disconnect = AsyncMock(side_effect=lambda serial: (ctx.order.append(f"hang up {serial}"), left_over.clear()))
+    assert await ctx._connect_through_app("AID", 5555, None) == APP
+    assert ctx.order == [f"hang up {APP}", "connect"]
+
+
+async def test_a_line_that_went_away_meanwhile_does_not_call_for_the_cable():
+    ctx = make(None, verified=False)
+    ctx.companion.apps_here.return_value = frozenset()
+    with pytest.raises(TransportSwitchError) as failed:
+        await ctx._connect_through_app("AID", 5555, None)
+    assert failed.value.code == "app_silent"
 
 
 async def test_the_open_port_is_still_asked_about_when_leaving():

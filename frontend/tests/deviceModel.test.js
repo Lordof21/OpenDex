@@ -42,6 +42,16 @@ describe('groupDevices', () => {
     expect(nearby.map((g) => g.status)).toEqual(['ready', 'unauthorized', 'offline']); // usable first
   });
 
+  it("the app's line that dropped out is on its way back: nothing to unplug, and it can be asked for", () => {
+    const line = { serial: '127.0.0.1:28130', state: 'offline', transport: 'wireless', is_active: false };
+    const { nearby } = groupDevices({ devices: [{ ...line, android_id: 'A1' }], known: [{ ...KNOWN_A1, app_paired: true }] });
+    expect(nearby.map((g) => g.status)).toEqual(['reconnecting']);
+    expect(primaryAction(nearby[0])).toEqual({ action: 'reconnect' });
+    expect(connectRoute(nearby[0])).toEqual({ kind: 'app', androidId: 'A1' });
+    // whose it was is not known: what adb keeps of it is no phone
+    expect(groupDevices({ devices: [{ ...line, android_id: null }] }).all).toEqual([]);
+  });
+
   it('the session phase decides the active device status', () => {
     const run = (session) => groupDevices({ devices: [active(USB)], session }).active.status;
     expect(run({ phase: 'binding' })).toBe('binding');
@@ -97,8 +107,10 @@ describe('what the user can do', () => {
   });
 
   it('a lost cable: the address that the phone had on Wi-Fi is a way out, and opens no port', () => {
-    const known = [{ android_id: USB.android_id, last_transport: 'usb', last_known_ip: '10.0.0.7' }];
+    const known = [{ android_id: USB.android_id, last_transport: 'usb', last_known_ip: '10.0.0.7', last_known_port: 5555 }];
     const { active: a } = groupDevices({ devices: [active(USB)], known, session: { phase: 'lost' } });
+    const without = groupDevices({ devices: [active(USB)], known: [{ ...known[0], last_known_port: null }], session: { phase: 'lost' } }).active;
+    expect(linkChoices(without).wifi.available).toBe(false);          // forgotten since it comes through its app
     expect(linkChoices(a).wifi).toMatchObject({ available: true, reason: null, viaKnown: true, opens5555: false });
     expect(linkChoices({ ...a, status: 'connected' }).wifi).toMatchObject({ available: true, viaKnown: false, opens5555: true });
   });

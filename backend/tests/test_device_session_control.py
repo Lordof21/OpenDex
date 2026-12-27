@@ -295,6 +295,23 @@ async def test_reconnecting_keeps_the_users_name(db, monkeypatch):
     assert saved.alias == "Mutfak" and saved.model == "Pixel 8"
 
 
+async def test_the_apps_line_makes_the_way_without_a_password_forgotten(db, monkeypatch):
+    ctx = Harness(monkeypatch).ctx
+    ctx.serial, ctx.android_id = "127.0.0.1:28130", "aid-1"
+    ctx.device_manager.get_device_model = AsyncMock(return_value="Pixel 8")
+    ctx.device_manager.current = lambda: [
+        DeviceInfo(serial=serial, state=DeviceState.DEVICE, android_id=who) for serial, who in (
+            ("192.168.1.9:5555", "aid-1"), ("192.168.1.8:5555", "aid-2"), ("192.168.1.9:41000", "aid-1"), (ctx.serial, "aid-1"))]
+    ctx.adb.shell, ctx.adb.disconnect = AsyncMock(return_value="S1"), AsyncMock()
+    for port, kept in ((5555, None), (41000, 41000)):          # Android's own encrypted port is another matter
+        await settings_db.upsert_known_device(
+            KnownDevice(android_id="aid-1", last_seen_at=1.0, last_known_ip="192.168.1.9", last_known_port=port))
+        await AppContext._remember_device(ctx, ctx.serial)
+        saved = await settings_db.get_known_device("aid-1")
+        assert (saved.last_known_ip, saved.last_known_port) == ("192.168.1.9", kept)
+    assert {call.args for call in ctx.adb.disconnect.await_args_list} == {("192.168.1.9:5555",)}
+
+
 async def test_a_teardown_step_that_fails_does_not_stop_the_ones_after_it(h):
     await _bound(h)
     h.ctx.daemon_client.stop = AsyncMock(side_effect=RuntimeError("socket already gone"))

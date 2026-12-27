@@ -292,6 +292,11 @@ class TransportMixin:
         local = int(serial.rpartition(":")[2])
         for attempt in range(3):
             with contextlib.suppress(Exception):
+                if any(d.serial == serial and d.state != DeviceState.DEVICE for d in await self.device_manager.list_devices()):
+                    # Left over from an earlier line (this program or the control process was restarted): adb would only say
+                    # "already connected" and never greet the phone again.
+                    await self.adb.disconnect(serial)
+            with contextlib.suppress(Exception):
                 await self.adb.connect("127.0.0.1", local, timeout_s=5.0)
                 if await self._wait_for_device(serial, timeout_s=4.0):
                     if await self.device_manager.get_android_id(serial) == android_id:
@@ -300,6 +305,9 @@ class TransportMixin:
             await asyncio.sleep(0.4 * (attempt + 1))
         with contextlib.suppress(Exception):
             await self.adb.disconnect(serial)
+        if android_id not in self.companion.apps_here():
+            # The line itself went away meanwhile: that says nothing about adbd, and the app comes back by itself.
+            raise TransportSwitchError("Telefon uygulamasının hattı kesildi.", code="app_silent")
         raise TransportSwitchError("Telefon adb'ye yanıt vermedi; kabloyu bir kez takın.", code="needs_cable")
 
     async def connect_added(self, phone: str) -> str:
@@ -376,15 +384,32 @@ class TransportMixin:
 
     async def _redial_app(self, serial: str) -> None:
         """The encrypted line was gone for a moment. The app comes back by itself; adb is told to, and a control process that has been
-        restarted meanwhile hears again that the line is wanted."""
+        restarted meanwhile hears again that the line is wanted. adb keeps a line on which nobody ever answered as "offline" and says
+        "already connected" to every new wish, so such a one is hung up first."""
         android_id = self.android_id
         if android_id is None or not is_through_app(serial):
             return
         try:
+            if self._is_silent(serial):
+                log.info("[ADB App] %s is offline and stays so: dialled anew", serial)
+                await self.adb.disconnect(serial)
             if await self.companion.renew_tunnel(android_id):
                 await self.adb.connect("127.0.0.1", int(serial.rpartition(":")[2]), timeout_s=3.0)
         except Exception as exc:  # noqa: BLE001: the supervisor asks again
             log.debug("[ADB App] %s not back yet: %s", serial, exc)
+
+    def _is_silent(self, serial: str) -> bool:
+        """Listed as offline for longer than a greeting takes. Asked every moment or two while the line is down."""
+        now, seen = time.monotonic(), self._app_silent
+        if not any(d.serial == serial and d.state == DeviceState.OFFLINE for d in self.device_manager.current()):
+            self._app_silent = None
+            return False
+        since = seen[0] if seen is not None and now - seen[1] < DIAL_AGAIN_S else now
+        self._app_silent = since, now
+        if now - since < DIAL_AGAIN_S:
+            return False
+        self._app_silent = None
+        return True
 
     async def _adb_listens_on(self, serial: str) -> int | None:
         for name in ("service.adb.tls.port", "service.adb.tcp.port"):

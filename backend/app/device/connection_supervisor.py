@@ -133,6 +133,11 @@ class ConnectionSupervisor:
     def connected(self) -> bool:
         return self._connected
 
+    @property
+    def lost_for_s(self) -> float:
+        """Since the loss was declared; 0 while the phone is there."""
+        return 0.0 if self._connected else asyncio.get_event_loop().time() - self._lost_at
+
     def devices_changed(self) -> None:
         """adb's device list changed (DeviceTracker push): look now instead of at the next poll — an unplug or a
         re-established link is seen the moment adb sees it."""

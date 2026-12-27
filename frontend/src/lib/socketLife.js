@@ -9,9 +9,9 @@ const growRetry = (prevMs) => (prevMs ? Math.min(MAX_RETRY_MS, prevMs * 2) : 100
 
 /**
  * Opens `url` for `owner` unless it already has an open / opening socket. `quickRetryMs`: the pause after an ordinary drop.
- * `onMessage(event)`, `onClosed()` (before the retry is planned).
+ * `onOpen()` (every time), `onMessage(event)`, `onClosed()` (before the retry is planned).
  */
-export function openSocket(owner, url, { binary = false, quickRetryMs, onMessage = null, onClosed = null }) {
+export function openSocket(owner, url, { binary = false, quickRetryMs, onOpen = null, onMessage = null, onClosed = null }) {
   if (owner.destroyed) return;
   clearTimeout(owner.reconnectTimer);
   owner.reconnectTimer = null;
@@ -25,7 +25,10 @@ export function openSocket(owner, url, { binary = false, quickRetryMs, onMessage
   try {
     const ws = new WebSocket(url, wsProtocols());
     if (binary) ws.binaryType = 'arraybuffer';
-    ws.onopen = () => { owner._retryMs = 0; };
+    ws.onopen = () => {
+      owner._retryMs = 0;
+      onOpen?.();
+    };
     if (onMessage) ws.onmessage = onMessage;
     ws.onclose = (ev) => {
       owner.ws = null;

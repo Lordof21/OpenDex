@@ -101,7 +101,8 @@ class RequestsMixin:
         spawn_background(self._bus.emit("phone_pick_result", pick=pick, paths=paths), "companion-picked")
 
     async def set_reply_access(self, on: bool) -> Literal["done", "open_on_phone"]:
-        """Gives the app access to notifications, or takes it back. A phone that refuses this over adb shows its own page for it."""
+        """Gives the app access to notifications, or takes it back. Only a phone that refuses this over adb shows its own page for it:
+        with the access given there is nothing for the user to do there, also while the app's part is still starting (after an update)."""
         serial, android_id = self._phone()
         if serial is None or android_id is None:
             raise NotNow("no_device")
@@ -113,11 +114,13 @@ class RequestsMixin:
                 raise NotNow("need_adb")
             if not facts["installed"]:
                 raise NotNow("not_installed")
-            done = await self._allow_listener(serial, on)
+            done = bool(facts.get("reply_access")) == on or await self._allow_listener(serial, on)
             # Some phones show the access as given and do not start the app's part. Giving it once more does.
             if done and on and not await self._listens():
                 await self._allow_listener(serial, False)
-                done = await self._allow_listener(serial, True) and await self._listens()
+                done = await self._allow_listener(serial, True)
+                if done and not await self._listens():
+                    log.warning("[Companion] notification access is given, but the app's part has not started")
             if not done:
                 await self._adb.shell("am start -a android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS", serial=serial)
             await self._tell()

@@ -813,9 +813,18 @@ async def test_access_that_starts_nothing_is_given_once_more(pc, phone, quick):
     assert [command.split()[2] for command in phone.ran] == ["allow_listener", "disallow_listener", "allow_listener"]
 
 
-@pytest.mark.parametrize("allows, starts", [(False, 1), (True, 9)])
-async def test_a_phone_that_refuses_shows_its_own_page(pc, phone, quick, allows, starts):
-    phone.app, phone.allows, phone.starts = (20, 5, OURS), allows, starts
+@pytest.mark.parametrize("starts", [1, 9])
+async def test_nobody_is_sent_to_a_page_where_the_access_is_already_given(pc, phone, quick, starts):
+    """What OpenDeX knew was out of date: the app was just being updated when it looked."""
+    phone.app, phone.more["reply_access"], phone.starts = (20, 5, OURS), True, starts
+    phone.door["reply_ready"] = starts == 1
+    assert await pc.companion.set_reply_access(True) == "done"
+    assert ITS_PAGE not in phone.ran and pc.told[-1]["reply_access"] is True
+    assert starts == 9 or not phone.ran
+
+
+async def test_a_phone_that_refuses_shows_its_own_page(pc, phone, quick):
+    phone.app, phone.allows = (20, 5, OURS), False
     assert await pc.companion.set_reply_access(True) == "open_on_phone"
     assert phone.ran[-1] == ITS_PAGE
 

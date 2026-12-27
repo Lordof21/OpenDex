@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from app.api.v1.endpoints import pairing as ep
+from app.bootstrap import transport
 from app.bootstrap.transport import TransportSwitchError
 from app.schemas import DeviceInfo, DeviceState, KnownDevice, ProjectSettings
 from app.storage import settings_db
@@ -297,14 +298,47 @@ async def test_a_phone_that_needs_the_cable_is_left_alone_until_its_app_comes_an
 
 
 @pytest.mark.parametrize(("serial", "android_id", "moved"), [
-    ("192.168.1.9:5555", "aid-1", True), ("127.0.0.1:28130", "aid-1", False), (SERIAL, "aid-1", False), ("192.168.1.9:5555", "aid-2", False)])
-async def test_a_lost_session_goes_on_through_the_app_of_that_phone(h, serial, android_id, moved):
+    ("192.168.1.9:5555", "aid-1", True), ("127.0.0.1:28130", "aid-1", False), (SERIAL, "aid-1", True), ("192.168.1.9:5555", "aid-2", False)])
+async def test_a_lost_session_goes_on_through_the_app_of_that_phone(h, serial, android_id, moved, monkeypatch):
+    monkeypatch.setattr(auto_connect, "phone_on_usb", lambda _serial: False)
     auto = await _auto(h, live=())
     through_app = _app_here(h.ctx, "aid-1")
     h.ctx.serial, h.ctx.android_id = serial, android_id
     h.ctx.session_phase = lambda: "lost"
     await auto.tick()
     assert through_app.await_count == moved
+
+
+async def test_a_cable_that_is_in_gets_its_chance_first(h, monkeypatch):
+    monkeypatch.setattr(auto_connect, "phone_on_usb", lambda _serial: True)
+    auto = await _auto(h, live=())
+    through_app = _app_here(h.ctx, "aid-1")
+    h.ctx.serial, h.ctx.android_id, h.ctx.session_phase = SERIAL, "aid-1", lambda: "lost"
+    h.ctx.supervisor = MagicMock(lost_for_s=2.0)
+    await auto.tick()
+    through_app.assert_not_awaited()
+    h.ctx.supervisor.lost_for_s = 11.0
+    await auto.tick()
+    through_app.assert_awaited_once_with("aid-1", by_itself=True)
+
+
+async def test_a_line_that_stays_offline_is_hung_up_before_it_is_dialled_again(h, monkeypatch):
+    ctx, now, line = h.ctx, [100.0], "127.0.0.1:28130"
+    monkeypatch.setattr(transport.time, "monotonic", lambda: now[0])
+    ctx.android_id = "aid-1"
+    ctx.companion.renew_tunnel = AsyncMock(return_value=True)
+    ctx.adb.connect, ctx.adb.disconnect = AsyncMock(), AsyncMock()
+    ctx.device_manager.current = lambda: [DeviceInfo(serial=line, state=DeviceState.OFFLINE)]
+    for _ in range(3):
+        await ctx._redial_app(line)
+        now[0] += 1.5
+    ctx.adb.disconnect.assert_not_awaited()          # a greeting takes its time
+    await ctx._redial_app(line)
+    ctx.adb.disconnect.assert_awaited_once_with(line)
+    assert ctx.adb.connect.await_count == 4
+    now[0] += 60                                       # another drop, much later
+    await ctx._redial_app(line)
+    assert ctx.adb.disconnect.await_count == 1
 
 
 async def test_a_disconnect_pressed_on_the_way_through_the_app_is_honoured(h):

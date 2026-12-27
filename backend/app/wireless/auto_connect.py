@@ -10,6 +10,7 @@ What it may do is narrow on purpose:
 
 It also follows a phone whose session is LOST and that came back under another port (wireless debugging picks a new port
 every time it is switched on): the old address never answers again, so the session is moved to the new one with its windows.
+A session on a cable that stays away goes on through the phone's app, when that is here: nobody should have to disconnect and connect.
 """
 from __future__ import annotations
 
@@ -22,6 +23,7 @@ from typing import TYPE_CHECKING
 from collections.abc import Callable, Iterable
 
 from ..device.adb import is_through_app, is_wireless
+from ..device.usb_presence import phone_on_usb
 from ..events import cancel_and_wait
 from ..schemas import DeviceState, KnownDevice
 from ..storage import settings_db
@@ -34,6 +36,7 @@ log = logging.getLogger(__name__)
 
 RETRY_AFTER_S = (5.0, 15.0, 30.0, 60.0)
 MAX_ATTEMPTS = 5          # after these only a NEW advert is tried
+CABLE_BACK_S = 10.0       # the cable is in, and adb is what has lost the phone: the supervisor restarts adb first
 LOOK_EVERY_S = 10.0       # changes wake the loop; this only covers what carries no event (the setting, a forgotten phone)
 
 
@@ -133,7 +136,7 @@ class WirelessAutoConnect:
         phones = {d.android_id: [d.last_known_ip] if d.last_known_ip else [] for d in await settings_db.get_known_devices()
                   if ctx.companion.can_tunnel(d.android_id)}
         if ctx.session_phase() == "lost":
-            phones = {a: places for a, places in phones.items() if a == ctx.android_id and is_wireless(ctx.serial or "")}
+            phones = {a: places for a, places in phones.items() if a == ctx.android_id}
         return phones
 
     async def _follow_app(self) -> None:
@@ -146,7 +149,7 @@ class WirelessAutoConnect:
             return
         (android_id,) = here
         if ctx.session_phase() == "lost" and (
-            android_id != ctx.android_id or not is_wireless(ctx.serial or "") or is_through_app(ctx.serial or "")
+            android_id != ctx.android_id or is_through_app(ctx.serial or "") or await self._cable_may_come_back()
         ):
             return   # a line of the app that dropped out is the supervisor's
         if not self._app_plan.due(android_id):
@@ -164,6 +167,12 @@ class WirelessAutoConnect:
             log.info("[Wireless auto] not connected through the app: %s", exc)
         else:
             self._app_plan.reset()
+
+    async def _cable_may_come_back(self) -> bool:
+        serial = self._ctx.serial or ""
+        if is_wireless(serial) or self._ctx.supervisor.lost_for_s >= CABLE_BACK_S:
+            return False
+        return await asyncio.to_thread(phone_on_usb, serial) is True
 
     async def _follow_advert(self) -> bool:
         """False: no phone announces itself, so another way may be taken."""
@@ -204,7 +213,7 @@ class WirelessAutoConnect:
         ctx = self._ctx
         phone = sole_paired(await settings_db.get_known_devices())
         if ctx.session_phase() == "lost" and (phone is None or phone.android_id != ctx.android_id or not is_wireless(ctx.serial or "")):
-            return None   # a pulled cable is not answered by moving to Wi-Fi: only a lost Wi-Fi link is followed
+            return None   # an advert does not say whose it is; a pulled cable is followed only by the phone's own app
         return phone
 
     def _show(self, phone: KnownDevice | None) -> None:

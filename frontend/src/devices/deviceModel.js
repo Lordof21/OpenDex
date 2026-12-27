@@ -77,6 +77,8 @@ export function linkOf(device) {
   };
 }
 
+/** The phone app's encrypted line ends here on this computer. */
+const throughApp = (link) => link.ip === '127.0.0.1';
 const usable = (link) => link?.state === 'device';
 
 // Hat sırası: etkin olan, sonra kullanılabilir USB (daha hızlı, daha kararlı), sonra Wi-Fi, en sonda kullanılamayanlar.
@@ -92,6 +94,8 @@ function statusOf(group, session) {
   if (group.links.some(usable)) return 'ready';
   if (group.links.some((l) => l.state === 'unauthorized')) return 'unauthorized';
   if (group.links.some((l) => l.state === 'no-permission')) return 'no-permission';
+  // No cable to pull out: the line of the app dropped out, and OpenDeX dials it again by itself.
+  if (group.links.some(throughApp)) return 'reconnecting';
   if (group.links.length) return 'offline';
   return group.known?.discovered ? 'discovered' : 'saved';
 }
@@ -118,6 +122,8 @@ export function groupDevices({ devices = [], known = [], session = {}, fallbackN
 
   for (const device of Array.isArray(devices) ? devices : []) {
     if (!device?.serial) continue;
+    // What adb keeps of a line that is over, and nobody knows whose it was: no phone.
+    if (!device.android_id && !usable(linkOf(device)) && throughApp(linkOf(device))) continue;
     const group = groupFor(device.android_id ? `id:${device.android_id}` : `serial:${device.serial}`, device.android_id);
     group.links.push(linkOf(device));
     group.liveModel = group.liveModel || displayModel(device.model);
@@ -148,7 +154,7 @@ export function groupDevices({ devices = [], known = [], session = {}, fallbackN
     return finished;
   });
 
-  const nearbyRank = { ready: 0, unauthorized: 1, 'no-permission': 1, offline: 2 };
+  const nearbyRank = { ready: 0, unauthorized: 1, 'no-permission': 1, reconnecting: 2, offline: 2 };
   return {
     active: all.find((g) => g.active) || null,
     nearby: all.filter((g) => g.live && !g.active).sort((a, b) => nearbyRank[a.status] - nearbyRank[b.status]),
@@ -169,7 +175,7 @@ export function connectRoute(group) {
   if (!group) return null;
   if (usable(group.usbLink)) return { kind: 'bind', serial: group.usbLink.serial, transport: LINK_USB };
   if (usable(group.wifiLink)) return { kind: 'bind', serial: group.wifiLink.serial, transport: LINK_WIFI };
-  if (group.live || !group.known) return null;
+  if (!group.known || (group.live && group.status !== 'reconnecting')) return null;
   if (group.known.app_paired) return { kind: 'app', androidId: group.known.android_id };
   return addressRoute(group);
 }
@@ -196,11 +202,11 @@ export function primaryAction(group) {
   if (!group || group.active) return null;
   if (group.status === 'unauthorized') return { hint: 'unauthorized' };
   if (group.status === 'no-permission') return { hint: 'no-permission' };
-  if (group.status === 'offline') return { hint: 'offline' };
+  if (group.status === 'offline') return group.usbLink ? { hint: 'offline' } : null;
   const route = connectRoute(group);
   if (route?.kind === 'bind') return { action: 'connect' };
   if (route) return { action: 'reconnect' };
-  return { hint: 'plug-usb' };
+  return group.live ? null : { hint: 'plug-usb' };
 }
 
 /**
@@ -214,7 +220,7 @@ export function linkChoices(group) {
   const lost = group.status === 'reconnecting';
   const busy = !lost && group.status !== 'connected' && group.status !== 'weak';
   const open = usable(group.wifiLink);
-  const viaKnown = lost && !open && knownAddress(group.known) !== null;
+  const viaKnown = lost && !open && Boolean(group.known?.discovered || (group.known?.last_known_ip && group.known.last_known_port));
   const wifiReason = busy ? 'busy' : lost && !open && !viaKnown ? 'no-wifi-way' : null;
   const current = group.activeLink?.transport || LINK_USB;
   const usb = group.usbLink;

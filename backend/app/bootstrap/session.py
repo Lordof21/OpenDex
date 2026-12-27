@@ -215,6 +215,13 @@ class SessionMixin:
                     port = int(port_str)
 
             paired = bool(existing and existing.wireless_debugging_paired)
+            known_port = port or (existing.last_known_port if existing else None)
+            if is_through_app(serial):
+                # From now on this phone comes through its app's encrypted line: the way without a password is forgotten, so that nothing
+                # goes back to it by mistake. The address alone stays; the app is called there.
+                if known_port == last_phone.PLAIN_PORT:
+                    known_port = None
+                await self._hang_up_plain(self.android_id)
             if wireless and self._last_wireless_pairing:
                 paired_ip, paired_at = self._last_wireless_pairing
                 if paired_ip == ip and (time.time() - paired_at) < 180:
@@ -227,7 +234,7 @@ class SessionMixin:
                 last_seen_at=time.time(),
                 last_transport="wireless" if wireless else "usb",
                 last_known_ip=ip or (existing.last_known_ip if existing else None),
-                last_known_port=port or (existing.last_known_port if existing else None),
+                last_known_port=known_port,
                 wireless_debugging_paired=paired,
             )
             await settings_db.upsert_known_device(known)
@@ -235,6 +242,14 @@ class SessionMixin:
             await self.note_last_phone(own_serial or None)
         except Exception as exc:
             log.debug("[KnownDevices] remember_device failed for %s: %s", serial, exc)
+
+    async def _hang_up_plain(self, android_id: str) -> None:
+        for device in self.device_manager.current():
+            if (device.android_id == android_id and device.serial != self.serial and not is_through_app(device.serial)
+                    and device.serial.endswith(f":{last_phone.PLAIN_PORT}")):
+                log.info("[KnownDevices] %s is left: the session runs inside the app's line", device.serial)
+                with contextlib.suppress(Exception):
+                    await self.adb.disconnect(device.serial)
 
     async def note_last_phone(self, serial: str | None = None) -> None:
         """Keeps the shell's note of the phone to wait for in step with the remembered phones and the settings."""
