@@ -28,7 +28,8 @@ import time
 import urllib.parse
 from dataclasses import asdict
 from pathlib import Path
-from typing import Any, Awaitable, Callable
+from typing import Any
+from collections.abc import Awaitable, Callable
 
 from ..config import IS_PACKAGED, Settings
 from ..schemas.settings import ProjectSettings
@@ -260,7 +261,7 @@ class UpdateService:
         self._last_checked_at = self._last_ok_at = now
         self._error = None
         self._failures = 0
-        self._next_check_at = now + self._settings.UPDATE_INTERVAL_S * random.uniform(0.95, 1.05)
+        self._next_check_at = now + self._settings.UPDATE_INTERVAL_S * random.uniform(0.95, 1.05)  # noqa: S311 — so that not everybody asks at once
         self._save()
         ps = await self._get_ps()
         newer = self._newer(ps.update_channel)

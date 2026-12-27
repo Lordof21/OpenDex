@@ -13,7 +13,8 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import Any, Awaitable, Callable
+from typing import Any
+from collections.abc import Awaitable, Callable
 
 log = logging.getLogger(__name__)
 
@@ -34,7 +35,7 @@ class WorkspaceSlot:
         return {"bounds": list(self.bounds), "density": self.density, "density_mode": self.density_mode}
 
     @staticmethod
-    def from_dict(raw: Any) -> "WorkspaceSlot | None":
+    def from_dict(raw: Any) -> WorkspaceSlot | None:
         """A stored slot, or None when it does not hold a usable box (a hand-edited or old record never breaks a move)."""
         if not isinstance(raw, dict):
             return None

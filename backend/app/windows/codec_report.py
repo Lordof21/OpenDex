@@ -3,7 +3,8 @@ and which codec a stream is asked for when the user picks it. Nothing is decided
 the interface repeats their answer instead of working one out of its own."""
 from __future__ import annotations
 
-from typing import Any, Callable, Literal
+from typing import Any, Literal
+from collections.abc import Callable
 
 from . import codec_choice, encoder_rescue
 

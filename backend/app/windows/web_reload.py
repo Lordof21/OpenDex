@@ -42,12 +42,12 @@ class WebReloadOutcome:
         return self.action == RELOADED
 
 
-async def _devtools_socket(adb: "Adb", serial: str | None, package: str) -> str | None:
+async def _devtools_socket(adb: Adb, serial: str | None, package: str) -> str | None:
     profile = await inspect_app_runtime(adb, serial, package)
     return profile.cdp_socket if profile.is_browser_cdp else None
 
 
-async def can_reload(adb: "Adb", serial: str | None, package: str) -> bool:
+async def can_reload(adb: Adb, serial: str | None, package: str) -> bool:
     """Does this window's app have a web page the user could reload? (Cheap enough to ask when a menu opens.)"""
     if not serial or not package or is_internal_package(package):
         return False
@@ -58,7 +58,7 @@ async def can_reload(adb: "Adb", serial: str | None, package: str) -> bool:
         return False
 
 
-async def reload_page(adb: "Adb", serial: str | None, package: str) -> WebReloadOutcome:
+async def reload_page(adb: Adb, serial: str | None, package: str) -> WebReloadOutcome:
     """Reloads the foreground tab of ``package`` (see module docstring)."""
     if is_internal_package(package):
         return WebReloadOutcome(NOT_RELOADABLE, package)

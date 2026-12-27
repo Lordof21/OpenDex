@@ -75,9 +75,9 @@ class Remote:
         self, store: Store, win: WinInput, desk: Desk, tray: Tray, sources: Sources, switch: Switch,
         explorer: Explorer, shell: Shell, places: Places, sense: Sense,
         show_phone: Callable[[str, bool], None] = lambda _android_id, _is_here: None,
-        ground: Ground = Ground(),
+        ground: Ground | None = None,
     ) -> None:
-        self.ground = ground
+        self.ground = ground = ground or Ground()
         self.store = store
         self.win = win
         self.desk = desk

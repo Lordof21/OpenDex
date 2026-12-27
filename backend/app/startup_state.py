@@ -13,7 +13,8 @@ Nothing here touches the phone: it is written by AppContext.bind_device / device
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field, replace
-from typing import Any, Awaitable, Callable, Literal
+from typing import Any, Literal
+from collections.abc import Awaitable, Callable
 
 AdbPhase = Literal["checking", "ok", "missing"]
 DevicePhase = Literal["searching", "waiting", "unauthorized", "offline", "binding", "bound"]

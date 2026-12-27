@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 from .common import log
 
 
-def _lock_being_answered(s: "WindowSession") -> bool:
+def _lock_being_answered(s: WindowSession) -> bool:
     """The window's app lock is being answered (window_lifecycle_coordinator.wait_for_app_lock_unlock). "Kilidi telefonda aç" puts the
     lock's page on the phone's screen, so the unlocked app shows up THERE for a moment and the waiter brings it to the window. Taken
     for a handoff, that moment sent the app back to the phone right behind the waiter's move (field log 2026-12-24 00:05:03.859:
@@ -26,7 +26,7 @@ def _lock_being_answered(s: "WindowSession") -> bool:
 
 
 class MonitorMixin:
-    def _watched_sessions(self) -> list["WindowSession"]:
+    def _watched_sessions(self) -> list[WindowSession]:
         """Windows whose app can wander to the phone: real apps (not our pseudo-windows, not a launcher), streaming.
         A frozen window (minimized, or waiting to be rebuilt after a link drop) or a closing window has no live display,
         so its app being on the phone is not a handoff."""
@@ -38,7 +38,7 @@ class MonitorMixin:
 
     async def _observe(
         self,
-        s: "WindowSession",
+        s: WindowSession,
         *,
         on_phone: bool,
         on_vd: bool,
@@ -86,7 +86,7 @@ class MonitorMixin:
                 spawn_background(self._back_on_vd(s, serial, task_id), f"land-vd-{pkg}")
             await self._events.emit("app_handoff_resolved", window_id=s.state.window_id, package=pkg)
 
-    async def _to_phone_locked(self, s: "WindowSession", serial: str, task_id: str | int | None, source: str) -> None:
+    async def _to_phone_locked(self, s: WindowSession, serial: str, task_id: str | int | None, source: str) -> None:
         """The event-driven handoff's display work, under the lifecycle lock: skipped when the window was closed or
         reclaimed (handoff_to_phone cleared) while it waited."""
         async with self._locked():
@@ -103,7 +103,7 @@ class MonitorMixin:
             )
             self._resume_playback(playing, "0")
 
-    async def on_pump_ended(self, s: "WindowSession") -> None:
+    async def on_pump_ended(self, s: WindowSession) -> None:
         """A dedicated window's video pump ended (SessionReconfigurer reports it). Pumps also end on every
         resize/reconfigure, so only a task of the app actually standing on the phone's display counts as a handoff.
         No display work here: the focus event / watchdog that sees the same move runs it.

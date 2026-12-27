@@ -102,8 +102,8 @@ async def install_apk(ctx: AppContextDep, body: InstallRequest):
     local = ctx.fs.local.canonical(body.path)
     try:
         result = await dropped_files.install(ctx.adb, serial, local)
-    except dropped_files.UnreadableFile:
-        raise ApiProblem(422, "unreadable_package", "Dosya okunamadı ya da bir uygulama paketi değil.")
+    except dropped_files.UnreadableFile as exc:
+        raise ApiProblem(422, "unreadable_package", "Dosya okunamadı ya da bir uygulama paketi değil.") from exc
     if result.phone_path is not None:
         spawn_background(ctx.companion.file_left(serial, result.phone_path), "companion-file-left")
     return InstallOutcome(**result.__dict__)

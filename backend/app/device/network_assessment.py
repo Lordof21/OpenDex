@@ -21,7 +21,8 @@ import re
 import socket
 import sys
 from dataclasses import dataclass
-from typing import Any, Awaitable, Callable, Literal, Sequence
+from typing import Any, Literal
+from collections.abc import Awaitable, Callable, Sequence
 
 from pydantic import BaseModel, Field
 

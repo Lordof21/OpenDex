@@ -6,7 +6,8 @@ bitrate floor as a magic number) and computed "is flex display on?" in three dif
 from __future__ import annotations
 
 import contextlib
-from typing import Any, Awaitable, Callable
+from typing import Any
+from collections.abc import Awaitable, Callable
 
 from ..config import Settings
 from ..storage import settings_db

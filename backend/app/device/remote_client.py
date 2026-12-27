@@ -53,7 +53,7 @@ class RemoteLine:
         try:
             self._writer.write(protocol.encode_json({"t": work, "rid": rid, **fields}))
             result = await asyncio.wait_for(answer, timeout_s)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             raise RemoteError("timeout") from None
         finally:
             del self._waiting[rid]

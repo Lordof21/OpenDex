@@ -478,7 +478,7 @@ class Companion:
             self._remote_changed.clear()
             try:
                 await asyncio.wait_for(self._remote_changed.wait(), max(0.0, until - time.monotonic()))
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 await self.close_tunnel(android_id)
                 raise NotNow("app_silent") from None
         return f"127.0.0.1:{way['port']}"
@@ -853,7 +853,7 @@ class Companion:
             self._remote_changed.clear()
             try:
                 await asyncio.wait_for(self._remote_changed.wait(), until - time.monotonic())
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 raise _Stop("no_greeting") from None
 
     async def _forget_pairing(self, android_id: str) -> None:

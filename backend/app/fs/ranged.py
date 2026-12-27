@@ -9,7 +9,7 @@ import asyncio
 import os
 import re
 from pathlib import Path
-from typing import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable
 
 from starlette.responses import Response, StreamingResponse
 
@@ -42,7 +42,7 @@ def parse_range(header: str | None, size: int) -> tuple[int, int] | None | str:
 
 async def _iterate(path: Path, start: int, end: int) -> AsyncIterator[bytes]:
     remaining = end - start + 1
-    with open(path, "rb") as stream:
+    with await asyncio.to_thread(open, path, "rb") as stream:
         stream.seek(start)
         while remaining > 0:
             data = await asyncio.to_thread(stream.read, min(CHUNK, remaining))

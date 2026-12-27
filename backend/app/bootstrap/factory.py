@@ -91,7 +91,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api_token, token_source = api_auth.load_or_create_token(settings)
     api_auth.check_bind_policy(settings, token_source)
     daemon_token = _load_daemon_token(settings)
-    log.info("🔐 [Auth] API anahtarı kaynağı: %s (%s)", token_source, settings.API_TOKEN_FILE if token_source != "env" else "env")
+    log.info("🔐 [Auth] API anahtarı kaynağı: %s (%s)", token_source, settings.API_TOKEN_FILE if token_source != "env" else "env")  # noqa: S105
 
     docs = settings.API_DOCS
     app = FastAPI(

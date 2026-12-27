@@ -182,7 +182,7 @@ class Adb:
             )
             try:
                 await asyncio.wait_for(proc.wait(), 10.0)
-            except (asyncio.TimeoutError, asyncio.CancelledError):
+            except (TimeoutError, asyncio.CancelledError):
                 with contextlib.suppress(ProcessLookupError):
                     proc.kill()
                 raise
@@ -240,7 +240,7 @@ class Adb:
         try:
             pending = proc.communicate(stdin) if stdin is not None else proc.communicate()
             stdout, stderr = await asyncio.wait_for(pending, timeout=timeout_s)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             proc.kill()
             raise AdbError(args, -1, f"timed out after {timeout_s}s") from None
         except asyncio.CancelledError:
@@ -428,7 +428,7 @@ class Adb:
             return None
         try:
             out, _ = await asyncio.wait_for(proc.communicate(), timeout=timeout_s)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             with contextlib.suppress(Exception):
                 proc.kill()
                 await proc.wait()

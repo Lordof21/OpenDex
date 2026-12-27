@@ -8,7 +8,8 @@ those paths, so a new path can never forget to notify it.
 from __future__ import annotations
 
 import logging
-from typing import Any, Callable
+from typing import Any
+from collections.abc import Callable
 
 log = logging.getLogger(__name__)
 

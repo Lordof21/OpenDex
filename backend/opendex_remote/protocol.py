@@ -179,6 +179,8 @@ class Motion(NamedTuple):
 
     @classmethod
     def read(cls, body: bytes) -> Motion:
+        if len(body) != _MOTION.size:
+            raise Problem("bad_frame")
         mode, flags, *rest = _MOTION.unpack(body)
         if mode > 3:
             raise Problem("bad_message")
@@ -199,6 +201,8 @@ class Touch(NamedTuple):
 
     @classmethod
     def read(cls, body: bytes) -> Touch:
+        if len(body) < _TOUCH.size:
+            raise Problem("bad_frame")
         view, frame, count = _TOUCH.unpack_from(body)
         if not 1 <= count <= 10 or len(body) != _TOUCH.size + count * _FINGER.size:
             raise Problem("bad_frame")
@@ -213,6 +217,8 @@ class Beat(NamedTuple):
 
     @classmethod
     def read(cls, body: bytes) -> Beat:
+        if len(body) != _BEAT.size:
+            raise Problem("bad_frame")
         return cls(*_BEAT.unpack(body))
 
 
@@ -255,7 +261,7 @@ class Field(NamedTuple):
     """`when` = (other field, value): only then the field belongs to the message and is required."""
 
     fits: Fits
-    when: tuple[str, str] | None = None
+    when: tuple[str, str | bool] | None = None
     optional: bool = False
 
 

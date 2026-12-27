@@ -10,7 +10,8 @@ from __future__ import annotations
 
 import logging
 import re
-from typing import Iterable, NamedTuple
+from typing import NamedTuple
+from collections.abc import Iterable
 
 from . import codec_choice
 

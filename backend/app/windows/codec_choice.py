@@ -8,7 +8,7 @@ AND the phone encodes in hardware; until the phone has been asked, everything is
 from __future__ import annotations
 
 import logging
-from typing import Sequence
+from collections.abc import Sequence
 
 log = logging.getLogger(__name__)
 

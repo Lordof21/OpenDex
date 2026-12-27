@@ -88,7 +88,7 @@ def single_instance(version: str, path: Path = LOCK) -> Any | None:
     is_asked = False
     while True:
         try:
-            fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)  # type: ignore[attr-defined]
             break
         except OSError:
             file.seek(0)

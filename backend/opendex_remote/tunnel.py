@@ -139,7 +139,8 @@ class Tunnel:
         ends = [asyncio.create_task(self._hear(channel, phone, ready)),
                 asyncio.create_task(self._watch(phone))]
         try:
-            await asyncio.wait((ready, *ends), return_when=asyncio.FIRST_COMPLETED)
+            waits: list[asyncio.Future[Any]] = [ready, *ends]
+            await asyncio.wait(waits, return_when=asyncio.FIRST_COMPLETED)
             if ready.done() and not ready.cancelled():
                 self._leave(phone, ready)
                 await self._carry(channel, phone, ends, *ready.result())

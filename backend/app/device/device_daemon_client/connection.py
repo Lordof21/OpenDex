@@ -6,7 +6,8 @@ import contextlib
 import json
 import shlex
 import time
-from typing import TYPE_CHECKING, Any, Awaitable, Callable
+from typing import TYPE_CHECKING, Any
+from collections.abc import Awaitable, Callable
 
 if TYPE_CHECKING:
     pass
@@ -243,7 +244,7 @@ class ConnectionMixin:
                 line_bytes = await asyncio.wait_for(
                     self._reader.readline(), timeout=_HANDSHAKE_TIMEOUT_S if self._awaiting_greeting else None
                 )
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 raise ConnectionError(f"no greeting from the daemon within {_HANDSHAKE_TIMEOUT_S:.0f}s") from None
             if not line_bytes:
                 if lines_read > 0:

@@ -32,7 +32,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
-from typing import Any, Callable
+from typing import Any
+from collections.abc import Callable
 
 from .version import parse_version
 
@@ -107,7 +108,7 @@ def make_urllib_get(allowed_hosts: set[str]) -> HttpGet:
     opener = urllib.request.build_opener(_SameHostRedirect(allowed_hosts))
 
     def get(url: str, headers: dict[str, str]) -> HttpAnswer:
-        request = urllib.request.Request(url, headers=headers, method="GET")
+        request = urllib.request.Request(url, headers=headers, method="GET")  # noqa: S310
         try:
             with opener.open(request, timeout=SOCKET_TIMEOUT_S) as response:  # noqa: S310 — https (or loopback) only, see _safe_base
                 body = response.read(MAX_BODY_BYTES + 1)
@@ -248,7 +249,7 @@ class GithubReleases:
             answer = await asyncio.wait_for(asyncio.to_thread(self._get, url, headers), timeout=OVERALL_TIMEOUT_S)
         except UpdateError:
             raise
-        except asyncio.TimeoutError as exc:
+        except TimeoutError as exc:
             raise UpdateError("timeout", "yanıt gecikti") from exc
         except Exception as exc:  # noqa: BLE001 — every failure is classified; nothing may escape as a stack trace
             raise classify_exception(exc) from exc

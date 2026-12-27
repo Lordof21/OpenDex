@@ -24,7 +24,8 @@ import asyncio
 import contextlib
 import logging
 import time
-from typing import TYPE_CHECKING, Any, Awaitable, Callable, Literal
+from typing import TYPE_CHECKING, Any, Literal
+from collections.abc import Awaitable, Callable
 
 from ..events import EventBus, cancel_and_wait
 from .display_ids import known_display_id
@@ -69,7 +70,7 @@ class AppPresenceMonitor:
     def __init__(
         self,
         events: EventBus,
-        sessions: dict[str, "WindowSession"],
+        sessions: dict[str, WindowSession],
         *,
         workspace_display_getter: Callable[[], str | None],
         is_parked: Callable[[str], bool],
@@ -78,7 +79,7 @@ class AppPresenceMonitor:
         request_snapshot: Callable[[], Awaitable[Any]],
         clock: Callable[[], float] = time.monotonic,
         link_dropped: Callable[[], Awaitable[bool]] | None = None,
-        server_alive: Callable[["WindowSession"], bool] | None = None,
+        server_alive: Callable[[WindowSession], bool] | None = None,
     ) -> None:
         self._events = events
         self._sessions = sessions
@@ -103,7 +104,7 @@ class AppPresenceMonitor:
 
     # ------------------------------------------------------------------ evaluation
 
-    def _exempt(self, s: "WindowSession") -> bool:
+    def _exempt(self, s: WindowSession) -> bool:
         st = s.state
         return (
             is_internal_package(st.package)
@@ -120,13 +121,13 @@ class AppPresenceMonitor:
             or (st.workspace_id == "eco" and self._is_parked(st.window_id))
         )
 
-    def _display_of(self, s: "WindowSession") -> str | None:
+    def _display_of(self, s: WindowSession) -> str | None:
         if s.state.workspace_id == "eco":
             display = self._workspace_display()
             return str(display) if display not in (None, "", "0") else None
         return known_display_id(s)
 
-    def _in_grace(self, window_id: str, s: "WindowSession", display: str, now: float) -> bool:
+    def _in_grace(self, window_id: str, s: WindowSession, display: str, now: float) -> bool:
         seen_display, since = self._placement.get(window_id, (None, now))
         if seen_display != display:
             since = now                                      # new placement: new display, new member, first sight
@@ -231,7 +232,7 @@ class AppPresenceMonitor:
                 log.debug("[AppPresence] snapshot request failed: %s", exc)
                 return
 
-    async def _died_with_link(self, session: "WindowSession | None") -> bool:
+    async def _died_with_link(self, session: WindowSession | None) -> bool:
         """The window's scrcpy server is dead AND the adb link dropped (or the adb server restarted): its virtual display
         died with the server and took the app's task along, so an empty display says nothing about what the USER did. The
         window is rebuilt in place (ConnectionSupervisor → WindowManager.heal_links); judging it now would close it —

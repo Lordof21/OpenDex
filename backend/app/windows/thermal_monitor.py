@@ -15,7 +15,8 @@ import contextlib
 import logging
 import re
 import time
-from typing import Any, Awaitable, Callable
+from typing import Any
+from collections.abc import Awaitable, Callable
 
 from ..events import cancel_and_wait
 from ..config import Settings

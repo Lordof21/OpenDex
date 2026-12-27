@@ -89,7 +89,7 @@ class _PendingAck:
     alignment is known (flex_constrained_size); None otherwise. ``rotated``: set when the confirmation came with the
     expected size TRANSPOSED — the app locks the display's orientation and rotated it (see _resolve_resize_ack)."""
 
-    future: "asyncio.Future[SessionMeta]"
+    future: asyncio.Future[SessionMeta]
     expected: tuple[int, int] | None
     rotated: bool = False
 
@@ -115,7 +115,7 @@ class SessionReconfigurer:
         settings: Settings,
         events: EventBus,
         broadcasters: BroadcasterRegistry,
-        sessions: dict[str, "WindowSession"],
+        sessions: dict[str, WindowSession],
         *,
         serial_getter,
         profile_getter,
@@ -184,7 +184,7 @@ class SessionReconfigurer:
 
     # ------------------------------------------------------------------ video pump
 
-    def start_video_pump(self, session: "WindowSession") -> None:
+    def start_video_pump(self, session: WindowSession) -> None:
         assert session.server.sockets and session.server.sockets.video
         reader = session.server.sockets.video[0]
         window_id = session.state.window_id
@@ -307,7 +307,7 @@ class SessionReconfigurer:
         await self.rebuild_window(window_id)
         return True
 
-    async def _replace_dead_encoder(self, session: "WindowSession") -> bool:
+    async def _replace_dead_encoder(self, session: WindowSession) -> bool:
         """The server got past the handshake, and its encoder took the process down before the first picture (encoder_rescue.py): the
         window's server and display anew with the next encoder. False: it ended in another way, or there is no other encoder."""
         server, state = session.server, session.state
@@ -320,7 +320,7 @@ class SessionReconfigurer:
         spawn_background(self.rebuild_window(state.window_id), name=f"next-encoder-{state.window_id}")
         return True
 
-    async def _died_with_link(self, session: "WindowSession") -> bool:
+    async def _died_with_link(self, session: WindowSession) -> bool:
         """Its server is gone because the adb link dropped (not because the app wandered to the phone or the display
         crashed). Such a window is neither a handoff nor a ghost to discard — the Workspace keeps its members, the
         standalone window its place: ConnectionSupervisor heals them in place (WindowManager.heal_links)."""
@@ -363,7 +363,7 @@ class SessionReconfigurer:
         spawn_background(self._send_keyframe_request(session, window_id, cheap), name=f"keyframe-request-{window_id}")
         return True
 
-    async def _send_keyframe_request(self, session: "WindowSession", window_id: str, cheap: bool) -> None:
+    async def _send_keyframe_request(self, session: WindowSession, window_id: str, cheap: bool) -> None:
         control = session.control
         if control is None:
             return
@@ -650,7 +650,7 @@ class SessionReconfigurer:
                 meta = await asyncio.wait_for(
                     future, timeout=self._settings.FLEX_RESIZE_TIMEOUT_S
                 )
-            except asyncio.TimeoutError as exc:
+            except TimeoutError as exc:
                 raise FlexResizeUnsupportedError(
                     f"no session packet confirming resize to {width}x{height} "
                     f"within {self._settings.FLEX_RESIZE_TIMEOUT_S}s"
@@ -670,7 +670,7 @@ class SessionReconfigurer:
         )
         return True
 
-    async def _send_resize(self, session: "WindowSession", payload: bytes, dpi: int) -> None:
+    async def _send_resize(self, session: WindowSession, payload: bytes, dpi: int) -> None:
         """A resize carrying a density goes through the density writer's ledger (android_shell.apply_display_density):
         ordered with every other density write to this display, recorded as its newest target, and never skipped — it
         carries the size too. The density it carries is the display's BASE density: a forced override left by an earlier
@@ -950,7 +950,7 @@ class SessionReconfigurer:
         return session.handle()
 
     def _schedule_density_settle(
-        self, window_id: str, session: "WindowSession", before, changed_at: float | None = None,
+        self, window_id: str, session: WindowSession, before, changed_at: float | None = None,
     ) -> None:
         """Debounced, non-blocking (the caller holds the global window lock and an HTTP reply is waiting): a burst of
         DPI changes — dragging the DP slider — becomes ONE settle after the last one; an app that rebuilt itself after

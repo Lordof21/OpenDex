@@ -85,7 +85,7 @@ class Feel:
 
 def is_resize(before: Rect | None, after: Rect) -> bool:
     """One side of a window that stays at its edge was pulled, so it has not come there just now."""
-    return before is not None and sum(old != new for old, new in zip(before, after)) == 1
+    return before is not None and sum(old != new for old, new in zip(before, after, strict=True)) == 1
 
 
 NO, YES, OTHER = "no", "yes", "other"            # what the pointer says while something is dragged

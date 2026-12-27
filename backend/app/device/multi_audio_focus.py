@@ -25,7 +25,8 @@ import contextlib
 import logging
 import re
 import time
-from typing import Any, Awaitable, Callable
+from typing import Any
+from collections.abc import Awaitable, Callable
 
 from app.events import Coalescer
 

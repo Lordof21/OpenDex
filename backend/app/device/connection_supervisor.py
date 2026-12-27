@@ -19,7 +19,8 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
-from typing import TYPE_CHECKING, Awaitable, Callable
+from typing import TYPE_CHECKING
+from collections.abc import Awaitable, Callable
 
 from ..config import Settings
 from ..events import EventBus, cancel_and_wait, spawn_background
@@ -62,7 +63,7 @@ class ConnectionSupervisor:
         devices: DeviceManager,
         events: EventBus,
         settings: Settings,
-        window_manager: "WindowManager | None" = None,
+        window_manager: WindowManager | None = None,
         phone_ping: Callable[[], Awaitable[bool | None]] | None = None,
         redial: Callable[[str], Awaitable[None]] | None = None,
     ) -> None:

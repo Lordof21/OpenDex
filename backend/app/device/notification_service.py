@@ -18,7 +18,8 @@ import hashlib
 import json
 import logging
 import time
-from typing import Any, Awaitable, Callable
+from typing import Any
+from collections.abc import Awaitable, Callable
 
 from ..device.adb import Adb
 from ..events import EventBus, cancel_and_wait
@@ -203,7 +204,7 @@ class NotificationSupervisor:
         label re-computed on every parse ("şimdi" → "1 dk önce"), so a dismissed ongoing notification (or one whose
         phone-side clear failed) came back as "new message" a minute later. A genuinely new message under the same
         key changes the text and is still delivered."""
-        return hashlib.md5(f"{item.title}\x1f{item.text}\x1f{item.big_text or ''}".encode("utf-8")).hexdigest()[:12]
+        return hashlib.md5(f"{item.title}\x1f{item.text}\x1f{item.big_text or ''}".encode(), usedforsecurity=False).hexdigest()[:12]
 
     def _open_window_ids(self) -> dict[str, str]:
         """package -> window_id of every open DeX window."""

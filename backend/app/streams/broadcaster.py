@@ -27,7 +27,8 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from typing import Any, Callable
+from typing import Any
+from collections.abc import Callable
 
 log = logging.getLogger(__name__)
 
@@ -338,9 +339,8 @@ def stream_health_lines(
         level = logging.INFO if (changed or deep) else logging.DEBUG
         lines.append((
             level,
-            "[Broadcaster:%s] istemci=%d derinlik=%s resync=%d skip_ahead=%d gop=%d" % (
-                name, s["clients"], s["depths"], s["resync_count"], s["skip_ahead_count"], s["gop_chunks"],
-            ),
+            f"[Broadcaster:{name}] istemci={s['clients']} derinlik={s['depths']} resync={s['resync_count']} "
+            f"skip_ahead={s['skip_ahead_count']} gop={s['gop_chunks']}",
         ))
     for gone in [n for n in last if n not in seen]:
         del last[gone]

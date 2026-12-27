@@ -14,7 +14,8 @@ import hashlib
 import re
 import time
 from dataclasses import dataclass, field
-from typing import Any, Iterable
+from typing import Any
+from collections.abc import Iterable
 
 from ..web_address import clean_https_url
 from .otp_detect import find_otp
@@ -241,7 +242,7 @@ def _build_item(raw: RawNotification, now_ts: float) -> tuple[RichNotificationIt
             continue            # without its field it would do nothing
         actions.append(NotificationAction(action_id=index, title=raw_title[:30], action_type="button"))
 
-    nid = hashlib.md5(f"{pkg}:{raw.android_key}".encode("utf-8")).hexdigest()[:12]
+    nid = hashlib.md5(f"{pkg}:{raw.android_key}".encode(), usedforsecurity=False).hexdigest()[:12]
 
     when_raw = raw.when_ms
     if when_raw > 1000000000000:

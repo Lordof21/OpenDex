@@ -13,7 +13,7 @@ import asyncio
 import contextlib
 import logging
 import time
-from typing import Awaitable, Callable
+from collections.abc import Awaitable, Callable
 
 from ..events import cancel_and_wait
 from ..config import Settings
@@ -91,7 +91,7 @@ class SessionAudio:
         self._lock = asyncio.Lock()
 
     @property
-    def active_server(self) -> "ScrcpyServer | None":
+    def active_server(self) -> ScrcpyServer | None:
         """Oturum sesinin sunucusu — sahipsiz-sunucu temizleyicisi (window_manager) bunu sahipli sayar."""
         return self._server
 

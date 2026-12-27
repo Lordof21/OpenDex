@@ -36,7 +36,7 @@ class PrelandingMixin:
     _SITE_BEFORE_MOVE_BUDGET_S = 3.5
 
     @staticmethod
-    def _landed_as_phone(session: "WindowSession", phone_size: tuple[int, int] | None, phys_dpi: int | None) -> bool:
+    def _landed_as_phone(session: WindowSession, phone_size: tuple[int, int] | None, phys_dpi: int | None) -> bool:
         """The window's display has the phone's own size AND density right now (a pre-landing put it there): a page laid out on it is laid
         out exactly as it will be on the phone, so the phone's site can be given to it here."""
         return (bool(phone_size) and bool(phys_dpi)
@@ -76,7 +76,7 @@ class PrelandingMixin:
         )
 
     @staticmethod
-    def _window_geometry(session: "WindowSession") -> Geometry:
+    def _window_geometry(session: WindowSession) -> Geometry:
         """What the PC window needs of its display: the geometry from BEFORE a pre-landing when one is still in force."""
         current = Geometry(session.target_display_w, session.target_display_h, session.dpi)
         landing = session.landing
@@ -84,7 +84,7 @@ class PrelandingMixin:
         return landing.window if landing is not None and current == landing.landed else current
 
     @staticmethod
-    def _landing_size_needed(session: "WindowSession", phone_size: tuple[int, int] | None) -> bool:
+    def _landing_size_needed(session: WindowSession, phone_size: tuple[int, int] | None) -> bool:
         return phone_size is not None and (session.target_display_w, session.target_display_h) != tuple(phone_size)
 
     @staticmethod
@@ -106,7 +106,7 @@ class PrelandingMixin:
         return setting if setting in ("auto", "on", "off") else "auto"
 
     async def _prelanding_wanted(
-        self, session: "WindowSession", pkg: str, disp_id: str | None, task_id: str | int | None,
+        self, session: WindowSession, pkg: str, disp_id: str | None, task_id: str | int | None,
         window_dpi: int, phys_dpi: int | None, phone_size: tuple[int, int] | None, source: str, choice: str = "auto",
     ) -> bool:
         """Only the PC-initiated handoff of a live app on a real window: elsewhere there is no PC window to hide the
@@ -193,7 +193,7 @@ class PrelandingMixin:
         return None if changes is None else (changes & self._MOVE_CONFIG) == self._MOVE_CONFIG
 
     async def _land_size(
-        self, session: "WindowSession", phone_size: tuple[int, int], phys_dpi: int, wlog: logging.Logger,
+        self, session: WindowSession, phone_size: tuple[int, int], phys_dpi: int, wlog: logging.Logger,
     ) -> bool:
         """Resizes the window's display to the phone's size AND density in one step and notes what the window itself needs
         (`session.landing`). False: it could not be done in place — nothing changed, the caller falls back to density only."""
@@ -248,7 +248,7 @@ class PrelandingMixin:
             return verdict != "timeout"
 
     async def _prelanding(
-        self, session: "WindowSession", pkg: str, disp_id: str, window_dpi: int, phys_dpi: int,
+        self, session: WindowSession, pkg: str, disp_id: str, window_dpi: int, phys_dpi: int,
         phone_size: tuple[int, int] | None, task_id: str | int | None, serial: str,
     ) -> tuple[bool, Any, float | None, bool]:
         """Settles the app under the PHONE's size and density while it is still on its virtual display (behind the PC
@@ -293,7 +293,7 @@ class PrelandingMixin:
                 self._density.settle(pkg, before=before, display=disp_id, reason="pre_landing", changed_at=changed_at),
                 timeout=self._PRELANDING_BUDGET_S,
             )
-        except asyncio.TimeoutError:
+        except TimeoutError:
             log.warning("⚠️ [HANDOFF: ÖN-İNİŞ] %s: %.0f sn bütçesi doldu — taşıma sonrası uzlaştırmaya bırakıldı",
                         pkg, self._PRELANDING_BUDGET_S)
             return False, before, changed_at, True
@@ -303,7 +303,7 @@ class PrelandingMixin:
         return outcome.ok, before, changed_at, outcome.action not in _NOT_REBUILT
 
     async def _restore_window_geometry(
-        self, session: "WindowSession", wlog: logging.Logger, requested: "Geometry | None" = None,
+        self, session: WindowSession, wlog: logging.Logger, requested: Geometry | None = None,
     ) -> bool:
         """The display goes back to what the PC window needs — BEFORE the app returns to it (it is empty now: nothing is
         rebuilt by the change). True: restored by an actual resize. A window the user resized in the meantime keeps the
@@ -348,7 +348,7 @@ class PrelandingMixin:
         return ok
 
     @staticmethod
-    def _geometry_to_restore(session: "WindowSession", landing: "Landing") -> Geometry | None:
+    def _geometry_to_restore(session: WindowSession, landing: Landing) -> Geometry | None:
         """What the display must be before the app returns to it. None: leave it as it is.
 
         A window the user resized while its app was on the phone keeps the SIZE it asked for — but a plain drag carries no density,
@@ -362,7 +362,7 @@ class PrelandingMixin:
         return None
 
     @staticmethod
-    def _adopt_window_geometry(session: "WindowSession") -> None:
+    def _adopt_window_geometry(session: WindowSession) -> None:
         """No live display to resize (frozen / its server gone): the window's geometry goes back into the session, so the
         display the unfreeze builds is the window's, not the phone's."""
         landing, session.landing = session.landing, None

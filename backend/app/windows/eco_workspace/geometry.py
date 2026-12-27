@@ -110,7 +110,7 @@ def freeform_start_command(display_id: str, component: str, launch_bounds: TaskB
 
 
 def _same_box(a: TaskBounds, b: TaskBounds, tolerance: int = 2) -> bool:
-    return all(abs(x - y) <= tolerance for x, y in zip(a, b))
+    return all(abs(x - y) <= tolerance for x, y in zip(a, b, strict=False))
 
 
 def layout_class(bounds: TaskBounds, density: int) -> tuple[int, int, int, str]:

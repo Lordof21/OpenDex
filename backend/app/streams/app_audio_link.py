@@ -10,7 +10,7 @@ import asyncio
 import contextlib
 import logging
 import struct
-from typing import Awaitable, Callable
+from collections.abc import Awaitable, Callable
 
 from ..events import cancel_and_wait
 from ..device.adb import Adb
@@ -146,7 +146,7 @@ class AppAudioLink:
                     await self._on_end(stream_id)
                 elif payload:
                     await self._on_frame(stream_id, reframe(pts_us, payload))
-        except asyncio.TimeoutError:
+        except TimeoutError:
             log.warning("🔊 [AppAudio] PCM kanalı %.0f sn sessiz kaldı (keepalive yok) — yeniden bağlanılıyor", KEEPALIVE_TIMEOUT_S)
             return got_data
         except asyncio.IncompleteReadError:

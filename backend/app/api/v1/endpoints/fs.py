@@ -6,7 +6,8 @@ Thin on purpose: input validation and response shaping only; every rule lives in
 from __future__ import annotations
 
 import json
-from typing import Annotated, AsyncIterator, Literal
+from typing import Annotated, Literal
+from collections.abc import AsyncIterator
 
 from fastapi import APIRouter, Header, Query, Request
 from fastapi.responses import JSONResponse, StreamingResponse

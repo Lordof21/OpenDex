@@ -136,7 +136,7 @@ class SessionMixin:
         session ends goes through this. Returns the step's result (None when it did not finish)."""
         try:
             return await asyncio.wait_for(awaitable, timeout=timeout)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             log.warning("Teardown step '%s' timed out (%.1fs); continuing", name, timeout)
         except Exception as exc:  # noqa: BLE001
             log.warning("Teardown step '%s' failed: %s: %s; continuing", name, type(exc).__name__, exc)

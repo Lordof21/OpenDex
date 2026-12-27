@@ -38,7 +38,7 @@ from ..storage.private_file import write_private
 
 log = logging.getLogger(__name__)
 
-TOKEN_ENV = "OPENDEX_DAEMON_TOKEN"
+TOKEN_ENV = "OPENDEX_DAEMON_TOKEN"  # noqa: S105
 TOKEN_BYTES = 32
 # 64 lower-case hex digits. Also what makes the token safe to interpolate into a shell command line.
 _TOKEN_RE = re.compile(r"[0-9a-f]{64}")

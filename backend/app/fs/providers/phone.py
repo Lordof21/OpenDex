@@ -18,7 +18,8 @@ import posixpath
 import re
 import shlex
 import time
-from typing import Any, AsyncIterator, Protocol
+from typing import Any, Protocol
+from collections.abc import AsyncIterator
 
 from ...device.adb import AdbError
 from .. import daemon_wire as wire
@@ -124,7 +125,7 @@ class PhoneRangeReader:
     The sync protocol's RECV has no start offset, so this uses the same exec stream the video preview seeks with
     (`tail -c +N`), coalesced like PhoneReader."""
 
-    def __init__(self, phone: "PhoneProvider", path: str, size: int, offset: int) -> None:
+    def __init__(self, phone: PhoneProvider, path: str, size: int, offset: int) -> None:
         self.size = size
         self._stream = phone.read_range(path, offset)
 
@@ -146,7 +147,7 @@ class PhoneWriter:
     """Bytes go to a hidden temporary sibling of the final name; `commit` publishes it with a rename, so nothing under the
     real name is ever half-written, and an interrupted transfer leaves one identifiable `.opdx-…part` file."""
 
-    def __init__(self, phone: "PhoneProvider", pool: SyncPool, session: SyncSession, final: str, temp: str, *, overwrite: bool) -> None:
+    def __init__(self, phone: PhoneProvider, pool: SyncPool, session: SyncSession, final: str, temp: str, *, overwrite: bool) -> None:
         self._phone, self._pool, self._session = phone, pool, session
         self._final, self.temp_path, self._overwrite = final, temp, overwrite
         self._finished = False
@@ -425,7 +426,7 @@ class PhoneProvider:
         truncated = len(found) > limit
         found = found[:limit]
         hits: list[tuple[str, Entry]] = []
-        for hit_path, entry in zip(found, await self.stat_many(found) if found else []):
+        for hit_path, entry in zip(found, await self.stat_many(found) if found else [], strict=False):
             if entry is not None:
                 hits.append((hit_path, entry))
         return hits, truncated
@@ -521,7 +522,7 @@ class PhoneProvider:
         final = normalize_phone_path(path)
         name = posixpath.basename(final)
         validate_name(name, windows=False)
-        digest = hashlib.sha1(name.encode("utf-8")).hexdigest()[:8]                   # constant length: never over 255 bytes
+        digest = hashlib.sha1(name.encode("utf-8"), usedforsecurity=False).hexdigest()[:8]                   # constant length: never over 255 bytes
         temp = posixpath.join(posixpath.dirname(final), f".{digest}.opdx-{tag}.part")
         session = await self._pool.acquire()
         try:

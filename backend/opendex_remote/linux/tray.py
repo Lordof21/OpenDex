@@ -189,7 +189,7 @@ def _sign(press: Callable[[int], None]) -> tuple[Any, Any]:
             return ICON
 
         @dbus_property(access=read)
-        def ToolTip(self) -> "(sa(iiay)ss)":  # type: ignore[syntax]  # noqa: F722
+        def ToolTip(self) -> "(sa(iiay)ss)":  # type: ignore[valid-type]  # noqa: F722
             return [ICON, [], self.words, ""]
 
         @dbus_property(access=read)
@@ -232,7 +232,7 @@ def _sign(press: Callable[[int], None]) -> tuple[Any, Any]:
             return "ltr"
 
         @dbus_property(access=read)
-        def IconThemePath(self) -> "as":  # type: ignore[syntax]  # noqa: F722
+        def IconThemePath(self) -> "as":  # type: ignore[valid-type]  # noqa: F722
             return []
 
         @method()

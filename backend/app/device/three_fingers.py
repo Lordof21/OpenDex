@@ -15,7 +15,8 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
-from typing import Any, Awaitable, Callable
+from typing import Any
+from collections.abc import Awaitable, Callable
 
 from app.device import android_shell
 from app.events import Coalescer, cancel_and_wait
@@ -132,7 +133,7 @@ class ThreeFingerLease:
                 shell.stdin.close()                      # what the shell on the phone waits for
         try:
             await asyncio.wait_for(shell.wait(), GIVE_BACK_S)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             with contextlib.suppress(ProcessLookupError):
                 shell.kill()                             # the connection ends with it, and so the input over there
         log.info("[ThreeFingers] the phone's shortcuts are the user's again")

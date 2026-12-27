@@ -13,7 +13,8 @@ import json
 import logging
 import time
 from collections import deque
-from typing import Any, Awaitable, Callable
+from typing import Any
+from collections.abc import Awaitable, Callable
 
 from . import insights as insights_mod
 from . import markers

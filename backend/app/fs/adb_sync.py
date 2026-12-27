@@ -21,7 +21,7 @@ import contextlib
 import struct
 import time
 from dataclasses import dataclass
-from typing import AsyncIterator
+from collections.abc import AsyncIterator
 
 from .errors import FsError
 
@@ -116,7 +116,7 @@ class SyncSession:
         except asyncio.IncompleteReadError as exc:
             self.closed = True
             raise FsError("device_offline", "Cihaz bağlantısı koptu.", detail="adb stream closed") from exc
-        except asyncio.TimeoutError as exc:
+        except TimeoutError as exc:
             self.closed = True
             raise FsError("timeout", "Cihaz yanıt vermedi.") from exc
         except (ConnectionError, OSError) as exc:
@@ -129,7 +129,7 @@ class SyncSession:
         try:
             self._writer.write(data)
             await asyncio.wait_for(self._writer.drain(), self._idle)
-        except (ConnectionError, OSError, asyncio.TimeoutError) as exc:
+        except (TimeoutError, ConnectionError, OSError) as exc:
             self.closed = True
             raise await self._explain_broken_pipe(exc) from exc
         self.bytes_out += len(data)
@@ -244,7 +244,7 @@ class SyncSession:
         # adbd says nothing while it receives — except when it fails, and then it hangs up. A watcher that is already
         # reading catches that FAIL before the reset can hide it (see _explain_broken_pipe).
         self._verdict = asyncio.ensure_future(self._read_verdict())
-        await self._send(_frame(b"SEND", f"{path},{mode}".encode("utf-8")))
+        await self._send(_frame(b"SEND", f"{path},{mode}".encode()))
 
     async def push_data(self, data: bytes) -> None:
         view = memoryview(data)
@@ -260,7 +260,7 @@ class SyncSession:
         await self._send(b"DONE" + _LEN.pack(max(0, min(int(mtime), 0xFFFFFFFF))))
         try:
             reply = await asyncio.wait_for(asyncio.shield(verdict), self._idle)
-        except asyncio.TimeoutError as exc:
+        except TimeoutError as exc:
             self.closed = True
             raise FsError("timeout", "Cihaz yanıt vermedi.") from exc
         except (ConnectionError, OSError) as exc:
@@ -303,7 +303,7 @@ class ExecStream:
         while True:
             try:
                 data = await asyncio.wait_for(self._reader.read(size), self._idle)
-            except asyncio.TimeoutError as exc:
+            except TimeoutError as exc:
                 raise FsError("timeout", "Cihaz yanıt vermedi.") from exc
             except (ConnectionError, OSError) as exc:
                 raise FsError("device_offline", "Cihaz bağlantısı koptu.", detail=str(exc)) from exc
@@ -330,7 +330,7 @@ class AdbSync:
     async def _connect_to_server(self) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
         try:
             return await asyncio.wait_for(asyncio.open_connection(self._host, self._port), self._connect)
-        except (OSError, asyncio.TimeoutError) as exc:
+        except (TimeoutError, OSError) as exc:
             raise FsError(
                 "device_offline", "adb sunucusuna bağlanılamadı.", detail=f"{self._host}:{self._port}: {exc}"
             ) from exc

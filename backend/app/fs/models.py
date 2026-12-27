@@ -34,7 +34,7 @@ class Location:
     def key(self) -> str:
         return f"{self.provider}:{self.device or '-'}:{self.path}"
 
-    def child(self, name: str) -> "Location":
+    def child(self, name: str) -> Location:
         sep = "/" if self.provider == "phone" or "/" in self.path and "\\" not in self.path else "\\"
         base = self.path.rstrip(sep) if self.path not in ("/", "\\") else ""
         return Location(self.provider, f"{base}{sep}{name}", self.device)

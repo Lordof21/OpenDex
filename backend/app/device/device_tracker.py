@@ -19,7 +19,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
-from typing import Callable
+from collections.abc import Callable
 
 from ..events import cancel_and_wait
 from ..schemas import DeviceInfo
@@ -96,7 +96,7 @@ class DeviceTracker:
             except _Unsupported as exc:
                 self._unsupported = True
                 log.info("[DeviceTracker] adb sunucusu cihaz takibini desteklemiyor (%s) — `adb devices` yoklaması sürüyor", exc)
-            except (OSError, asyncio.TimeoutError, asyncio.IncompleteReadError, ValueError) as exc:
+            except (TimeoutError, OSError, asyncio.IncompleteReadError, ValueError) as exc:
                 log.debug("[DeviceTracker] adb sunucusuna bağlanılamadı (%s: %s) — %.1f sn sonra", type(exc).__name__, exc, delay)
             finally:
                 if self._devices is not None:

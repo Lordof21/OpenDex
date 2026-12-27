@@ -11,7 +11,8 @@ teardown/rebuild mechanics.
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Awaitable, Callable
+from typing import TYPE_CHECKING
+from collections.abc import Awaitable, Callable
 
 from ..config import Settings
 from ..events import EventBus
@@ -33,9 +34,9 @@ class BudgetReallocator:
         self,
         events: EventBus,
         settings: Settings,
-        sessions: dict[str, "WindowSession"],
+        sessions: dict[str, WindowSession],
         *,
-        profile_getter: Callable[[], "DeviceProfile | None"],
+        profile_getter: Callable[[], DeviceProfile | None],
         bump_z: Callable[[], int],
         freeze_locked: Callable[[str, str], Awaitable[None]],
         unfreeze_locked: Callable[[str], Awaitable[None]],
@@ -49,7 +50,7 @@ class BudgetReallocator:
         self._freeze_locked = freeze_locked
         self._unfreeze_locked = unfreeze_locked
 
-    async def set_visibility(self, window_id: str, state: "VisibilityState") -> None:
+    async def set_visibility(self, window_id: str, state: VisibilityState) -> None:
         session = self._sessions.get(window_id)
         if session is None:
             return

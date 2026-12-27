@@ -99,7 +99,7 @@ async def push_to_inbox(adb: Adb, serial: str, local: str) -> str:
 
 async def install(adb: Adb, serial: str, local: str) -> InstallResult:
     try:
-        if os.path.getsize(local) == 0 or not _is_zip(local):
+        if await asyncio.to_thread(os.path.getsize, local) == 0 or not await asyncio.to_thread(_is_zip, local):
             raise UnreadableFile(local)
     except OSError as exc:
         raise UnreadableFile(local) from exc

@@ -127,7 +127,7 @@ class ParkingMixin:
                 return False
             daemon = self._daemon_client
             if daemon is not None and not lowered:
-                for attempt in range(2):
+                for _ in range(2):
                     if await daemon.reorder_task(task_id, front=False):
                         lowered = True
                         break

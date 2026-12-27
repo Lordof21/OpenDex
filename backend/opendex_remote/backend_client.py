@@ -72,7 +72,7 @@ class Backend:
     ) -> None:
         # No proxy and no certificates: it never leaves this PC.
         self._http = httpx.AsyncClient(
-            base_url=URL, timeout=READ_S, trust_env=False, verify=False, transport=transport,
+            base_url=URL, timeout=READ_S, trust_env=False, verify=False, transport=transport,  # noqa: S501
             limits=httpx.Limits(max_connections=MOST_AT_ONCE),
         )
         self._events = events

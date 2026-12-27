@@ -17,7 +17,8 @@ ve yalnız gerektiğinde: ekran kilitlenince ve kilitliyken yeni pencere açıl�
 from __future__ import annotations
 
 import logging
-from typing import Any, Callable
+from typing import Any
+from collections.abc import Callable
 
 from ..device import android_shell
 from ..events import Coalescer

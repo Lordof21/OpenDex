@@ -13,7 +13,7 @@ import logging
 import re
 import secrets
 import string
-from typing import Awaitable, Callable
+from collections.abc import Awaitable, Callable
 
 from pydantic import BaseModel
 
@@ -89,7 +89,7 @@ class PairingListener:
         browse = asyncio.create_task(self._mdns.listen_for_pairing(_on_pairing_endpoint), name="mdns-pairing")
         try:
             ep = await asyncio.wait_for(scanned, timeout_s)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             log.warning(
                 "[Windows Firewall / mDNS Uyarısı ⚠️] QR eşleştirme zaman aşımına uğradı (%.0fs). "
                 "Eğer telefonla QR kodu tarattıysanız ve bağlantı başlamadıysa: Windows Güvenlik Duvarı "
@@ -112,7 +112,7 @@ class PairingListener:
             return
         try:
             device = await self._wait_for_wireless_device(connect_timeout_s, same_phone(ep.ip, answer))
-        except asyncio.TimeoutError:
+        except TimeoutError:
             log.warning("[Wireless Pairing] paired, but %s did not become reachable within %.0fs", ep.ip, connect_timeout_s)
             await on_state("failed", reason="connect")
             return

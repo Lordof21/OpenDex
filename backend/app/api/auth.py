@@ -57,7 +57,7 @@ EXEMPT_PATHS = frozenset(f"{prefix}{path}" for prefix in ("/api", "/api/v1")
 CHALLENGE_PREFIX = "opendex-backend:"   # these four: the same strings in frontend/src/lib/apiToken.js
 URL_PREFIX = "opendex-url:"
 WS_PROTOCOL = "opendex"
-WS_TOKEN_PROTOCOL = "opendex.token."
+WS_TOKEN_PROTOCOL = "opendex.token."   # noqa: S105
 
 
 class RemoteBindRefused(RuntimeError):

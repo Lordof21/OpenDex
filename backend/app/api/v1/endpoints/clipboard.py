@@ -65,11 +65,11 @@ async def set_mode(ctx: AppContextDep, body: ModeRequest):
 
 async def _move(action) -> ClipboardLast:
     try:
-        return _last(await action())
+        return ClipboardLast(**(await action()).__dict__)
     except ClipboardError as exc:
-        raise ApiProblem(409, f"clipboard_{exc.code}", _WORDS.get(exc.code, "Pano aktarılamadı."))
+        raise ApiProblem(409, f"clipboard_{exc.code}", _WORDS.get(exc.code, "Pano aktarılamadı.")) from exc
     except OSError as exc:
-        raise ApiProblem(502, "clipboard_failed", "Pano aktarılamadı.", reason=str(exc))
+        raise ApiProblem(502, "clipboard_failed", "Pano aktarılamadı.", reason=str(exc)) from exc
 
 
 @router.post("/send", response_model=ClipboardLast)
@@ -93,9 +93,9 @@ async def _link_of(read) -> ClipboardLink:
     try:
         text = await read()
     except ClipboardError as exc:
-        raise ApiProblem(409, f"clipboard_{exc.code}", _WORDS.get(exc.code, "Pano okunamadı."))
+        raise ApiProblem(409, f"clipboard_{exc.code}", _WORDS.get(exc.code, "Pano okunamadı.")) from exc
     except OSError as exc:
-        raise ApiProblem(502, "clipboard_failed", "Pano okunamadı.", reason=str(exc))
+        raise ApiProblem(502, "clipboard_failed", "Pano okunamadı.", reason=str(exc)) from exc
     url = link_from_copied(text)
     if url is None:
         raise ApiProblem(409, "clipboard_no_link", _WORDS["no_link"])

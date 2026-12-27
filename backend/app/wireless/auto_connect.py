@@ -18,7 +18,8 @@ import contextlib
 import logging
 import time
 from collections.abc import Hashable
-from typing import TYPE_CHECKING, Callable, Iterable
+from typing import TYPE_CHECKING
+from collections.abc import Callable, Iterable
 
 from ..device.adb import is_through_app, is_wireless
 from ..events import cancel_and_wait
@@ -81,7 +82,7 @@ class RetryPlan:
 
 
 class WirelessAutoConnect:
-    def __init__(self, ctx: "AppContext") -> None:
+    def __init__(self, ctx: AppContext) -> None:
         self._ctx = ctx
         self._plan = RetryPlan()
         self._app_plan = RetryPlan()

@@ -11,7 +11,8 @@ from __future__ import annotations
 
 import base64
 import json
-from typing import Any, Iterable
+from typing import Any
+from collections.abc import Iterable
 
 from . import daemon_registry, tools_jar
 

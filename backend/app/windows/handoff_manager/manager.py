@@ -4,7 +4,8 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import time
-from typing import TYPE_CHECKING, Any, Awaitable, Callable
+from typing import TYPE_CHECKING, Any
+from collections.abc import Awaitable, Callable
 
 from ...config import Settings
 from ...device import android_shell
@@ -31,7 +32,7 @@ class HandoffManager(PrelandingMixin, ToPhoneMixin, ReclaimMixin, MonitorMixin):
         adb: Adb,
         settings: Settings,
         events: EventBus,
-        sessions: dict[str, "WindowSession"],
+        sessions: dict[str, WindowSession],
         *,
         serial_getter: Callable[[], str | None],
         unfreeze_locked: Callable[[str], Awaitable[None]],
@@ -111,7 +112,7 @@ class HandoffManager(PrelandingMixin, ToPhoneMixin, ReclaimMixin, MonitorMixin):
         return self._lock if self._lock is not None else contextlib.nullcontext()
 
     @staticmethod
-    def _resolve_display_id(session: "WindowSession") -> str | None:
+    def _resolve_display_id(session: WindowSession) -> str | None:
         """The window's virtual display as reported by its own scrcpy server — never guessed (see display_ids.py)."""
         return known_display_id(session)
 

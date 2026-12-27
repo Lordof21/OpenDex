@@ -62,7 +62,7 @@ class TransitionGate:
     def engaged(self) -> bool:
         return self._engaged
 
-    def hold(self) -> "_Hold":
+    def hold(self) -> _Hold:
         return _Hold(self)
 
     async def _shell(self, command: str) -> None:
@@ -132,7 +132,7 @@ class _Hold:
         self._gate = gate
         self._counted = False
 
-    async def __aenter__(self) -> "_Hold":
+    async def __aenter__(self) -> _Hold:
         gate = self._gate
         if not gate._enabled or not gate._allowed():
             return self

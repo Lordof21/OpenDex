@@ -66,7 +66,7 @@ class RpcMixin:
             else:
                 log.info("[OpenDexDaemon:RECV_RPC 📥] req_id=%s resp=%s", req_id, truncate_payload(resp, long_strings=False))
             return resp
-        except asyncio.TimeoutError:
+        except TimeoutError:
             log.warning(
                 "[OpenDexDaemon:RPC_TIMEOUT ⚠️] %s timed out after %.1fs (req_id=%s%s)",
                 req_prefix, timeout, req_id, "" if quiet else f" cmd='{cmd_body}'",

@@ -25,7 +25,8 @@ import logging
 import re
 import time
 from dataclasses import dataclass
-from typing import Any, Awaitable, Callable
+from typing import Any
+from collections.abc import Awaitable, Callable
 
 from ..privacy import host_only
 from ..web_address import MAX_URL_CHARS, URL_RE as _URL_RE, clean_https_url, site_of

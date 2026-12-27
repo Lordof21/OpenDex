@@ -168,7 +168,7 @@ class CloseMixin:
         # Stop the session cleanly (the task, if kept, is on Display 0 already: evacuate=None)
         try:
             await asyncio.wait_for(session.server.stop(evacuate=None), self.TEARDOWN_STEP_TIMEOUT_S)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             window_logger(__name__, window_id).warning(
                 "[WindowManager:CLOSE] sunucu %.0f sn içinde durmadı (adb takılı?) — bırakıldı; öksüz süpürücü toplayacak",
                 self.TEARDOWN_STEP_TIMEOUT_S,
@@ -292,7 +292,7 @@ class CloseMixin:
         await self._density.discard_stale_cached_process(package)
 
     @staticmethod
-    async def _keeps_app(session: "WindowSession") -> bool:
+    async def _keeps_app(session: WindowSession) -> bool:
         """Does this teardown leave the app running on the phone? The user's X (`closing`) does what their setting says;
         every other teardown (disconnect, exit) always keeps it — nobody asked for the apps to close."""
         if not session.closing:
@@ -302,14 +302,14 @@ class CloseMixin:
         except Exception:  # noqa: BLE001 — unreadable settings: never destroy an app on a guess
             return True
 
-    async def _park_bracket(self, package: str, from_dpi: int, phone_dpi: int) -> tuple["Snapshot | None", float | None]:
+    async def _park_bracket(self, package: str, from_dpi: int, phone_dpi: int) -> tuple[Snapshot | None, float | None]:
         """Process snapshot + clock mark taken BEFORE an app is parked on the phone, so that opening it there can tell
         whether it kept the window's layout (parked_apps.py). (None, None): the density does not change."""
         if from_dpi == phone_dpi:
             return None, None
         return await self._density.snapshot(package), await self._density.mark()
 
-    async def _close_eco_member(self, window_id: str, session: "WindowSession") -> None:
+    async def _close_eco_member(self, window_id: str, session: WindowSession) -> None:
         """X on a Workspace window: the same rule as a window of its own (`_keeps_app`). Only the display is shared."""
         pkg = session.state.package
         window_logger(__name__, window_id).info("🚪 [WindowManager:CLOSE ❌] Eco Workspace üyesi %s (%s) kapatılıyor", window_id, pkg)
@@ -333,7 +333,7 @@ class CloseMixin:
             spawn_background(self._discard_cached_process_later(pkg), name=f"density-discard-{window_id}")
 
     @staticmethod
-    def _cancel_lifecycle_tasks(session: "WindowSession") -> None:
+    def _cancel_lifecycle_tasks(session: WindowSession) -> None:
         """AppLock bekleyicisi + yaşam döngüsü koordinatörü görevlerini iptal eder (idempotent)."""
         current = asyncio.current_task()
         for task in (session.applock_task, session.lifecycle_task):

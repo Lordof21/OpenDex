@@ -386,7 +386,7 @@ class Settings(BaseSettings):
     ECO_WORKSPACE_DPI: int = 210          # its density
 
     @model_validator(mode="after")
-    def _resolve_scrcpy_server(self) -> "Settings":
+    def _resolve_scrcpy_server(self) -> Settings:
         """``auto`` → the patched build when it is there (and no explicit path names another binary), else upstream;
         no explicit path → the flavor's binary under vendor/."""
         vendor = VENDOR_DIR

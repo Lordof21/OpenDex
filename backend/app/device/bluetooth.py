@@ -65,7 +65,7 @@ def parse_bluetooth_dumpsys(text: str) -> dict[str, Any] | None:
     return {"enabled": enabled, "name": name_m.group(1) if name_m else None, "devices": devices}
 
 
-async def bluetooth_overview(daemon: "DeviceDaemonClient | None", adb: Adb, serial: str) -> dict[str, Any]:
+async def bluetooth_overview(daemon: DeviceDaemonClient | None, adb: Adb, serial: str) -> dict[str, Any]:
     """{ok, enabled, name, devices, readonly, source, error?} — `error` keeps the daemon's reason in fallback mode so
     the UI can explain why actions are unavailable."""
     res = await daemon.bt_list() if daemon is not None else {"ok": False, "error": "daemon_not_connected"}

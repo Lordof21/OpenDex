@@ -33,7 +33,7 @@ _locks: dict[str, asyncio.Lock] = {}
 
 
 def _local_md5() -> str:
-    return hashlib.md5(LOCAL_TOOLS_JAR.read_bytes()).hexdigest()
+    return hashlib.md5(LOCAL_TOOLS_JAR.read_bytes(), usedforsecurity=False).hexdigest()
 
 
 def local_md5() -> str | None:

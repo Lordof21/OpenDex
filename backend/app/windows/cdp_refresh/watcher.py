@@ -85,7 +85,7 @@ class BrowserTabAutoAttachWatcher:
     its screen is reloaded whatever it says it is. A watcher starts reading the tabs only once the previous one of the same browser has
     closed (`_closing_watchers`)."""
 
-    def __init__(self, adb: "Adb", serial: str, socket_name: str, window_id: str, phone_dpr: float | None = None,
+    def __init__(self, adb: Adb, serial: str, socket_name: str, window_id: str, phone_dpr: float | None = None,
                  mode: str = "mobile", place: str = "phone", resume: dict[str, Any] | None = None,
                  after: asyncio.Task | None = None):
         self._started = time.monotonic()
@@ -200,7 +200,7 @@ class BrowserTabAutoAttachWatcher:
         try:
             await asyncio.wait_for(self._settled.wait(), timeout_s)
             return True
-        except asyncio.TimeoutError:
+        except TimeoutError:
             return False
 
     async def _supervise(self) -> None:

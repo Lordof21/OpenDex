@@ -335,9 +335,9 @@ class Live:
     def __init__(
         self, win: WinInput, input_: InputThread, desk: Desk, windows: Windows,
         mobile: MobileView,
-        start: Callable[[], Awaitable[Chain]] = Chain.start, ground: Ground = Ground(),
+        start: Callable[[], Awaitable[Chain]] = Chain.start, ground: Ground | None = None,
     ) -> None:
-        self.ground = ground
+        self.ground = ground = ground or Ground()
         self.win = win
         self.input = input_
         self.desk = desk

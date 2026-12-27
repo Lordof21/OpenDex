@@ -8,7 +8,7 @@ import ipaddress
 import json
 import re
 import sys
-from typing import Awaitable, Callable
+from collections.abc import Awaitable, Callable
 
 Run = Callable[..., Awaitable[str]]
 

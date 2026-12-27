@@ -93,7 +93,8 @@ import re
 import shlex
 import time
 from dataclasses import dataclass, field
-from typing import Any, Awaitable, Callable, Union
+from typing import Any
+from collections.abc import Awaitable, Callable
 
 from .mirror_packages import holds_the_line
 from ..events import spawn_background
@@ -102,7 +103,7 @@ from ..telemetry import markers as load_markers
 
 log = logging.getLogger(__name__)
 
-DisplayRef = Union[str, int, None, Callable[[], Union[str, int, None]]]
+DisplayRef = str | int | Callable[[], str | int | None] | None
 
 # `logcat -b events -v epoch` line of ActivityRecord.relaunchActivityLocked:
 #   1759312345.678  1000  1234  1250 I wm_relaunch_activity: [user,token,taskId,pkg/.Activity,configMaskHex]

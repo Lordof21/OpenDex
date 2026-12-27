@@ -105,7 +105,7 @@ class BoundsMixin:
         DeviceProfile.supports_launch_bounds'a önbelleklenir."""
         visible = await self._get_task_actual_bounds(serial, task_id, freeform_scale=freeform_scale)
         tolerance = 24  # sistem insets/status bar için küçük piksel toleransı
-        return visible is not None and all(abs(a - e) <= tolerance for a, e in zip(visible, expected))
+        return visible is not None and all(abs(a - e) <= tolerance for a, e in zip(visible, expected, strict=False))
 
     async def _get_task_actual_bounds(
         self, serial: str, task_id: str, wlog: logging.Logger | None = None, *, freeform_scale: float = 1.0,

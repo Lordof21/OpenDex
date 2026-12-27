@@ -25,7 +25,7 @@ from .common import Geometry, log
 
 
 class ReclaimMixin:
-    async def _land_on_vd(self, session: "WindowSession", serial: str, task_id: str | int | None, wlog: logging.Logger) -> None:
+    async def _land_on_vd(self, session: WindowSession, serial: str, task_id: str | int | None, wlog: logging.Logger) -> None:
         """The window's app is on its VD again: fullscreen there (task_windowing.land_fullscreen). Workspace members are
         freeform by design and never come through here."""
         if session.state.workspace_id is not None:
@@ -37,7 +37,7 @@ class ReclaimMixin:
             self._adb, serial, session.state.package, disp_id, task_id=task_id, daemon=self._daemon_client_getter(), wlog=wlog,
         )
 
-    async def _back_on_vd(self, session: "WindowSession", serial: str, task_id: str | int | None) -> None:
+    async def _back_on_vd(self, session: WindowSession, serial: str, task_id: str | int | None) -> None:
         """Android brought the app back onto its virtual display (not our reclaim): the display returns to the window's
         geometry and the app lands fullscreen there — under the lifecycle lock, like every other display change."""
         async with self._locked():
@@ -48,7 +48,7 @@ class ReclaimMixin:
             await self._restore_window_geometry(session, log)
             await self._land_on_vd(session, serial, task_id, log)
 
-    async def reclaim(self, window_id: str, requested: "Geometry | None" = None) -> bool:
+    async def reclaim(self, window_id: str, requested: Geometry | None = None) -> bool:
         """
         Telefon ➔ PC Reclaim: sanal ekran pencerenin yoğunluğunda (değişmedi — handoff ona dokunmaz); görev oraya
         TEK adımda taşınır, uygulama boyut + yoğunluk değişimini tek bir yeniden kurmayla karşılar. Kendini yeniden

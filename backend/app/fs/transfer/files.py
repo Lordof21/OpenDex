@@ -90,7 +90,7 @@ class FilesMixin:
         self._publish(job, force=True)
         try:
             await asyncio.wait_for(asyncio.gather(*(e.wait() for e in events)), DEVICE_WAIT_S)
-        except asyncio.TimeoutError as exc:
+        except TimeoutError as exc:
             raise FsError("device_offline", "Cihaz geri gelmedi; işlem durduruldu.") from exc
         finally:
             if job.pause_reason == "device_offline":

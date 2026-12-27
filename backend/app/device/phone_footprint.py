@@ -18,7 +18,8 @@ from __future__ import annotations
 import logging
 import re
 from dataclasses import dataclass, field
-from typing import Any, Awaitable, Callable, Literal
+from typing import Any, Literal
+from collections.abc import Awaitable, Callable
 
 from app.device import android_shell
 from app.device.usb_stability import parse_usb_state
@@ -214,7 +215,7 @@ def parse_read(output: str) -> tuple[dict[str, str], str]:
     """`settings list` çıktıları → {"global/key": değer}; ayrıca `dumpsys usb` satırları."""
     sections = (output or "").split(_SEPARATOR)
     values: dict[str, str] = {}
-    for ns, text in zip(_NAMESPACES, sections[:len(_NAMESPACES)]):
+    for ns, text in zip(_NAMESPACES, sections[:len(_NAMESPACES)], strict=False):
         for line in text.splitlines():
             key, sep, value = line.strip().partition("=")
             if sep and key:

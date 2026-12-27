@@ -237,8 +237,8 @@ def record(given: argparse.Namespace) -> None:
             super()._on_ping(message)
             recorder.ping(message)
 
-    setattr(session, "Pointer", MeasuredPointer)
-    setattr(app, "Session", MeasuredSession)
+    session.Pointer = MeasuredPointer  # type: ignore[misc]
+    app.Session = MeasuredSession  # type: ignore[misc]
     run_remote(recorder.until_done)
     if not recorder.is_done:
         raise Stop("Kayıt başlamadı: kumanda süreci zaten açık ya da portları dolu.")

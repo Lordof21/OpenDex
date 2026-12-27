@@ -6,6 +6,7 @@ import asyncio
 import contextlib
 import json
 import logging
+from typing import Any
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
@@ -327,7 +328,8 @@ async def ws_events(ws: WebSocket):
                         continue
                     # The frontend (notificationStore/systemStore) sends ONE shape per type; a "payload" dict, when
                     # present, carries the same fields.
-                    payload = msg.get("payload") if isinstance(msg.get("payload"), dict) else msg
+                    inner = msg.get("payload")
+                    payload: dict[str, Any] = inner if isinstance(inner, dict) else msg
                     if msg_type == "media_action":
                         act = payload.get("action", "toggle")
                         pkg = payload.get("package")

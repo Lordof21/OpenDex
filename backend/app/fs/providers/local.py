@@ -17,7 +17,7 @@ import subprocess
 import sys
 import time
 from collections import deque
-from typing import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable
 
 from ..errors import FsError, from_oserror
 from ..models import Entry, FreeSpace, WalkItem
@@ -307,11 +307,15 @@ class LocalProvider:
 
     async def free_space(self, path: str) -> FreeSpace:
         resolved = str(self._roots.check(path))
-        probe = resolved
-        while not os.path.exists(probe) and os.path.dirname(probe) != probe:
-            probe = os.path.dirname(probe)            # a destination that does not exist yet: ask its nearest parent
+
+        def ask():
+            probe = resolved
+            while not os.path.exists(probe) and os.path.dirname(probe) != probe:
+                probe = os.path.dirname(probe)        # a destination that does not exist yet: ask its nearest parent
+            return shutil.disk_usage(probe)
+
         try:
-            usage = await asyncio.to_thread(shutil.disk_usage, probe)
+            usage = await asyncio.to_thread(ask)
         except OSError as exc:
             raise from_oserror(exc, path) from exc
         return FreeSpace(total=usage.total, free=usage.free)

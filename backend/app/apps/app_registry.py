@@ -19,7 +19,7 @@ import logging
 import re
 import secrets
 import time
-from typing import Callable
+from collections.abc import Callable
 
 from ..config import Settings
 from ..device.adb import Adb

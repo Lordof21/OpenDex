@@ -24,7 +24,8 @@ import asyncio
 import contextlib
 import logging
 import shlex
-from typing import TYPE_CHECKING, Any, Callable
+from typing import TYPE_CHECKING, Any
+from collections.abc import Callable
 
 from .mirror_packages import holds_the_line
 from ..device import android_shell, device_queries
@@ -58,7 +59,7 @@ def classify_focus(curr_focus: str, pkg_name: str) -> str:
     return "other"
 
 
-def applock_alive_probe(sessions: dict[str, "WindowSession"], win_id: str) -> Callable[[], bool]:
+def applock_alive_probe(sessions: dict[str, WindowSession], win_id: str) -> Callable[[], bool]:
     """Bekleyicinin "hâlâ geçerli miyim?" sorusu: pencere kapanmadıysa VE bu bekleyiciden sonra yeni bir
     "Tekrar dene" başlatılmadıysa True. Çağrıldığı andaki ``applock_gen``'i yakalar."""
     session = sessions.get(win_id)
@@ -71,7 +72,7 @@ def applock_alive_probe(sessions: dict[str, "WindowSession"], win_id: str) -> Ca
     return _alive
 
 
-def applock_display_probe(sessions: dict[str, "WindowSession"], win_id: str) -> Callable[[], str | None]:
+def applock_display_probe(sessions: dict[str, WindowSession], win_id: str) -> Callable[[], str | None]:
     """The window's CURRENT virtual display id. A lock is answered on the phone, and unlocking restarts the phone's adbd: the
     supervisor then rebuilds the window on a NEW display (field log 2026-10-16: 76 → 77) — the display the waiter was started
     with no longer exists by the time the lock is open."""
@@ -415,7 +416,7 @@ async def coordinate_window_lifecycle(
     *,
     adb: Adb,
     events: EventBus,
-    sessions: dict[str, "WindowSession"],
+    sessions: dict[str, WindowSession],
     serial: str,
     sockets: ScrcpySockets,
     wlog: logging.LoggerAdapter,

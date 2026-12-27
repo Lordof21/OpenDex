@@ -411,7 +411,7 @@ class OpenMixin:
         than the app's main one. Never blocks the open; gives up silently (the icon stays hidden)."""
         from app.device.deep_navigator import find_task_id_for_package
 
-        def alive() -> "WindowSession | None":
+        def alive() -> WindowSession | None:
             session = self._sessions.get(window_id)
             return session if session is not None and not session.closing else None
 

@@ -175,7 +175,7 @@ async def init(db_path: Path) -> None:
     global _db_path
     db_path.parent.mkdir(parents=True, exist_ok=True)
     _db_path = db_path
-    if db_path.exists():
+    if db_path.exists():  # noqa: ASYNC240 — once, before anything runs
         await _migrate(db_path)
         async with aiosqlite.connect(db_path) as db:
             compatible = await _schema_is_compatible(db)
@@ -185,7 +185,7 @@ async def init(db_path: Path) -> None:
             backup = db_path.with_name(
                 f"{db_path.name}.bak-{time.strftime('%Y%m%d-%H%M%S')}"
             )
-            db_path.rename(backup)
+            db_path.rename(backup)  # noqa: ASYNC240
             log.warning(
                 "settings db had an incompatible schema; backed up to %s and recreated",
                 backup,

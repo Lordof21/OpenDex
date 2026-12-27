@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import contextlib
 import uuid
-from typing import TYPE_CHECKING, Any, Callable
+from typing import TYPE_CHECKING, Any
+from collections.abc import Callable
 
 from ...config import Settings
 from ...device import android_shell
@@ -65,11 +66,11 @@ class EcoWorkspaceManager(BoundsMixin, LifecycleMixin, ResizeMixin):
         adb: Adb,
         settings: Settings,
         events: EventBus,
-        sessions: dict[str, "WindowSession"],
+        sessions: dict[str, WindowSession],
         *,
         serial_getter: Callable[[], str | None],
         profile_getter: Callable[[], DeviceProfile | None],
-        start_video_pump: Callable[["WindowSession"], None],
+        start_video_pump: Callable[[WindowSession], None],
         broadcasters: BroadcasterRegistry | None = None,
         daemon_client_getter: Callable[[], Any] | None = None,
         arrival_hook: Callable[[str], None] | None = None,
@@ -97,7 +98,7 @@ class EcoWorkspaceManager(BoundsMixin, LifecycleMixin, ResizeMixin):
 
         self._server: ScrcpyServer | None = None
         self._display_id: str | None = None
-        self._anchor: "WindowSession | None" = None
+        self._anchor: WindowSession | None = None
         # What the shared display streams at (the user's settings, read when it is created); members report the same.
         self.max_fps, self.video_bit_rate = settings.DEFAULT_MAX_FPS, settings.DEFAULT_VIDEO_BIT_RATE
         self._tasks: dict[str, WorkspaceTask] = {}  # window_id -> WorkspaceTask
@@ -130,7 +131,7 @@ class EcoWorkspaceManager(BoundsMixin, LifecycleMixin, ResizeMixin):
             density, density_mode = slot.density, density_mode or slot.density_mode
         return bounds, density, density_mode
 
-    async def _remember_placement(self, task: "WorkspaceTask") -> None:
+    async def _remember_placement(self, task: WorkspaceTask) -> None:
         await self._slots.remember(task.package, task.bounds, task.density, task.density_mode)
 
     def _live_tasks(self) -> list[WorkspaceTask]:

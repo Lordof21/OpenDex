@@ -34,7 +34,8 @@ import urllib.request
 import zipfile
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, Awaitable, Callable, Literal, Mapping
+from typing import Any, Literal
+from collections.abc import Awaitable, Callable, Mapping
 from urllib.parse import urljoin
 from xml.etree import ElementTree
 
@@ -119,7 +120,7 @@ def pick_platform_tools(manifest_xml: str | bytes, host_os: str) -> PlatformTool
     """The newest STABLE platform-tools for `host_os` in Google's SDK manifest (dev / beta / canary builds sit in the same
     file under other channels). None: the manifest has none for this OS. The download must live on dl.google.com."""
     try:
-        root = ElementTree.fromstring(manifest_xml)
+        root = ElementTree.fromstring(manifest_xml)  # noqa: S314 — Google's own manifest, over HTTPS and of limited size
     except ElementTree.ParseError:
         return None
     stable = {c.get("id") for c in root.iter("channel") if (c.text or "").strip().lower() == "stable"} or {"channel-0"}
@@ -377,7 +378,7 @@ class AdbSetup:
     async def locate(self, raw_path: str) -> dict[str, Any]:
         """Uses the adb the user picked (the boot screen's file picker). The file must exist, be called adb[.exe] and run."""
         path = Path(os.path.expandvars(raw_path.strip().strip('"')))
-        if not path.is_file():
+        if not await asyncio.to_thread(path.is_file):
             raise AdbSetupError("not_found", str(path))
         if path.stem.lower() != "adb":
             raise AdbSetupError("not_adb", path.name)
@@ -485,7 +486,7 @@ class AdbSetup:
 
     def _read_manifest(self) -> bytes:
         try:
-            with self._open(urllib.request.Request(MANIFEST_URL, headers={"User-Agent": "OpenDeX"}), timeout=_NET_TIMEOUT_S) as resp:
+            with self._open(urllib.request.Request(MANIFEST_URL, headers={"User-Agent": "OpenDeX"}), timeout=_NET_TIMEOUT_S) as resp:  # noqa: S310
                 data = resp.read(MANIFEST_MAX_BYTES + 1)
         except (urllib.error.URLError, OSError, TimeoutError, ValueError) as exc:
             raise AdbSetupError("network", str(exc)) from exc
@@ -501,7 +502,7 @@ class AdbSetup:
             raise AdbSetupError("disk", str(exc)) from exc
         with out:
             try:
-                with self._open(urllib.request.Request(url, headers={"User-Agent": "OpenDeX"}), timeout=_NET_TIMEOUT_S) as resp:
+                with self._open(urllib.request.Request(url, headers={"User-Agent": "OpenDeX"}), timeout=_NET_TIMEOUT_S) as resp:  # noqa: S310
                     length = int(resp.headers.get("Content-Length") or 0) if getattr(resp, "headers", None) else 0
                     if length:
                         self.progress.total = length

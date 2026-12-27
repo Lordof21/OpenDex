@@ -39,9 +39,9 @@ def _json_value(reply: dict[str, Any] | None) -> Any:
 
 async def get_json(port: int, path: str, timeout_s: float) -> Any:
     """One of the DevTools HTTP endpoints (``/json/list``, ``/json/version``) behind the forwarded ``port``; raises on a dead one."""
-    url = urllib.request.Request(f"http://127.0.0.1:{port}{path}")
+    url = urllib.request.Request(f"http://127.0.0.1:{port}{path}")  # noqa: S310
     loop = asyncio.get_running_loop()
-    return json.loads(await loop.run_in_executor(None, lambda: urllib.request.urlopen(url, timeout=timeout_s).read().decode()))
+    return json.loads(await loop.run_in_executor(None, lambda: urllib.request.urlopen(url, timeout=timeout_s).read().decode()))  # noqa: S310
 
 
 _cdp_locks: dict[str, asyncio.Lock] = {}
@@ -55,7 +55,7 @@ def _get_cdp_lock(serial: str) -> asyncio.Lock:
 
 @contextlib.asynccontextmanager
 async def open_cdp_session(
-    adb: "Adb",
+    adb: Adb,
     serial: str,
     socket_name: str,
     *,
@@ -101,7 +101,7 @@ async def _send_cdp(
             msg = json.loads(raw)
             if msg.get("id") == req_id:
                 return msg
-        except (asyncio.TimeoutError, Exception):
+        except (TimeoutError, Exception):
             break
     return None
 
@@ -160,10 +160,10 @@ async def _find_active_page_target(port: int, valid_pages: list[dict[str, Any]],
                 done, waiting = await asyncio.wait(waiting, timeout=max(0.05, deadline - loop.time()), return_when=asyncio.FIRST_COMPLETED)
                 if not done:
                     break                  # the budget is spent
-                visible = [page for page, probe in zip(candidates, probes) if probe in done and answer(probe)]
+                visible = [page for page, probe in zip(candidates, probes, strict=True) if probe in done and answer(probe)]
                 if visible:
                     return visible[0]      # in browser order among the ones that answered together
-            answered_hidden = [page for page, probe in zip(candidates, probes) if answer(probe) is False]
+            answered_hidden = [page for page, probe in zip(candidates, probes, strict=True) if answer(probe) is False]
         finally:
             for probe in probes:
                 if not probe.done():
@@ -178,7 +178,7 @@ async def _find_active_page_target(port: int, valid_pages: list[dict[str, Any]],
     return valid_pages[0]
 
 
-async def _remove_forward_safe(adb: "Adb", serial: str, port: int) -> None:
+async def _remove_forward_safe(adb: Adb, serial: str, port: int) -> None:
     try:
         if hasattr(adb, "forward_remove"):
             await adb.forward_remove(port, serial=serial)

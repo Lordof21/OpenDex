@@ -19,7 +19,8 @@ import logging
 import re
 import shlex
 from dataclasses import dataclass
-from typing import Any, Awaitable, Callable
+from typing import Any
+from collections.abc import Awaitable, Callable
 
 from .mirror_packages import holds_the_line
 from ..device import android_shell, daemon_registry

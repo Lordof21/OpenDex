@@ -7,7 +7,8 @@ import secrets
 import time
 from collections import deque
 from dataclasses import dataclass
-from typing import Any, Callable, Literal, Protocol
+from typing import Any, Literal, Protocol
+from collections.abc import Callable
 
 from ..errors import FsError
 from ..models import Entry, Location
@@ -68,7 +69,7 @@ Emit = Callable[[str, dict[str, Any]], None]
 class DirTask:
     src: Location
     dest: Location                       # the folder to create (or merge into)
-    parent: "DirTask | None" = None
+    parent: DirTask | None = None
     pending: int = 0                     # files under it not yet moved (move only)
     keep: bool = False                   # something under it stays behind (skipped / failed / a link): the source folder stays
     broken: bool = False                 # it could not be created: nothing under it is transferred

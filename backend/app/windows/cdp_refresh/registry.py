@@ -21,7 +21,7 @@ from .watcher import BrowserTabAutoAttachWatcher
 
 
 def start_browser_auto_attach_watcher(
-    adb: "Adb",
+    adb: Adb,
     serial: str,
     socket_name: str,
     window_id: str,
@@ -114,7 +114,7 @@ def window_place(width: int | None, height: int | None, dpi: int | None, current
     return mode, dpr
 
 
-def start_window_watcher(adb: "Adb", serial: str, socket_name: str, package: str,
+def start_window_watcher(adb: Adb, serial: str, socket_name: str, package: str,
                          width: int | None, height: int | None, dpi: int | None,
                          resume: dict[str, Any] | None = None) -> BrowserTabAutoAttachWatcher:
     """The tab watcher of a browser WINDOW: the identity and scale its size needs (``window_place``)."""

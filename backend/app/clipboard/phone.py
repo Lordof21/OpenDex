@@ -2,9 +2,11 @@
 set it, pulled to read it — never through a command line or a log."""
 from __future__ import annotations
 
+import asyncio
 import os
 import shlex
 import tempfile
+from pathlib import Path
 
 from ..apps import dropped_files
 from ..device.adb import Adb
@@ -66,8 +68,7 @@ class PhoneClipboard:
         os.close(handle)
         try:
             await self._adb.run("pull", remote, local, serial=self._serial(), timeout_s=TIMEOUT_S)
-            with open(local, "rb") as stream:
-                return stream.read()
+            return await asyncio.to_thread(Path(local).read_bytes)
         finally:
             os.unlink(local)
 

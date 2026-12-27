@@ -17,7 +17,8 @@ import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, AsyncIterator, Callable
+from typing import Any
+from collections.abc import AsyncIterator, Callable
 
 from ..config import Settings
 from ..device.daemon_auth import load_or_create_token
@@ -253,7 +254,7 @@ class FsService:
                 continue
             try:
                 got = await asyncio.wait_for(asyncio.to_thread(measure, place["path"]), PLACE_CAPACITY_TIMEOUT_S)
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 continue
             if got is not None:
                 place["total"], place["free"] = got
@@ -513,7 +514,7 @@ class FsService:
         await asyncio.to_thread(folder.mkdir, parents=True)
         reader = await phone.open_reader(canonical)
         try:
-            with open(target, "wb") as out:
+            with await asyncio.to_thread(open, target, "wb") as out:
                 async for chunk in reader.chunks():
                     await asyncio.to_thread(out.write, chunk)
         except BaseException:

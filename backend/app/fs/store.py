@@ -53,7 +53,7 @@ class FsStore:
         """USB <-> Wi-Fi changes the phone's serial, not the phone: what was filed under the old one follows it."""
         async with settings_db.connect() as db:
             for table in ("fs_favorites", "fs_partials", "fs_trash"):
-                await db.execute(f"UPDATE OR REPLACE {table} SET device = ? WHERE device = ?", (new, old))
+                await db.execute(f"UPDATE OR REPLACE {table} SET device = ? WHERE device = ?", (new, old))  # noqa: S608 — the names above
             await db.commit()
 
     # ------------------------------------------------------------------ favourites
@@ -141,5 +141,5 @@ class FsStore:
     async def forget_trash(self, ids: list[str]) -> None:
         if ids:
             async with settings_db.connect() as db:
-                await db.execute(f"DELETE FROM fs_trash WHERE id IN ({','.join('?' * len(ids))})", ids)
+                await db.execute(f"DELETE FROM fs_trash WHERE id IN ({','.join('?' * len(ids))})", ids)  # noqa: S608 — question marks
                 await db.commit()

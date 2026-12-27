@@ -48,7 +48,7 @@ from .client import (
 
 
 async def capture_browser_scroll_state(
-    adb: "Adb",
+    adb: Adb,
     serial: str,
     socket_name: str,
     *,
@@ -125,7 +125,7 @@ async def capture_browser_scroll_state(
 
 
 async def refresh_browser_layout_inplace(
-    adb: "Adb",
+    adb: Adb,
     serial: str,
     socket_name: str,
     *,
@@ -289,7 +289,7 @@ async def _restore_after_load(ws: Any, state: dict[str, Any], *, timeout_s: floa
                 return
 
 
-async def active_page_url(adb: "Adb", serial: str, socket_name: str, *, timeout_s: float = 2.0) -> str | None:
+async def active_page_url(adb: Adb, serial: str, socket_name: str, *, timeout_s: float = 2.0) -> str | None:
     """The address of the tab in front, READ ONLY (the list DevTools publishes over HTTP, then the visible one among its pages): nothing
     is evaluated in the page, reloaded or changed. None when no http(s) tab answered. Never raises; the port forward is removed
     unconditionally. "Open this page on the PC" asks this of browsers whose app does not name its page to the system assistant."""
@@ -307,7 +307,7 @@ async def active_page_url(adb: "Adb", serial: str, socket_name: str, *, timeout_
 
 
 async def soft_reload_active_tab(
-    adb: "Adb",
+    adb: Adb,
     serial: str,
     socket_name: str,
     *,

@@ -13,7 +13,8 @@ import asyncio
 import contextlib
 import logging
 import re
-from typing import TYPE_CHECKING, Any, Callable
+from typing import TYPE_CHECKING, Any
+from collections.abc import Callable
 
 from ..config import Settings
 from ..device import android_shell
@@ -34,7 +35,7 @@ log = logging.getLogger(__name__)
 
 
 @contextlib.contextmanager
-def _teleporting(session: "WindowSession | None"):
+def _teleporting(session: WindowSession | None):
     """While the task changes displays the session still names the one it left. A slow move (4 s) was long enough for AppPresence to miss
     the app there three times and close the window as "closed on the phone" (field log 2026-12-24 00:19:18)."""
     if session is None:
@@ -53,11 +54,11 @@ class TaskTeleporter:
         adb: Adb,
         settings: Settings,
         events: EventBus,
-        sessions: dict[str, "WindowSession"],
+        sessions: dict[str, WindowSession],
         workspace: EcoWorkspaceManager,
         *,
         serial_getter: Callable[[], str | None],
-        start_video_pump: Callable[["WindowSession"], None],
+        start_video_pump: Callable[[WindowSession], None],
         daemon_client_getter: Callable[[], Any] | None = None,
         density: Any = None,
     ) -> None:
@@ -73,11 +74,11 @@ class TaskTeleporter:
         self._start_video_pump = start_video_pump
         self._daemon_client_getter = daemon_client_getter or (lambda: None)
 
-    async def popout_to_desktop(self, window_id: str) -> "WindowSession":
+    async def popout_to_desktop(self, window_id: str) -> WindowSession:
         with _teleporting(self._sessions.get(window_id)):
             return await self._popout(window_id)
 
-    async def _popout(self, window_id: str) -> "WindowSession":
+    async def _popout(self, window_id: str) -> WindowSession:
         """Eco Workspace üyesini bağımsız bir masaüstü penceresine çıkarır:
         yeni bir dedicated VD açar, task'ı oraya taşır, workspace
         defterinden düşürür. WindowManager, dönen session'ı NORMAL (bağımsız)
@@ -256,7 +257,7 @@ class TaskTeleporter:
         wlog.info("🏠 [DOCK] %s Eco Workspace'e katıldı.", pkg)
 
     def _bind_to_workspace(
-        self, session: "WindowSession", ws_url: str, stream_w: int, stream_h: int, bounds: TaskBounds,
+        self, session: WindowSession, ws_url: str, stream_w: int, stream_h: int, bounds: TaskBounds,
     ) -> None:
         """The session is now a Workspace member: it streams through the SHARED server/anchor, not its own."""
         session.server = self._workspace.server

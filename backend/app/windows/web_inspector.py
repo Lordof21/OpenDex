@@ -31,7 +31,7 @@ class AppRuntimeProfile:
 
 
 async def inspect_app_runtime(
-    adb: "Adb",
+    adb: Adb,
     serial: str | None,
     package: str,
     *,
@@ -131,7 +131,7 @@ def _candidate_cdp_sockets(unix_table: str, package: str) -> list[tuple[str, str
     return result[:_MAX_SOCKET_CANDIDATES]
 
 
-async def _socket_owner(adb: "Adb", serial: str, socket_name: str, inode: str, *, timeout_s: float = 0.5) -> str | None:
+async def _socket_owner(adb: Adb, serial: str, socket_name: str, inode: str, *, timeout_s: float = 0.5) -> str | None:
     """The package a DevTools socket reports as its own (``/json/version`` › ``Android-Package``, lower case), None when it does not
     answer. Cached per (phone, socket, inode)."""
     key = (serial, socket_name, inode)

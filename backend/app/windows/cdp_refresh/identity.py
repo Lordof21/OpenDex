@@ -55,7 +55,7 @@ def _desktop_ua(browser: str) -> dict[str, Any]:
 _device_identity_cache: dict[str, tuple[str, str]] = {}
 
 
-async def _device_identity(adb: "Adb", serial: str) -> tuple[str, str]:
+async def _device_identity(adb: Adb, serial: str) -> tuple[str, str]:
     """(model, Android release) of the phone — what its Chrome reports in client hints. Asked once per phone; ("", "") when unreadable."""
     if serial in _device_identity_cache:
         return _device_identity_cache[serial]

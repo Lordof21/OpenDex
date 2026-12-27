@@ -128,10 +128,10 @@ async def end_lingering_servers(adb: Adb, serial: str) -> None:
 # Canlı (spawn edilmiş, henüz stop edilmemiş) sunucuların izi. WindowManager.reap_orphan_servers()
 # bununla hiçbir oturumun/Workspace'in/sesin sahiplenmediği (sızmış) sunucuları bulur — telefonda
 # sahipsiz kalan sunucu bir sanal ekran + bir donanım encoder'ı tutmaya devam eder.
-_LIVE_SERVERS: "weakref.WeakSet[ScrcpyServer]" = weakref.WeakSet()
+_LIVE_SERVERS: weakref.WeakSet[ScrcpyServer] = weakref.WeakSet()
 
 
-def live_servers() -> list["ScrcpyServer"]:
+def live_servers() -> list[ScrcpyServer]:
     return [s for s in list(_LIVE_SERVERS) if s.is_alive]
 
 
@@ -632,7 +632,7 @@ class ScrcpyServer:
                     raise ConnectionError(f"unexpected dummy byte {dummy!r} from scrcpy server")
                 first = candidate
                 break
-            except (asyncio.IncompleteReadError, asyncio.TimeoutError, OSError) as exc:
+            except (TimeoutError, asyncio.IncompleteReadError, OSError) as exc:
                 last_exc = exc
                 if candidate is not None:
                     candidate[1].close()
@@ -651,7 +651,7 @@ class ScrcpyServer:
         ]
         assert slots, "at least one socket must be enabled"
         connections = [first] + [await _connect() for _ in slots[1:]]
-        by_slot = dict(zip(slots, connections))
+        by_slot = dict(zip(slots, connections, strict=True))
         result.video = by_slot.get("video")
         result.audio = by_slot.get("audio")
         if "control" in by_slot:

@@ -14,7 +14,8 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from typing import TYPE_CHECKING, Any, Awaitable, Callable
+from typing import TYPE_CHECKING, Any
+from collections.abc import Awaitable, Callable
 
 from ..events import EventBus, cancel_and_wait
 from .display_ids import known_display_id
@@ -29,7 +30,7 @@ log = logging.getLogger(__name__)
 ATTEMPTS = 2
 
 
-def _busy(session: "WindowSession") -> bool:
+def _busy(session: WindowSession) -> bool:
     """The window's own app is being moved, rebuilt or closed: whatever is on its display now is not the user's doing."""
     st = session.state
     task = getattr(session, "lifecycle_task", None)
@@ -43,7 +44,7 @@ class LinkedAppFill:
     def __init__(
         self,
         events: EventBus,
-        sessions: dict[str, "WindowSession"],
+        sessions: dict[str, WindowSession],
         daemon_getter: Callable[[], Any],
         *,
         sleep: Callable[[float], Awaitable[Any]] = asyncio.sleep,

@@ -6,7 +6,7 @@ import contextlib
 import logging
 import re
 import time
-from typing import Callable
+from collections.abc import Callable
 
 from ..privacy import note_serial
 from ..schemas import DeviceInfo, DeviceState

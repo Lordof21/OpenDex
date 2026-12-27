@@ -164,7 +164,7 @@ class ToPhoneMixin:
 
     async def _execute_to_phone(
         self,
-        session: "WindowSession",
+        session: WindowSession,
         pkg: str,
         disp_id: str | None,
         serial: str,

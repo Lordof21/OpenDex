@@ -17,7 +17,8 @@ import contextlib
 import logging
 import time
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Callable
+from typing import TYPE_CHECKING, Any
+from collections.abc import Callable
 
 from ..device import android_shell
 from ..events import EventBus
@@ -43,7 +44,7 @@ OPEN_SETTLE_S = 0.6
 @dataclass
 class ParkedApp:
     task_id: str
-    before: "Snapshot"
+    before: Snapshot
     changed_at: float | None
     parked_at: float
 
@@ -51,9 +52,9 @@ class ParkedApp:
 class ParkedAppRefresher:
     def __init__(
         self,
-        adb: "Adb",
+        adb: Adb,
         events: EventBus,
-        density: "DensityReconciler",
+        density: DensityReconciler,
         *,
         serial_getter: Callable[[], str | None],
         has_window: Callable[[str], bool],
@@ -68,7 +69,7 @@ class ParkedAppRefresher:
         events.on("device_task_focused", self._on_focused)
         events.on("device_task_removed", self._on_removed)
 
-    def park(self, package: str, task_id: str | int, before: "Snapshot | None", changed_at: float | None) -> None:
+    def park(self, package: str, task_id: str | int, before: Snapshot | None, changed_at: float | None) -> None:
         """The app's task was just parked on the phone. `before`: its process snapshot taken before the move (None: the
         density does not change, nothing to refresh later)."""
         if before is None:

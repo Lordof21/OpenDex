@@ -44,7 +44,8 @@ import contextlib
 import logging
 import time
 from dataclasses import dataclass, field
-from typing import Any, Awaitable, Callable, Literal
+from typing import Any, Literal
+from collections.abc import Awaitable, Callable
 
 from ..events import Coalescer, EventBus, spawn_background
 from ..schemas import AUDIO_ROUTES, AppAudioPref, AudioRoute
