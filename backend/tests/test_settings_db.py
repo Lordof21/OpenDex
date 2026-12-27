@@ -2,6 +2,9 @@
 backed up and rebuilt, never queried into 'no such column' errors (field bug)."""
 import sqlite3
 
+import pytest
+
+from app.fs import store
 from app.schemas import KnownDevice, ProjectSettings
 from app.storage import settings_db
 
@@ -112,3 +115,84 @@ async def test_companion_answers_are_per_phone(tmp_path):
     await settings_db.delete_companion_answers("abc123")
     assert await settings_db.get_companion_answers("abc123") == {}
     assert await settings_db.get_companion_answers("def456") == {"later_version": 7}
+
+
+# ---------------------------------------------------------------- a table that gets another shape
+
+
+def _version_of(path):
+    conn = sqlite3.connect(path)
+    try:
+        return conn.execute("PRAGMA user_version").fetchone()[0]
+    finally:
+        conn.close()
+
+
+@pytest.fixture
+def next_version(monkeypatch):
+    """A later OpenDeX: favourites have a colour as well, and that takes two steps."""
+    def installed():
+        monkeypatch.setattr(settings_db, "_SCHEMA", settings_db._SCHEMA.replace("    position INTEGER NOT NULL\n", "    position INTEGER NOT NULL,\n    color TEXT NOT NULL DEFAULT ''\n"))
+        monkeypatch.setitem(settings_db._EXPECTED_COLUMNS, "fs_favorites", settings_db._EXPECTED_COLUMNS["fs_favorites"] | {"color"})
+        monkeypatch.setattr(settings_db, "_MIGRATIONS", [
+            (2, ["ALTER TABLE fs_favorites ADD COLUMN color TEXT NOT NULL DEFAULT ''"]), (3, ["UPDATE fs_favorites SET color = 'blue'"]),
+        ])
+
+    return installed
+
+
+async def _old_file(path):
+    await settings_db.init(path)
+    await settings_db.save_project_settings(ProjectSettings(max_fps=30))
+    await store.FsStore().add_favorite("pc", None, "C:/Resimler", "Resimler")
+    conn = sqlite3.connect(path)
+    conn.execute("PRAGMA user_version = 0")          # as every file from before 0.9.7
+    conn.commit()
+    conn.close()
+
+
+async def test_an_old_file_is_brought_up_to_date_and_nothing_is_lost(tmp_path, next_version):
+    path = tmp_path / "settings.db"
+    await _old_file(path)
+    next_version()
+    await settings_db.init(path)
+    assert (await settings_db.get_project_settings()).max_fps == 30
+    assert [f["name"] for f in await store.FsStore().favorites()] == ["Resimler"]
+    conn = sqlite3.connect(path)
+    assert conn.execute("SELECT color FROM fs_favorites").fetchall() == [("blue",)]
+    conn.close()
+    assert _version_of(path) == 3
+    copies = list(tmp_path.glob("settings.db.v1-*"))
+    assert len(copies) == 1 and _version_of(copies[0]) == 0
+    await settings_db.init(path)                     # the next start has nothing to do
+    assert len(list(tmp_path.glob("settings.db.*"))) == 1
+
+
+async def test_a_step_that_fails_changes_nothing_and_the_file_is_kept(tmp_path, next_version, monkeypatch):
+    path = tmp_path / "settings.db"
+    await _old_file(path)
+    next_version()
+    monkeypatch.setattr(settings_db, "_MIGRATIONS", [(2, ["ALTER TABLE fs_favorites ADD COLUMN color TEXT", "THIS IS NO SQL"])])
+    await settings_db.init(path)
+    kept = list(tmp_path.glob("settings.db.bak-*"))
+    assert len(kept) == 1
+    conn = sqlite3.connect(kept[0])
+    assert conn.execute("SELECT name FROM fs_favorites").fetchall() == [("Resimler",)]
+    assert "color" not in {row[1] for row in conn.execute("PRAGMA table_info(fs_favorites)")}
+    conn.close()
+
+
+async def test_a_file_of_a_newer_opendex_keeps_its_number(tmp_path):
+    path = tmp_path / "settings.db"
+    await _old_file(path)
+    conn = sqlite3.connect(path)
+    conn.execute("PRAGMA user_version = 9")
+    conn.commit()
+    conn.close()
+    await settings_db.init(path)
+    assert _version_of(path) == 9 and (await settings_db.get_project_settings()).max_fps == 30
+
+
+async def test_a_new_file_has_todays_version(tmp_path):
+    await settings_db.init(tmp_path / "settings.db")
+    assert _version_of(tmp_path / "settings.db") == settings_db._version()

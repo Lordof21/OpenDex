@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import logging
 import time
+from collections.abc import Sequence
 from pathlib import Path
 
 import aiosqlite
@@ -128,11 +129,54 @@ async def _schema_is_compatible(db: aiosqlite.Connection) -> bool:
     return True
 
 
+# What turns the tables of version N - 1 into those of version N, as `(N, statements)` in order. The file carries its version in
+# `PRAGMA user_version`; 0 is every file from before 0.9.7, whose tables are those of version 1.
+#
+# To change a table: write the new shape into _SCHEMA and _EXPECTED_COLUMNS, and add ONE entry here that brings the old shape there
+# (`ALTER TABLE … ADD COLUMN …`). An entry that has been released is never edited. New tables need none: _SCHEMA creates them.
+_MIGRATIONS: Sequence[tuple[int, Sequence[str]]] = ()
+
+
+def _version() -> int:
+    return _MIGRATIONS[-1][0] if _MIGRATIONS else 1
+
+
+async def _user_version(db: aiosqlite.Connection) -> int:
+    row = await (await db.execute("PRAGMA user_version")).fetchone()
+    return int(row[0]) if row else 0
+
+
+async def _migrate(db_path: Path) -> None:
+    """Brings an older file to today's version: a copy beside it first, then every step in one transaction. A step that fails leaves
+    the file as it was (the check after this then decides what becomes of it)."""
+    async with aiosqlite.connect(db_path, isolation_level=None) as db:
+        found = max(1, await _user_version(db))
+        steps = [(version, statements) for version, statements in _MIGRATIONS if version > found]
+        if not steps:
+            return
+        copy = db_path.with_name(f"{db_path.name}.v{found}-{time.strftime('%Y%m%d-%H%M%S')}")
+        async with aiosqlite.connect(copy) as target:
+            await db.backup(target)
+        await db.execute("BEGIN IMMEDIATE")
+        try:
+            for version, statements in steps:
+                for statement in statements:
+                    await db.execute(statement)
+                await db.execute(f"PRAGMA user_version = {int(version)}")
+            await db.execute("COMMIT")
+        except aiosqlite.Error:
+            await db.execute("ROLLBACK")
+            log.exception("settings db: the step from version %d failed; the file is as it was", found)
+            return
+    log.info("settings db brought from version %d to %d (the old file: %s)", found, steps[-1][0], copy)
+
+
 async def init(db_path: Path) -> None:
     global _db_path
     db_path.parent.mkdir(parents=True, exist_ok=True)
     _db_path = db_path
     if db_path.exists():
+        await _migrate(db_path)
         async with aiosqlite.connect(db_path) as db:
             compatible = await _schema_is_compatible(db)
         if not compatible:
@@ -148,6 +192,8 @@ async def init(db_path: Path) -> None:
             )
     async with aiosqlite.connect(_db_path) as db:
         await db.executescript(_SCHEMA)
+        if await _user_version(db) < _version():         # a newer OpenDeX's number stays: its tables have more, not less
+            await db.execute(f"PRAGMA user_version = {_version()}")
         await db.commit()
     log.info("settings db ready at %s", db_path)
 
