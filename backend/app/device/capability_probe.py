@@ -56,16 +56,9 @@ def parse_concurrent_instances(xml_text: str, mime: str = "video/avc") -> int | 
     return best
 
 
-_KIND_ORDER = {"hw": 0, "hybrid": 1, "sw": 2}
-
-
 def parse_video_encoders(listing: str) -> dict[str, str]:
     """codec → the best kind of encoder the phone has for it."""
-    best: dict[str, str] = {}
-    for codec, _name, kind in encoder_rescue.parse(listing):
-        if codec not in best or _KIND_ORDER[kind] < _KIND_ORDER[best[codec]]:
-            best[codec] = kind
-    return best
+    return encoder_rescue.best_kinds(encoder_rescue.parse(listing))
 
 
 class CapabilityProbe:

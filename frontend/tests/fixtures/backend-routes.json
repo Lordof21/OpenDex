@@ -51,6 +51,7 @@
   "GET /api/pairing/network-assessment",
   "GET /api/settings",
   "GET /api/startup",
+  "GET /api/system/codecs",
   "GET /api/telemetry",
   "GET /api/telemetry/load",
   "GET /api/updates",

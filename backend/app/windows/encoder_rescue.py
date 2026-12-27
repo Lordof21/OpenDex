@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import logging
 import re
-from typing import NamedTuple
+from typing import Iterable, NamedTuple
 
 from . import codec_choice
 
@@ -88,6 +88,20 @@ def forget() -> None:
     global _known
     _known = ()
     _dead.clear()
+
+
+def best_kinds(encoders: Iterable[Encoder]) -> dict[str, str]:
+    """codec → the best kind of encoder among these."""
+    best: dict[str, str] = {}
+    for codec, _name, kind in encoders:
+        if codec not in best or _KIND_ORDER[kind] < _KIND_ORDER[best[codec]]:
+            best[codec] = kind
+    return best
+
+
+def kinds() -> dict[str, str] | None:
+    """:func:`best_kinds` of what is left of the phone's encoders. None: none of them was struck off."""
+    return best_kinds(e for e in _known if e.name not in _dead) if _dead else None
 
 
 def _default(codec: str) -> str | None:

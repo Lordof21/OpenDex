@@ -10,7 +10,7 @@ from typing import Any, Awaitable, Callable
 
 from ..config import Settings
 from ..storage import settings_db
-from . import encoder_rescue
+from . import codec_report, encoder_rescue
 from .mirror_packages import is_mirror_package
 from .scrcpy_launcher import ScrcpySockets, serialize_start_app
 
@@ -116,7 +116,9 @@ async def strike_encoder(server: Any, codec: str, name: str | None) -> bool:
     if not encoder_rescue.known():
         with contextlib.suppress(Exception):
             encoder_rescue.set_known(encoder_rescue.parse(await server.list_video_encoders()))
-    return encoder_rescue.strike(codec, name)
+    another = encoder_rescue.strike(codec, name)
+    codec_report.changed()
+    return another
 
 
 async def _bring_up(server: Any, spawn: Callable[[], Awaitable[None]], start_app: str | None) -> ScrcpySockets:

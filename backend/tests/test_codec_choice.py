@@ -1,6 +1,8 @@
 """The codec of a stream follows what this computer can decode (app/windows/codec_choice.py)."""
 import pytest
+from fastapi.testclient import TestClient
 
+from app.main import create_app
 from app.windows import codec_choice as cc
 
 
@@ -88,3 +90,112 @@ async def test_the_phone_is_asked_once_and_with_a_file_of_its_own(tmp_path):
     assert "list_encoders=true" in asked[0] and "opendex-scrcpy-server.jar" not in asked[0]
     again = await settings_db.get_device_profile("a")
     assert await probe.probe_video_encoders("SER", again) == {"h264": "hw", "h265": "sw"} and len(asked) == 1
+
+
+# ---------------------------------------------------------------- what the interface is told
+
+
+@pytest.fixture
+def report():
+    from app.windows import codec_report, encoder_rescue
+
+    codec_report.reset()
+    encoder_rescue.forget()
+    told = []
+    codec_report.tell = told.append
+    yield codec_report, told
+    codec_report.reset()
+    encoder_rescue.forget()
+
+
+def test_the_report_names_the_phones_encoders_and_what_each_choice_comes_to(report):
+    codec_report, _ = report
+    cc.set_decodable(["h265", "h264", "av1"])
+    cc.set_encoders({"h264": "hw", "h265": "hw"})     # a phone without an AV1 encoder; that it plays AV1 does not count
+    codec_report.phone("known")
+    assert codec_report.snapshot() == {
+        "phone": "known", "encoders": {"h264": "hw", "h265": "hw"}, "decodable": ["h265", "h264", "av1"],
+        "used": {"auto": "h265", "h265": "h265", "h264": "h264", "av1": "h265"},
+    }
+
+
+def test_nothing_is_held_against_a_codec_before_the_phone_has_said(report):
+    codec_report, _ = report
+    for says in ("none", "asking", "silent"):
+        codec_report.phone(says)
+        shot = codec_report.snapshot()
+        assert (shot["phone"], shot["encoders"], shot["decodable"]) == (says, None, None)
+        assert shot["used"] == {"auto": "h265", "h265": "h265", "h264": "h264", "av1": "av1"}
+
+
+def test_the_interface_is_told_once_per_change(report):
+    codec_report, told = report
+    codec_report.phone("asking")
+    codec_report.phone("asking")
+    cc.set_encoders({"h264": "hw"})
+    codec_report.phone("known")
+    codec_report.changed()
+    assert [t["phone"] for t in told] == ["asking", "known"]
+    assert told[-1]["used"]["auto"] == "h264"
+
+
+def test_an_encoder_that_took_the_server_down_is_gone_from_the_report(report):
+    from app.windows import encoder_rescue as er
+
+    codec_report, _ = report
+    cc.set_encoders({"h264": "hw", "h265": "hw"})
+    codec_report.phone("known")
+    er.set_known([er.Encoder("h264", "OMX.Exynos.AVC", "hw"), er.Encoder("h264", "c2.android.avc", "sw"), er.Encoder("h265", "OMX.Exynos.HEVC", "hw")])
+    er.strike("h265", None)
+    shot = codec_report.snapshot()
+    assert shot["encoders"] == {"h264": "hw"} and shot["used"]["auto"] == "h264"
+    er.strike("h264", None)
+    assert codec_report.snapshot()["encoders"] == {"h264": "sw"}
+
+
+def _manager(answer):
+    from app.schemas import DeviceProfile
+    from app.windows.window_manager import WindowManager
+
+    manager = WindowManager.__new__(WindowManager)
+    manager._profile = DeviceProfile(android_id="a", encoder_limit=8, android_api=36)
+    manager.applied = 0
+
+    class _Probe:
+        async def probe_video_encoders(self, serial, profile):
+            return answer() if callable(answer) else answer
+
+    async def _apply():
+        manager.applied += 1
+
+    manager._probe, manager.apply_quality_settings = _Probe(), _apply
+    return manager
+
+
+async def test_a_phone_that_does_not_answer_is_reported_as_silent_and_blocks_nothing(report):
+    codec_report, _ = report
+    codec_report.phone("asking")
+    manager = _manager(None)
+    await manager._ask_video_encoders("SER", manager._profile)
+    assert codec_report.snapshot()["phone"] == "silent" and manager.applied == 0
+
+
+async def test_an_answer_that_comes_after_the_phone_was_disconnected_is_dropped(report):
+    codec_report, _ = report
+    codec_report.phone("asking")
+
+    def _leaves():
+        codec_report.phone("none")
+        return {"h264": "sw"}
+
+    manager = _manager(_leaves)
+    await manager._ask_video_encoders("SER", manager._profile)
+    assert codec_report.snapshot()["phone"] == "none" and cc.resolve("auto") == "h265"
+
+
+def test_the_report_can_be_read(report, tmp_db):
+    client = TestClient(create_app())
+    body = client.get("/api/v1/system/codecs").json()
+    assert set(body) == {"phone", "encoders", "decodable", "used"}
+    assert client.post("/api/v1/system/decodable", json={"codecs": ["h264"]}).json()["auto"] == "h264"
+    assert client.get("/api/v1/system/codecs").json()["decodable"] == ["h264"]

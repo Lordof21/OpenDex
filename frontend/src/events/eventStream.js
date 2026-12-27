@@ -20,6 +20,7 @@ import { useCopiedLinkStore } from '../links/copiedLinks.js';
 import { logger } from '../lib/logger.js';
 import { isFlyoutWebview, isOwnAppWebview, isPipWebview, isSecondaryWebview } from '../lib/tauriShell.js';
 import { t } from '../i18n/index.js';
+import { useVideoCodecStore } from '../state/videoCodecStore.js';
 
 const RECONNECT_DELAYS_MS = [1000, 2000, 5000];
 
@@ -279,6 +280,9 @@ export function handleEvent(event) {
       break;
     case 'devices_changed':
       applyDeviceState(event.payload);
+      break;
+    case 'video_codecs_update':
+      useVideoCodecStore.getState().onUpdate(event.payload);
       break;
     case 'device_profile_changed':
       // The user changed the phone's display size / smallest width while connected (pushed by the daemon): the phone

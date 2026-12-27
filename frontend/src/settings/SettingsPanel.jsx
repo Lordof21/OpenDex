@@ -65,6 +65,7 @@ import { AboutSection, AdvancedSection } from './sections/system.jsx';
 import { PhoneSection } from './sections/phone.jsx';
 import { t } from '../i18n/index.js';
 import { isImeKey } from '../lib/ime.js';
+import { useVideoCodecs } from '../state/videoCodecStore.js';
 
 export const OPENDEX_SETTINGS_EVENT = 'opendex:open-settings';
 
@@ -380,7 +381,7 @@ function SideNav({ layout, section, tipCount, onSelect }) {
 }
 
 /** Telefon: kategori listesi. Her satır bölümün canlı özetini taşır; dokununca ayrıntı sayfası açılır. */
-function MobileList({ live, tipCount, onSelect }) {
+function MobileList({ live, codecs, tipCount, onSelect }) {
   return (
     <div className="space-y-4">
       {SECTION_GROUPS.map((group) => (
@@ -389,7 +390,7 @@ function MobileList({ live, tipCount, onSelect }) {
           <ul className={cn(SETTINGS_CARD, 'divide-y divide-border/60 overflow-hidden')}>
             {group.sections.map((id) => {
               const Icon = SECTION_ICONS[id];
-              const summary = id === 'overview' ? (tipCount ? t('settings.tipcount_oneri', { tipCount }) : SECTIONS[id].subtitle) : sectionSummary(id, live) || SECTIONS[id].subtitle;
+              const summary = id === 'overview' ? (tipCount ? t('settings.tipcount_oneri', { tipCount }) : SECTIONS[id].subtitle) : sectionSummary(id, live, codecs) || SECTIONS[id].subtitle;
               return (
                 <li key={id}>
                   <button
@@ -437,7 +438,8 @@ export default function SettingsPanel() {
   const taskbarHidden = useWindowStore((s) => s.windows.some((w) => w.fullscreen && !w.minimized));
 
   const live = useLiveSettings() || {};
-  const tips = useMemo(() => recommendations(live), [live]);
+  const codecs = useVideoCodecs();
+  const tips = useMemo(() => recommendations(live, { codecs }), [live, codecs]);
 
   const [section, setSection] = useState(DEFAULT_SECTION);
   // Basic (one page) or everything. The user's own choice is kept; being taken to an advanced setting opens the rest for this visit.
@@ -853,7 +855,7 @@ export default function SettingsPanel() {
                       {searching ? (
                         <SearchResults query={query} results={results} onOpen={openResult} onSuggest={setQuery} />
                       ) : showList ? (
-                        <MobileList live={live} tipCount={tips.length} onSelect={go} />
+                        <MobileList live={live} codecs={codecs} tipCount={tips.length} onSelect={go} />
                       ) : (
                         <ControlledSection section={section} go={go} onAdvanced={basic ? () => chooseAdvanced(true) : null} />
                       )}

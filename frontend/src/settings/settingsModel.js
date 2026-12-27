@@ -7,6 +7,7 @@
 
 import { FIT_MODES } from '../window/fitModes.js';
 import { t, activeLocale } from '../i18n/index.js';
+import { CODEC_NAMES } from './codecSupport.js';
 
 // ───────────────────────────────────────────────────────────────────────────────────────── Bölümler
 
@@ -787,8 +788,8 @@ const DEFAULTS = {
 /** `live` (canlı ayar, eksik olabilir) → anahtar için değer; yoksa backend varsayılanı. */
 export const settingValue = (live, key) => (live && live[key] !== undefined ? live[key] : DEFAULTS[key]);
 
-/** Genel Bakış ve dar ekran listesi için bir bölümün tek satırlık özeti. */
-export function sectionSummary(sectionId, live) {
+/** Genel Bakış ve dar ekran listesi için bir bölümün tek satırlık özeti. `codecs`: telefonun ve bilgisayarın codec raporu (videoCodecStore). */
+export function sectionSummary(sectionId, live, codecs = null) {
   const get = (key) => settingValue(live, key);
   switch (sectionId) {
     case 'display': {
@@ -796,7 +797,9 @@ export function sectionSummary(sectionId, live) {
       return `${labelOf(RESOLUTION_OPTIONS, get('resolution_mode')) || t('settings.dinamik')} · ${dpi}`;
     }
     case 'stream': {
-      const codec = { auto: t('common.oto'), h265: 'H.265', h264: 'H.264', av1: 'AV1' }[get('video_codec')] || t('common.oto');
+      const chosen = get('video_codec');
+      const used = codecs?.used?.[chosen] ?? chosen;
+      const codec = CODEC_NAMES[chosen] ? [chosen, ...(used === chosen ? [] : [used])].map((c) => CODEC_NAMES[c]).join(' → ') : t('common.oto');
       return `${codec} · ${get('max_fps')} FPS · ${Math.round(get('video_bit_rate') / 1_000_000)} Mbps`;
     }
     case 'audio':
@@ -886,7 +889,7 @@ export function activeProfileId(live) {
  * Mevcut ayarlardan çıkan kısa, eyleme dönük öneriler (en çok `limit`). Her biri ya tek tıkla uygulanan bir `patch` ya da
  * bir bölüme gitme (`section`) eylemi taşır; uyarılar (warn) önce gelir.
  */
-export function recommendations(live, { limit = 3 } = {}) {
+export function recommendations(live, { limit = 3, codecs = null } = {}) {
   if (!live) return [];
   const out = [];
   const fps = Number(settingValue(live, 'max_fps'));
@@ -913,7 +916,8 @@ export function recommendations(live, { limit = 3 } = {}) {
       action: { label: t('common.ac'), patch: { dynamic_resolution_enabled: true } },
     });
   }
-  if (settingValue(live, 'video_codec') === 'h264') {
+  // Not where "Automatic" takes H.264 as well: this phone has no chip for H.265, or this computer cannot decode it.
+  if (settingValue(live, 'video_codec') === 'h264' && codecs?.used?.auto !== 'h264') {
     out.push({
       id: 'codec-h264', tone: 'info', title: t('settings.h_265_daha_keskin_metin_verir'),
       body: t('settings.h_264_yalnizca_eski_donanimlar'),

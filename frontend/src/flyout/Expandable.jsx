@@ -59,8 +59,8 @@ export function Pill({ inkId, textId, iconId, icon: Icon, children, unit, textCl
 
 /** One choice: icon and name. `iconId`/`textId` let both travel to and from the closed section's pill. `looking`: this way is
  *  only being looked at (outlined), not in force (ink). `onHover(true|false)`: the pointer or the focus is on it (the
- *  section can say what it would do). */
-export function Tile({ icon: Icon, name, chosen, onClick, inkId, textId, iconId, label, disabled = false, looking = false, onHover }) {
+ *  section can say what it would do). `unavailable`: it cannot be chosen, but can still be pointed at to learn why. */
+export function Tile({ icon: Icon, name, chosen, onClick, inkId, textId, iconId, label, disabled = false, unavailable = false, looking = false, onHover }) {
   const hover = onHover
     ? { onPointerEnter: () => onHover(true), onPointerLeave: () => onHover(false), onFocus: () => onHover(true), onBlur: () => onHover(false) }
     : {};
@@ -71,10 +71,11 @@ export function Tile({ icon: Icon, name, chosen, onClick, inkId, textId, iconId,
       aria-label={label}
       title={label}
       disabled={disabled}
-      onClick={onClick}
+      aria-disabled={unavailable || undefined}
+      onClick={unavailable ? undefined : onClick}
       {...hover}
       // The chosen tile sits above its neighbours, so its ink travels over them whichever way it goes.
-      className={cn('group relative flex h-11 min-w-0 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl px-1 outline-none transition-transform duration-150 focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.97] disabled:cursor-default disabled:opacity-50', chosen ? 'z-10' : 'z-0')}
+      className={cn('group relative flex h-11 min-w-0 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl px-1 outline-none transition-transform duration-150 focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.97] disabled:cursor-default disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:active:scale-100', unavailable && !chosen && 'opacity-50', chosen ? 'z-10' : 'z-0')}
     >
       <motion.span {...REVEAL} aria-hidden="true" className="absolute inset-0 rounded-xl bg-muted transition-colors group-hover:bg-accent group-disabled:bg-muted" />
       {chosen && <Ink id={inkId} radius={12} />}

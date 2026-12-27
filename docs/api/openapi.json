@@ -5091,6 +5091,33 @@
         }
       }
     },
+    "/api/v1/system/codecs": {
+      "get": {
+        "tags": [
+          "system",
+          "system"
+        ],
+        "summary": "Get Codecs",
+        "description": "Which video codecs the bound phone encodes and this computer decodes, and what each choice in the settings comes to — as last\nlearned (no device access): {phone: none|asking|silent|known, encoders: {codec: hw|hybrid|sw}|null, decodable: [codec]|null,\nused: {choice: codec}}. The same object is pushed as the `video_codecs_update` event.",
+        "operationId": "get_codecs_api_v1_system_codecs_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForeignOrigin"
+          }
+        }
+      }
+    },
     "/api/v1/system/shutdown": {
       "post": {
         "tags": [

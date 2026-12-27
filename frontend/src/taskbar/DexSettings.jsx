@@ -29,6 +29,7 @@ import { MULTI_FOCUS_TARGET } from '../audioFocus/MultiFocusChip.jsx';
 import { detailText, statusOf } from '../audioFocus/focusText.js';
 import { cn } from '../lib/utils.js';
 import { t } from '../i18n/index.js';
+import { useVideoCodecs } from '../state/videoCodecStore.js';
 
 // The option lists live in their own module; they are still offered from here for older imports.
 export * from './dexOptions.js';
@@ -223,7 +224,8 @@ const save = (patch) => updateSettings(patch).then(() => true, () => false);
 
 function GeneralPage({ live, open, onToggle }) {
   const apply = (options) => (smartResizeOn(live) ? useWindowStore.getState().applyDynamicResolutionToOpenWindows(options) : undefined);
-  const general = generalRows({ live, save, apply });
+  const codecs = useVideoCodecs();
+  const general = generalRows({ live, save, apply, codecs });
   const toggle = (row) => () => {
     row.toggle();
     // Switching "phone screen off" acts at once: the screen's power follows the new value.

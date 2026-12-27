@@ -2,7 +2,7 @@
 
 # API reference
 
-All 177 operations of the public OpenAPI document ([`openapi.json`](openapi.json), OpenAPI 3.1.0), grouped by tag. Conventions that apply to every operation — authentication, the Origin/Host guard, limits, error shapes — are in [API.md](../API.md); the WebSocket channels and the event types are there too.
+All 178 operations of the public OpenAPI document ([`openapi.json`](openapi.json), OpenAPI 3.1.0), grouped by tag. Conventions that apply to every operation — authentication, the Origin/Host guard, limits, error shapes — are in [API.md](../API.md); the WebSocket channels and the event types are there too.
 
 Paths are relative to `http://127.0.0.1:8710/api/v1` (every operation is also served under `/api`, unversioned). **Auth** `token` = needs the API token; **Device** = answers `409` while no phone is bound.
 
@@ -24,7 +24,7 @@ Paths are relative to `http://127.0.0.1:8710/api/v1` (every operation is also se
 | [diagnostics](#diagnostics) | 6 |
 | [telemetry](#telemetry) | 3 |
 | [fs](#fs) | 29 |
-| [system](#system) | 3 |
+| [system](#system) | 4 |
 | [updates](#updates) | 5 |
 
 The same few refusals apply to many operations; they are named once here and abbreviated in each operation's *Responses* line:
@@ -2533,6 +2533,7 @@ however it got its script — cannot widen what the file manager may read.
 |---|---|---|---|---|
 | `POST` | `/system/away` | Nobody is at the PC (locked, asleep, privacy mode): the windows' pictures pause; false brings them back. Th… | token |  |
 | `POST` | `/system/decodable` | The video codecs the interface can really decode on this computer, best first. Open windows whose codec is… | token |  |
+| `GET` | `/system/codecs` | Which video codecs the bound phone encodes and this computer decodes, and what each choice in the settings… | token |  |
 | `POST` | `/system/shutdown` | Ends the backend gracefully — the desktop shell's "quit": windows close and the phone's servers stop before… | token |  |
 
 ### `POST /system/away`
@@ -2564,6 +2565,16 @@ start again with the best one that is.
 | `codecs` | array of `"h265"` \| `"h264"` \| `"av1"` | yes |  |
 
 **Responses:** `200` Successful Response · `422` Validation Error · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
+
+### `GET /system/codecs`
+
+Which video codecs the bound phone encodes and this computer decodes, and what each choice in the settings comes to — as last
+learned (no device access): {phone: none|asking|silent|known, encoders: {codec: hw|hybrid|sw}|null, decodable: [codec]|null,
+used: {choice: codec}}. The same object is pushed as the `video_codecs_update` event.
+
+*token required*
+
+**Responses:** `200` Successful Response · `401` token missing/wrong · `403` foreign Origin/Host
 
 ### `POST /system/shutdown`
 

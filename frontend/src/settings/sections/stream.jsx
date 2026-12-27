@@ -7,6 +7,9 @@ import MultiFocusCard from '../../audioFocus/MultiFocusCard.jsx';
 import { ROUTE_OPTIONS } from '../../ui/audioRouting.jsx';
 import { ChoiceGroup, Page, useSettingsUi } from '../controls.jsx';
 import { cn } from '../../lib/utils.js';
+import { useVideoCodecs } from '../../state/videoCodecStore.js';
+import { codecCards } from '../codecSupport.js';
+import { CodecSupportTable } from '../CodecSupportTable.jsx';
 import {
   AUDIO_ROUTE_TEXT,
   BITRATE_OPTIONS,
@@ -22,9 +25,12 @@ export const AUDIO_ROUTE_ICONS = Object.fromEntries(ROUTE_OPTIONS.map(({ value, 
 
 export function StreamSection({ ctl }) {
   const { values: v, actions: a } = ctl;
+  const codecs = useVideoCodecs();
   return (
     <Page icon={Radio} title={SECTIONS.stream.label} subtitle={SECTIONS.stream.subtitle}>
-      <ChoiceGroup item="codec" icon={Cpu} options={CODEC_OPTIONS} value={v.codec} onChange={a.setCodec} columns={2} />
+      <ChoiceGroup item="codec" icon={Cpu} options={codecCards(CODEC_OPTIONS, codecs, v.codec)} value={v.codec} onChange={a.setCodec} columns={2}>
+        <CodecSupportTable report={codecs} />
+      </ChoiceGroup>
       <ChoiceGroup item="fps" icon={Activity} options={FPS_OPTIONS} value={v.fps} onChange={a.setFps} columns={4} readout={`${v.fps} FPS`} />
       <ChoiceGroup item="bitrate" icon={AudioLines} options={BITRATE_OPTIONS} value={v.bitrate} onChange={a.setBitrate} columns={3} readout={`${v.bitrate} Mbps`} />
       <ChoiceGroup item="windowLimit" icon={Blocks} options={WINDOW_LIMIT_OPTIONS} value={v.windowLimit} onChange={a.setWindowLimit} columns={3} />

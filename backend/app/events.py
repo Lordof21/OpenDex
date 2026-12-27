@@ -97,6 +97,7 @@ EventType = Literal[
     "device_display_added",          # {id, name?, w?, h?}
     "device_display_removed",        # {id}
     "device_packages_changed",       # {packages: [name, ...]}: an app was installed, removed or updated on the phone (daemon capability package_events)
+    "video_codecs_update",           # {phone: "none"|"asking"|"silent"|"known", encoders: {codec: "hw"|"hybrid"|"sw"}|null, decodable: [codec]|null, used: {choice: codec}} — which video codecs the phone encodes and this computer decodes
     "device_profile_changed",        # {profile} — the phone's own screen changed (display size / smallest width) while bound
     "devices_changed",               # {devices: [DeviceInfo], active_serial, active_android_id, session, auto_connect_paused, switching, seq} — adb's list / the bound phone changed
     "pairing_state",                 # {state: "waiting"|"scanned"|"connected"|"expired"|"failed", service_name, reason?} — the QR code on screen (never its password)

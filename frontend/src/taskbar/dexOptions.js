@@ -35,7 +35,7 @@ export const DPI_PRESETS = [
 ];
 
 export const CODECS = [
-  { value: 'auto', label: tt('taskbar.oto_265') },
+  { value: 'auto', label: tt('common.oto') },
   { value: 'h265', label: 'H.265' },
   { value: 'av1', label: 'AV1' },
   { value: 'h264', label: 'H.264' },

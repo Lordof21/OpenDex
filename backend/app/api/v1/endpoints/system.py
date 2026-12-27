@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 
 from app import lifecycle
 from app.api.deps import ApiProblem, AppContextDep
-from app.windows import codec_choice
+from app.windows import codec_choice, codec_report
 
 router = APIRouter(prefix="/system", tags=["system"])
 
@@ -35,9 +35,18 @@ async def set_decodable(ctx: AppContextDep, body: Decodable):
     """The video codecs the interface can really decode on this computer, best first. Open windows whose codec is no longer among them
     start again with the best one that is."""
     changed = codec_choice.set_decodable(body.codecs)
+    codec_report.changed()
     if changed and ctx.window_manager is not None:
         await ctx.window_manager.apply_quality_settings()
     return {"ok": True, "auto": codec_choice.resolve("auto")}
+
+
+@router.get("/codecs")
+async def get_codecs():
+    """Which video codecs the bound phone encodes and this computer decodes, and what each choice in the settings comes to — as last
+    learned (no device access): {phone: none|asking|silent|known, encoders: {codec: hw|hybrid|sw}|null, decodable: [codec]|null,
+    used: {choice: codec}}. The same object is pushed as the `video_codecs_update` event."""
+    return codec_report.snapshot()
 
 
 @router.post("/shutdown", status_code=202)

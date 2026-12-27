@@ -16,6 +16,7 @@ from ..schemas import (
     KnownDevice,
 )
 from ..storage import settings_db
+from ..windows import codec_choice, codec_report
 from .common import _transport_of
 
 APP_COMES_S = 4.0     # the control process is asked at the start; an app that is on the screen is there by then
@@ -369,6 +370,8 @@ class SessionMixin:
         await self._step("daemon_client.stop", self.daemon_client.stop(kill_remote=True))
         await self._step("companion.on_unbound", self.companion.on_unbound())
         await self._step("window_manager.close_all", self.window_manager.close_all(), 15.0)
+        codec_choice.set_encoders(None)
+        codec_report.phone("none")
         await self._step("phone_awake.release", self.phone_awake.release(serial))
         await self._step("app_audio.on_device_unbound", self.app_audio.on_device_unbound())
         await self._step("session_audio.stop_session_audio", self.session_audio.stop_session_audio())

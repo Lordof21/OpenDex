@@ -51,6 +51,7 @@ from ..telemetry import markers as load_markers
 from ..telemetry.hub import phone_foreground_packages
 from ..telemetry.load_monitor import DeviceLoadMonitor
 from ..updates.service import UpdateService
+from ..windows import codec_report
 from ..windows.applock_watcher import AppLockWatcher
 from ..windows.display_ids import display_event_log
 from ..windows.page_links import PageLinkReader, devtools_page_url
@@ -74,6 +75,7 @@ class AppContext(SessionMixin, TransportMixin):
         self.settings = settings
         self.adb = Adb(settings.ADB_PATH, settings.ADB_SERIAL)
         self.event_bus = EventBus()
+        codec_report.tell = lambda report: spawn_background(self.event_bus.emit("video_codecs_update", **report), "video-codecs")
         self.device_manager = DeviceManager(self.adb)
         # One socket to the adb server that pushes the device list on change, instead of an `adb devices -l` process
         # every couple of seconds per poller (supervisor, /api/devices, bootstrap, transport switch).

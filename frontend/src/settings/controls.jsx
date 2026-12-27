@@ -208,7 +208,8 @@ export function ToggleRow({ item, icon: Icon, title, description, detail, badge,
 /**
  * Seçim kutusu: ikon + ad (+ kısa etiket). Seçili kutunun mürekkebi grubun içinde seçenekten seçeneğe KAYAR (`layoutId`, grubun
  * LayoutGroup'u ad alanını ayırır); seçilen kutunun ikonu bir dönüş yapar. Açıklama kutuda değil, grubun anlam satırındadır
- * (`onHover`); fare imlecindeki ipucu (title) yine tamamını söyler.
+ * (`onHover`); fare imlecindeki ipucu (title) yine tamamını söyler. `option.unavailable`: seçilemez; nedeni okunabilsin diye
+ * odaklanabilir kalır (`disabled` değil).
  */
 export function ChoiceCard({ option, selected, onSelect, icon: Icon, flash = false, onHover }) {
   const hover = onHover
@@ -217,22 +218,24 @@ export function ChoiceCard({ option, selected, onSelect, icon: Icon, flash = fal
   return (
     <button
       type="button"
-      onClick={() => onSelect(option.value)}
+      onClick={() => { if (!option.unavailable) onSelect(option.value); }}
       aria-pressed={selected}
+      aria-disabled={option.unavailable || undefined}
       title={option.description}
       data-option-value={String(option.value)}
       {...hover}
       className={cn(
-        'group relative flex min-h-[48px] min-w-0 cursor-pointer items-center rounded-xl px-3 py-2.5 text-left outline-none transition-transform duration-150 focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98]',
+        'group relative flex min-h-[48px] min-w-0 items-center rounded-xl px-3 py-2.5 text-left outline-none transition-transform duration-150 focus-visible:ring-2 focus-visible:ring-ring',
+        option.unavailable ? 'cursor-not-allowed' : 'cursor-pointer active:scale-[0.98]',
         // The chosen one sits above its neighbours: its ink travels OVER them in both directions (later siblings would
         // otherwise paint over it when it moves back to the left).
         selected ? 'z-10' : 'z-0',
         flash && 'settings-flash-option',
       )}
     >
-      <span aria-hidden="true" className="absolute inset-0 rounded-xl bg-muted transition-colors duration-150 group-hover:bg-accent" />
+      <span aria-hidden="true" className={cn('absolute inset-0 rounded-xl bg-muted transition-colors duration-150', !option.unavailable && 'group-hover:bg-accent')} />
       {selected && <motion.span layoutId="choice-ink" aria-hidden="true" className="absolute inset-0 rounded-xl bg-primary shadow-xs" transition={INK_SPRING} />}
-      <span className="relative flex min-w-0 flex-1 items-center gap-2">
+      <span className={cn('relative flex min-w-0 flex-1 items-center gap-2', option.unavailable && !selected && 'opacity-55')}>
         {Icon && (
           <Kick on={selected} className={cn('shrink-0 transition-colors duration-300', selected ? 'text-primary-foreground' : 'text-muted-foreground group-hover:text-foreground')}>
             <Icon className="size-4" strokeWidth={1.9} />

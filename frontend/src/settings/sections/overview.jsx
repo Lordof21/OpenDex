@@ -20,6 +20,7 @@ import {
 import { useSystemStore } from '../../state/systemStore.js';
 import { cn } from '../../lib/utils.js';
 import { Callout, ChoiceGroup, Group, Page, ToggleRow, useSettingsUi } from '../controls.jsx';
+import { useVideoCodecs, useVideoCodecStore } from '../../state/videoCodecStore.js';
 import { PROFILES, SECTIONS, activeProfileId, recommendations, sectionSummary } from '../settingsModel.js';
 import { t } from '../../i18n/index.js';
 
@@ -72,6 +73,7 @@ function InkChip({ children }) {
 }
 
 function SummaryTiles({ live, go }) {
+  const codecs = useVideoCodecStore((s) => s.report);
   const { layout } = useSettingsUi();
   const ids = ['display', 'stream', 'audio', 'windows'];
   return (
@@ -90,7 +92,7 @@ function SummaryTiles({ live, go }) {
             </span>
             <span className="min-w-0 flex-1">
               <span className="block text-[11.5px] font-semibold text-muted-foreground">{SECTIONS[id].label}</span>
-              <span className="block truncate text-[12.5px] font-semibold tabular-nums text-foreground">{sectionSummary(id, live)}</span>
+              <span className="block truncate text-[12.5px] font-semibold tabular-nums text-foreground">{sectionSummary(id, live, codecs)}</span>
             </span>
             <ChevronRight className="size-4 shrink-0 text-muted-foreground/60 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
           </button>
@@ -104,7 +106,8 @@ export function OverviewSection({ ctl, go }) {
   const { live, values: v, actions: a, pushToast } = ctl;
   const profileId = activeProfileId(live);
   const profile = PROFILES.find((p) => p.id === profileId);
-  const tips = recommendations(live);
+  const codecs = useVideoCodecs();
+  const tips = recommendations(live, { codecs });
 
   const applyProfile = (id) => {
     const chosen = PROFILES.find((p) => p.id === id);

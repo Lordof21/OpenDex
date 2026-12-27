@@ -22,7 +22,7 @@ from ...storage import settings_db
 from ...streams.app_audio import AudioWindow
 from ...streams.broadcaster import BroadcasterRegistry
 from ...streams.audio_stream import SessionAudio
-from .. import codec_choice, encoder_rescue
+from .. import codec_choice, codec_report, encoder_rescue
 from ..budget_reallocator import BudgetReallocator
 from ..density_reconciler import DensityReconciler
 from ..display_limits import forget_encoder
@@ -272,11 +272,16 @@ class WindowManager(
         codec_choice.set_encoders(self._profile.video_encoders)
         if self._profile.video_encoders is None:             # once per phone, in the background: binding does not wait for it
             spawn_background(self._ask_video_encoders(serial, self._profile), name="video-encoders")
+        codec_report.phone("known" if self._profile.video_encoders else "asking")
         return self._profile
 
     async def _ask_video_encoders(self, serial: str, profile: DeviceProfile) -> None:
         encoders = await self._probe.probe_video_encoders(serial, profile)
-        if encoders and self._profile is profile and codec_choice.set_encoders(encoders):
+        if self._profile is not profile or not codec_report.is_asking():
+            return                                           # that phone is gone
+        differs = bool(encoders) and codec_choice.set_encoders(encoders)
+        codec_report.phone("known" if encoders else "silent")
+        if differs:
             await self.apply_quality_settings()              # a window opened meanwhile starts again with the better codec
 
     @property

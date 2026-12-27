@@ -8,6 +8,7 @@ import { useTheme } from '../../state/ThemeContext.jsx';
 import { useSystemStore } from '../../state/systemStore.js';
 import { useWindowStore } from '../../window/windowStore.js';
 import { updateSettings, useLiveSettings } from '../../settings/liveSettings.js';
+import { useVideoCodecs } from '../../state/videoCodecStore.js';
 import { PillTabs } from '../../ui/PillTabs.jsx';
 import { Pane, useDirection } from '../../ui/Pane.jsx';
 import { Travel } from '../../ui/travel.jsx';
@@ -33,7 +34,8 @@ export default function SettingsView({ onBack }) {
   const { theme, setTheme, palette, setPalette } = useTheme();
   const save = (patch) => updateSettings(patch).then(() => true, () => false);
   const apply = (options) => (smartResizeOn(live) ? useWindowStore.getState().applyDynamicResolutionToOpenWindows(options) : undefined);
-  const general = generalRows({ live, save, apply });
+  const codecs = useVideoCodecs();
+  const general = generalRows({ live, save, apply, codecs });
   const toggle = (row) => () => {
     row.toggle();
     // Switching "phone screen off" acts at once, like the taskbar panel does.
@@ -145,6 +147,7 @@ export function Choice({ row, open, onToggle }) {
             name={option.name}
             label={option.label}
             chosen={option.value === row.current}
+            unavailable={option.unavailable}
             onClick={() => pick(option.value)}
             onHover={(on) => setHovered((now) => (on ? option.value : now === option.value ? null : now))}
             inkId={`${row.id}-ink`}

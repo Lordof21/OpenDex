@@ -14,6 +14,7 @@ import {
 import { isMirrorPackage } from '../window/mirrorPackage.js';
 import { isFrontendOnlyWindow } from '../window/frontendOnly.js';
 import { WINDOW_FIT } from '../taskbar/dexOptions.js';
+import { codecTiles } from '../settings/codecSupport.js';
 import { t } from '../i18n/index.js';
 import {
   APP_CLOSED_ICONS, BITRATE_ICONS, CLOSE_ICONS, CODEC_ICONS, FIT_ICONS, FPS_ICONS, HANDOFF_ICONS, PRELANDING_ICONS, RESOLUTION_ICONS, withIcons,
@@ -38,8 +39,9 @@ const named = (options, icons = {}) => withIcons(options, icons).map((option) =>
 
 export const smartResizeOn = (live) => (live?.dynamic_resolution_enabled === undefined ? true : Boolean(live.dynamic_resolution_enabled));
 
-/** Defaults for every window: switches, then picture and stream. `apply` recomputes the open windows' streams. */
-export function generalRows({ live, save, apply }) {
+/** Defaults for every window: switches, then picture and stream. `apply` recomputes the open windows' streams; `codecs`: which video
+ *  codecs the phone and this computer have (state/videoCodecStore.js). */
+export function generalRows({ live, save, apply, codecs = null }) {
   const resolution = live.resolution_mode || 'dynamic_fix';
   const fit = live.video_fit_mode ? globalFitFromBackend(live.video_fit_mode) : 'fill';
   const bitrate = live.video_bit_rate !== undefined ? String(Math.round(live.video_bit_rate / 1_000_000)) : '8';
@@ -61,7 +63,7 @@ export function generalRows({ live, save, apply }) {
       { id: 'default-fit', icon: Maximize2, title: t('common.goruntu_sigdirma'), cols: 3, options: named(CANVAS_FIT, FIT_ICONS), current: fit, pick: (value) => save({ video_fit_mode: BACKEND_FIT[value] }) },
       { id: 'bitrate', icon: AudioLines, title: t('common.video_bit_hizi'), cols: 5, options: named(BITRATE_OPTIONS, BITRATE_ICONS), current: bitrate, pick: (value) => save({ video_bit_rate: parseInt(value, 10) * 1_000_000 }) },
       { id: 'fps', icon: Activity, title: t('common.maksimum_fps'), cols: 4, options: named(FPS_OPTIONS, FPS_ICONS), current: fps, pick: (value) => save({ max_fps: parseInt(value, 10) }) },
-      { id: 'codec', icon: Film, title: shortName(t('taskbar.video_kodek_dex_kalitesi')), cols: 4, options: named(CODECS, CODEC_ICONS), current: codec, pick: (value) => save({ video_codec: value }) },
+      { id: 'codec', icon: Film, title: shortName(t('taskbar.video_kodek_dex_kalitesi')), cols: 4, options: codecTiles(named(CODECS, CODEC_ICONS), codecs, codec), current: codec, pick: (value) => save({ video_codec: value }) },
     ],
   };
 }
