@@ -17,7 +17,7 @@ pub fn primary_button_down(app: tauri::AppHandle) -> bool {
         let swapped = unsafe { GetSystemMetrics(SM_SWAPBUTTON) } != 0;
         let key = if swapped { VK_RBUTTON } else { VK_LBUTTON };
         // the high bit = down right now
-        return (unsafe { GetAsyncKeyState(key.0 as i32) } as u16) & 0x8000 != 0;
+        (unsafe { GetAsyncKeyState(key.0 as i32) } as u16) & 0x8000 != 0
     }
     #[cfg(target_os = "macos")]
     {

@@ -226,7 +226,7 @@ mod win {
 
     pub fn main_window(app: &AppHandle) -> Option<HWND> {
         let hwnd = app.get_webview_window(super::MAIN)?.hwnd().ok()?;
-        Some(HWND(hwnd.0 as *mut std::ffi::c_void))
+        Some(HWND(hwnd.0))
     }
 
     pub fn watch(app: &AppHandle) {

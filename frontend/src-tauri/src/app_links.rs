@@ -459,7 +459,7 @@ pub fn identify_app_window(app: AppHandle, label: String, package: String, name:
     #[cfg(windows)]
     {
         let window = app.get_webview_window(&label).ok_or("no window")?;
-        let hwnd = window.hwnd().map_err(|e| e.to_string())?.0 as *mut std::ffi::c_void;
+        let hwnd = window.hwnd().map_err(|e| e.to_string())?.0;
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
         let icon = icon_path(&app, &package)?;
         let icon = icon.is_file().then_some(icon);
@@ -497,7 +497,7 @@ pub fn release_all(app: &AppHandle) {
     #[cfg(windows)]
     for label in &labels {
         if let Some(Ok(hwnd)) = app.get_webview_window(label).map(|w| w.hwnd()) {
-            com::release(hwnd.0 as *mut std::ffi::c_void);
+            com::release(hwnd.0);
         }
     }
     #[cfg(not(windows))]
@@ -511,7 +511,7 @@ pub fn release_window(window: &tauri::Window) {
     }
     #[cfg(windows)]
     if let Ok(hwnd) = window.hwnd() {
-        com::release(hwnd.0 as *mut std::ffi::c_void);
+        com::release(hwnd.0);
     }
 }
 

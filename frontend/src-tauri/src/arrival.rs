@@ -460,49 +460,6 @@ mod win {
         TcpStream::connect_timeout(&SocketAddr::new(ip, phone.port), REACH).is_ok()
     }
 
-    #[cfg(test)]
-    mod live {
-        /// By hand, with a phone on the cable: `cargo test -- --ignored --nocapture usb_devices`
-        #[test]
-        #[ignore]
-        fn usb_devices_are_listed() {
-            let serial = std::env::var("PHONE_SERIAL").expect("PHONE_SERIAL");
-            assert!(super::usb_devices().iter().any(|path| super::is_usb_path_of(path, &serial)));
-        }
-
-        /// What backend/opendex_remote/arrival.py does, from the other side.
-        #[test]
-        fn the_phones_app_is_heard_of() {
-            use super::*;
-            let (tell, hear) = channel();
-            NEWS.set(tell).ok().unwrap();
-            let sign = AppSign::follow("test-phone").unwrap();
-            let event = |kind: &str| unsafe {
-                CreateEventW(None, true, false, &HSTRING::from(format!("Local\\OpenDeX.{kind}.test-phone"))).unwrap()
-            };
-            let (is_here, is_away) = (event("here"), event("away"));
-            let next = || match hear.recv_timeout(Duration::from_secs(5)) {
-                Ok(News::App { here, .. }) => here,
-                _ => panic!("nothing was heard"),
-            };
-            unsafe { SetEvent(is_here).unwrap() };
-            assert!(next());
-            unsafe {
-                windows::Win32::System::Threading::ResetEvent(is_here).unwrap();
-                SetEvent(is_away).unwrap();
-            }
-            assert!(!next());
-            drop(sign);
-        }
-
-        /// The question is accepted and can be taken back.
-        #[test]
-        fn windows_listens_for_announcements() {
-            super::subscribe();
-            assert!(super::Browse::start().is_some());
-        }
-    }
-
     // --- what Windows says. Asked for once and never taken back: while OpenDeX runs, nobody listens. ---
 
     fn subscribe() {
@@ -579,7 +536,7 @@ mod win {
         fn start() -> Option<Self> {
             const PENDING: i32 = 9506;
             let request = DNS_SERVICE_BROWSE_REQUEST {
-                Version: DNS_QUERY_REQUEST_VERSION1.0 as u32,
+                Version: DNS_QUERY_REQUEST_VERSION1.0,
                 InterfaceIndex: 0,
                 QueryName: SERVICE,
                 Anonymous: DNS_SERVICE_BROWSE_REQUEST_0 { pBrowseCallback: Some(on_advert) },
@@ -613,6 +570,49 @@ mod win {
         }
         if !records.is_null() {
             DnsFree(Some(records.cast()), DnsFreeRecordList);
+        }
+    }
+
+    #[cfg(test)]
+    mod live {
+        /// By hand, with a phone on the cable: `cargo test -- --ignored --nocapture usb_devices`
+        #[test]
+        #[ignore]
+        fn usb_devices_are_listed() {
+            let serial = std::env::var("PHONE_SERIAL").expect("PHONE_SERIAL");
+            assert!(super::usb_devices().iter().any(|path| super::is_usb_path_of(path, &serial)));
+        }
+
+        /// What backend/opendex_remote/arrival.py does, from the other side.
+        #[test]
+        fn the_phones_app_is_heard_of() {
+            use super::*;
+            let (tell, hear) = channel();
+            NEWS.set(tell).ok().unwrap();
+            let sign = AppSign::follow("test-phone").unwrap();
+            let event = |kind: &str| unsafe {
+                CreateEventW(None, true, false, &HSTRING::from(format!("Local\\OpenDeX.{kind}.test-phone"))).unwrap()
+            };
+            let (is_here, is_away) = (event("here"), event("away"));
+            let next = || match hear.recv_timeout(Duration::from_secs(5)) {
+                Ok(News::App { here, .. }) => here,
+                _ => panic!("nothing was heard"),
+            };
+            unsafe { SetEvent(is_here).unwrap() };
+            assert!(next());
+            unsafe {
+                windows::Win32::System::Threading::ResetEvent(is_here).unwrap();
+                SetEvent(is_away).unwrap();
+            }
+            assert!(!next());
+            drop(sign);
+        }
+
+        /// The question is accepted and can be taken back.
+        #[test]
+        fn windows_listens_for_announcements() {
+            super::subscribe();
+            assert!(super::Browse::start().is_some());
         }
     }
 }

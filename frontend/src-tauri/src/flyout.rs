@@ -81,7 +81,7 @@ pub fn position(app: &AppHandle, panel: &WebviewWindow, anchor: Option<Rect>, si
 }
 
 pub fn show(app: &AppHandle) {
-    let anchor = app.state::<FlyoutState>().anchor.lock().unwrap().clone();
+    let anchor = *app.state::<FlyoutState>().anchor.lock().unwrap();
     let result = window(app).and_then(|panel| {
         position(app, &panel, anchor, (WIDTH, HEIGHT))?;
         panel.show()?;

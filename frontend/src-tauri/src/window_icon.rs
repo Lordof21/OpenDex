@@ -175,7 +175,7 @@ pub fn follow_theme(app: &tauri::AppHandle) {
                     continue;
                 }
                 if let (Ok(hwnd), Ok(scale)) = (window.hwnd(), window.scale_factor()) {
-                    win::apply(hwnd.0 as *mut std::ffi::c_void, scale);
+                    win::apply(hwnd.0, scale);
                 }
             }
             if let Some(tray) = handle.tray_by_id(crate::tray::ID) {
@@ -190,7 +190,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
         .on_window_ready(|_window| {
             #[cfg(windows)]
             if let (Ok(hwnd), Ok(scale)) = (_window.hwnd(), _window.scale_factor()) {
-                win::apply(hwnd.0 as *mut std::ffi::c_void, scale);
+                win::apply(hwnd.0, scale);
             }
         })
         .on_event(|_app, _event| {
@@ -203,7 +203,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             {
                 use tauri::Manager;
                 if let Some(Ok(hwnd)) = _app.get_webview_window(label).map(|w| w.hwnd()) {
-                    let hwnd = hwnd.0 as *mut std::ffi::c_void;
+                    let hwnd = hwnd.0;
                     match _app.try_state::<crate::app_links::AppWindows>().and_then(|s| s.icon_of(label)) {
                         Some(icon) => win::apply_file(hwnd, *scale_factor, &icon),
                         None => win::apply(hwnd, *scale_factor),

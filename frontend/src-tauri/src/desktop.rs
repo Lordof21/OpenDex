@@ -237,7 +237,7 @@ pub fn bring_to_front(app: AppHandle, label: String) -> bool {
     let _ = window.show();
     #[cfg(windows)]
     if let Ok(hwnd) = window.hwnd() {
-        let in_front = raise(hwnd.0 as *mut std::ffi::c_void, window.is_always_on_top().unwrap_or(false));
+        let in_front = raise(hwnd.0, window.is_always_on_top().unwrap_or(false));
         let _ = window.set_focus();
         return in_front;
     }

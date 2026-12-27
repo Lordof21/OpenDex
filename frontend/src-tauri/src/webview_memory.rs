@@ -14,7 +14,7 @@ pub fn webview_memory_level(window: tauri::WebviewWindow, level: String) -> Resu
         use windows::core::Interface;
 
         let low = level == "low";
-        return window
+        window
             .with_webview(move |webview| unsafe {
                 let target = if low {
                     COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW
@@ -31,7 +31,7 @@ pub fn webview_memory_level(window: tauri::WebviewWindow, level: String) -> Resu
                     log::warn!("[webview] memory level not applied: {err}");
                 }
             })
-            .map_err(|e| e.to_string());
+            .map_err(|e| e.to_string())
     }
     #[cfg(not(windows))]
     {

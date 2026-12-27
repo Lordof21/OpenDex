@@ -42,7 +42,7 @@ pub fn parse(args: &[String]) -> Option<Launch> {
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
         if arg == SEND_FLAG {
-            let paths: Vec<String> = rest.cloned().filter(|p| Path::new(p).is_absolute() && Path::new(p).exists()).collect();
+            let paths: Vec<String> = rest.filter(|&p| Path::new(p).is_absolute() && Path::new(p).exists()).cloned().collect();
             return (!paths.is_empty()).then_some(Launch::Send { paths });
         }
         match arg.as_str() {
