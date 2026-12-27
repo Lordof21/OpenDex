@@ -42,8 +42,8 @@ this lock and meet the next.
 ### 2. Programs: the bearer token (`api/auth.py`)
 
 * One secret per user: 256 random bits in `~/.opendex/api-token` (created `0600`), or `OPENDEX_API_TOKEN` (≥ 32 characters).
-* Every `/api/*` request and `/ws/*` handshake presents it (`Authorization: Bearer …`; a `token` query parameter **only** on `GET` and WebSocket, where browsers cannot
-  set headers). Constant-time comparison; a miss is `401` / close `4401` before any route runs; failures are logged at most once per 10 s.
+* Every `/api/*` request and `/ws/*` handshake presents it (`Authorization: Bearer …`). Where a browser cannot set a header, a WebSocket offers the token as a
+  subprotocol and an `<img>` loads a **signed address** (`sig=<expiry>.<HMAC>`: that one address, `GET`, at most 24 h): the token itself is refused in an address. Constant-time comparison; a miss is `401` / close `4401` before any route runs; failures are logged at most once per 10 s.
 * It reaches the UI without crossing HTTP: the Tauri shell reads the file (an IPC command) and the Vite dev server reads it at start. Only the Docker/nginx setup
   uses `GET /auth/bootstrap` (off by default, answers the app's own origins only).
 * **Bind policy:** listening on anything but loopback is refused unless `OPENDEX_ALLOW_REMOTE=true` **and** the token is set explicitly (a token the backend invented was

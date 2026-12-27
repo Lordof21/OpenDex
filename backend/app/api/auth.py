@@ -6,8 +6,11 @@ only one that holds once the API is reachable from anywhere but this machine:
   * One secret per user: OPENDEX_API_TOKEN, or the file ~/.opendex/api-token (0600), created on first start. The
     Tauri shell hands it to the webview through an IPC command, the Vite dev server reads the same file, and local
     tools read the file too — the token never has to travel over HTTP.
-  * Every /api/* request and every /ws/* handshake must present it: `Authorization: Bearer <token>`, or — for
-    WebSockets and GET requests only, because browsers cannot set headers on those — a `token` query parameter.
+  * Every /api/* request and every /ws/* handshake must present it: `Authorization: Bearer <token>`. Where a browser cannot
+    set a header the token still never enters an address (addresses end up in logs, histories and copied links):
+      - a WebSocket offers it as a subprotocol, `opendex` + `opendex.token.<base64url(token)>`; only `opendex` is answered;
+      - an <img> or <video> loads a SIGNED address, `sig=<expiry>.<HMAC(token, expiry + the whole address)>`: it opens that one
+        address, for GET, until then. It can be loaded again meanwhile (a picture that is drawn anew, a video that is wound).
     Comparison is constant-time; a failure is 401 (HTTP) or close code 4401 (WebSocket) before any route runs.
   * Before the desktop UI sends the token anywhere, the listener on the port has to prove it already knows it:
     GET /api/auth/challenge returns HMAC(token, prefix + the caller's nonce), which reveals nothing about the token.
@@ -22,6 +25,8 @@ only one that holds once the API is reachable from anywhere but this machine:
 """
 from __future__ import annotations
 
+import base64
+import binascii
 import hmac
 import ipaddress
 import logging
@@ -29,12 +34,11 @@ import secrets
 import time
 from pathlib import Path
 from typing import Annotated, Literal
-from urllib.parse import parse_qs
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
-from starlette.types import ASGIApp, Receive, Scope, Send
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from ..config import Settings
 from ..storage.private_file import write_private
@@ -50,7 +54,10 @@ TokenSource = Literal["env", "file", "generated"]
 # Paths served without a token (both router prefixes).
 EXEMPT_PATHS = frozenset(f"{prefix}{path}" for prefix in ("/api", "/api/v1")
                          for path in ("/health", "/auth/bootstrap", "/auth/challenge"))
-CHALLENGE_PREFIX = "opendex-backend:"   # the same string in frontend/src/lib/apiToken.js
+CHALLENGE_PREFIX = "opendex-backend:"   # these four: the same strings in frontend/src/lib/apiToken.js
+URL_PREFIX = "opendex-url:"
+WS_PROTOCOL = "opendex"
+WS_TOKEN_PROTOCOL = "opendex.token."
 
 
 class RemoteBindRefused(RuntimeError):
@@ -114,13 +121,36 @@ def _presented_token(scope: Scope, headers: Headers) -> str | None:
     auth = headers.get("authorization")
     if auth and auth[:7].lower() == "bearer ":
         return auth[7:].strip() or None
-    # Browsers cannot set headers on <img> loads or WebSocket handshakes: the token may ride in the query string,
-    # but only where it cannot change state (GET) or where nothing else works (WebSocket).
-    if scope["type"] == "websocket" or scope.get("method") == "GET":
-        values = parse_qs(scope.get("query_string", b"").decode("latin-1")).get("token")
-        if values:
-            return values[0]
+    if scope["type"] == "websocket":
+        for offered in scope.get("subprotocols") or ():
+            if offered.startswith(WS_TOKEN_PROTOCOL):
+                packed = offered[len(WS_TOKEN_PROTOCOL):]
+                try:
+                    return base64.urlsafe_b64decode(packed + "=" * (-len(packed) % 4)).decode("utf-8")
+                except (binascii.Error, ValueError):
+                    return None
     return None
+
+
+def sign_url(token: str, address: str, expires: int) -> str:
+    """`address` (path and query) with the signature that opens it until `expires` (Unix seconds)."""
+    signature = hmac.new(token.encode("utf-8"), f"{URL_PREFIX}{expires}:{address}".encode(), "sha256").hexdigest()
+    return f"{address}{'&' if '?' in address else '?'}sig={expires}.{signature}"
+
+
+def _has_signed_url(scope: Scope, token: str) -> bool:
+    """A GET whose address ends with a `sig` that this backend's token made and that has not run out."""
+    if scope["type"] != "http" or scope.get("method") != "GET":
+        return False
+    path = scope.get("raw_path") or scope["path"].encode("utf-8")
+    presented = (path.split(b"?")[0] + b"?" + scope.get("query_string", b"")).decode("latin-1")
+    address, found, signature = presented.rpartition("sig=")
+    expires = signature.partition(".")[0]
+    if not found or address[-1] not in "?&" or not (expires.isascii() and expires.isdigit() and len(expires) <= 12):
+        return False
+    if int(expires) < time.time():
+        return False
+    return hmac.compare_digest(presented.encode("latin-1"), sign_url(token, address[:-1], int(expires)).encode())
 
 
 def describe_client(scope: Scope) -> str:
@@ -138,6 +168,14 @@ def describe_client(scope: Scope) -> str:
     return " ".join(parts)
 
 
+def _choosing_our_protocol(send: Send) -> Send:
+    """A browser drops a WebSocket whose offered subprotocols are all ignored: the accept names ours (never the token's)."""
+    async def answer(message: Message) -> None:
+        await send({**message, "subprotocol": WS_PROTOCOL} if message["type"] == "websocket.accept" else message)
+
+    return answer
+
+
 class ApiAuthMiddleware:
     def __init__(self, app: ASGIApp, *, token: str) -> None:
         if len(token) < MIN_TOKEN_LEN:
@@ -152,14 +190,17 @@ class ApiAuthMiddleware:
 
     def authorized(self, scope: Scope) -> bool:
         presented = _presented_token(scope, Headers(scope=scope))
-        return presented is not None and hmac.compare_digest(presented.encode("utf-8"), self._token)
+        if presented is None:
+            return _has_signed_url(scope, self._token.decode("utf-8"))
+        return hmac.compare_digest(presented.encode("utf-8"), self._token)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] not in ("http", "websocket") or not self.protects(scope["path"]):
             await self.app(scope, receive, send)
             return
         if self.authorized(scope):
-            await self.app(scope, receive, send)
+            answers = scope["type"] == "websocket" and WS_PROTOCOL in (scope.get("subprotocols") or ())
+            await self.app(scope, receive, _choosing_our_protocol(send) if answers else send)
             return
 
         self._log_failure(scope)

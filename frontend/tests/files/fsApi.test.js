@@ -104,7 +104,8 @@ describe('JSON uçları ve adresler', () => {
     const loc = { provider: 'phone', path: '/storage/emulated/0/DCIM/a b.jpg', device: 'S' };
     expect(thumbPath(loc, 160, '1650000000-10')).toBe('/api/fs/thumb?provider=phone&path=%2Fstorage%2Femulated%2F0%2FDCIM%2Fa+b.jpg&device=S&px=160&v=1650000000-10');
     expect(thumbPath(loc, 160, '1650000000-10')).not.toContain('token');
-    expect(contentUrl(loc)).toContain('token=tok');
+    expect(contentUrl(loc)).toMatch(/&sig=\d+\.[0-9a-f]{64}$/);
+    expect(contentUrl(loc)).not.toContain('token');
     expect(contentUrl(loc, { download: true })).toContain('download=true');
   });
 

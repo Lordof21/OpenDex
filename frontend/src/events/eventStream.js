@@ -3,6 +3,7 @@
 // work — they are all one-way backend decisions (audit finding).
 
 import { api, wsUrl } from '../lib/api.js';
+import { wsProtocols } from '../lib/apiToken.js';
 import { useWindowStore } from '../window/windowStore.js';
 import { useSystemStore, registerEventSender } from '../state/systemStore.js';
 import { applyPairingState } from '../wireless/pairingStore.js';
@@ -412,7 +413,7 @@ export function handleEvent(event) {
 
 export function connectEventStream() {
   if (socket || stopped) return;
-  socket = new WebSocket(wsUrl('/ws/events'));
+  socket = new WebSocket(wsUrl('/ws/events'), wsProtocols());
   socket.onmessage = (ev) => {
     try {
       handleEvent(JSON.parse(ev.data));

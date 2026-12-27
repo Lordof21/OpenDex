@@ -2,6 +2,8 @@
 // with a growing pause (1 s → 8 s) while the backend answers 4404 "no such window session" or the socket cannot even be made.
 // The owner object keeps its own `ws`, `reconnectTimer`, `destroyed` and `connect()` (tests read and replace `owner.ws`).
 
+import { wsProtocols } from './apiToken.js';
+
 const MAX_RETRY_MS = 8000;
 const growRetry = (prevMs) => (prevMs ? Math.min(MAX_RETRY_MS, prevMs * 2) : 1000);
 
@@ -21,7 +23,7 @@ export function openSocket(owner, url, { binary = false, quickRetryMs, onMessage
     owner.reconnectTimer = setTimeout(() => owner.connect(), ms);
   };
   try {
-    const ws = new WebSocket(url);
+    const ws = new WebSocket(url, wsProtocols());
     if (binary) ws.binaryType = 'arraybuffer';
     ws.onopen = () => { owner._retryMs = 0; };
     if (onMessage) ws.onmessage = onMessage;

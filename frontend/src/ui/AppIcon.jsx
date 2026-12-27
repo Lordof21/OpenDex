@@ -156,7 +156,7 @@ export default function AppIcon({
     return <ArtIcon src={mirrorArt} size={sizeStyle} className={className} name="mirror" />;
   }
 
-  // <img> cannot send a header: the token rides in the query string (backend accepts it on GET only).
+  // <img> cannot send a header: the address is signed (lib/apiToken.js).
   const iconUrl = authedUrl(`/api/apps/icon-v2/${encodeURIComponent(targetPkg || '')}${version ? `?v=${version}` : ''}`);
 
   const handleError = () => {

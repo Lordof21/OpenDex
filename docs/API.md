@@ -60,7 +60,7 @@ import asyncio, json, pathlib, websockets
 token = (pathlib.Path.home() / ".opendex" / "api-token").read_text().strip()
 
 async def main():
-    async with websockets.connect(f"ws://127.0.0.1:8710/ws/events?token={token}") as ws:
+    async with websockets.connect("ws://127.0.0.1:8710/ws/events", additional_headers={"Authorization": f"Bearer {token}"}) as ws:
         async for frame in ws:
             event = json.loads(frame)
             print(event["type"], event["payload"])
@@ -85,8 +85,13 @@ Both HTTP prefixes are served by the same code; there is one implementation, not
 Every `/api/*` request and every `/ws/*` handshake must present the token:
 
 * `Authorization: Bearer <token>` — preferred;
-* `?token=<token>` — accepted **only** on `GET` requests and on WebSocket handshakes, because a browser cannot set headers
-  on `<img>` loads or `new WebSocket(…)`. A token in the query string of a state-changing request is ignored.
+* a WebSocket subprotocol, for pages (`new WebSocket(…)` cannot set headers): offer `opendex` and
+  `opendex.token.<base64url of the token>`; the answer names `opendex`;
+* a signed address, for `<img>` and `<video>`, on `GET` only: `sig=<expiry, Unix seconds>.<signature>` as the **last** query parameter,
+  where the signature is the hex HMAC-SHA-256, keyed with the token, of `opendex-url:<expiry>:<path and query without sig>`. It opens
+  that one address until then.
+
+The token itself in a query string is refused: addresses end up in logs and copied links.
 
 The comparison is constant-time. A missing or wrong token is answered before any route runs: **`401`** with
 `WWW-Authenticate: Bearer` (HTTP) or WebSocket close code **`4401`**. Failures are logged at most once per 10 s.
@@ -214,7 +219,7 @@ If you need one of the remaining shapes, the fastest authority is the handler's 
 
 ## WebSocket channels
 
-All channels live on the same port as the REST API. The handshake needs the token (`?token=…`) and obeys the Origin/Host
+All channels live on the same port as the REST API. The handshake needs the token (header or subprotocol, [above](#authentication)) and obeys the Origin/Host
 rules; a refusal closes the socket with `4401` / `4403` *before* it opens. Other close codes:
 
 | Code | Meaning |

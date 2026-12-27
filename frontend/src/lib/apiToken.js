@@ -8,6 +8,7 @@
 // This module is deliberately separate from api.js so components can build authenticated <img> and WebSocket URLs
 // while tests keep mocking api.js alone.
 
+import { hmacSha256Hex } from './hmac.js';
 import { inTauri } from './isTauri.js';
 
 export const BASE = 'http://127.0.0.1:8710';
@@ -92,18 +93,36 @@ export function authHeaders() {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
-/** Adds the token as a query parameter — for the two places a header is impossible: <img src> and WebSockets. */
-export function withToken(url) {
-  if (!token) return url;
-  return `${url}${url.includes('?') ? '&' : '?'}token=${encodeURIComponent(token)}`;
-}
+const SIGNED_FOR_S = 12 * 3600;
+let signed = { token: null, expires: 0, urls: new Map() };
 
+/**
+ * The full address of a GET for <img> and <video>, which cannot send a header: it carries a signature that opens this one address for
+ * 12 to 24 hours, never the token. The same path gives the same address for half a day, so the browser's cache keeps working.
+ */
 export function authedUrl(path) {
-  return withToken(`${BASE}${path}`);
+  const url = new URL(path, BASE);                         // as the browser will send it
+  if (!token) return url.href;
+  const expires = (Math.floor(Date.now() / 1000 / SIGNED_FOR_S) + 2) * SIGNED_FOR_S;
+  if (signed.token !== token || signed.expires !== expires || signed.urls.size > 2000) signed = { token, expires, urls: new Map() };
+  let full = signed.urls.get(url.href);
+  if (!full) {
+    const address = url.pathname + url.search;
+    full = `${url.href}${url.search ? '&' : '?'}sig=${expires}.${hmacSha256Hex(token, `opendex-url:${expires}:${address}`)}`;
+    signed.urls.set(url.href, full);
+  }
+  return full;
 }
 
 export function wsUrl(path) {
   // Always the backend's own origin, never window.location's (https://tauri.localhost in the packaged app); the
   // backend has no TLS, and Chromium exempts loopback from mixed-content blocking.
-  return withToken(`${WS_BASE}${path}`);
+  return `${WS_BASE}${path}`;
+}
+
+/** The second argument of `new WebSocket(wsUrl(…), wsProtocols())`: a handshake cannot send a header, but it can offer subprotocols. */
+export function wsProtocols() {
+  if (!token) return [];
+  const bytes = String.fromCharCode(...new TextEncoder().encode(token));
+  return ['opendex', `opendex.token.${btoa(bytes).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')}`];
 }

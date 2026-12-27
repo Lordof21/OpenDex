@@ -1,9 +1,9 @@
-// The bearer token reaches every backend call: header on fetch, query parameter where a header is impossible
-// (<img>, WebSocket), one silent refresh after a 401.
+// The bearer token reaches every backend call: header on fetch, a subprotocol on WebSockets, a signature where neither is possible
+// (<img>); never the address itself. One silent refresh after a 401.
 import { createHmac } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, ApiError, wsUrl } from '../src/lib/api.js';
-import { authedUrl, authHeaders, ensureApiToken, isBackendUntrusted, setApiToken } from '../src/lib/apiToken.js';
+import { authedUrl, authHeaders, ensureApiToken, isBackendUntrusted, setApiToken, wsProtocols } from '../src/lib/apiToken.js';
 
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock('@tauri-apps/api/core', () => ({ invoke }));
@@ -31,14 +31,29 @@ describe('api token', () => {
     expect(init.headers['Content-Type']).toBe('application/json');
   });
 
-  it('is a query parameter for WebSocket and <img> URLs, appended after existing parameters', () => {
-    setApiToken('s&t');
-    expect(wsUrl('/ws/events')).toBe('ws://127.0.0.1:8710/ws/events?token=s%26t');
-    expect(authedUrl('/api/apps/icon-v2/com.a?v=3')).toBe('http://127.0.0.1:8710/api/apps/icon-v2/com.a?v=3&token=s%26t');
-    setApiToken(null);
+  it('never enters an address: a WebSocket offers it as a subprotocol', () => {
+    setApiToken('s&t?ş~~');
     expect(wsUrl('/ws/events')).toBe('ws://127.0.0.1:8710/ws/events');
+    const [name, packed] = wsProtocols();
+    expect(name).toBe('opendex');
+    expect(packed).toBe(`opendex.token.${Buffer.from('s&t?ş~~').toString('base64url')}`);
+    setApiToken(null);
+    expect(wsProtocols()).toEqual([]);
     expect(authHeaders()).toEqual({});
+    expect(authedUrl('/api/a')).toBe('http://127.0.0.1:8710/api/a');
   });
+
+  it.each([['s&t', '/api/apps/icon-v2/com.a?v=3'], ['k'.repeat(43), '/api/a'], ['long'.repeat(40), `/api/fs/content?path=${'ü/ b'.repeat(60)}`]])(
+    'signs the address of a picture as the backend checks it (%#)', (secret, path) => {
+      setApiToken(secret);
+      const url = new URL(authedUrl(path));
+      const [, address, expires, signature] = (url.pathname + url.search).match(/^(.*)[?&]sig=(\d+)\.([0-9a-f]{64})$/);
+      expect(signature).toBe(createHmac('sha256', secret).update(`opendex-url:${expires}:${address}`).digest('hex'));
+      expect(Number(expires) - Date.now() / 1000).toBeGreaterThan(12 * 3600 - 5);
+      expect(url.href).not.toContain(secret);
+      expect(authedUrl(path)).toBe(url.href);                    // the same address again: the browser's cache keeps working
+    },
+  );
 
   it('a 401 triggers exactly one token refresh and retry', async () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(unauthorized()).mockResolvedValueOnce(ok({ fine: true }));

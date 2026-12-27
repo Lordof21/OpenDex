@@ -7,6 +7,7 @@
 // disappear.
 
 import { wsUrl } from '../lib/api.js';
+import { wsProtocols } from '../lib/apiToken.js';
 import { logger } from '../lib/logger.js';
 import { JitterBuffer } from './jitterBuffer.js';
 import { createResumeGate } from './resumeGate.js';
@@ -135,7 +136,7 @@ class SessionAudioPlayer {
     if (!this.active) return;
     closeSocket(this);
     logger.trace('%c[GlobalAudio:CONNECT 🌐]%c Connecting to master session audio /ws/audio', 'color: #f59e0b; font-weight: bold;', 'color: inherit;');
-    const ws = new WebSocket(wsUrl('/ws/audio'));
+    const ws = new WebSocket(wsUrl('/ws/audio'), wsProtocols());
     ws.binaryType = 'arraybuffer';
     this.ws = ws;
 

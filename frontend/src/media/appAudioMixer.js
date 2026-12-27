@@ -14,6 +14,7 @@
 // (reconciled from the backend). Nothing else should call attach/detach.
 
 import { wsUrl } from '../lib/api.js';
+import { wsProtocols } from '../lib/apiToken.js';
 import { logger } from '../lib/logger.js';
 import { deviceClock } from './deviceClock.js';
 import { BACKLOG_SLACK_S, JitterBuffer, MIN_CUSHION_S } from './jitterBuffer.js';
@@ -69,7 +70,7 @@ function defaultCreateContext() {
 }
 
 function defaultCreateSocket(path) {
-  const ws = new WebSocket(wsUrl(path));
+  const ws = new WebSocket(wsUrl(path), wsProtocols());
   ws.binaryType = 'arraybuffer';
   return ws;
 }

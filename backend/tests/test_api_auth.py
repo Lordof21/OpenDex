@@ -1,7 +1,9 @@
 """The API token lock (app/api/auth.py) and transport hardening (app/api/hardening.py)."""
+import base64
 import hmac
 import os
 import stat
+import time
 
 import pytest
 from fastapi.testclient import TestClient
@@ -65,9 +67,48 @@ def test_the_token_opens_the_api(client):
     assert client.get("/api/devices").status_code == 200
 
 
-def test_get_may_carry_the_token_in_the_query_but_a_post_may_not(anon):
-    assert anon.get(f"/api/devices?token={TOKEN}").status_code == 200          # <img src> loads
+def test_the_token_itself_in_an_address_opens_nothing(anon):
+    assert anon.get(f"/api/devices?token={TOKEN}").status_code == 401
     assert anon.post(f"/api/device/unlock?token={TOKEN}").status_code == 401
+    with pytest.raises(WebSocketDisconnect):
+        with anon.websocket_connect(f"/ws/events?token={TOKEN}") as ws:
+            ws.receive_text()
+
+
+def _soon(seconds=60):
+    return int(time.time()) + seconds
+
+
+@pytest.mark.parametrize("address", ["/api/devices", "/api/devices?v=3", "/api/devices?path=a+b%2Fc&v=%C3%BC"])
+def test_a_signed_address_opens_itself_and_more_than_once(anon, address):
+    signed = auth.sign_url(TOKEN, address, _soon())                             # <img src> loads, and loads again
+    assert TOKEN not in signed
+    assert [anon.get(signed).status_code for _ in range(2)] == [200, 200]
+
+
+def test_a_signed_address_opens_nothing_else(anon):
+    signed = auth.sign_url(TOKEN, "/api/devices?v=3", _soon())
+    signature = signed.partition("sig=")[2]
+    assert anon.get(f"/api/devices?v=4&sig={signature}").status_code == 401     # another query
+    assert anon.get(f"/api/v1/devices?v=3&sig={signature}").status_code == 401  # another path
+    assert anon.get(signed + "&w=1").status_code == 401                         # something added
+    assert anon.post(auth.sign_url(TOKEN, "/api/device/unlock", _soon())).status_code == 401
+    assert anon.get(auth.sign_url("x" * 40, "/api/devices", _soon())).status_code == 401
+    with pytest.raises(WebSocketDisconnect):
+        with anon.websocket_connect(auth.sign_url(TOKEN, "/ws/events", _soon())) as ws:
+            ws.receive_text()
+
+
+def test_a_signed_address_runs_out_and_its_time_cannot_be_changed(anon):
+    old = auth.sign_url(TOKEN, "/api/devices", _soon(-5))
+    assert anon.get(old).status_code == 401
+    expires, _, signature = old.partition("sig=")[2].partition(".")
+    assert anon.get(f"/api/devices?sig={int(expires) + 100}.{signature}").status_code == 401
+
+
+@pytest.mark.parametrize("nonsense", ["", ".", "1.", "x.y", "-1.a", "9" * 40 + ".a", "%FF.%FF", "٣.a"])
+def test_a_signature_that_is_none_is_refused(anon, nonsense):
+    assert anon.get(f"/api/devices?sig={nonsense}").status_code == 401
 
 
 def test_websockets_need_the_token(anon):
@@ -75,9 +116,28 @@ def test_websockets_need_the_token(anon):
         with anon.websocket_connect("/ws/events") as ws:
             ws.receive_text()
     assert exc_info.value.code == auth.WS_UNAUTHORIZED
-    with anon.websocket_connect(f"/ws/events?token={TOKEN}") as ws:
+    with anon.websocket_connect("/ws/events", headers={"Authorization": f"Bearer {TOKEN}"}) as ws:
         ws.send_json({"type": "ping", "id": 1, "t": 5})
         assert ws.receive_json()["type"] == "pong"
+
+
+def _offered(token):
+    return ["opendex", "opendex.token." + base64.urlsafe_b64encode(token.encode()).decode().rstrip("=")]
+
+
+def test_a_page_offers_the_token_as_a_subprotocol_and_it_is_not_echoed(anon):
+    with anon.websocket_connect("/ws/events", subprotocols=_offered(TOKEN)) as ws:
+        assert ws.accepted_subprotocol == "opendex"
+        ws.send_json({"type": "ping", "id": 1, "t": 5})
+        assert ws.receive_json()["type"] == "pong"
+
+
+@pytest.mark.parametrize("offered", [_offered(TOKEN[:-1] + "x"), ["opendex"], ["opendex", "opendex.token.###"], ["opendex", "opendex.token._w"]])
+def test_a_wrong_subprotocol_is_refused(anon, offered):
+    with pytest.raises(WebSocketDisconnect) as exc_info:
+        with anon.websocket_connect("/ws/events", subprotocols=offered) as ws:
+            ws.receive_text()
+    assert exc_info.value.code == auth.WS_UNAUTHORIZED
 
 
 def test_a_foreign_page_is_refused_even_with_the_token(client):
