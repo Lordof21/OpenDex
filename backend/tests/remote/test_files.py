@@ -231,7 +231,7 @@ async def test_a_text_and_a_link_wait_behind_the_lock_screen(
     await asyncio.sleep(0.05)
     assert pc.explorer.copied == pc.explorer.opened == []
     pc.win.is_open = True
-    await pc.until(lambda: len(pc.explorer.copied) == 2)
+    await pc.until(lambda: len(pc.explorer.copied) == 2 and bool(pc.explorer.opened))     # each waits on its own
     assert set(pc.explorer.copied) == {"Merhaba 👋", "calc.exe"}
     assert pc.explorer.opened == ["https://example.com"]
     assert list(folder.iterdir()) == []

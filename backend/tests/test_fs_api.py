@@ -302,7 +302,10 @@ async def test_a_transfer_through_the_api_with_live_events(env):
     assert last["state"] == "completed" and last["done_bytes"] == 11                       # the final event is the LAST one
     await asyncio.sleep(0.05)
     assert env.events.empty()                                                              # and nothing overtakes it afterwards
-    history = (await env.client.get("/api/fs/transfers/history")).json()["items"]
+    for _ in range(300):                                                                   # written to the disk after the event
+        if history := (await env.client.get("/api/fs/transfers/history")).json()["items"]:
+            break
+        await asyncio.sleep(0.02)
     assert history[0]["id"] == job["id"]
     assert (await env.client.post("/api/fs/transfers/clear")).json() == {"removed": 1}
 
