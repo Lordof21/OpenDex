@@ -289,35 +289,38 @@ function GroupClear({ appName, onClick }) {
   );
 }
 
-/** The widths a message's text needs to sit beside its title (closed group) or under it: the line, the title, the time. */
+/** The widths a message's text needs to sit beside its title (closed group) or under it: the row, the title, the time. */
 function useWidths() {
-  const area = useRef(null);
+  const row = useRef(null);
   const title = useRef(null);
   const time = useRef(null);
   const [widths, setWidths] = useState(null);
   useLayoutEffect(() => {
     const read = () => {
-      if (!area.current) return;
-      const next = { area: area.current.offsetWidth, title: title.current?.offsetWidth ?? 0, time: time.current?.offsetWidth ?? 0 };
-      setWidths((now) => (now && now.area === next.area && now.title === next.title && now.time === next.time ? now : next));
+      if (!row.current) return;
+      const next = { row: row.current.offsetWidth, title: title.current?.offsetWidth ?? 0, time: time.current?.offsetWidth ?? 0 };
+      setWidths((now) => (now && now.row === next.row && now.title === next.title && now.time === next.time ? now : next));
     };
     read();
     const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(read) : null;
-    [area, title, time].forEach((ref) => ref.current && observer?.observe(ref.current));
+    [row, title, time].forEach((ref) => ref.current && observer?.observe(ref.current));
     return () => observer?.disconnect();
   }, []);
-  return { area, title, time, widths };
+  return { row, title, time, widths };
 }
 
 const GAP_PX = 6;                    // between the title, the text beside it and the time
 const BESIDE_MIN_PX = 48;            // less room than this beside a (long) title: the text folds away under it instead
 const BESIDE_TITLE_PX = -(TITLE_PX - 1);   // the text line drawn up onto the title line, their middles level
+const PILL_PX = 42;                  // a message's own pill (min-w-9) and the air before it
+const QUICK = { type: 'spring', stiffness: 900, damping: 56, mass: 0.9 };   // gets out of the title's way before the rest follows
 const PEEK_LINES = 2;                // a message's text under its title, closed: two lines (a word or two over needs no opening)
 
 /**
  * One message: its title and time on one line, its text under it. In a closed group (`compact`) the SAME text sits beside the
  * title; opening the group glides it down to its own line and widens it to the whole line (one element moving, nothing fades
- * out and in). `unfolded`: the whole title and the whole text. Pressing it opens where it points; on hover the time gives way
+ * out and in). Title and text are laid out at the width they END with from the first frame, and what glides is only the window
+ * over them: laid out at the width of the moment they wrapped anew half-way, and the card grew a second time. `unfolded`: the whole title and the whole text. Pressing it opens where it points; on hover the time gives way
  * to "read" and "dismiss". Enter opens, Delete dismisses.
  */
 function Message({ model, compact, unfolded, canUnfold, onToggleText, privacy, onOpen, onOpenOnPc, onDismiss, onMarkRead }) {
@@ -326,7 +329,7 @@ function Message({ model, compact, unfolded, canUnfold, onToggleText, privacy, o
   const title = privacy ? t('notifications.gizli_bildirim') : model.title || model.appName;
   const body = privacy ? t('notifications.icerik_gizli_gostermek_icin_gizliligi') : model.bigText || model.text || t('notifications.acmak_icin_dokunun');
   const open = unfolded && !compact;
-  const { area, title: titleBox, time: timeBox, widths } = useWidths();
+  const { row, title: titleBox, time: timeBox, widths } = useWidths();
   // The first measured place is taken at once (a card does not perform on its first paint); every later change glides.
   const settled = useRef(false);
   useEffect(() => { if (widths) settled.current = true; }, [widths]);
@@ -334,24 +337,25 @@ function Message({ model, compact, unfolded, canUnfold, onToggleText, privacy, o
   // Where the text is: beside the title (pushed right by it, up onto its line, as wide as is left before the time) or under it.
   // A title too long to leave room beside it: the text does not travel there to vanish; it stays on its line and folds away
   // under the title like a sheet (and unfolds the same way back).
-  const room = widths ? widths.area - widths.title - widths.time - 2 * GAP_PX : 0;
+  const room = widths ? widths.row - widths.title - widths.time - 2 * GAP_PX : 0;
   const beside = compact && room >= BESIDE_MIN_PX;
   const folded = compact && !beside;
-  // One line only BESIDE the title, and only once the glide there is over: while it travels (and while it closes) the text keeps
-  // its real lines, so the window never shrinks over a line that is no longer there.
-  const [besideSettled, setBesideSettled] = useState(false);
-  useEffect(() => { if (!beside) setBesideSettled(false); }, [beside]);
-  const nowrap = beside && (besideSettled || still);
   // Whether opening shows anything more is MEASURED (not guessed from the length): a title over one line, a text over two.
   const [titleSize, setTitleSize] = useState(null);
   const [bodySize, setBodySize] = useState(null);
-  const measuredMore = titleSize?.full > 0 && bodySize?.full > 0 && !beside
+  const measuredMore = titleSize?.full > 0 && bodySize?.full > 0
     ? titleSize.full > TITLE_PX + 1 || titleSize.wide || bodySize.full > PEEK_LINES * BODY_PX + 1 || (!model.bigText && model.lines.length > 1)
     : null;
   const more = !privacy && (measuredMore ?? canUnfold);
+  // The widths of the end, pill included (0: nothing is laid out yet).
+  const pillPx = more ? PILL_PX : 0;
+  const bodyWidth = widths?.row ? widths.row - pillPx : undefined;
+  const titleWidth = widths?.row ? widths.row - widths.time - (compact ? 0 : pillPx) : undefined;
   const place = beside
     ? { marginTop: BESIDE_TITLE_PX, x: widths.title + GAP_PX, width: room }
-    : { marginTop: 0, x: 0, width: widths ? widths.area : 0 };
+    : { marginTop: 0, x: 0, width: bodyWidth ?? 0 };
+  // Down first, then along; and back along first, then up: the text does not cross the title's words.
+  const glide = beside ? { ...GLIDE, x: QUICK, width: QUICK } : { ...GLIDE, marginTop: QUICK };
   return (
     <div
       role="button"
@@ -371,13 +375,13 @@ function Message({ model, compact, unfolded, canUnfold, onToggleText, privacy, o
       }}
       className="group/row relative -mx-1.5 cursor-pointer rounded-xl px-1.5 py-1 outline-none transition-colors duration-150 hover:bg-accent/30 focus-visible:bg-accent/30"
     >
-      <div className="flex items-start">
-        <div ref={area} className="min-w-0 flex-1">
+      <div ref={row} className="flex items-start">
+        <div className="min-w-0 flex-1">
           {/* Title line: the title (whole when unfolded), then the time at the end. */}
           <div className="flex min-w-0 items-start">
             <div ref={titleBox} className="min-w-0 shrink">
               <Unfold lines={open ? 4 : 1} line={TITLE_PX} onMeasure={setTitleSize}>
-                <h4 className={cn('text-[13px] font-semibold leading-[18px]', privacy && 'select-none blur-[4px]')}>{title}</h4>
+                <h4 style={{ maxWidth: titleWidth }} className={cn('w-max text-[13px] font-semibold leading-[18px]', privacy && 'select-none blur-[4px]')}>{title}</h4>
               </Unfold>
             </div>
             <span className="min-w-0 flex-1" />
@@ -389,12 +393,11 @@ function Message({ model, compact, unfolded, canUnfold, onToggleText, privacy, o
           <motion.div
             initial={false}
             animate={widths ? place : { marginTop: 0 }}
-            transition={still ? { duration: 0 } : GLIDE}
-            onAnimationComplete={() => { if (beside) setBesideSettled(true); }}
+            transition={still ? { duration: 0 } : glide}
             className="relative"
           >
-            <Unfold lines={open ? 10 : folded ? 0 : beside ? 1 : PEEK_LINES} line={BODY_PX} instant={still} onMeasure={setBodySize}>
-              <p className={cn('text-[12.5px] leading-4 text-muted-foreground', nowrap ? 'whitespace-nowrap' : 'whitespace-pre-line', privacy && 'select-none blur-[5px]')}>{body}</p>
+            <Unfold lines={open ? 10 : folded ? 0 : beside ? 1 : PEEK_LINES} line={BODY_PX} width={bodyWidth} instant={still} onMeasure={setBodySize}>
+              <p className={cn('w-fit whitespace-pre-line text-[12.5px] leading-4 text-muted-foreground', privacy && 'select-none blur-[5px]')}>{body}</p>
               {open && !privacy && !model.bigText && model.lines.length > 1 && (
                 <ul className="mt-1 space-y-0.5 border-l-2 border-border pl-2 text-[12px] leading-4 text-muted-foreground">
                   {model.lines.map((line, i) => <li key={i}>{line}</li>)}
@@ -404,7 +407,8 @@ function Message({ model, compact, unfolded, canUnfold, onToggleText, privacy, o
           </motion.div>
         </div>
         {/* This message only (a lone notification has its pill here too). It comes in by widening from nothing, so the time
-            beside it slides over instead of jumping. */}
+            beside it slides over instead of jumping. Taller than the title line, it must not make the row taller: coming and going
+            it would push the row by those pixels at once, before and after everything else has glided. */}
         <AnimatePresence initial={false}>
           {!compact && (more || open) && (
             <motion.div
@@ -413,7 +417,7 @@ function Message({ model, compact, unfolded, canUnfold, onToggleText, privacy, o
               animate={{ width: 'auto', opacity: 1 }}
               exit={{ width: 0, opacity: 0 }}
               transition={reduce ? { duration: 0 } : GLIDE}
-              className="flex shrink-0 justify-end overflow-hidden"
+              className="-mb-[5px] -mt-[3px] flex h-6 shrink-0 justify-end overflow-hidden"
             >
               <span className="pl-1.5">
                 <Pill
@@ -426,7 +430,19 @@ function Message({ model, compact, unfolded, canUnfold, onToggleText, privacy, o
           )}
         </AnimatePresence>
       </div>
-      {!compact && <Reply model={model} privacy={privacy} onOpen={onOpen} />}
+      <AnimatePresence initial={false}>
+        {!compact && (
+          <motion.div
+            key="reply"
+            initial={{ height: 0, opacity: 0, overflow: 'hidden' }}
+            animate={{ height: 'auto', opacity: 1, transitionEnd: { overflow: 'visible' } }}
+            exit={{ height: 0, opacity: 0, overflow: 'hidden' }}
+            transition={reduce ? { duration: 0 } : GLIDE}
+          >
+            <Reply model={model} privacy={privacy} onOpen={onOpen} />
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
@@ -456,9 +472,10 @@ function Time({ model, privacy, onOpenOnPc, onDismiss, onMarkRead }) {
 /**
  * Text that is always laid out in full, seen through a window whose height GLIDES between `lines` lines (of `line` px) and the
  * whole of it: it opens downwards like a sheet and closes back, nothing is re-wrapped or squeezed. While cut, its end fades:
- * a single line at its right end (a bottom fade would grey the whole line), several lines at the bottom.
+ * a single line at its right end (a bottom fade would grey the whole line), several lines at the bottom. `width`: the text is
+ * laid out this wide however wide the window is just now.
  */
-function Unfold({ lines, line, instant = false, onMeasure, className, children }) {
+function Unfold({ lines, line, width, instant = false, onMeasure, className, children }) {
   const reduce = useReducedMotion() || instant;
   const outer = useRef(null);
   const inner = useRef(null);
@@ -467,7 +484,9 @@ function Unfold({ lines, line, instant = false, onMeasure, className, children }
     const el = inner.current;
     if (!el) return undefined;
     const measure = () => {
-      const next = { full: el.offsetHeight, wide: el.scrollWidth > (outer.current?.clientWidth ?? Infinity) + 1 };
+      const text = el.firstElementChild;
+      const wide = Math.max(text?.offsetWidth ?? 0, text?.scrollWidth ?? 0);
+      const next = { full: el.offsetHeight, wide: wide > (outer.current?.clientWidth ?? Infinity) + 1 };
       setSize((now) => (now && now.full === next.full && now.wide === next.wide ? now : next));
     };
     measure();
@@ -481,7 +500,7 @@ function Unfold({ lines, line, instant = false, onMeasure, className, children }
   const full = size?.full;
   // Before the first measure (and in a test DOM, which lays nothing out) the window is the closed height.
   const height = full ? Math.min(full, cap) : cap;
-  const cut = !full || full > cap || Boolean(size?.wide);
+  const cut = !full || full > cap || (lines <= 1 && Boolean(size?.wide));
   const fade = lines <= 1
     ? 'linear-gradient(to right, #000 calc(100% - 28px), transparent)'
     : 'linear-gradient(to bottom, #000 calc(100% - 12px), transparent)';
@@ -497,7 +516,7 @@ function Unfold({ lines, line, instant = false, onMeasure, className, children }
       transition={reduce ? { duration: 0 } : GLIDE}
       style={cut && full ? { maskImage: fade, WebkitMaskImage: fade } : undefined}
     >
-      <div ref={inner}>{children}</div>
+      <div ref={inner} style={{ width }}>{children}</div>
     </motion.div>
   );
 }

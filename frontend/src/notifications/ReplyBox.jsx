@@ -18,6 +18,12 @@ const RESULTS = new Set(['SENT', 'HANDED', 'UNKNOWN']);
 /** What the phone just refused shows that OpenDeX's picture of its app is out of date. */
 const OUTDATED = new Set(['reply_off', 'not_installed']);
 
+/** Something seems to be missing on the phone: it is asked once more first, so that nobody is sent there for what is long given. */
+async function openField(item) {
+  if (replyGate(useCompanionStore.getState().status) === 'need_access') await useCompanionStore.getState().load();
+  useNotificationStore.getState().openReply(item);
+}
+
 const stop = (event) => event.stopPropagation();
 
 export default function Reply({ model, privacy, onOpen, className }) {
@@ -42,7 +48,7 @@ export default function Reply({ model, privacy, onOpen, className }) {
   let content;
   if (!draft?.open) {
     content = (
-      <Button size="2xs" variant="secondary" onClick={() => useNotificationStore.getState().openReply(model.raw)}>{t('reply.reply')}</Button>
+      <Button size="2xs" variant="secondary" onClick={() => openField(model.raw)}>{t('reply.reply')}</Button>
     );
   } else if (RESULTS.has(draft.state)) {
     content = <Result model={model} draft={draft} onOpen={onOpen} />;

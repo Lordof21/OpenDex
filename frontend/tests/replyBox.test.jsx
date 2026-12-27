@@ -245,12 +245,22 @@ describe('what is missing', () => {
 
   it('access: asked for here, and the field takes its place', async () => {
     useCompanionStore.setState({ status: { ...READY, reply_access: false } });
+    api.get.mockResolvedValueOnce({ ...READY, reply_access: false });
     await start();
     expect(screen.getByText(/hiçbirini saklamaz/)).toBeInTheDocument();
     await press('Bildirimlere cevap vermeyi aç');
     expect(put).toHaveBeenCalledWith('/api/companion/reply-access', { on: true });
     act(() => { useCompanionStore.setState({ status: READY }); });
     expect(field()).toHaveFocus();
+  });
+
+  it('access that is long given: the phone is asked once more before anyone is sent there', async () => {
+    useCompanionStore.setState({ status: { ...READY, reply_access: false } });
+    api.get.mockResolvedValueOnce(READY);
+    await start();
+    expect(screen.queryByRole('button', { name: 'Bildirimlere cevap vermeyi aç' })).toBeNull();
+    expect(field()).toHaveFocus();
+    expect(put).not.toHaveBeenCalled();
   });
 
   it('access that was taken away on the phone is looked up again', async () => {

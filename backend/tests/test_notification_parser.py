@@ -126,6 +126,12 @@ def test_ongoing_is_read_from_the_numeric_flags(flags, ongoing):
     assert item.is_ongoing is ongoing
 
 
+@pytest.mark.parametrize("flags, shown", [("0x62", False), ("0x710", False), ("0x10", True)])
+def test_the_phone_app_does_not_tell_that_it_waits(flags, shown):
+    raw = _record(4, flags, "Waiting for your PC to call", "").replace("com.whatsapp", "com.opendex.phone.dev")
+    assert len(parse_dumpsys_notifications(raw)) == shown
+
+
 @pytest.mark.parametrize("package, flags, shown", [
     ("com.whatsapp", "0x10", True),     # somebody's words
     ("android", "0x10", False),         # the system's own prompt

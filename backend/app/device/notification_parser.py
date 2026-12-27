@@ -78,6 +78,9 @@ _FLAG_ONLY_ALERT_ONCE = 0x08
 _FLAG_NO_CLEAR = 0x20
 _FLAG_GROUP_SUMMARY = 0x200
 _FLAG_AUTOGROUP_SUMMARY = 0x400
+_PHONE_APP = "com.opendex.phone"      # and its test build
+# Its notices that only say what runs, and the empty heading that Android puts over them.
+_STANDING = _FLAG_ONGOING_EVENT | _FLAG_NO_CLEAR | _FLAG_GROUP_SUMMARY | _FLAG_AUTOGROUP_SUMMARY
 
 # Extras are `android.<name>=<Type> (<value>)`; a value may span lines, so it ends at the next property / block close.
 _PROP_BOUNDARY = r"\)(?=\r?\n\s*(?:android\.|[a-zA-Z0-9_.]+=|\}))"
@@ -201,6 +204,8 @@ def _build_item(raw: RawNotification, now_ts: float) -> tuple[RichNotificationIt
     combined_lower = f"{title} {body_text}".lower()
     # The phone's own background prompts, and the USB cable noise the OpenDeX connection itself causes. Only on a system
     # component's or a persistent notification: a chat message may well say "stop the app" or "usb debugging".
+    if raw.package.startswith(_PHONE_APP) and raw.flags & _STANDING:
+        return None                 # "waiting for your PC", "connected": OpenDeX need not be told about itself
     system_noise = raw.package in _SYSTEM_PACKAGES or bool(raw.flags & (_FLAG_ONGOING_EVENT | _FLAG_NO_CLEAR))
     if system_noise and any(noise in combined_lower for noise in _SYSTEM_NOISE_KEYWORDS):
         return None
@@ -368,7 +373,7 @@ def notifications_from_daemon(items: Iterable[dict[str, Any]]) -> dict[str, Rich
 
 def _is_about_us(d: dict[str, Any]) -> bool:
     """The phone app's notice that this very session runs: no news on this side of it."""
-    return _str(d.get("package")).startswith("com.opendex.phone") and _str(d.get("tag")).startswith("opendex.")
+    return _str(d.get("package")).startswith(_PHONE_APP) and _str(d.get("tag")).startswith("opendex.")
 
 
 # ---------------------------------------------------------------- source 2: `dumpsys notification --noredact`

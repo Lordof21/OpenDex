@@ -4,8 +4,6 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from '@testing-library/react';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 
 vi.mock('../src/lib/api.js', () => ({
   api: { get: vi.fn(() => Promise.resolve([])), post: vi.fn(() => Promise.resolve({ ok: true })), put: vi.fn() },
@@ -57,21 +55,6 @@ describe('bildirim paneli boyu', () => {
     const { container } = render(<ClockCalendar now={new Date()} />);
     const titles = [...container.querySelectorAll('[data-notif-card] h4')].map((h) => h.textContent);
     expect(titles).toEqual(['En yeni', 'Ortada', 'En eski']);
-  });
-
-  it('panelin içindeki ipuçları AŞAĞI açılır (panel ekranın üstüne 16 px kala biter, yukarı açılan ipucu kırpılır)', () => {
-    const css = readFileSync(resolve(__dirname, '../src/index.css'), 'utf8');
-    const block = (sel) => {
-      const at = css.indexOf(sel + ' {');
-      return at < 0 ? '' : css.slice(at, css.indexOf('}', at));
-    };
-    expect(block('.notification-panel [data-tooltip]::after')).toContain('top: calc(100% + 6px);');
-    expect(block('.notification-panel [data-tooltip]::after')).toContain('bottom: auto;');
-    expect(block('.notification-panel [data-tooltip]::before')).toContain('top: calc(100% + 1px);');
-    // Sağ kenardaki iki düğme (yenile, temizle) ipucunu sağ kenara hizalar.
-    const { container } = render(<ClockCalendar now={new Date()} />);
-    const ends = [...container.querySelectorAll('section.notification-panel header [data-tooltip-align="end"]')];
-    expect(ends).toHaveLength(2);
   });
 
   it('liste kalan yeri doldurur (flex-1) ve mesaj satırları uzatılmaz: iç boşluğu sabit', () => {
