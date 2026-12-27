@@ -116,7 +116,13 @@ public final class LinkCore implements PadInput.Out {
     private boolean tryAgain;                  // a full search was asked for while a probe was still running
     private boolean switching;                 // from the network to the cable, while the connection goes on
     private boolean lostMeanwhile;
-    @Nullable private IrohWire wire;           // only on the thread `air`
+    /**
+     * This phone's one end in the network, for the pad, the PC's calls and adb. Never a second one with the same identity: the PC
+     * knows a phone by its identity, not by its port, and would call the end that does not listen. Guarded by {@link #airDoor}.
+     */
+    @Nullable private IrohWire wire;
+    private int carriers;                      // tunnels that use it; it is not closed under them. Guarded by airDoor
+    private final Object airDoor = new Object();
     @Nullable private Thread pairing;          // the one that a QR code started
     private final byte[] packet = new byte[Wire.PACKET];
     private final ArrayDeque<Touch> touches = new ArrayDeque<>();   // guarded by itself
@@ -470,14 +476,27 @@ public final class LinkCore implements PadInput.Out {
     /** All that a connection beside this one needs. */
     record Way(IrohWire wire, String endpoint, List<String> addrs, Handshake.Caller caller) {}
 
-    /** The wire is the caller's to close. Null when no PC is paired, or the paired one has no wireless line. */
+    /** The wire is the one of the whole app: {@link #giveBack} when it is not needed any more. Null when no PC is paired, or the paired one has no wireless line. */
     @Nullable
     Way ownWay() throws IOException {
         record Known(Pair pair, byte[] secret, String phone) {}
         Known known = call(() -> new Known(store.current(), store.secret(), store.phoneId()));
         if (known.pair() == null || known.pair().endpoint().isEmpty()) return null;
-        return new Way(IrohWire.bind(app, known.secret()), known.pair().endpoint(), finder.addressesOf(known.pair()),
-            new Handshake.Caller(known.phone(), version, null));
+        List<String> addrs = finder.addressesOf(known.pair());
+        IrohWire shared;
+        synchronized (airDoor) {
+            shared = openAir(known.secret());
+            carriers++;
+        }
+        return new Way(shared, known.pair().endpoint(), addrs, new Handshake.Caller(known.phone(), version, null));
+    }
+
+    /** What {@link #ownWay} gave is not used any more. */
+    void giveBack() {
+        synchronized (airDoor) {
+            carriers--;
+        }
+        link.post(this::restOrHear);
     }
 
     /** This phone's number. Waits for the link thread. */
@@ -664,6 +683,7 @@ public final class LinkCore implements PadInput.Out {
         link.post(() -> {
             Pair pair = store.current();
             if (pair == null || !caller.equals(pair.endpoint())) return;
+            if (wanted) TunnelService.missed();
             if (front || busy) nearer();
             else if (waits && !parted && machine.state() == State.IDLE && (wanted || !visited)) visit();
         });
@@ -705,7 +725,9 @@ public final class LinkCore implements PadInput.Out {
 
     private void networkChanged() {
         air.execute(() -> {
-            if (wire != null) wire.networkChanged();
+            synchronized (airDoor) {
+                if (wire != null) wire.networkChanged();
+            }
         });
         visited = false;
         restOrHear();
@@ -718,15 +740,20 @@ public final class LinkCore implements PadInput.Out {
         if (unreached()) on(Event.RETRY, null);
     }
 
-    /** The thread {@code air}. */
+    /** Waits for the network's port, so never on the link thread. */
     private IrohWire openAir(byte[] secret) throws IOException {
-        if (wire == null) wire = IrohWire.bind(app, secret, this::onCall);
-        return wire;
+        synchronized (airDoor) {
+            if (wire == null) wire = IrohWire.bind(app, secret, this::onCall);
+            return wire;
+        }
     }
 
     private void closeAir() {
-        if (wire != null) wire.close();
-        wire = null;
+        synchronized (airDoor) {
+            if (carriers > 0) return;          // `giveBack` asks again
+            if (wire != null) wire.close();
+            wire = null;
+        }
     }
 
     private void probe() {

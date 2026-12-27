@@ -77,10 +77,14 @@ public final class PadView extends View {
         super.onDetachedFromWindow();
     }
 
+    /**
+     * Not when the window loses the focus: two fingers on the pad become two fingers in a DeX window, and Android gives the focus to the
+     * display that was touched last. That ended every scroll 40 ms after it had begun. What really takes a touch away says so (ACTION_CANCEL).
+     */
     @Override
-    public void onWindowFocusChanged(boolean focused) {
-        super.onWindowFocusChanged(focused);
-        if (!focused) input.cancel();
+    protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        if (visibility != VISIBLE) input.cancel();
     }
 
     // --- with a screen reader the fingers belong to it: click and scroll as actions ---

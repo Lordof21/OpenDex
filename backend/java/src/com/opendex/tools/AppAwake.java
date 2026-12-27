@@ -52,16 +52,26 @@ final class AppAwake {
 
     private static void run() {
         int pid = 0;
+        long build = 0;
         boolean exempt = false;
         while (true) {
             try {
                 Thread.sleep(EVERY_MS);
                 if (used && !exempt) exempt = exempt();
                 if (!on) continue;
-                // Asking at the door would start an app that the user has ended.
-                pid = ProcProbe.pidOf(PROC, Companion.APP, pid);
-                Context context = pid == 0 ? null : ShellContext.get();
+                Context context = ShellContext.get();
                 if (context == null) continue;
+                int before = pid;
+                pid = ProcProbe.pidOf(PROC, Companion.APP, pid);
+                if (pid == 0 || pid != before) {
+                    long now = Companion.installedAt(context);
+                    // An update ends the app, and some phones do not let it begin again by itself. One that the user has ended stays so.
+                    if (pid == 0 && build != 0 && now != 0 && now != build) {
+                        Log.info("AppAwake", "started anew after its update: " + Companion.wake());
+                    }
+                    build = now;
+                }
+                if (pid == 0) continue;
                 long asked = System.nanoTime();
                 Companion.touch(context);
                 long ms = (System.nanoTime() - asked) / 1_000_000;

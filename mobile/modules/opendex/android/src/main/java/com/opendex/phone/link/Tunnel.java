@@ -24,8 +24,10 @@ final class Tunnel extends Thread {
     private static final int REACH_MS = 3_000;
     private static final int LOCAL_MS = 2_000;
     private static final long[] PAUSES_MS = {300, 1_000, 2_000, 5_000};
-    /** Nobody at the PC wants it any more, or the phone has left the house. */
+    /** Without the PC for so long: nobody there wants it any more, or the phone has left the house. */
     private static final long GIVE_UP_MS = 180_000;
+    /** A call that was on its way while the line came to stand does not mean that line. */
+    private static final long FRESH_MS = 4_000;
     /** The PC is there and says that OpenDeX is not: a restart takes less than this. */
     private static final long CUT_MS = 10_000;
 
@@ -36,6 +38,7 @@ final class Tunnel extends Thread {
     private volatile boolean ended;
     private volatile Line waiting;
     private volatile Line.Streams atPc;        // the connection that waits there, once it has been greeted
+    private volatile long greeted;             // since when it does
     private volatile String pc = "";           // the wireless identity of the one it leads to
     private long beats;
     private final Set<Line> used = java.util.concurrent.ConcurrentHashMap.newKeySet();
@@ -65,17 +68,25 @@ final class Tunnel extends Thread {
         used.forEach(Line::close);
     }
 
+    /** A PC that went without a farewell is otherwise noticed only when QUIC gives up, after half a minute. */
+    void missed() {
+        Line line = waiting;
+        if (line == null || atPc == null || SystemClock.elapsedRealtime() - greeted < FRESH_MS) return;
+        Log.i(TAG, "the PC misses this phone");
+        line.close();
+    }
+
     @Override
     public void run() {
         Way way = null;
         Thread beating = new Thread(this::beat, "opendex-adb-beat");
         beating.start();
         int failures = 0;
-        long good = SystemClock.elapsedRealtime();
+        long missed = 0;                       // since when; a line that has stood for hours has not been missed yet when it breaks
         long cut = 0;
         boolean isOff = false;
         try {
-            while (!ended && (SystemClock.elapsedRealtime() - good < GIVE_UP_MS || !used.isEmpty())) {
+            while (!ended && (missed == 0 || SystemClock.elapsedRealtime() - missed < GIVE_UP_MS || !used.isEmpty())) {
                 try {
                     if (way == null) way = core.ownWay();
                     if (way == null) break;
@@ -83,9 +94,10 @@ final class Tunnel extends Thread {
                     serveOne(way);
                     failures = 0;
                     cut = 0;
-                    good = SystemClock.elapsedRealtime();
+                    missed = 0;
                 } catch (IOException problem) {
                     if (ended) break;
+                    if (missed == 0) missed = SystemClock.elapsedRealtime();
                     String code = problem instanceof Wire.Problem said ? said.code : "";
                     isOff = code.equals("opendex_off");
                     if (isOff) break;
@@ -103,7 +115,7 @@ final class Tunnel extends Thread {
         } finally {
             beating.interrupt();
             used.forEach(Line::close);
-            if (way != null) way.wire().close();
+            if (way != null) core.giveBack();
         }
         if (!ended) over.accept(isOff);
     }
@@ -143,6 +155,7 @@ final class Tunnel extends Thread {
             streams.readTimeout(Wire.GREETING_MS);
             Handshake.run(streams.in(), streams.out(), way.caller(), 0, "adb", null);
             streams.readTimeout(0);
+            greeted = SystemClock.elapsedRealtime();
             atPc = streams;
             Frame first = Wire.readFrame(streams.in(), "adb");
             if (first == null) throw new Wire.Problem("lost");

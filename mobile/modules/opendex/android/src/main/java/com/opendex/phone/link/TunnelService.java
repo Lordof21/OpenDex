@@ -82,6 +82,13 @@ public final class TunnelService extends Service {
         });
     }
 
+    /** The PC calls because no line for adb waits there. One that seems to stand here is dead, and is dialled anew at once. Any thread. */
+    static void missed() {
+        ui.post(() -> {
+            if (running != null && running.tunnel != null) running.tunnel.missed();
+        });
+    }
+
     /** No PC is paired any more, and {@link #endFor} has ended what was open. */
     static void stopWaiting(Context context) {
         ui.post(() -> {

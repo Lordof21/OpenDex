@@ -398,15 +398,15 @@ public class GestureMachineTest {
     }
 
     @Test
-    public void twoFingersScrollAfter15MillimetresWithoutAJump() {
+    public void twoFingersScrollAfterOneMillimetreAndLoseNothing() {
         down(0, 30, 60);
         down(1, 45, 60);
         said.clear();
-        move2(30, 61.4, 45, 61.4);
+        move2(30, 60.9, 45, 60.9);
         assertEquals(State.TWO, machine.state());
         move2(30, 61.5, 45, 61.5);
         assertEquals(State.SCROLL, machine.state());
-        assertSaid();
+        assertSaid("scroll 0.00 1.50");
         move2(30, 64.5, 45, 64.5);
         assertSaid("scroll 0.00 3.00");
         up(0);
@@ -445,7 +445,7 @@ public class GestureMachineTest {
         down(1, 45, 60);
         said.clear();
         rest(200);
-        move2(30, 61.4, 45, 61.4);
+        move2(30, 60.9, 45, 60.9);
         up(0);
         up(1);
         assertNames("tap2");
@@ -537,7 +537,7 @@ public class GestureMachineTest {
     @Test
     public void threeFingersSwipeUpAndDownOnce() {
         three();
-        move3(0, -7.9);
+        move3(0, -4.9);
         assertSaid();
         move3(0, -0.1);
         assertSaid("swipe 3 up");
@@ -547,7 +547,7 @@ public class GestureMachineTest {
         assertSaid();
         assertEquals(State.IDLE, machine.state());
         three();
-        move3(0, 8);
+        move3(0, 5);
         assertSaid("swipe 3 down");
         assertNames("swipe3_up", "swipe3_down");
     }
@@ -555,21 +555,65 @@ public class GestureMachineTest {
     @Test
     public void threeFingersSidewaysWalkThroughTheWindows() {
         three();
-        move3(8, 0);
+        move3(2.9, 0);
+        assertSaid();
+        move3(0.1, 0);
         assertSaid("switcher start 0");
-        move3(11.9, 0);
+        move3(6.9, 0);
         assertSaid();
         move3(0.1, 0);
         assertSaid("switcher step 1");
-        move3(24, 0);
-        assertSaid("switcher step 1", "switcher step 1");
-        move3(-12, 0);
-        assertSaid("switcher step -1");
+        move3(-14, 0);
+        assertSaid("switcher step -1", "switcher step -1");
         up(1);
         assertSaid("switcher end 0", "end");
         upAll();
         assertSaid();
         assertNames("switch");
+    }
+
+    @Test
+    public void aSlantedStartWaitsUntilItIsClear() {
+        three();
+        move3(3.2, 3);
+        assertSaid();
+        move3(0, 2);
+        assertSaid("swipe 3 down");
+    }
+
+    @Test
+    public void atTheEdgeTheWindowsGoOnUntilTheFingersTurnBack() {
+        three();   // the leftmost at 15 mm
+        move3(-3, 0);
+        move3(-6, 0);
+        assertSaid("switcher start 0");
+        rest(349);
+        assertSaid();
+        rest(1);
+        assertSaid("switcher step -1");
+        rest(560);
+        assertSaid("switcher step -1", "switcher step -1");
+        move3(0.5, 0);   // it trembles
+        rest(280);
+        assertSaid("switcher step -1");
+        move3(1, 0);
+        rest(2000);
+        assertSaid();
+        move3(7, 0);
+        assertSaid("switcher step 1");
+        upAll();
+        assertSaid("switcher end 0", "end");
+        rest(2000);
+        assertSaid();
+    }
+
+    @Test
+    public void awayFromTheEdgeNothingGoesOnByItself() {
+        three();
+        move3(-4, 0);
+        said.clear();
+        rest(3000);
+        assertSaid();
     }
 
     @Test
@@ -590,22 +634,22 @@ public class GestureMachineTest {
     @Test
     public void fourFingersSwipeEveryWayAndTap() {
         four();
-        move4(-8, 0);
+        move4(-5, 0);
         assertSaid("swipe 4 left");
         upAll();
         said.clear();
         four();
-        move4(8, 0);
+        move4(5, 0);
         assertSaid("swipe 4 right");
         upAll();
         said.clear();
         four();
-        move4(0, 8);
+        move4(0, 5);
         assertSaid("swipe 4 down");
         upAll();
         said.clear();
         four();
-        move4(0, -8);
+        move4(0, -5);
         assertSaid("swipe 4 up");
         upAll();
         said.clear();

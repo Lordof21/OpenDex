@@ -102,6 +102,17 @@ final class Companion {
         Log.warn("Companion", field + " not readable: " + t.getClass().getSimpleName());
     }
 
+    /** When this very build of the app was installed; 0 without the app. */
+    static long installedAt(Context context) {
+        PackageInfo app = appInfo(context);
+        return app == null ? 0 : app.lastUpdateTime;
+    }
+
+    /** It then waits for the PC's call. */
+    static boolean wake() {
+        return Exec.execCommandOk("am start-foreground-service -n " + APP + "/com.opendex.phone.link.TunnelService");
+    }
+
     static boolean isInstalled(Context context) {
         return appInfo(context) != null;
     }

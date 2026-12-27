@@ -177,7 +177,7 @@ All of them are JSON on `control`. ↑ phone to PC, ↓ PC to phone. The name is
 | `text` | `n` count, growing · `del` 0 to 500 times Backspace, an emoji with all its parts counting once · `ins` up to 1,000 characters | Typing |
 | `volume` | `src` source id · `level` 0 to 100 · `final` bool · `n` count, growing | Volume, at most `volume_per_s` |
 | `seek` | `rid` · `src` · `to` ms, 0 to 2^53 | Once, when the fingers lift |
-| `media` | `rid` · `src` · `act`: `toggle`, `jump` · with `jump` also `by` -10,000 or 10,000 ms | Player buttons |
+| `media` | `rid` · `src` · `act`: `toggle`, `jump`, `route`, `prev`, `next` · with `jump` also `by` -10,000 or 10,000 ms · with `route` also `to`: `pc`, `phone`, `both` | Player buttons; `route` only for a source that has `where`, `prev` and `next` only where the `video` of the source has them |
 | `arrows` | `rid` · `src` · `n` -12 to 12 | A player that does not tell its position |
 | `win.list` | `thumbs` bool · `w` 120 to 480 pixels | The window list opens or is pulled |
 | `win.close` | `rid` · `id` window id | Card menu |
@@ -273,8 +273,9 @@ All fields come together every time. The phone finds the difference itself.
 | `browser` | bool, optional: one row stands for every tab |
 | `level` | 0 to 100, or `null` when unknown |
 | `copy` | bool: the level belongs to the PC's copy of the sound only |
+| `where` | `pc`, `phone`, `both`, optional: where the sound of this app of the phone comes out. Only when it can be changed |
 | `playing` | bool |
-| `video` | `null`, or `pos` and `len` (ms or `null`), `at` (PC time of `pos`, ms), `now` (PC time of this message, ms), `seekable`, `arrows`, `live` (bool) |
+| `video` | `null`, or `pos` and `len` (ms or `null`), `at` (PC time of `pos`, ms), `now` (PC time of this message, ms), `seekable`, `arrows`, `live` (bool), and `prev`, `next` (`true`, optional): the player can go to the track before or after |
 | `order` | count; the largest started last |
 
 #### Window
@@ -373,7 +374,7 @@ The same name in every language; only a screen turns it into a sentence.
 | Permission and lock | `permission_off`, `pc_locked`, `admin_window` |
 | Connection | `pc_asleep`, `pc_off`, `other_network`, `no_network`, `no_answer`, `firewall`, `cut`, `updating`, `lost`, `timeout` |
 | OpenDeX and its windows | `opendex_off`, `other_phone`, `handoff_failed`, `no_window`, `phone_reconnecting`, `app_locked`, `need_adb` |
-| Sound and video players | `source_gone`, `seek_failed` |
+| Sound and video players | `source_gone`, `seek_failed`, `route_failed` |
 | Picture | `window_gone`, `window_minimized`, `view_failed`, `view_replaced`, `no_encoder`, `no_decoder` |
 | Files | `no_space`, `write_failed`, `too_big`, `hash_mismatch`, `source_lost` |
 | Pad | `gesture_taken` |
@@ -387,7 +388,7 @@ The names are those of the `constants` block in [`phone_app_vectors.json`](phone
 | `proto`, `proto_min` | 1, 1 | Version, oldest version understood |
 | `tcp_ports` | 28120, 28121, 28122 | Tried in this order |
 | `udp_port` | 28120 | iroh on the PC |
-| `phone_udp_ports` | 28120, 28121, 28122 | iroh on the phone, the first free one; another port when all are taken |
+| `phone_udp_ports` | 28120, 28121, 28122 | iroh on the phone, the first free one; another port when all are taken. One endpoint for everything: the PC's iroh knows a phone by its id, and with a second endpoint of the same id its calls reach the one that does not listen |
 | `alpn` | `opendex-phone` | iroh application name; the PC's call to an app that shall come adds `/wanted` |
 | `service` | `_opendex-phone._udp` | Announcement on the local network |
 | `json` | 65,536 | Bytes of a JSON body |

@@ -386,9 +386,9 @@ public final class ScreenView extends ViewGroup implements SurfaceHolder.Callbac
     }
 
     @Override
-    public void onWindowFocusChanged(boolean focused) {
-        super.onWindowFocusChanged(focused);
-        if (focused) return;
+    protected void onWindowVisibilityChanged(int visibility) {   // and not the focus, see PadView
+        super.onWindowVisibilityChanged(visibility);
+        if (visibility == VISIBLE) return;
         input.cancel();
         cancelFingers();
     }

@@ -102,11 +102,17 @@ final class GestureMachine {
     static final long PUSH_STEP_MS = 8;
     static final double PALM_MM = 15;
     static final double PALM_EDGE_MM = 4;
-    static final double SCROLL_MM = 1.5;
+    static final double SCROLL_MM = 1;          // the fingers go together; as far as FAR_SCROLL_MM they need not
+    static final double FAR_SCROLL_MM = 1.5;
     static final double SLOW_SCROLL_MM = 0.6;  // of fingers that lie there too long for a tap: nothing else they could mean
     static final double PINCH_MM = 3;
     static final double SWIPE_MM = 8;
-    static final double SWITCH_MM = 12;
+    static final double MANY_MM = 5;           // three or four fingers can mean nothing but a swipe
+    static final double SWITCH_START_MM = 3;   // the windows show at once, as on a laptop
+    static final double SWITCH_MM = 7;         // from one window to the next; three fingers have some 40 mm of a phone to go
+    static final double SWITCH_EDGE_MM = 7;
+    static final long SWITCH_WAIT_MS = 350;    // at the edge the windows go on by themselves: first after this,
+    static final long SWITCH_STEP_MS = 280;    // then at a pace that one can follow and stop at
     static final long JOIN_MS = 100;           // a further finger of the same hand lands within this
     static final double BUTTON_MM = 3;
     static final double STRIP_MM = 12;
@@ -371,17 +377,17 @@ final class GestureMachine {
             case SWITCH -> {
                 for (int step = steps(); step != 0; step = steps()) {
                     anchorX += step * SWITCH_MM;
-                    sink.switcher("step", step);
-                    sink.haptic("tick");
+                    stepTo(step);
                 }
+                switchOn(dx, time);
             }
             case FOUR -> {
                 double dx4 = centreX - anchorX;
                 double dy4 = centreY - anchorY;
                 if (counted() < 4) return;
-                if (Math.abs(dx4) >= SWIPE_MM && Math.abs(dx4) > Math.abs(dy4)) {
+                if (Math.abs(dx4) >= MANY_MM && Math.abs(dx4) > Math.abs(dy4)) {
                     swipe(4, dx4 < 0 ? "left" : "right");
-                } else if (Math.abs(dy4) >= SWIPE_MM) {
+                } else if (Math.abs(dy4) >= MANY_MM) {
                     swipe(4, dy4 < 0 ? "up" : "down");
                 }
             }
@@ -403,10 +409,10 @@ final class GestureMachine {
         if (spread >= PINCH_MM) {
             enter(State.PINCH, NEVER);
             sink.gesture("pinch");
-        } else if (way >= SCROLL_MM || isSlow) {
+        } else if (way >= FAR_SCROLL_MM || way >= SCROLL_MM && way > spread || isSlow) {
             enter(State.SCROLL, NEVER);
             sink.gesture("scroll");
-            if (isSlow) sink.scroll(centreX - anchorX, centreY - anchorY);   // so little that it is no jump
+            sink.scroll(centreX - anchorX, centreY - anchorY);   // the way up to here: a small stroke has hardly more than that
         }
     }
 
@@ -414,15 +420,49 @@ final class GestureMachine {
         double dx = centreX - anchorX;
         double dy = centreY - anchorY;
         if (counted() < 3) return;
-        if (Math.abs(dx) >= SWIPE_MM && Math.abs(dx) > Math.abs(dy)) {
+        double wide = Math.abs(dx);
+        double high = Math.abs(dy);
+        if (wide >= SWITCH_START_MM && wide > 1.5 * high || wide >= MANY_MM && wide > high) {
             enter(State.SWITCH, NEVER);
             anchorX = centreX;
+            pushX = 0;
             sink.switcher("start", 0);
             sink.haptic("start");
             sink.gesture("switch");
-        } else if (Math.abs(dy) >= SWIPE_MM) {
+        } else if (high >= MANY_MM) {
             swipe(3, dy < 0 ? "up" : "down");
         }
+    }
+
+    private void stepTo(int step) {
+        sink.switcher("step", step);
+        sink.haptic("tick");
+    }
+
+    /** A phone is too narrow for many windows: while the foremost finger is at the edge they go on, until it turns back. */
+    private void switchOn(double dx, long time) {
+        double side = pushX != 0 ? pushX : Math.signum(dx);
+        double out = toEdge(side, foremost(side), config.width());
+        if (pushX == 0) {
+            if (side == 0 || out > SWITCH_EDGE_MM) return;
+            pushX = side;
+            outX = out;
+            deadline = time + SWITCH_WAIT_MS;
+        } else if (out - outX >= PUSH_BACK_MM) {
+            pushX = 0;
+            deadline = NEVER;
+            anchorX = centreX;   // the next window back is a whole step away again
+        } else {
+            outX = Math.min(outX, out);
+        }
+    }
+
+    private double foremost(double side) {
+        double most = centreX;
+        for (int i = 0; i < count; i++) {
+            if (counts[i] && (xs[i] - most) * side > 0) most = xs[i];
+        }
+        return most;
     }
 
     private void swipe(int fingers, String direction) {
@@ -569,6 +609,10 @@ final class GestureMachine {
                 sink.pointer(pushX * pushSpeed * dt + owedX, pushY * pushSpeed * dt + owedY, dt);
                 owedX = owedY = 0;
                 deadline = time + PUSH_STEP_MS;
+            }
+            case SWITCH -> {
+                stepTo((int) pushX);
+                deadline = time + SWITCH_STEP_MS;
             }
             default -> deadline = NEVER;
         }

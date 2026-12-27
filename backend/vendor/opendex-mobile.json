@@ -1,9 +1,9 @@
 {
   "package": "com.opendex.phone",
-  "version_code": 1,
+  "version_code": 2,
   "version_name": "0.9.6",
   "protocol": 1,
   "cert_sha256": "2f310655917135460054474d17fef4e05760da613746917eea770dd0a203bb61",
-  "source": "a716b715560f767a43796336d0dce8e2296d9c16409623c62b1b2e0adb062f4e",
-  "sha256": "7b1bf1f97bd981d67114f481709ebcb81b611d14f5f11377e5742f55e870745c"
+  "source": "0bec4b3e74af540456b750522f73f29be33ed61b123fd8343142a15cf6213626",
+  "sha256": "5be465a98fd09a9884a0e77a35bd18e8071a025ef3f9b3c251dc70b606ed57cc"
 }
