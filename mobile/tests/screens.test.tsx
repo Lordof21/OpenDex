@@ -964,6 +964,9 @@ test('a touch on a window opens it, and back closes it', async () => {
   expect(mockNative.request).toHaveBeenLastCalledWith('view.open', expect.stringContaining('"id":"w1a"'));
   expect(mockNative.setMode).toHaveBeenLastCalledWith({ immersive: true, awake: true, back: true });
   expect(mockNative.send).toHaveBeenCalledWith('surface', { name: 'view' });
+  // Android gives a finger outside of a view's own box to the picture below it, and no button there would feel it.
+  const panels = screen.getAllByTestId('dock.panels').map((one) => StyleSheet.flatten(one.props.style));
+  expect(panels.every(({ width, height }) => width > 200 && height > 200)).toBe(true);
   expect(screen.getByTestId('live').props).toMatchObject({ view: 7, input: 'mouse', enabled: true });
   expect(screen.queryByText('Desk')).toBeNull();          // all is well, so the pill leaves the picture alone
 

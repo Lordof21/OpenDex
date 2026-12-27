@@ -76,7 +76,7 @@ type Props = {
  */
 export function Dock({ dock, cells, panels, isFolded = false, isAway = false }: Props) {
   const { mirrored, low, base, side } = dock;
-  const { width } = useWindowSize();
+  const { width, height } = useWindowSize();
   const isBarOpen = useTab((tabs) => tabs.isBarOpen);
   const isOpen = panels.some((panel) => panel.isOpen);
   // The body belongs to the one that was opened last, also on its way back. The others wait below it.
@@ -130,6 +130,8 @@ export function Dock({ dock, cells, panels, isFolded = false, isAway = false }: 
       transform: [{ translateY: (WIDE - CELL) * (1 - on) - GAP * on }],
     };
   });
+  const room = width - 2 * size.space[3];
+  const panelsAt = low + base + (cells.length - 1) * CELL;
   return (
     <OnPad.Provider value>
       <View pointerEvents="none" style={[styles.frame, { [edge]: side, bottom: low, height: whole }]}>
@@ -140,10 +142,12 @@ export function Dock({ dock, cells, panels, isFolded = false, isAway = false }: 
           isQuiet={isFolded || isBarOpen || isOpen && index === cells.length - 1}
           place={{ [edge]: side, bottom: low + base + index * CELL }} />
       ))}
-      <Animated.View pointerEvents={isOpen && !isAway ? 'box-none' : 'none'}
-        style={[styles.panel, { [edge]: side, bottom: low + base + (cells.length - 1) * CELL }, panel]}>
+      {/* As large as a panel can become: Android gives a finger outside of a view's own box to what lies below it, and that is the pad or
+          the picture, which keep it from all the rest. */}
+      <Animated.View testID="dock.panels" pointerEvents={isOpen && !isAway ? 'box-none' : 'none'}
+        style={[styles.panel, { [edge]: side, bottom: panelsAt, width: room, height: height - panelsAt }, panel]}>
         {panels.map(({ key, ...one }) => (
-          <Layer key={key} {...one} isFront={key === front.current} open={open} seen={seen} edge={edge} room={width - 2 * size.space[3]} onSize={onSize} />
+          <Layer key={key} {...one} isFront={key === front.current} open={open} seen={seen} edge={edge} room={room} onSize={onSize} />
         ))}
       </Animated.View>
     </OnPad.Provider>
@@ -251,7 +255,7 @@ const styles = StyleSheet.create({
   body: { borderRadius: WIDE / 2, backgroundColor: colors.pad.card },
   cell: { position: 'absolute', width: WIDE, height: CELL },
   touch: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  panel: { position: 'absolute', width: WIDE, height: WIDE },
+  panel: { position: 'absolute' },
   ground: { backgroundColor: colors.pad.card },
   layer: { position: 'absolute', bottom: 0 },
 });
