@@ -274,3 +274,18 @@ describe('yardımcılar', () => {
     expect(paneFolder(null)).toBeNull();
   });
 });
+
+
+describe('cut and paste', () => {
+  it('what was cut can be pasted again when the move could not start', async () => {
+    seed({ entries0: [f('a.txt')] });
+    pick('a.txt');
+    cutSelection(W, 0);
+    fsApi.transfers.create.mockRejectedValueOnce(new Error('telefon yok'));
+    await paste(W, 1);
+    expect(useFilesStore.getState().clipboard?.items).toHaveLength(1);
+    fsApi.transfers.create.mockResolvedValueOnce({ id: 'j', state: 'running' });
+    await paste(W, 1);
+    expect(useFilesStore.getState().clipboard).toBeNull();
+  });
+});

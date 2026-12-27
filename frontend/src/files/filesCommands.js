@@ -124,10 +124,10 @@ export async function performDelete(winId, pi, items, permanent) {
     }
     const other = failed.filter((r) => r.error?.code !== 'trash_unavailable');
     if (ok) {
-      const where = permanent ? 'silindi' : isPhone(items[0].loc) ? t('files.telefonun_geri_donusum_kutusuna') : t('files.geri_donusum_kutusuna_tasindi');
+      const where = permanent ? t('files.silindi') : isPhone(items[0].loc) ? t('files.telefonun_geri_donusum_kutusuna') : t('files.geri_donusum_kutusuna_tasindi');
       toast(`${countLabel(ok)} ${where}.`, { tone: 'success' });
     }
-    if (other.length) toast(`${countLabel(other.length)} silinemedi: ${other[0].error?.message || 'bilinmeyen hata'}`, { tone: 'error' });
+    if (other.length) toast(t('files.silinemedi_neden', { count: countLabel(other.length), reason: other[0].error?.message || t('common.bilinmeyen_hata') }), { tone: 'error' });
   } catch (err) {
     toast(err.message || t('files.silinemedi'), { tone: 'error' });
   } finally {
@@ -140,7 +140,7 @@ export function copySelection(winId, pi, op = 'copy') {
   const { pane, entries } = selected(winId, pi);
   if (!pane || entries.length === 0) return;
   store().setClipboard({ op, items: entries.map((e) => ({ loc: entryLoc(pane, e), name: e.name, kind: e.kind })) });
-  toast(`${countLabel(entries.length)} ${op === 'cut' ? 'kesildi' : t('files.kopyalandi')}.`, { tone: 'info', durationMs: 1800 });
+  toast(`${countLabel(entries.length)} ${op === 'cut' ? t('files.kesildi') : t('files.kopyalandi')}.`, { tone: 'info', durationMs: 1800 });
 }
 
 export const cutSelection = (winId, pi) => copySelection(winId, pi, 'cut');
@@ -150,8 +150,9 @@ export async function paste(winId, pi, into = null) {
   const { clipboard } = store();
   const dest = into || paneFolder(store().wins[winId]?.panes[pi]);
   if (!clipboard || !dest) return;
-  await startTransfer({ op: clipboard.op === 'cut' ? 'move' : 'copy', sources: clipboard.items.map((i) => i.loc), dest });
-  if (clipboard.op === 'cut') store().setClipboard(null);
+  const job = await startTransfer({ op: clipboard.op === 'cut' ? 'move' : 'copy', sources: clipboard.items.map((i) => i.loc), dest });
+  // Refused (the phone is away, the disk is full): what was cut can still be pasted. So can something cut meanwhile.
+  if (job && clipboard.op === 'cut' && store().clipboard === clipboard) store().setClipboard(null);
 }
 
 // ── Aktarımlar ─────────────────────────────────────────────────────────────────────────────────────────────

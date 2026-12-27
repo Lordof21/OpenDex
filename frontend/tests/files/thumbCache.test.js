@@ -82,3 +82,22 @@ describe('önbellek', () => {
     expect(thumbStats().failed).toBe(1);
   });
 });
+
+
+describe('what is asked for again', () => {
+  it('a lost line says nothing about the picture', async () => {
+    fetchThumbBlob.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValue(new Blob(['x']));
+    expect(await requestThumb(loc(7), 128, 'v')).toBeNull();
+    expect(await requestThumb(loc(7), 128, 'v')).toMatchObject({ url: expect.any(String) });
+  });
+
+  it('closing Files while requests run does not upset the count of the next ones', async () => {
+    let answer;
+    fetchThumbBlob.mockImplementation(() => new Promise((resolve) => { answer = () => resolve(new Blob(['x'])); }));
+    const old = requestThumb(loc(8), 128, 'v').catch((err) => err.name);
+    resetThumbCache();
+    answer();
+    expect(await old).toBe('AbortError');
+    expect(thumbStats()).toMatchObject({ active: 0, cached: 0 });
+  });
+});

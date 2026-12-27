@@ -1,5 +1,5 @@
 import { t, activeLocale } from '../i18n/index.js';
-// Boyut / tarih / hız / süre biçimleri — Türkçe (ondalık virgülü, "dk/sn", "Bugün/Dün").
+// Boyut / tarih / hız / süre biçimleri, seçili dilde.
 
 const UNITS = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
 
@@ -16,15 +16,14 @@ export function formatSize(bytes) {
     unit += 1;
   }
   const digits = value < 10 ? 2 : value < 100 ? 1 : 0;
-  let text = value.toFixed(digits);
-  if (text.includes('.')) text = text.replace(/0+$/, '').replace(/\.$/, '');   // 1.50 → 1.5, 10.0 → 10; 100 kalır
-  text = text.replace('.', ',');
+  // 1.50 → 1,5 · 10.0 → 10 · 100 kalır; ondalık işareti dilin kendisininki.
+  const text = new Intl.NumberFormat(activeLocale(), { maximumFractionDigits: digits, useGrouping: false }).format(value);
   return `${text} ${UNITS[unit]}`;
 }
 
 export function formatSpeed(bytesPerSecond) {
   if (!bytesPerSecond || bytesPerSecond <= 0) return '';
-  return `${formatSize(bytesPerSecond)}/sn`;
+  return t('files.hiz', { size: formatSize(bytesPerSecond) });
 }
 
 /** Kalan süre: "3 sa 5 dk", "2 dk 10 sn", "45 sn", "1 sn’den az". null → ''. */
@@ -32,11 +31,11 @@ export function formatEta(seconds) {
   if (seconds == null || !Number.isFinite(seconds) || seconds < 0) return '';
   const s = Math.round(seconds);
   if (s < 1) return t('files.1_sn_den_az');
-  if (s < 60) return `${s} sn`;
+  if (s < 60) return t('files.sure_sn', { s });
   const m = Math.floor(s / 60);
-  if (m < 60) return s % 60 && m < 10 ? `${m} dk ${s % 60} sn` : `${m} dk`;
+  if (m < 60) return s % 60 && m < 10 ? t('files.sure_dk_sn', { m, s: s % 60 }) : t('files.sure_dk', { m });
   const h = Math.floor(m / 60);
-  return m % 60 ? `${h} sa ${m % 60} dk` : `${h} sa`;
+  return m % 60 ? t('files.sure_sa_dk', { h, m: m % 60 }) : t('files.sure_sa', { h });
 }
 
 const MONTHS = [t('files.oca'), t('files.sub'), t('files.mar'), t('files.nis'), t('files.may'), t('files.haz'), t('files.tem'), t('files.agu'), t('files.eyl'), t('files.eki'), t('files.kas'), t('files.ara_2')];

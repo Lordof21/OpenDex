@@ -15,14 +15,17 @@ const cache = new Map();            // anahtar → { url, refs }  (Map sırası 
 const failed = new Set();           // küçük resmi olmayan (ya da çözülemeyen) girdiler: tekrar denenmez
 const waiting = [];                 // { run, cancel }
 let active = 0;
+let era = 0;                        // sıfırlanınca artar: önceki dönemin süren istekleri yeni sayaca karışmaz
 
 export const thumbKey = (loc, px, version) => `${locKey(loc)}|${px}|${version}`;
 
 function pump() {
   while (active < MAX_ACTIVE && waiting.length) {
     active += 1;
+    const started = era;
     const job = waiting.pop();      // LIFO: en yeni istek
     job.run().finally(() => {
+      if (started !== era) return;
       active -= 1;
       pump();
     });
@@ -59,6 +62,7 @@ export function requestThumb(loc, px, version, signal) {
     const job = {
       run: async () => {
         if (signal?.aborted) return abort();
+        const started = era;
         try {
           const blob = await fetchThumbBlob(loc, px, version, signal);
           const existing = cache.get(key);
@@ -66,14 +70,19 @@ export function requestThumb(loc, px, version, signal) {
             existing.refs += 1;
             return resolve({ url: existing.url, release: () => release(key) });
           }
+          if (started !== era) return abort();   // the last Files window closed meanwhile: nobody would ever free it
           const url = URL.createObjectURL(blob);
           cache.set(key, { url, refs: 1 });
           evict();
           return resolve({ url, release: () => release(key) });
         } catch (err) {
           if (err?.name === 'AbortError') return abort();
+          // The server's own "no" (501: no such kind, 413, not decodable) stands. A lost line or a phone that was away says nothing
+          // about the picture: it is asked for again the next time it comes into view.
+          const passing = err?.status ? [408, 409, 503].includes(err.status) : !err?.code;
+          if (passing) return resolve(null);
           if (failed.size >= MAX_FAILED) failed.delete(failed.values().next().value);
-          failed.add(key);          // 501 (türü yok), 413, çözülemedi…: simge kalır, sürekli yeniden denenmez
+          failed.add(key);
           return resolve(null);
         }
       },
@@ -103,6 +112,7 @@ export function resetThumbCache() {
   cache.clear();
   failed.clear();
   waiting.length = 0;
+  era += 1;
   active = 0;
 }
 

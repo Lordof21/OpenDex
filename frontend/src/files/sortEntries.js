@@ -7,7 +7,7 @@ import { typeSortKey } from './fileTypes.js';
 import { t, activeLocale } from '../i18n/index.js';
 
 export const SORT_KEYS = Object.freeze(['name', 'modified', 'size', 'type']);
-export const SORT_LABELS = Object.freeze({ name: 'Ad', modified: t('files.degistirme_tarihi'), size: 'Boyut', type: t('common.tur') });
+export const SORT_LABELS = Object.freeze({ name: t('common.ad'), modified: t('files.degistirme_tarihi'), size: t('files.boyut'), type: t('common.tur') });
 
 const collator = new Intl.Collator(activeLocale(), { sensitivity: 'accent', usage: 'sort' });
 const PAD = 12;

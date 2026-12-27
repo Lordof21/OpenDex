@@ -407,3 +407,22 @@ describe('alt klasörlerde arama', () => {
     expect(fsApi.streamList).toHaveBeenCalledTimes(2);
   });
 });
+
+
+describe('a search on the screen', () => {
+  const ROOT = '/storage/emulated/0';
+  const found = (...names) => ({ items: names.map((name) => ({ ...f(name), path: `${ROOT}/DCIM/${name}` })), truncated: false });
+
+  it('is run again when something changed, instead of giving way to the folder', async () => {
+    vi.useFakeTimers();
+    fsApi.search = vi.fn().mockResolvedValueOnce(found('a.jpg', 'b.jpg')).mockResolvedValue(found('b.jpg'));
+    state().ensureWindow(W, phone(ROOT));
+    await state().searchDeep(W, 0, 'jpg');
+    expect(pane0().order).toHaveLength(2);
+    state().handleFsChanged({ provider: 'phone', device: 'S', path: `${ROOT}/DCIM` });   // a result was deleted in a folder below
+    await vi.advanceTimersByTimeAsync(300);
+    expect(pane0().visible.map((e) => e.name)).toEqual(['b.jpg']);
+    expect(pane0().search).toMatchObject({ query: 'jpg', status: 'done' });
+    expect(fsApi.streamList).not.toHaveBeenCalled();
+  });
+});

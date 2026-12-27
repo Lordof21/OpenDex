@@ -200,6 +200,8 @@ export const useFilesStore = create((set, get) => {
     },
 
     reload(winId, pi, opts = {}) {
+      const searched = pane(winId, pi)?.search;
+      if (searched) return get().searchDeep(winId, pi, searched.query, { refresh: true });   // what is on the screen are its results
       return get().load(winId, pi, { mode: 'refresh', ...opts });
     },
 
@@ -363,14 +365,15 @@ export const useFilesStore = create((set, get) => {
      * arama kökünden göreli klasör. Aramadan çıkmak (`clearSearch`) klasörü yeniden yükler. Eski bir aramanın geç yanıtı
      * (kullanıcı çoktan başka şey aradı / gezindi) `gen` ile atılır.
      */
-    async searchDeep(winId, pi, query) {
+    async searchDeep(winId, pi, query, { refresh = false } = {}) {
       const p = pane(winId, pi);
       const q = query.trim();
       if (!p?.loc || !q) return;
-      const base = { ...p.loc, path: p.canonical || p.loc.path };
+      const base = p.search?.base ?? { ...p.loc, path: p.canonical || p.loc.path };
       const gen = p.gen + 1;
       p.abort?.abort();
-      patchPane(winId, pi, { gen, search: { query: q, status: 'loading', truncated: false, base }, query: '', error: null, renaming: null });
+      if (refresh) patchPane(winId, pi, { gen });   // the results stay on the screen until the new ones are there
+      else patchPane(winId, pi, { gen, search: { query: q, status: 'loading', truncated: false, base }, query: '', error: null, renaming: null });
       try {
         const { items, truncated } = await fsApi.search(base, q);
         const now = pane(winId, pi);
@@ -385,12 +388,14 @@ export const useFilesStore = create((set, get) => {
           }),
           now.sort,
         );
+        const next = derive(entries, now.showHidden, refresh ? now.query : '');
         patchPane(winId, pi, {
-          entries, ...derive(entries, now.showHidden, ''), selection: EMPTY_SELECTION, status: 'ready', total: entries.length,
+          entries, ...next, status: 'ready', total: entries.length,
+          selection: refresh ? reconcile(now.selection, (k) => next.indexMap.get(k) ?? -1) : EMPTY_SELECTION,
           search: { query: q, status: 'done', truncated: Boolean(truncated), base }, loadedAt: Date.now(),
         });
       } catch (err) {
-        if (pane(winId, pi)?.gen !== gen) return;
+        if (pane(winId, pi)?.gen !== gen || refresh) return;   // a failed look again leaves what was found
         patchPane(winId, pi, { status: 'error', error: { code: err?.code || null, message: err?.message || t('files.arama_basarisiz') }, search: null });
       }
     },
@@ -471,7 +476,10 @@ export const useFilesStore = create((set, get) => {
       for (const [winId, w] of Object.entries(get().wins)) {
         w.panes.forEach((p, pi) => {
           if (!p.loc || p.loc.provider !== provider || deviceKey(p.loc) !== deviceKey({ provider, device })) return;
-          if (path !== p.canonical && path !== p.loc.path) return;
+          // A search shows the folders below as well.
+          const root = p.search?.base.path;
+          const below = root && path.startsWith(root.endsWith(sepOf(p.loc)) ? root : root + sepOf(p.loc));
+          if (path !== p.canonical && path !== p.loc.path && !below) return;
           const key = `${winId}:${pi}`;
           clearTimeout(reloadTimers.get(key));
           reloadTimers.set(key, setTimeout(() => {

@@ -8,19 +8,20 @@ import { t } from '../i18n/index.js';
 
 export const TERMINAL = new Set(['completed', 'failed', 'cancelled']);
 
-const WHERE = { phone: 'telefona', pc: 'bilgisayara' };
+const DONE = { phone: 'files.is_telefona', pc: 'files.is_bilgisayara' };
+const fileCount = (n) => countLabel(n, t('files.dosya_adet'));
 const FROM = { phone: t('common.telefon_2'), pc: t('files.bilgisayar') };
 
 /** Tamamlanan işin kullanıcıya gösterilecek özeti: { message, tone }. Saf (testli). */
 export function summarizeJob(job) {
   const dest = job.dest?.provider;
   const verb = job.op === 'move' ? t('files.tasindi') : t('files.kopyalandi');
-  if (job.state === 'cancelled') return { message: t('files.islem_iptal_edildi_countlabel_verb', { countLabel: countLabel(job.done_files, 'dosya'), verb }), tone: 'info' };
+  if (job.state === 'cancelled') return { message: t('files.islem_iptal_edildi_countlabel_verb', { countLabel: fileCount(job.done_files), verb }), tone: 'info' };
   if (job.state === 'failed') return { message: job.error?.message || t('files.aktarim_basarisiz_oldu'), tone: 'error' };
-  const base = `${countLabel(job.done_files, 'dosya')} ${WHERE[dest] ?? ''} ${verb}`.replace(/\s+/g, ' ');
+  const base = DONE[dest] ? t(DONE[dest], { count: fileCount(job.done_files), verb }) : `${fileCount(job.done_files)} ${verb}`;
   const notes = [];
   if (job.skipped) notes.push(t('files.skipped_atlandi_2', { skipped: job.skipped }));
-  if (job.failed) notes.push(`${job.failed} hata`);
+  if (job.failed) notes.push(t('files.hata_adet', { count: job.failed }));
   if (job.failed) return { message: `${base} — ${notes.join(', ')}.`, tone: 'warning' };
   const gallery = dest === 'phone' && job.done_files > 0 ? t('files.galeri_ve_muzik_uygulamalari_yeni') : '';
   return { message: `${base}${notes.length ? ` (${notes.join(', ')})` : ''}.${gallery}`, tone: 'success' };
