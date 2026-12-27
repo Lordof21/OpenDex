@@ -4,17 +4,19 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import time
 from collections import deque
 from collections.abc import Awaitable, Callable, Coroutine
 from typing import TYPE_CHECKING, Any
 
 from . import protocol
+from .devret import slot_of
 from .keyboard import Keyboard
 from .live import Ask
 from .pointer import RECENT_MS, SCROLL, ZOOM, Pointer, since
 from .protocol import Beat, Motion, Problem, Touch
-from .sources import NOTHING, stamped
+from .sources import NOTHING, PHONE_APP, stamped
 from .touch import Touchscreen, on_screen
 from .win_input import FINGER_LIFTS
 from .window_list import WindowList
@@ -28,6 +30,8 @@ log = logging.getLogger(__name__)
 
 LOOK_S = 0.1                                   # between two looks at the gates and the clocks
 # Stand beside the buttons that are held.
+# A scroll in an OpenDeX window glides on when the fingers left it this fast (app/input/pad_hand.py), and for about so long.
+GLIDES_FROM, GLIDES_S = 8.3, 1.5
 ZOOMING, SWITCHING, TOUCHING = "zoom", "switcher", "touch"
 TAP_PX = 24                                    # a finger that went further has moved something, not chosen it
 SETTLE_S = 0.12                                # a click opens a page or moves the text cursor
@@ -102,7 +106,7 @@ class Session:
         self._routed: tuple[int, bool] | None = None       # the last gesture of two fingers: its number, and
         self._way_seq = -1                     # whether it is an OpenDeX window's
         self._way_past: deque[tuple[Motion, float]] = deque()     # its last bit, and when that was heard
-        self._threw = False                    # an app there may still glide
+        self._threw = 0.0                      # until then an app there may still glide
         self._closed = False                   # the phone may still be talking, but not to us
         self._second = (self._heard, 0, 0)     # when it began, its messages, its requests
         self._handlers: dict[str, Callable[[dict[str, Any]], None]] = {
@@ -287,12 +291,12 @@ class Session:
                 return self._routed is not None and self._routed[1]
             if packet.mode == SCROLL and packet.x == packet.y == 0 and packet.seq == 0:
                 # A finger on the pad stops what still glides, and there only this one can.
-                stops, self._threw = self._threw, False
+                stops, self._threw = self._heard < self._threw, 0.0
                 if stops:
                     self._remote.pad.tell("stop")
                 return stops
             self._routed, self._way_seq = (packet.gesture, self._remote.pad.takes()), -1
-            self._threw = False
+            self._threw = 0.0
             self._way_past.clear()
         if not self._routed[1]:
             return False
@@ -377,8 +381,10 @@ class Session:
         if self._routed == (message["g"], True):
             if message["s"] > self._way_seq:
                 self._tell_way(message["mode"], message["g"], message["x"], message["y"])
-                self._remote.pad.tell("end", **self._way_speed(message["mode"]))
-                self._threw = message["mode"] == SCROLL
+                speed = self._way_speed(message["mode"])
+                self._remote.pad.tell("end", **speed)
+                glides = math.hypot(*speed.values()) >= GLIDES_FROM
+                self._threw = self._heard + GLIDES_S if glides else 0.0
             return
         place = (message["g"], message["s"], message["x"], message["y"])
         self._remote.input.post(self._pointer.end, message["mode"], *place)
@@ -423,6 +429,10 @@ class Session:
         sources, source = self._remote.sources, message["src"]
         if message["act"] == "jump":
             await sources.jump(source, message["by"])
+        elif message["act"] == "route":
+            await sources.route(source, message["to"])
+        elif message["act"] in ("prev", "next"):
+            await sources.skip(source, 1 if message["act"] == "next" else -1)
         elif not sources.takes_keys(source):
             await sources.toggle(source)
         elif self._open():
@@ -522,13 +532,16 @@ class Session:
                 return
             self._devret = devret
             self._channel.tell("devret", **devret)
-            for item in devret["items"]:
-                slot = item["icon"]
-                if slot not in self._icons:
-                    self._icons.add(slot)      # an app without an icon is asked only once
-                    icon = await self._remote.devret.icon(item["package"])
-                    if icon is not None:
-                        self._channel.picture(slot, icon)
+            await self._send_icons([item["package"] for item in devret["items"]])
+
+    async def _send_icons(self, packages: list[str]) -> None:
+        for package in packages:
+            slot = slot_of(package)
+            if slot not in self._icons:
+                self._icons.add(slot)          # an app without an icon is asked only once
+                icon = await self._remote.devret.icon(package)
+                if icon is not None:
+                    self._channel.picture(slot, icon)
 
     async def _on_devret_move(self, message: dict[str, Any]) -> None:
         number = self._windows.app(message["id"])
@@ -637,6 +650,11 @@ class Session:
         if sources is not self._sources:
             self._sources = sources
             self._channel.tell("sources", **stamped(sources, int(time.time() * 1_000)))
+            # An app that only plays has no window, so its icon has not come with the lists of those.
+            apps = [item["id"].removeprefix(PHONE_APP) for item in sources["items"]
+                    if item["id"].startswith(PHONE_APP)]
+            if any(slot_of(app) not in self._icons for app in apps):
+                self._later(self._send_icons(apps))
 
     def _let_go(self) -> None:
         self._holding.clear()

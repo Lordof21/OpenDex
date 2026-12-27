@@ -202,6 +202,9 @@ def test_where_an_app_of_the_phone_is_heard() -> None:
         ("a", 30, False), ("b", 40, True), ("c", None, False),
     ]
     assert message["volume"] == MAIN
+    assert all("where" not in one for one in message["items"]), "this phone cannot move them"
+    movable = built(Here(40), phone._replace(can_route=True))["items"][2:]
+    assert [one["where"] for one in movable] == ["pc", "both", "phone"]
     alone = phone._replace(players=(player("c"),), routes=())
     assert built(Here(40), alone)["volume"] == PHONE, "everything that is heard comes from there"
     assert built(Here(40), alone._replace(level=None))["volume"] == MAIN
@@ -263,6 +266,7 @@ class Box:
     def __init__(self) -> None:
         self.pos = {"Chrome": 10_000, "liar.exe": 10_000}
         self.playing = True
+        self.track = 5
 
     async def read(self) -> list[Player]:
         at = int(time.time() * 1_000)
@@ -275,6 +279,10 @@ class Box:
 
     async def toggle(self, app: str) -> bool:
         self.playing = not self.playing
+        return app == "Chrome"
+
+    async def skip(self, app: str, way: int) -> bool:
+        self.track += way
         return app == "Chrome"
 
 
@@ -377,6 +385,24 @@ async def test_play_and_pause(running: Sources, box: Box) -> None:
         await running.toggle(app_id("liar.exe"))
     with pytest.raises(Problem, match="source_gone"):
         await running.toggle("phone:app:com.video")
+
+
+async def test_the_next_track_and_the_one_before(running: Sources, box: Box) -> None:
+    await level(running, app_id("liar.exe"), None)
+    await running.skip(app_id(CHROME.key), 1)
+    assert box.track == 6
+    await running.skip(app_id(CHROME.key), -1)
+    assert box.track == 5
+    for source in (app_id("liar.exe"), "phone:app:com.video"):
+        with pytest.raises(Problem, match="source_gone"):
+            await running.skip(source, 1)
+
+
+def test_only_a_player_with_other_tracks_says_so() -> None:
+    can = {name: sources._video(player("Chrome", pos=5)._replace(skips=skips), False)
+           for name, skips in (("none", (False, False)), ("next", (False, True)))}
+    assert "next" not in can["none"] and "prev" not in can["none"]
+    assert can["next"]["next"] is True and "prev" not in can["next"]
 
 
 def test_a_phone_that_goes_at_once_leaves_no_list(speakers: Speakers, box: Box) -> None:

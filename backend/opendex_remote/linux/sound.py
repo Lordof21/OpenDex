@@ -140,6 +140,9 @@ class MprisPlayers:
     async def toggle(self, app: str) -> bool:
         return await self._does(app, "PlayPause")
 
+    async def skip(self, app: str, way: int) -> bool:
+        return await self._does(app, "Next" if way > 0 else "Previous")
+
     async def _does(self, app: str, member: str, *arguments: Any) -> bool:
         try:
             await self._call(app, _AT, _PLAYER, member, *arguments)
@@ -159,4 +162,5 @@ def read(name: str, called: str, about: dict[str, Any], now: int) -> Player | No
     return Player(
         name, state == "Playing", None if pos is None else max(0, int(pos) // 1_000),
         length if length > 0 else None, now,
-        pos is not None and length > 0 and bool(about.get("CanSeek")), called[:LONGEST])
+        pos is not None and length > 0 and bool(about.get("CanSeek")), called[:LONGEST],
+        (bool(about.get("CanGoPrevious")), bool(about.get("CanGoNext"))))

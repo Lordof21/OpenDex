@@ -1,4 +1,6 @@
 import Check from 'lucide-react-native/icons/check';
+import SkipBack from 'lucide-react-native/icons/skip-back';
+import SkipForward from 'lucide-react-native/icons/skip-forward';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   BackHandler, Pressable, StyleSheet, View, type NativeSyntheticEvent,
@@ -17,7 +19,7 @@ import { useWindowSize } from '../lib/window';
 import type { Adjusted } from '../native/PadViewNativeComponent';
 import type { Reason } from '../protocol';
 import {
-  adjusted, chosen, closeQuick, hold, listOf, livePosition, openQuick, pick, setQuick, showList, shownKind, takeBack,
+  adjusted, chosen, closeQuick, hold, listOf, livePosition, movable, openQuick, pick, setQuick, setWhere, showList, shownKind, takeBack,
   useMedia, type Item, type Kind,
 } from '../state/media';
 import { count } from '../state/tips';
@@ -26,6 +28,7 @@ import { PlayPause } from '../ui/moving';
 import { Txt } from '../ui/Txt';
 import { useWork } from './actions';
 import { rowsFor, stackOf, type Stack } from '../lib/stack';
+import { AppIcon } from './AppIcon';
 import { AdjustBlock, CancelPill, useMillimetres, type Readout } from './AdjustBlock';
 import { SourceStack } from './SourceStack';
 
@@ -34,7 +37,7 @@ const RING_MS = 3_000;           // the last of them can be seen running out
 const TOP_MM = 14;                // the list of the sources, on a phone that stands and on one that lies
 const TOP_SIDE_MM = 4;
 const READY_MS = 900;            // after the panel of the dock (Dock.tsx), so that the two do not come in one frame
-const PILL_HEIGHT = 2 * size.row + 2 * size.space[0];
+const PILL_ROWS = 2;             // the choices and the player; a third one where a sound can be moved
 const ABOVE_DP = 12;             // the way out stays that far above the system's area
 
 type Options = {
@@ -68,7 +71,8 @@ export function useQuickAdjust({ isUsable, isSpoken, corner, origin = TOP }: Opt
   const isListOpen = useMedia((media) => media.isListOpen);
   const [aim, setAim] = useState<number | null>(null);      // the row under a finger that has not lifted
   const place = items.findIndex((item) => item.id === source?.id);
-  const stack = useStack(items.length, place, corner.bottom);
+  const canMove = useMedia((media) => movable(about.current)(media) !== null);
+  const stack = useStack(items.length, place, corner.bottom + (canMove ? size.row : 0));
   const rows = useRef<Rows>({ ids: [], hasMore: false });
   rows.current = { ids: items.slice(stack.first, stack.first + stack.shown).map(({ id }) => id), hasMore: stack.hasMore };
   const floor = useFloor();
@@ -203,7 +207,7 @@ function useStack(count: number, chosen: number, corner: number): Stack {
     const isUpright = height >= width;
     return stackOf(count, chosen, {
       left: left + size.space[3], width: width * (isUpright ? 0.74 : 0.4), top: down(isUpright ? TOP_MM : TOP_SIDE_MM),
-      bottom: isUpright ? height - corner - PILL_HEIGHT - size.space[2] : height - bottom - size.space[2],
+      bottom: isUpright ? height - corner - PILL_ROWS * size.row - 2 * size.space[0] - size.space[2] : height - bottom - size.space[2],
     });
   }, [count, chosen, corner, width, height, bottom, left, down]);
 }
@@ -279,6 +283,7 @@ export function QuickAdjust({ quick }: { quick: Quick }) {
 /** What the dock becomes: which of the two, the way out, and the three buttons that need no slide. */
 export function AdjustPanel({ quick }: { quick: Quick }) {
   const video = useMedia(chosen('video'));
+  const sound = useMedia(movable(quick.about));
   const choose = (next: Kind) => {
     setQuick(next);
     quick.touch();
@@ -296,6 +301,28 @@ export function AdjustPanel({ quick }: { quick: Quick }) {
         </Give>
       </View>
       {video && <Player video={video} quick={quick} />}
+      {sound && <Where sound={sound} quick={quick} />}
+    </View>
+  );
+}
+
+const PLACES = [['pc', 'quick.on_dex'], ['phone', 'quick.phone'], ['both', 'quick.on_both']] as const;
+
+/** Where the sound of an app of the phone comes out. The icon says whose. */
+function Where({ sound: { id: src, name, where }, quick: { run, touch } }: { sound: Item; quick: Quick }) {
+  const go = (to: NonNullable<Item['where']>) => {
+    touch();
+    if (to === where || where === undefined) return;
+    setWhere(src, to);
+    void run(() => request({ t: 'media', src, act: 'route', to }).catch((error: unknown) => {
+      setWhere(src, where);
+      throw error;
+    }));
+  };
+  return (
+    <View accessibilityRole="radiogroup" accessibilityLabel={t('quick.where', { name })} testID="where" style={styles.row}>
+      <AppIcon slot={`icon:${src.slice(PHONE_APP.length)}`} name={name} wide={28} />
+      {PLACES.map(([place, label]) => <Choice key={place} label={t(label)} isOn={where === place} onPress={() => go(place)} />)}
     </View>
   );
 }
@@ -333,10 +360,11 @@ function Choice({ label, isOn, onPress }: { label: string; isOn: boolean; onPres
   );
 }
 
+const PHONE_APP = 'phone:app:';
 const JUMP = 10_000;
 const BACK = -10_000;
 
-/** The three that need no slide. They are for the video, also while the fingers turn the volume. */
+/** What needs no slide. They are for the video, also while the fingers turn the volume. A player with other tracks has two more. */
 function Player({ video: { id: src, playing, video }, quick: { run, touch } }: { video: Item; quick: Quick }) {
   const ask = (work: () => Promise<void>) => () => {
     touch();
@@ -344,14 +372,23 @@ function Player({ video: { id: src, playing, video }, quick: { run, touch } }: {
   };
   const jump = (by: typeof JUMP | typeof BACK) => ask(() => request({ t: 'media', src, act: 'jump', by }));
   const theme = useTheme();
+  const track = (act: 'prev' | 'next', Sign: typeof SkipBack) => (
+    <Give label={t(`quick.${act}`)} disabled={!video?.[act]} onPress={ask(() => request({ t: 'media', src, act }))} style={styles.tight}>
+      <Sign size={20} color={theme.text} fill={theme.text} />
+    </Give>
+  );
+  const hasTracks = Boolean(video?.prev || video?.next);
+  const step = hasTracks ? styles.tight : styles.choice;
   return (
     <View style={[styles.row, styles.player]}>
-      <Give label={t('quick.back')} disabled={!video?.seekable} onPress={jump(BACK)} style={styles.choice}><Txt role="second">-10</Txt></Give>
-      <Give label={t(playing ? 'quick.pause' : 'quick.play')} style={styles.choice}
+      {hasTracks && track('prev', SkipBack)}
+      <Give label={t('quick.back')} disabled={!video?.seekable} onPress={jump(BACK)} style={step}><Txt role="second">-10</Txt></Give>
+      <Give label={t(playing ? 'quick.pause' : 'quick.play')} style={step}
         onPress={ask(() => request({ t: 'media', src, act: 'toggle' }))}>
         <PlayPause size={20} color={theme.text} playing={playing} />
       </Give>
-      <Give label={t('quick.forward')} disabled={!video?.seekable} onPress={jump(JUMP)} style={styles.choice}><Txt role="second">+10</Txt></Give>
+      <Give label={t('quick.forward')} disabled={!video?.seekable} onPress={jump(JUMP)} style={step}><Txt role="second">+10</Txt></Give>
+      {hasTracks && track('next', SkipForward)}
     </View>
   );
 }
@@ -384,6 +421,8 @@ const styles = StyleSheet.create({
     minWidth: size.row, minHeight: size.row, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
     gap: size.space[1], paddingHorizontal: size.space[3], borderRadius: size.row / 2,
   },
+  /** Five in a row: they do without the air at their sides. */
+  tight: { width: size.row, height: size.row, alignItems: 'center', justifyContent: 'center' },
   chosen: { borderRadius: size.row / 2 },
   done: { paddingLeft: size.space[2] },
   ring: { width: 22, height: 22, alignItems: 'center', justifyContent: 'center' },

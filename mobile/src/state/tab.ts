@@ -13,11 +13,13 @@ type Tabs = {
   isLocked: boolean;
   /** The small bar has been opened and covers what is beside it. */
   isBarOpen: boolean;
+  /** Counts up when the fingers are at work beside the open bar: it goes back into its corner. */
+  folds: number;
   /** A gesture is being learned: its pad covers everything. */
   isLearning: boolean;
 };
 
-export const useTab = create<Tabs>(() => ({ tab: 'pad', isLocked: false, isBarOpen: false, isLearning: false }));
+export const useTab = create<Tabs>(() => ({ tab: 'pad', isLocked: false, isBarOpen: false, folds: 0, isLearning: false }));
 
 /** Whoever holds a locked phone gets the pad and nothing else. */
 export const shownTab = ({ tab, isLocked }: Tabs): Tab => (isLocked ? 'pad' : tab);
@@ -35,6 +37,12 @@ export function hydrateTab(tabs: readonly Tab[]): void {
 export function setTab(tab: Tab): void {
   useTab.setState({ tab });
   Storage.setItemSync(KEY, tab);
+}
+
+/** Whoever moves the pointer does not want another screen. */
+export function foldBar(): void {
+  const { isBarOpen, folds } = useTab.getState();
+  if (isBarOpen) useTab.setState({ folds: folds + 1 });
 }
 
 /** The tile in Android's quick settings opens the app with this link. */

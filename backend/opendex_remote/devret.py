@@ -126,7 +126,7 @@ class Devret:
                 "name": self._names.of(window["package"]),
                 "where": "phone" if window["handoff_to_phone"] else "pc",
                 "front": window is front, "locked": window["window_id"] in self._asking,
-                "icon": _slot(window["package"]),
+                "icon": slot_of(window["package"]),
             }
             for window in windows[:MOST]
         ]}
@@ -202,7 +202,7 @@ def _front(windows: list[dict[str, Any]]) -> dict[str, Any] | None:
     return max(here, key=lambda window: (window["focused"], window["z_index"]), default=None)
 
 
-def _slot(package: str) -> str:
+def slot_of(package: str) -> str:
     """The name of its picture. A package may be longer than such a name."""
     name = f"icon:{package}"
     return name if len(name) <= SLOT else f"icon:{hashlib.sha256(name.encode()).hexdigest()[:16]}"

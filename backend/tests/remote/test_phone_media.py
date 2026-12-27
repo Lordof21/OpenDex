@@ -161,8 +161,43 @@ async def test_a_seek_is_looked_after(heard: Heard) -> None:
         await heard.media.toggle(VIDEO)
 
 
+async def test_the_next_track(heard: Heard) -> None:
+    heard.desktop.says("device_media_update", **session(can_next=True))
+    await heard.until(lambda now: now.players[0].skips == (False, True))
+    await heard.media.skip(VIDEO, 1)
+    await heard.media.skip(VIDEO, -1)
+    assert [body["action"] for _, body in heard.desktop.asked] == ["next", "prev"]
+
+
 async def test_ten_seconds_on(heard: Heard) -> None:
     heard.desktop.routes["/media/status"] = {
         **session(), "sessions": [session(position=40_000)]}
     await heard.media.jump(VIDEO, 10_000)
     assert abs(heard.desktop.asked[0][1]["position"] - 40_000) < 1_000
+
+
+async def test_the_sound_of_an_app_goes_where_the_phone_says(heard: Heard) -> None:
+    assert heard.now.can_route
+    for package, where, body in (
+        (VIDEO, "both", {"route": "both"}), ("com.radio", "pc", {"route": "pc", "standalone": True}),
+    ):
+        heard.desktop.answer = httpx.Response(200, json=app(package, live_route=where))
+        await heard.media.route(package, where)
+        assert heard.desktop.asked[-1] == (f"/api/v1/audio/apps/{package}", body)
+        assert dict(heard.now.routes)[package].where == where, "without waiting for the news"
+    heard.desktop.answer = httpx.Response(200, json=app(live_route="phone", windows=[]))
+    await heard.media.route(VIDEO, "phone")
+    assert VIDEO not in dict(heard.now.routes)
+    asked = len(heard.desktop.asked)
+    await heard.media.route(VIDEO, "phone")
+    assert len(heard.desktop.asked) == asked, "it is there already"
+
+
+async def test_a_sound_that_cannot_be_moved(heard: Heard) -> None:
+    heard.desktop.answer = httpx.Response(200, json=app(live_route="phone", error="capture_failed"))
+    with pytest.raises(Problem, match="route_failed"):
+        await heard.media.route(VIDEO, "pc")
+    with pytest.raises(Problem, match="source_gone"):
+        await heard.media.route("com.nobody", "pc")
+    heard.desktop.says("app_audio_mode", mode="legacy")
+    await heard.until(lambda now: not now.can_route)

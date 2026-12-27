@@ -62,6 +62,7 @@ const WORDS: Record<Reason, Words | null> = {
   app_locked: { text: 'reason.app_locked' },
   source_gone: { text: 'reason.source_gone' },
   seek_failed: { text: 'reason.seek_failed' },
+  route_failed: { text: 'reason.route_failed' },
   window_gone: { text: 'reason.window_gone' },
   window_minimized: { text: 'reason.window_minimized' },
   view_failed: { text: 'reason.view_failed' },

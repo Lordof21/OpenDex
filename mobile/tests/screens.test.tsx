@@ -140,7 +140,7 @@ import { applyDigits, onPairUrl, pairWith, stopPairing } from '../src/state/pair
 import { useFiles, type Sent } from '../src/state/files';
 import { usePcStore } from '../src/state/pc';
 import { setSetting, START, useSettings } from '../src/state/settings';
-import { setTab } from '../src/state/tab';
+import { foldBar, setTab, useTab } from '../src/state/tab';
 import { LESSONS } from '../src/lib/gestures';
 import { hydrateTips, timesOf, useTips } from '../src/state/tips';
 import { applyViewClosed, applyViewOpened, closeView, hydrateViews } from '../src/state/view';
@@ -816,6 +816,33 @@ test('the three buttons are for the video also while the volume is chosen', asyn
   expect(mockNative.request).toHaveBeenLastCalledWith('media', JSON.stringify({ src: CHROME.id, act: 'toggle' }));
 });
 
+test('a player with other tracks has a button for each way', async () => {
+  await adjust(CHROME);
+  expect(screen.queryByRole('button', { name: 'Sonraki parça' })).toBeNull();
+  await hearSources({ ...CHROME, video: place({ next: true }) });
+  await press('Sonraki parça');
+  expect(mockNative.request).toHaveBeenLastCalledWith('media', JSON.stringify({ src: CHROME.id, act: 'next' }));
+  expect(screen.getByRole('button', { name: 'Önceki parça' }).props.accessibilityState.disabled).toBe(true);
+});
+
+test('the sound of an app of the phone goes to DeX, to the phone or to both', async () => {
+  const music: Source = { ...RADIO, name: 'Müzik', id: 'phone:app:music', level: null, copy: false, playing: true, video: place(), where: 'phone' };
+  await adjust(music);
+  const isOn = (name: string) => within(screen.getByTestId('where')).getByRole('radio', { name }).props.accessibilityState.checked;
+  const choose = (name: string) => fireEvent.press(within(screen.getByTestId('where')).getByRole('radio', { name }));
+  expect(isOn('Telefon')).toBe(true);
+  await choose('Telefon');
+  expect(mockNative.request).not.toHaveBeenCalledWith('media', expect.stringContaining('route'));
+  await choose('DeX');
+  expect(mockNative.request).toHaveBeenLastCalledWith('media', JSON.stringify({ src: music.id, act: 'route', to: 'pc' }));
+  expect(isOn('DeX')).toBe(true);
+  mockNative.request.mockRejectedValueOnce({ code: 'route_failed' });
+  await choose('İkisi');
+  expect(isOn('DeX')).toBe(true);          // it did not get there
+  await hearSources(CHROME);
+  expect(screen.queryByTestId('where')).toBeNull();
+});
+
 test('another source is picked with a finger or from the list, and the volume keys follow', async () => {
   await adjust(CHROME, RADIO);
   expect(target()).toMatchObject({ source: 0 });
@@ -1211,6 +1238,17 @@ const TABS = [
 ] as const;
 
 type Peek = Parameters<typeof TabBar>[0]['peek'];
+test('fingers on the pad send the open bar back into its corner', async () => {
+  await connect({});
+  await act(() => useTab.setState({ isBarOpen: true }));
+  const { folds } = useTab.getState();
+  await fireEvent(screen.getByTestId('pad'), 'padGesture', { nativeEvent: { name: 'move' } });
+  expect(useTab.getState().folds).toBe(folds + 1);
+  await act(() => useTab.setState({ isBarOpen: false }));
+  await fireEvent(screen.getByTestId('pad'), 'padGesture', { nativeEvent: { name: 'move' } });
+  expect(useTab.getState().folds).toBe(folds + 1);
+});
+
 function Bar({ compact, onChange, peek }: { compact: boolean; onChange: (tab: string) => void; peek?: Peek }) {
   return (
     <GestureHandlerRootView>
@@ -1299,6 +1337,9 @@ test('the small one opens for a moment', async () => {
   expect(screen.getByTestId('dot.devret')).toBeTruthy();
   await act(() => jest.advanceTimersByTime(4_000));
   expect(screen.getByTestId('dot.pad')).toBeTruthy();
+  await act(() => fireGestureHandler(getByGestureTestId('tabs.touch'), [{ x: 20 }]));
+  await act(foldBar);
+  expect(screen.getByTestId('dot.pad')).toBeTruthy();       // at once, and not after four seconds
   expect(onChange).not.toHaveBeenCalled();
   await fireEvent(screen.getByRole('tab', { name: 'Durum' }), 'accessibilityAction', { nativeEvent: { actionName: 'activate' } });
   expect(onChange).toHaveBeenCalledWith('pc');

@@ -266,8 +266,14 @@ class FakeSources:
     async def jump(self, source: str, by: int) -> None:
         self.asked.append(("jump", source, by))
 
+    async def route(self, source: str, where: str) -> None:
+        self.asked.append(("route", source, where))
+
     async def toggle(self, source: str) -> None:
         self.asked.append(("toggle", source))
+
+    async def skip(self, source: str, way: int) -> None:
+        self.asked.append(("skip", source, way))
 
 
 class FakeSwitch:

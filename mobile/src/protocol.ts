@@ -10,7 +10,7 @@ export const REASONS = [
   'permission_off', 'pc_locked', 'admin_window',
   'pc_asleep', 'pc_off', 'other_network', 'no_network', 'no_answer', 'firewall', 'cut', 'updating', 'lost', 'timeout',
   'opendex_off', 'other_phone', 'handoff_failed', 'no_window', 'phone_reconnecting', 'app_locked', 'need_adb',
-  'source_gone', 'seek_failed',
+  'source_gone', 'seek_failed', 'route_failed',
   'window_gone', 'window_minimized', 'view_failed', 'view_replaced', 'no_encoder', 'no_decoder',
   'no_space', 'write_failed', 'too_big', 'hash_mismatch', 'source_lost',
   'gesture_taken',
@@ -106,9 +106,15 @@ const source = record({
   browser: maybe(flag),
   level: orNull(number(0, 100)),
   copy: flag,
+  /** Of an app of the phone whose sound can be moved. */
+  where: maybe(one('pc', 'phone', 'both')),
   playing: flag,
   video: orNull(
-    record({ pos: orNull(MS), len: orNull(MS), at: MS, now: MS, seekable: flag, arrows: flag, live: flag }),
+    record({
+      pos: orNull(MS), len: orNull(MS), at: MS, now: MS, seekable: flag, arrows: flag, live: flag,
+      /** There is a track before this one, and one after it. */
+      prev: maybe(flag), next: maybe(flag),
+    }),
   ),
   order: COUNT,
 });
@@ -231,8 +237,9 @@ export type Outgoing =
 /** Answered by one `result`; the native side adds `rid`. */
 export type Request =
   | ({ t: 'seek'; to: number } & Media)
-  | ({ t: 'media'; act: 'toggle' } & Media)
+  | ({ t: 'media'; act: 'toggle' | 'prev' | 'next' } & Media)
   | ({ t: 'media'; act: 'jump'; by: -10_000 | 10_000 } & Media)
+  | ({ t: 'media'; act: 'route'; to: 'pc' | 'phone' | 'both' } & Media)
   | ({ t: 'arrows'; n: number } & Media)
   | { t: 'win.close'; id: string }
   | {

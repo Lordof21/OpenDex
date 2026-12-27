@@ -21,6 +21,7 @@ MUSIC = 3                                      # AudioManager.STREAM_MUSIC
 ECHO_S = 0.4
 SEEK_LOOKS_S = (0.3, 0.6)                      # when the phone is asked where the player is now
 SEEK_NEAR_MS = 3_000
+ROUTE_S = 10.0                                 # the phone opens a capture, or closes one
 
 
 class Route(NamedTuple):
@@ -39,6 +40,7 @@ class PhoneSound(NamedTuple):
     routes: tuple[tuple[str, Route], ...] = ()
     one_stream: bool = False                   # Android 11 and 12: all of it comes here as one
     names: tuple[tuple[str, str], ...] = ()
+    can_route: bool = False                    # each app's sound may be here, there or in both places
 
 
 class PhoneMedia:
@@ -58,7 +60,7 @@ class PhoneMedia:
         self._level: int | None = None
         self._steps = 0                        # how many the phone's own volume has
         self._is_here = False                  # a phone is connected to OpenDeX
-        self._one_stream = False
+        self._one_stream = self._can_route = False
         self._echo: dict[str, float] = {}      # what we have just set, and until when it counts
         self._wanted: dict[str, tuple[int, bool]] = {}
         self._sending: asyncio.Task[None] | None = None
@@ -92,7 +94,7 @@ class PhoneMedia:
         elif name == "app_audio_state":
             self._take_route(about)
         elif name == "app_audio_mode":
-            self._one_stream = about["mode"] == "legacy"
+            self._take_mode(about["mode"])
         elif name == "device_connected":
             self._is_here = True
             self._begin(self._look())
@@ -113,7 +115,7 @@ class PhoneMedia:
         self._routes.clear()
         self._level = None
         self._steps = 0
-        self._one_stream = False
+        self._one_stream = self._can_route = False
 
     def _begin(self, work: Coroutine[Any, Any, None]) -> None:
         task = asyncio.create_task(work)
@@ -141,8 +143,11 @@ class PhoneMedia:
                     self._level = 0 if stream["muted"] else _percent(
                         stream["current"] / stream["max"])
 
+    def _take_mode(self, mode: str) -> None:
+        self._one_stream, self._can_route = mode == "legacy", mode == "per_app"
+
     def _take_routes(self, about: dict[str, Any]) -> None:
-        self._one_stream = about["mode"] == "legacy"
+        self._take_mode(about["mode"])
         self._routes.clear()
         for app in about["apps"]:
             self._take_route(app)
@@ -161,6 +166,7 @@ class PhoneMedia:
             self._backend.state == "running" and self._is_here,
             self._level, tuple(self._players.values()), tuple(self._routes.items()),
             self._one_stream, tuple((one, self._names.of(one)) for one in sorted(packages)),
+            self._can_route,
         )
         if sound != self._sound:
             before, self._sound = self._sound, sound
@@ -241,9 +247,34 @@ class PhoneMedia:
         player = self._players.get(package)
         return None if player is None else player.now(int(self._clock() * 1_000))
 
+    async def route(self, package: str, where: str) -> None:
+        """`where`: `pc`, `phone` or `both`. The same as in the desktop's media center, also for an app without a window."""
+        if package not in self._routes:
+            if package not in self._players:
+                raise Problem("source_gone")
+            if where == "phone":               # there it is
+                return
+        body: dict[str, Any] = {"route": where}
+        if where != "phone" and package not in self._routes:
+            body["standalone"] = True
+        app = await self._backend.change(
+            f"/audio/apps/{package}", body, otherwise="route_failed", within=ROUTE_S, method="PUT")
+        self._echo.pop(package, None)
+        self._take_route(app)
+        self._publish()
+        if app["live_route"] != where:
+            log.info("the sound of %s stays on %s: %s", package, app["live_route"], app.get("error"))
+            raise Problem("route_failed")
+
     async def toggle(self, package: str) -> None:
+        await self._act(package, "toggle")
+
+    async def skip(self, package: str, way: int) -> None:
+        await self._act(package, "next" if way > 0 else "prev")
+
+    async def _act(self, package: str, action: str) -> None:
         answer = await self._backend.change(
-            "/media/action", {"action": "toggle", "package": package}, otherwise="source_gone")
+            "/media/action", {"action": action, "package": package}, otherwise="source_gone")
         if answer["ok"] is not True:
             raise Problem("source_gone")
 
@@ -258,6 +289,7 @@ def _player(session: dict[str, Any], now: int) -> Player:
     return Player(
         session["package"], bool(session["is_playing"]), max(0, int(session["position"])),
         length if length > 0 else None, now, length > 0 if can_seek is None else bool(can_seek),
+        skips=(bool(session.get("can_prev")), bool(session.get("can_next"))),
     )
 
 

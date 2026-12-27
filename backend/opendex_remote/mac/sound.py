@@ -127,6 +127,9 @@ class MacPlayers:
     async def toggle(self, app: str) -> bool:
         return await self._do(app, "playpause")
 
+    async def skip(self, app: str, way: int) -> bool:
+        return await self._do(app, "next track" if way > 0 else "previous track")
+
     async def _do(self, app: str, line: str) -> bool:
         if app not in _PLAYERS or not self._runs(app):
             return False
@@ -142,4 +145,4 @@ def read(app: str, called: str, said: str, now: int) -> Player | None:
         return None
     length = int(lines[2])
     return Player(app, lines[0] == "playing", max(0, int(lines[1])), length if length > 0 else None,
-                  now, length > 0, called)
+                  now, length > 0, called, (True, True))

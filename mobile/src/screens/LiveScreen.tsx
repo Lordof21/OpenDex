@@ -20,7 +20,7 @@ import ScreenView from '../native/ScreenViewNativeComponent';
 import { reasonOf } from '../protocol';
 import { canControl, useLink } from '../state/link';
 import { usePadProps } from '../state/settings';
-import { useTab } from '../state/tab';
+import { foldBar, useTab } from '../state/tab';
 import { noteGesture, noteShortcut } from '../state/tips';
 import { closeView, loseView, noteFrame, noteGlass, openView, pressGlass, resizeView, useGlass, useView } from '../state/view';
 import { t } from '../i18n';
@@ -93,6 +93,7 @@ export function LiveScreen({ isLive, isActive, reserved, area: { x: left, y: top
     else closeView(reasonOf({ code }));
   };
   const onGesture = (name: string) => {
+    foldBar();
     buttons.rest();
     if (noteGlass(name)) return;
     tools.hide();                    // the finger is in the picture now

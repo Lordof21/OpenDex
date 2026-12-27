@@ -96,3 +96,13 @@ async def test_the_fingers_are_the_pads_while_it_is_in_front(pc: Pc, phone: Phon
     phone.tell("bye")
     await pc.until(lambda: len(told) == 4)
     assert [more["phones"] for _, more in told] == [[name], [], [name], []]
+
+
+async def test_what_does_not_glide_is_not_stopped(pc: Pc, phone: PhoneEnd, told: list[Any]) -> None:
+    pc.desk.over = True
+    phone.motion(SCROLL, 5, 0, 0, 1_000, time=0)
+    phone.motion(SCROLL, 5, 1, 0, 1_100, time=70)          # so slowly that the app lets it lie
+    phone.tell("end", mode=SCROLL, g=5, s=2, x=0, y=1_100)
+    phone.motion(SCROLL, 6, 0, 0, 0, time=300)
+    await settled(pc, phone)
+    assert [name for name, _ in told] == ["scroll", "scroll", "scroll", "end"]

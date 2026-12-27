@@ -167,12 +167,13 @@ def _phone_items(here: Here, phone: PhoneSound) -> list[Item]:
         route = routes.get(package, Route("phone", 0))
         if player is None and route.where == "phone":
             continue                           # a silent app on the phone is nothing to adjust
-        items.append(_item(
+        item = _item(
             PHONE_APP + package, "phone", names.get(package, package),
             None if route.where == "phone" else route.level,
             player is not None and player.playing,
             None if player is None else _video(player, False), copy=route.where == "both",
-        ))
+        )
+        items.append({**item, "where": route.where} if phone.can_route else item)
     return items
 
 
@@ -194,6 +195,7 @@ def _video(player: Player, is_front: bool) -> dict[str, Any]:
         "pos": player.pos, "len": player.len, "at": player.at, "seekable": player.seekable,
         "arrows": is_front and not player.seekable,
         "live": player.playing and player.len is None and not player.seekable,
+        **{name: True for name, can in zip(("prev", "next"), player.skips, strict=True) if can},
     }
 
 
@@ -294,11 +296,24 @@ class Sources:
         else:
             await self._ask(self._seek(source, lambda pos: pos + by))
 
+    async def route(self, source: str, where: str) -> None:
+        """Where the sound of an app of the phone comes out."""
+        if not source.startswith(PHONE_APP):
+            raise Problem("route_failed")
+        await self._phone_player().route(source.removeprefix(PHONE_APP), where)
+
     async def toggle(self, source: str) -> None:
         if source.startswith(PHONE_APP):
             await self._phone_player().toggle(source.removeprefix(PHONE_APP))
         else:
             await self._ask(self._toggle(source))
+
+    async def skip(self, source: str, way: int) -> None:
+        """To the next track, or to the one before with -1."""
+        if source.startswith(PHONE_APP):
+            await self._phone_player().skip(source.removeprefix(PHONE_APP), way)
+        else:
+            await self._ask(self._skip(source, way))
 
     def takes_keys(self, source: str) -> bool:
         """Whether its window is in front and nothing but the keyboard winds it."""
@@ -422,7 +437,13 @@ class Sources:
         raise Problem("seek_failed")
 
     async def _toggle(self, source: str) -> None:
-        if not await self._machine.players.toggle(self._player(source).app):
+        self._done(await self._machine.players.toggle(self._player(source).app))
+
+    async def _skip(self, source: str, way: int) -> None:
+        self._done(await self._machine.players.skip(self._player(source).app, way))
+
+    def _done(self, has_taken_it: bool) -> None:
+        if not has_taken_it:
             raise Problem("source_gone")
         self._looked = -LOOK_AT_APPS_S
         self._wake.set()

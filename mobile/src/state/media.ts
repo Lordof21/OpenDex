@@ -55,6 +55,13 @@ const change = (src: string, next: (item: Item) => Item) =>
 
 const setLevel = (src: string, level: number) => change(src, (item) => ({ ...item, level }));
 
+/** Where an app's sound goes: shown at once, and the PC says the same when it has got there. */
+export const setWhere = (src: string, where: NonNullable<Item['where']>): void => change(src, (item) => ({ ...item, where }));
+
+/** Whose sound the three choices move: what is adjusted, or else what plays. */
+export const movable = (kind: Kind) => (media: Media): Item | null =>
+  [chosen(kind)(media), chosen('video')(media)].find((item) => item?.where !== undefined) ?? null;
+
 // --- the lists ---
 
 /** This PC and the phone as a whole. They stay in the list also while nobody knows how loud they are. */

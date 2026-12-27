@@ -26,6 +26,7 @@ class Player(NamedTuple):
     at: int                                    # ms since 1970
     seekable: bool
     called: str = ""                           # by its own account, where the system passes that on
+    skips: tuple[bool, bool] = (False, False)  # whether there is a track before this one, and after it
 
     def now(self, clock: int) -> int | None:
         """Where it is at the time `clock`. Players tell their place only now and then."""
@@ -71,6 +72,10 @@ class Players(Protocol):
 
     async def toggle(self, app: str) -> bool: ...
 
+    async def skip(self, app: str, way: int) -> bool:
+        """`way`: 1 to the next track, -1 to the one before."""
+        ...
+
 
 def load() -> None:
     """Everything of Windows that a look at the players needs. Raises when something was not packed."""
@@ -108,6 +113,14 @@ class WindowsPlayers:
         except OSError:
             return False
 
+    async def skip(self, app: str, way: int) -> bool:
+        session = await self._find(app)
+        try:
+            return session is not None and bool(await (
+                session.try_skip_next_async() if way > 0 else session.try_skip_previous_async()))
+        except OSError:
+            return False
+
     async def _sessions(self) -> list[Any]:
         if self._manager is None:
             from winrt.windows.media.control import (
@@ -136,4 +149,5 @@ class WindowsPlayers:
             length if length > 0 else None,
             int(told.astimezone(UTC).timestamp() * 1_000) if knows else 0,
             knows and bool(info.controls.is_playback_position_enabled),
+            skips=(bool(info.controls.is_previous_enabled), bool(info.controls.is_next_enabled)),
         )

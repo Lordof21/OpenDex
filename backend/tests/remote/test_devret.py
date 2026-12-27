@@ -32,6 +32,7 @@ def png(side: int) -> bytes:
 
 
 CHAT, MAPS, MAIL = "com.example.chat", "com.example.maps", "com.example.mail"
+MUSIC = "com.example.music"
 
 
 @pytest.fixture(autouse=True)
@@ -108,9 +109,24 @@ async def test_an_icon_comes_once_and_small(phone: PhoneEnd, opendex: Desktop) -
     assert "image" not in await phone.rest()
 
 
+async def test_an_app_that_only_plays_has_its_icon_too(
+    pc: Pc, phone: PhoneEnd, opendex: Desktop,
+) -> None:
+    opendex.routes[f"/apps/icon-v2/{MUSIC}"] = png(400)
+    await pc.until(lambda: pc.remote.devret.works_with(ANDROID))
+    for playing in (True, False):
+        pc.remote.sources.show({"volume": None, "video": None, "items": [{
+            "id": f"phone:app:{MUSIC}", "side": "phone", "name": "Music", "level": None,
+            "copy": False, "playing": playing, "video": None, "order": 1}]})
+        await phone.hears("sources")
+        if playing:
+            assert (await phone.hears("image"))["slot"] == f"icon:{MUSIC}"
+    assert "image" not in await phone.rest()
+
+
 def test_a_long_package_still_has_a_picture() -> None:
-    assert len(devret._slot("com." + "x" * 200)) <= devret.SLOT
-    assert devret._slot("com." + "x" * 200) != devret._slot("com." + "x" * 201)
+    assert len(devret.slot_of("com." + "x" * 200)) <= devret.SLOT
+    assert devret.slot_of("com." + "x" * 200) != devret.slot_of("com." + "x" * 201)
 
 
 async def test_a_new_window_shows_by_itself_and_only_while_it_is_looked_at(

@@ -115,6 +115,9 @@ export function TabBar<T extends string>({
     return () => useTab.setState({ isBarOpen: false });
   }, [compact, isTouched]);
 
+  const folds = useTab((tabs) => tabs.folds);
+  useEffect(() => setTouched(false), [folds]);
+
   const isPeeking = held?.isOpen === true;
   useEffect(() => {
     if (!isTouched || isPeeking || isGripped) return undefined;

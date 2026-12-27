@@ -13,6 +13,7 @@ import PadView from '../native/PadViewNativeComponent';
 import { reasonOf } from '../protocol';
 import { canControl, useLink } from '../state/link';
 import { usePadProps } from '../state/settings';
+import { foldBar } from '../state/tab';
 import { currentTip, noteGesture, noteShortcut, useTips } from '../state/tips';
 import { useLens } from '../state/view';
 import { Keyboard, Sliders } from '../ui/moving';
@@ -57,6 +58,7 @@ export function PadScreen({ isActive, isCovered, reserved }: ScreenProps) {
   useIdle(enabled && !isCovered && !isSpoken && !hasTip && !keyboard.panel.open && !isAdjusting && !isLooking);
 
   const onGesture = (name: string) => {
+    foldBar();
     noteGesture(name);
     keyboard.noteGesture(name);
     quick.noteGesture(name);
