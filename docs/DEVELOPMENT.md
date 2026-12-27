@@ -9,7 +9,7 @@ How to get the code running, where things live, and the conventions a change is 
 backend/        Python 3.11+ — FastAPI app, the part that talks to adb / scrcpy / the phone helper
   app/            api/ device/ windows/ streams/ input/ fs/ telemetry/ wireless/ updates/ apps/ storage/ schemas/
   java/           the on-phone helper ("daemon", opendex-tools.jar) — Java sources, build script, JVM tests
-  scrcpy/         the four patches OpenDeX applies to scrcpy-server v4.1, and the script that builds it
+  scrcpy/         the five patches OpenDeX applies to scrcpy-server v5.2, and the script that builds it
   vendor/         what the backend pushes to the phone: scrcpy-server (upstream + patched), opendex-tools.jar
   opendex_remote/ the process the phone app talks to: mouse, keyboard, window pictures (Python 3.12; mac/ and linux/ hold what is theirs, system.py chooses)
   tests/          pytest — the backend's contract and behaviour; tests/remote/ covers opendex_remote

@@ -17,11 +17,11 @@ OpenDeX ships **six** things that are built:
 | **Phone helper** `opendex-tools.jar` | `backend/java/src` | `python backend/java/build.py` (javac + d8) | **yes** — `backend/vendor/opendex-tools.jar` (the backend pushes it to the phone, and runs from a checkout need it) | `vendor/` next to the app |
 | **Phone app** `opendex-mobile.apk` (optional for the user) | `mobile/` | `python scripts/build_mobile.py` (Expo + Gradle, then our signature) | **no** — but `backend/vendor/opendex-mobile.json`, which describes it, is | `vendor/` next to the app |
 | **Remote control process** `opendex-remote` | `backend/opendex_remote` | `python backend/build_remote.py` (Nuitka, a folder; on a Mac `OpenDeX Remote.app`). Not for an Intel Mac or Linux on ARM: iroh has no library for them | **no** — `backend/dist/` is ignored | `remote/` next to the app, started by the Tauri shell |
-| **scrcpy-server** | upstream `v4.1` and a patched build | `backend/scrcpy/build.py`; upstream fetched by `scripts/fetch-scrcpy-server.ps1` | **yes** — `backend/vendor/scrcpy-server-v4.1`, `…-opendex` (+ `.sha256`) | `vendor/` next to the app |
+| **scrcpy-server** | upstream `v5.2` and a patched build | `backend/scrcpy/build.py`; upstream fetched by `scripts/fetch-scrcpy-server.ps1` | **yes** — `backend/vendor/scrcpy-server-v5.2`, `…-opendex` (+ `.sha256`) | `vendor/` next to the app |
 
 Why binaries are committed for the phone helper and scrcpy-server: the backend must find them in a source checkout, and a rebuild needs an Android SDK most
 contributors do not have. The patched server's provenance is auditable: [`backend/scrcpy/patches/`](../backend/scrcpy/patches) are the
-four patches (≈ 185 lines of Java) applied to the tagged upstream commit, and `build.py` rebuilds the binary from them and writes the
+five patches (≈ 335 lines of Java) applied to the tagged upstream commit, and `build.py` rebuilds the binary from them and writes the
 checksum. See [`backend/scrcpy/README.md`](../backend/scrcpy/README.md) and [../THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 
 ## One command

@@ -35,7 +35,7 @@ flowchart LR
   runs in a browser against a dev server.
 * **Backend** (`backend/app/`) — the only thing that talks to `adb`. It keeps **one bound phone** (a *session*), opens/closes windows, relays
   streams, and turns phone state into events. It is local-only by construction ([SECURITY_MODEL.md](SECURITY_MODEL.md)).
-* **scrcpy-server** (`backend/vendor/`) — upstream scrcpy's phone-side program (v4.1), plus four small OpenDeX patches
+* **scrcpy-server** (`backend/vendor/`) — upstream scrcpy's phone-side program (v5.2), plus five small OpenDeX patches
   ([`backend/scrcpy/`](../backend/scrcpy/README.md)): faster, simpler virtual-display resize and an on-demand key frame. One instance per
   window; it creates the virtual display, runs the app on it, encodes it (H.264/HEVC) and receives touch/keys.
 * **OpenDexDaemon** (`backend/java/`, built into `opendex-tools.jar`) — one long-lived Java process on the phone that answers the questions

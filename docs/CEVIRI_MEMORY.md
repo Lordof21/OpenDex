@@ -50,7 +50,7 @@ Geliştirirken buraya satır ekle; çeviri turundan sonra sil. (`npm run i18n:to
 
 | Anahtar(lar) | Nerede (dosya / ekran) | Not |
 |---|---|---|
-| `live.controls` | telefon uygulaması (`mobile/src/locales`), PC görüntüsünün kenarındaki çizgi, yalnız ekran okuyucu | 27 Aralık 2026; 18 dilde İngilizce duruyor |
+| `panel.*` (17), `guard.*` (9) | Paneller: karo ve grup adları, başlık çubuğu seçenekleri, ölçüm düğmesi; `RadioGuardDialog.jsx`: Wi-Fi açılırsa / kapanırsa bağlantı kopar sorusu | Karo adları kısa olmalı (en çok ~16 harf) |
 
 ## Metni değişenler (çeviri eskidi, otomatik bulunamaz)
 
@@ -80,6 +80,7 @@ Var olan anahtarın **Türkçe metni değiştiğinde** ekle; çeviri turunda o a
 | 2026-12-25 | 4 anahtar × 18 dil masaüstünde (footprint.three_fingers_*), 9 anahtar × 18 dil telefonda (gesture.unknown, lesson.*); bekleyen kalmadı | Opus 5.6 (elle, dil dil; yer tutucular betikle doğrulandı) |
 | 2026-12-26 | 4 anahtar × 18 dil masaüstünde (`*@other`: Mac/Linux'ta açılış), 7 anahtar × 18 dil telefonda (izin, kilit, güvenlik duvarı, PC ekranı); macOS ayar adları o dilin sistemindeki gibi, Kurmancî'de İngilizce (macOS'ta Kürtçe yok); bekleyen kalmadı | Opus 5.6 (elle, dil dil) |
 | 2026-12-26 | 13 anahtar × 18 dil masaüstünde (kayıtlı cihazın bağlantı türü, `pair.added_*`, metni değişen `pair.app_scan_help`), 2 anahtar ve 1 Android yazısı × 18 dil telefonda (PC çağırınca bağlanma); bekleyen kalmadı | Opus 5.6 (elle, dil dil) |
+| 2026-12-27 | 50 anahtar × 18 dil masaüstünde (`pad.*`: oyun kolu; `keymapper.*`: yeni düzenleyici), 1 anahtar × 18 dil telefonda (`live.controls`); yeni düzenleyiciyle kullanılmaz kalan `keymapper.*` anahtarları silindi; bekleyen kalmadı | Opus 5.6 (elle, dil dil; yer tutucular `i18n:apply` ile doğrulandı) |
 
 ## Notlar
 

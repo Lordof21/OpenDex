@@ -1,6 +1,6 @@
 # FAQ
 
-**Is this scrcpy?** It *uses* scrcpy's phone-side server (v4.1, Apache-2.0) with four small patches, but the product is different: scrcpy mirrors the phone's
+**Is this scrcpy?** It *uses* scrcpy's phone-side server (v5.2, Apache-2.0) with five small patches, but the product is different: scrcpy mirrors the phone's
 **one** screen into one window. OpenDeX opens **each app on its own virtual display** and shows it in **its own window**, so you can run several apps side by side,
 resize them, snap them, hand them back to the phone, and use a taskbar, launcher, file manager, per-app audio and notification centre around them.
 ([ARCHITECTURE.md](ARCHITECTURE.md))
