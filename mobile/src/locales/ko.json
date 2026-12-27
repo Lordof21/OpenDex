@@ -234,6 +234,8 @@
   "quick.cancel": "취소",
   "quick.back": "10초 뒤로",
   "quick.forward": "10초 앞으로",
+  "quick.prev": "이전 트랙",
+  "quick.next": "다음 트랙",
   "quick.play": "재생",
   "quick.pause": "일시정지",
   "quick.nothing": "재생 중인 항목 없음",

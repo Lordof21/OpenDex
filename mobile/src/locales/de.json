@@ -234,6 +234,8 @@
   "quick.cancel": "Abbrechen",
   "quick.back": "10 Sekunden zurück",
   "quick.forward": "10 Sekunden vor",
+  "quick.prev": "Vorheriger Titel",
+  "quick.next": "Nächster Titel",
   "quick.play": "Abspielen",
   "quick.pause": "Pause",
   "quick.nothing": "Es läuft nichts",

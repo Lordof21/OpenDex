@@ -234,6 +234,8 @@
   "quick.cancel": "रद्द करें",
   "quick.back": "10 सेकंड पीछे",
   "quick.forward": "10 सेकंड आगे",
+  "quick.prev": "पिछला ट्रैक",
+  "quick.next": "अगला ट्रैक",
   "quick.play": "चलाएँ",
   "quick.pause": "रोकें",
   "quick.nothing": "कुछ नहीं चल रहा",

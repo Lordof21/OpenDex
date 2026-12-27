@@ -234,6 +234,8 @@
   "quick.cancel": "キャンセル",
   "quick.back": "10 秒戻る",
   "quick.forward": "10 秒進む",
+  "quick.prev": "前のトラック",
+  "quick.next": "次のトラック",
   "quick.play": "再生",
   "quick.pause": "一時停止",
   "quick.nothing": "再生中のものはありません",

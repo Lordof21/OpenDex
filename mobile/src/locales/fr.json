@@ -234,6 +234,8 @@
   "quick.cancel": "Annuler",
   "quick.back": "Reculer de 10 secondes",
   "quick.forward": "Avancer de 10 secondes",
+  "quick.prev": "Piste précédente",
+  "quick.next": "Piste suivante",
   "quick.play": "Lecture",
   "quick.pause": "Pause",
   "quick.nothing": "Rien n’est en lecture",

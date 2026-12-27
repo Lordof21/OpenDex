@@ -217,7 +217,7 @@ mod win32 {
         let fb = ((accent[2] as u16 * fill_a as u16 + 127) / 255) as u8;
         let fg = ((accent[1] as u16 * fill_a as u16 + 127) / 255) as u8;
         let fr = ((accent[0] as u16 * fill_a as u16 + 127) / 255) as u8;
-        for chunk in buf.chunks_exact_mut(4) {
+        for chunk in buf.as_chunks_mut::<4>().0 {
             chunk[0] = fb;
             chunk[1] = fg;
             chunk[2] = fr;

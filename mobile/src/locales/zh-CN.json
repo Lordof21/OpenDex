@@ -234,6 +234,8 @@
   "quick.cancel": "取消",
   "quick.back": "后退 10 秒",
   "quick.forward": "前进 10 秒",
+  "quick.prev": "上一首",
+  "quick.next": "下一首",
   "quick.play": "播放",
   "quick.pause": "暂停",
   "quick.nothing": "没有正在播放的内容",

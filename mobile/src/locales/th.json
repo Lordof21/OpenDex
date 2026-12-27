@@ -234,6 +234,8 @@
   "quick.cancel": "ยกเลิก",
   "quick.back": "ย้อน 10 วินาที",
   "quick.forward": "ไปข้างหน้า 10 วินาที",
+  "quick.prev": "แทร็กก่อนหน้า",
+  "quick.next": "แทร็กถัดไป",
   "quick.play": "เล่น",
   "quick.pause": "หยุดชั่วคราว",
   "quick.nothing": "ไม่มีอะไรเล่นอยู่",

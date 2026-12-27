@@ -234,6 +234,8 @@
   "quick.cancel": "Отмена",
   "quick.back": "Назад на 10 секунд",
   "quick.forward": "Вперёд на 10 секунд",
+  "quick.prev": "Предыдущий трек",
+  "quick.next": "Следующий трек",
   "quick.play": "Воспроизвести",
   "quick.pause": "Пауза",
   "quick.nothing": "Ничего не воспроизводится",
