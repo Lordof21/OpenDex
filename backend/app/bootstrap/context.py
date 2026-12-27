@@ -300,7 +300,7 @@ class AppContext(SessionMixin, TransportMixin):
         self.event_bus.on("device_display_added", display_event_log.on_added)
         self.event_bus.on("device_display_removed", display_event_log.on_removed)
         # An OEM app lock asked AGAIN while a window is open (the app was recreated, the phone slept): the overlay follows the
-        # daemon's pushed focus events — no polling (windows/applock_watcher.py).
+        # daemon's pushed focus events, and asks only while a lock stands (windows/applock_watcher.py).
         self.applock_watcher = AppLockWatcher(self.event_bus, self.window_manager._sessions, lambda: self.daemon_client)
         self.applock_watcher.start()
         self.window_manager.subscribe_sessions(self.applock_watcher.on_sessions_changed)

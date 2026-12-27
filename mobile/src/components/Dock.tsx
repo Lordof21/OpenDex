@@ -5,17 +5,14 @@ import Animated, {
 } from 'react-native-reanimated';
 import { t, type Key } from '../i18n';
 import { useDrift } from '../lib/drift';
+import { CELL, dropShape, dropShift, GAP, WIDE } from '../lib/drop';
 import { bar } from '../lib/shade';
 import { useLowerRoom, useWindowSize } from '../lib/window';
 import { useTab } from '../state/tab';
 import { colors, OnPad, pill, settle, size } from '../theme';
 import { useBeatOn, type MovingIcon } from '../ui/moving';
 
-/** As wide as the round button that the tabs fold into: the two are one body. */
-export const WIDE = 60;
-const CELL = 56;
-const GAP = size.space[1];
-const OPEN_RADIUS = 28;
+export { WIDE };
 /** What is in the panels is made while nothing moves. To make it when it opens took the time of six frames. */
 const READY_MS = 700;
 /** The body gives a little when it has grown, and comes back without that. */
@@ -121,13 +118,12 @@ export function Dock({ dock, cells, panels, isFolded = false, isAway = false }: 
   });
   const edge = mirrored ? 'left' : 'right';
   /** What is seen of the body, whichever panel is in it. Nothing is laid out while it moves. */
-  const seen = useDerivedValue(() => (
-    { width: WIDE + (wide.value - WIDE) * open.value, height: WIDE + (high.value - WIDE) * open.value }));
+  const seen = useDerivedValue(() => dropShape(open.value, wide.value, high.value));
   const panel = useAnimatedStyle(() => {
     const on = open.value;
     return {
       opacity: (on < 0.01 ? 0 : 1) * light.value,
-      transform: [{ translateY: (WIDE - CELL) * (1 - on) - GAP * on }],
+      transform: [{ translateY: dropShift(on) }],
     };
   });
   const room = width - 2 * size.space[3];
@@ -137,19 +133,21 @@ export function Dock({ dock, cells, panels, isFolded = false, isAway = false }: 
       <View pointerEvents="none" style={[styles.frame, { [edge]: side, bottom: low, height: whole }]}>
         <Animated.View style={[StyleSheet.absoluteFill, styles.body, body]} />
       </View>
+      {/* As large as a panel can become: Android gives a finger outside of a view's own box to what lies below it, and that is the pad or
+          the picture, which keep it from all the rest. */}
+      <Animated.View testID="dock.panels" pointerEvents={isOpen && !isAway ? 'box-none' : 'none'}
+        style={[styles.panel, { [edge]: side, bottom: panelsAt, width: room, height: height - panelsAt }, panel]}>
+        <Drop seen={seen} edge={edge} />
+        {panels.map(({ key, ...one }) => (
+          <Layer key={key} {...one} isFront={key === front.current} open={open} seen={seen} edge={edge} room={room} onSize={onSize} />
+        ))}
+      </Animated.View>
+      {/* Over the panels: the sign comes back while the drop is still flowing into its place, and was hidden behind it until the end. */}
       {cells.map((cell, index) => (
         <Cell key={cell.id} cell={cell} index={index} fold={fold} open={index === cells.length - 1 ? open : null}
           isQuiet={isFolded || isBarOpen || isOpen && index === cells.length - 1}
           place={{ [edge]: side, bottom: low + base + index * CELL }} />
       ))}
-      {/* As large as a panel can become: Android gives a finger outside of a view's own box to what lies below it, and that is the pad or
-          the picture, which keep it from all the rest. */}
-      <Animated.View testID="dock.panels" pointerEvents={isOpen && !isAway ? 'box-none' : 'none'}
-        style={[styles.panel, { [edge]: side, bottom: panelsAt, width: room, height: height - panelsAt }, panel]}>
-        {panels.map(({ key, ...one }) => (
-          <Layer key={key} {...one} isFront={key === front.current} open={open} seen={seen} edge={edge} room={room} onSize={onSize} />
-        ))}
-      </Animated.View>
     </OnPad.Provider>
   );
 }
@@ -194,12 +192,54 @@ function Cell({ cell: { id, name, icon: Sign, onPress, count }, index, fold, ope
   );
 }
 
+type Seen = SharedValue<ReturnType<typeof dropShape>>;
+/** What the plain parts are scaled from. They have no corners, so nothing shows of it. */
+const PART = 100;
+
+/** The ground of the panels, out of parts that are only moved and scaled: four round corners, two bars between them, and the neck. */
+function Drop({ seen, edge }: { seen: Seen; edge: 'left' | 'right' }) {
+  const away = edge === 'left' ? 1 : -1;
+  const place = { [edge]: 0, bottom: 0, transformOrigin: `${edge} bottom` };
+  const lying = useAnimatedStyle(() => {
+    const { width, height, radius } = seen.value;
+    return { transform: [{ translateY: -radius }, { scaleX: width / PART }, { scaleY: Math.max(0, height - 2 * radius) / PART }] };
+  });
+  const standing = useAnimatedStyle(() => {
+    const { width, height, radius } = seen.value;
+    return { transform: [{ translateX: away * radius }, { scaleX: Math.max(0, width - 2 * radius) / PART }, { scaleY: height / PART }] };
+  });
+  const neck = useAnimatedStyle(() => {
+    const { width, low, height } = seen.value.neck;
+    return { transform: [{ translateX: away * (WIDE - width) / 2 }, { translateY: -low }, { scaleX: width / PART }, { scaleY: height / PART }] };
+  });
+  return (
+    <View testID="dock.drop" pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <Animated.View style={[styles.part, place, neck]} />
+      <Animated.View style={[styles.part, place, lying]} />
+      <Animated.View style={[styles.part, place, standing]} />
+      {[0, 1, 2, 3].map((corner) => (
+        <Corner key={corner} seen={seen} place={place} away={corner % 2 ? away : 0} up={corner > 1 ? 1 : 0} />
+      ))}
+    </View>
+  );
+}
+
+function Corner({ seen, place, away, up }: { seen: Seen; place: object; away: number; up: number }) {
+  const style = useAnimatedStyle(() => {
+    const { width, height, radius } = seen.value;
+    return { transform: [
+      { translateX: away * (width - 2 * radius) }, { translateY: -up * (height - 2 * radius) }, { scale: 2 * radius / WIDE },
+    ] };
+  });
+  return <Animated.View style={[styles.corner, place, style]} />;
+}
+
 type LayerProps = {
   isOpen: boolean;
   isFront: boolean;
   node: ReactNode;
   open: SharedValue<number>;
-  seen: SharedValue<{ width: number; height: number }>;
+  seen: Seen;
   edge: 'left' | 'right';
   room: number;
   onSize: (width: number, height: number) => void;
@@ -229,10 +269,6 @@ function Layer({ isOpen, isFront, node, open, seen, edge, room, onSize }: LayerP
     const fits = Math.min(1.03, seen.value.width / own.value.width, seen.value.height / own.value.height);
     return { opacity: here.value * Math.min(1, Math.max(0, (open.value - 0.1) / 0.45)), transform: [{ scale: Math.max(0.2, fits) }] };
   });
-  const ground = useAnimatedStyle(() => {
-    const [x, y] = [seen.value.width / own.value.width, seen.value.height / own.value.height];
-    return { borderRadius: Math.min(own.value.height / 2, OPEN_RADIUS / Math.sqrt(Math.max(0.01, x * y))), transform: [{ scaleX: x }, { scaleY: y }] };
-  });
   if (!isOpen && !isThere) return null;
   const onLayout = ({ nativeEvent: { layout } }: LayoutChangeEvent) => {
     measured.current = layout;
@@ -243,7 +279,6 @@ function Layer({ isOpen, isFront, node, open, seen, edge, room, onSize }: LayerP
     <View pointerEvents={isOpen ? 'box-none' : 'none'} importantForAccessibility={isOpen ? 'auto' : 'no-hide-descendants'}
       style={[styles.layer, { zIndex: Number(isFront), opacity: Number(isFront), [edge]: 0, width: room, alignItems: edge === 'left' ? 'flex-start' : 'flex-end' }]}>
       <View onLayout={onLayout}>
-        <Animated.View style={[StyleSheet.absoluteFill, styles.ground, { transformOrigin: `${edge} bottom` }, ground]} />
         <Animated.View style={[{ transformOrigin: `${edge} bottom` }, style]}>{last.current}</Animated.View>
       </View>
     </View>
@@ -256,6 +291,7 @@ const styles = StyleSheet.create({
   cell: { position: 'absolute', width: WIDE, height: CELL },
   touch: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   panel: { position: 'absolute' },
-  ground: { backgroundColor: colors.pad.card },
+  part: { position: 'absolute', width: PART, height: PART, backgroundColor: colors.pad.card },
+  corner: { position: 'absolute', width: WIDE, height: WIDE, borderRadius: WIDE / 2, backgroundColor: colors.pad.card },
   layer: { position: 'absolute', bottom: 0 },
 });

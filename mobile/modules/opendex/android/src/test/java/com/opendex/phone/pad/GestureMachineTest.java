@@ -420,6 +420,51 @@ public class GestureMachineTest {
     }
 
     @Test
+    public void slowFingersScrollFromTheFirstHalfMillimetreAndLoseNothing() {
+        down(0, 30, 60);
+        down(1, 45, 60);
+        said.clear();
+        rest(240);
+        double y = 60;
+        for (int i = 0; i < 5; i++) {   // 6 mm a second
+            y += 0.05;
+            move2(30, y, 45, y);
+        }
+        assertEquals(State.TWO, machine.state());
+        move2(30, 60.6, 45, 60.6);
+        assertEquals(State.SCROLL, machine.state());
+        assertSaid("scroll 0.00 0.60");
+        move2(30, 60.5, 45, 60.5);   // and back, by as little
+        assertSaid("scroll 0.00 -0.10");
+        assertNames("scroll");
+    }
+
+    @Test
+    public void aTapOfTwoFingersMayStillTremble() {
+        down(0, 30, 60);
+        down(1, 45, 60);
+        said.clear();
+        rest(200);
+        move2(30, 61.4, 45, 61.4);
+        up(0);
+        up(1);
+        assertNames("tap2");
+    }
+
+    @Test
+    public void aSlowPinchIsNoScroll() {
+        down(0, 30, 60);
+        down(1, 40, 60);
+        rest(300);
+        for (double x = 40; x < 42.95; x += 0.1) {
+            move2(30, 60, x, 60);
+            assertEquals(State.TWO, machine.state());
+        }
+        move2(30, 60, 43.1, 60);
+        assertEquals(State.PINCH, machine.state());
+    }
+
+    @Test
     public void spreadingThemFirstZooms() {
         down(0, 30, 60);
         down(1, 40, 60);

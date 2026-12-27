@@ -15,6 +15,7 @@ import com.opendex.phone.keys.KeyInputViewManager;
 import com.opendex.phone.link.LinkCore;
 import com.opendex.phone.pad.PadViewManager;
 import com.opendex.phone.screen.ScreenViewManager;
+import com.opendex.phone.system.EdgeViewManager;
 import java.util.List;
 import java.util.Map;
 
@@ -39,7 +40,8 @@ public final class OpenDexPackage extends BaseReactPackage {
     public List<ViewManager> createViewManagers(@NonNull ReactApplicationContext context) {
         keepFingers(context);
         LinkCore link = LinkCore.get(context);
-        return List.of(new PadViewManager(link), new KeyInputViewManager(link), new ScreenViewManager(link));
+        return List.of(new PadViewManager(link), new KeyInputViewManager(link), new ScreenViewManager(link),
+            new EdgeViewManager());
     }
 
     /** Expo's menu in a development build opens when three fingers rest, which they do on the pad. Shaking the phone still opens

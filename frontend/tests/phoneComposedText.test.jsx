@@ -2,7 +2,7 @@
 // emoji panel inserts its picture without any key. Both exist only for a focused text field.
 
 import React, { useRef } from 'react';
-import { act, cleanup, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, queryAllByRole, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../src/lib/api.js', () => ({
@@ -79,6 +79,21 @@ describe('composed text in a phone window', () => {
 });
 
 describe('what stays as it was', () => {
+  // The phone app asks Windows what a click went into, and brings the phone's keyboard for a text box. The field lies right under
+  // every click, so a tap anywhere in a phone window (a new tab in Chrome) brought it.
+  it('is no text box for whoever asks the system, not even under the click', () => {
+    const view = render(<Surface />);
+    vi.useFakeTimers();
+    fireEvent.pointerDown(view.getByTestId('w1'), { clientX: 120, clientY: 80 });
+    act(() => { vi.runAllTimers(); });
+    vi.useRealTimers();
+    const field = focusedElement();
+    expect(field.tagName).toBe('TEXTAREA');
+    expect(field.getRootNode().host.style.left).toBe('120px');
+    expect(queryAllByRole(field.getRootNode(), 'textbox', { hidden: true })).toEqual([]);
+    expect(field.getAttribute('role')).toBe('group');
+  });
+
   it('an ordinary key goes out once, as a key, and no listener takes the window for a text field', () => {
     const targets = [];
     const spy = (e) => targets.push(e.target.closest('input, textarea, select, [contenteditable]'));

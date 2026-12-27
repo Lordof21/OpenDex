@@ -3,7 +3,9 @@ import { useEffect, useState, type ComponentProps } from 'react';
 import {
   ActivityIndicator, AppState, BackHandler, PixelRatio, Pressable, StyleSheet, View, type LayoutChangeEvent,
 } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeOut, useAnimatedStyle } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 import { setMode } from '../bridge';
 import { Tools, useTools } from '../components/ContextStrip';
 import { Dock, useDock, WIDE, type DockPlace } from '../components/Dock';
@@ -13,6 +15,7 @@ import { AdjustPanel, QuickAdjust, useQuickAdjust } from '../components/QuickAdj
 import type { Place } from '../lib/fit';
 import { rested, useRest } from '../lib/rest';
 import { useWindowSize } from '../lib/window';
+import EdgeView from '../native/EdgeNativeComponent';
 import ScreenView from '../native/ScreenViewNativeComponent';
 import { reasonOf } from '../protocol';
 import { canControl, useLink } from '../state/link';
@@ -35,6 +38,8 @@ const AGAIN_MS = 1_000;
 const SLOW_MS = 700;
 /** How long the size is to be read after it has changed. */
 const READ_MS = 1_600;
+/** How far a finger on the line at the edge comes in before it means the buttons. */
+const PULL = 8;
 
 const AnimatedScreen = Animated.createAnimatedComponent(ScreenView);
 
@@ -168,16 +173,24 @@ function Picture({ isActive, ...rest }: ComponentProps<typeof AnimatedScreen> & 
   return <AnimatedScreen {...rest} onLayout={onLayout} />;
 }
 
-/** What is left of the buttons while they rest: a line at the edge where they went. A touch brings them back. */
+/**
+ * What is left of the buttons while they rest: a line at the edge where they went. A touch brings them back, and so does a finger that
+ * pulls them in. That is Android's back gesture everywhere else on the edge, and only this place is kept from it.
+ */
 function Handle({ dock: { mirrored, low, base }, onPress }: { dock: DockPlace; onPress: () => void }) {
+  const pull = Gesture.Pan().withTestId('live.pull').activeOffsetX(mirrored ? PULL : -PULL)
+    .onStart(() => scheduleOnRN(onPress));
   return (
+    <GestureDetector gesture={pull}>
     <Animated.View entering={FadeIn.delay(160).duration(160)} exiting={FadeOut.duration(80)}
-      style={[styles.handle, { bottom: low + base, [mirrored ? 'left' : 'right']: 0 }]}>
+      style={[styles.handle, { bottom: low + base - size.space[2], [mirrored ? 'left' : 'right']: 0 }]}>
+      <EdgeView testID="live.edge" pointerEvents="none" style={StyleSheet.absoluteFill} />
       <Pressable accessibilityRole="button" accessibilityLabel={t('live.controls')} onPress={onPress}
         style={[styles.reach, { alignItems: mirrored ? 'flex-start' : 'flex-end' }]}>
         <View style={styles.line} />
       </Pressable>
     </Animated.View>
+    </GestureDetector>
   );
 }
 
@@ -259,7 +272,7 @@ const styles = StyleSheet.create({
   whole: { flex: 1 },
   note: { position: 'absolute' },
   handle: { position: 'absolute' },
-  reach: { width: 32, height: size.row + size.space[4], justifyContent: 'center', paddingHorizontal: size.space[0] },
+  reach: { width: 32, height: size.row + 2 * size.space[4], justifyContent: 'center', paddingHorizontal: size.space[0] },
   // Light with a dark rim: it is seen on a white page and on a black one.
   line: { width: 5, height: size.row, borderRadius: 3, backgroundColor: '#ffffff99', borderWidth: 1, borderColor: '#00000066' },
   glass: {

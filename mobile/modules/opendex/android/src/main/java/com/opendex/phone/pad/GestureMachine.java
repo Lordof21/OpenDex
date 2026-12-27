@@ -103,6 +103,7 @@ final class GestureMachine {
     static final double PALM_MM = 15;
     static final double PALM_EDGE_MM = 4;
     static final double SCROLL_MM = 1.5;
+    static final double SLOW_SCROLL_MM = 0.6;  // of fingers that lie there too long for a tap: nothing else they could mean
     static final double PINCH_MM = 3;
     static final double SWIPE_MM = 8;
     static final double SWITCH_MM = 12;
@@ -354,7 +355,7 @@ final class GestureMachine {
                 owedX = owedY = 0;
                 if (dx != 0 || dy != 0) sink.pointer(dx, dy, dt);
             }
-            case TWO -> two();
+            case TWO -> two(time);
             case SCROLL -> {
                 if (dx != 0 || dy != 0) sink.scroll(dx, dy);
             }
@@ -393,14 +394,19 @@ final class GestureMachine {
         return Math.abs(way) < SWITCH_MM ? 0 : way < 0 ? -1 : 1;
     }
 
-    private void two() {
+    private void two(long time) {
         if (counted() < 2) return;   // one has lifted: only the tap is still open
-        if (Math.abs(span - anchorSpan) >= PINCH_MM) {
+        double spread = Math.abs(span - anchorSpan);
+        double way = Math.hypot(centreX - anchorX, centreY - anchorY);
+        // A slow pinch moves the centre as well, but never by more than the fingers part.
+        boolean isSlow = time - joined > TAP_MS && way >= SLOW_SCROLL_MM && way > spread;
+        if (spread >= PINCH_MM) {
             enter(State.PINCH, NEVER);
             sink.gesture("pinch");
-        } else if (Math.hypot(centreX - anchorX, centreY - anchorY) >= SCROLL_MM) {
+        } else if (way >= SCROLL_MM || isSlow) {
             enter(State.SCROLL, NEVER);
             sink.gesture("scroll");
+            if (isSlow) sink.scroll(centreX - anchorX, centreY - anchorY);   // so little that it is no jump
         }
     }
 

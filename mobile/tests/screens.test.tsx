@@ -123,6 +123,10 @@ jest.mock('../src/native/ScreenViewNativeComponent', () => {
   const ScreenView = (props: object) => <View testID="live" {...props} />;
   return { __esModule: true, default: ScreenView };
 });
+jest.mock('../src/native/EdgeNativeComponent', () => {
+  const { View } = jest.requireActual('react-native');
+  return { __esModule: true, default: (props: object) => <View {...props} /> };
+});
 
 import App from '../src/App';
 import { contextButtons, GUTTER } from '../src/components/ContextStrip';
@@ -977,6 +981,43 @@ test('a touch on a window opens it, and back closes it', async () => {
   await act(() => jest.advanceTimersByTime(500));
   expect(mockNative.send).toHaveBeenCalledWith('win.list', expect.anything());
   expect(mockNative.setMode).toHaveBeenLastCalledWith({ immersive: false, awake: false, back: false });
+});
+
+test('while the buttons rest, the back gesture is kept from their line alone, and pulling it in brings them', async () => {
+  await showWindows([WHOLE, NOTES]);
+  await openNotes(7);
+  await fireEvent(screen.getByTestId('live'), 'firstFrame', { nativeEvent: null });
+  expect(screen.queryByTestId('live.edge')).toBeNull();     // the whole edge is Android's while they are there
+  await act(() => jest.advanceTimersByTimeAsync(10_000));   // the tools show themselves first
+  await act(() => jest.advanceTimersByTimeAsync(3_500));
+  const line = screen.getByLabelText('Düğmeleri göster');
+  const { width, height } = StyleSheet.flatten(line.props.style);
+  expect(width).toBeLessThanOrEqual(32);
+  expect(height).toBeLessThanOrEqual(100);                  // Android gives an app 200 dp of an edge at most
+  expect(screen.getByTestId('live.edge')).toBeTruthy();
+  await act(() => fireGestureHandler(getByGestureTestId('live.pull'), [
+    { translationX: 0 }, { translationX: -12 }, { translationX: -40 },
+  ]));
+  await act(() => jest.advanceTimersByTimeAsync(300));
+  expect(screen.queryByTestId('live.edge')).toBeNull();
+  expect(screen.queryByLabelText('Düğmeleri göster')).toBeNull();
+});
+
+test('the sign of a button that became a panel is drawn over the panel, on its way back too', async () => {
+  await showWindows([WHOLE, NOTES]);
+  await openNotes(7);
+  const all: string[] = [];
+  const walk = (node: ReturnType<typeof screen.toJSON> | string) => {
+    if (node === null || typeof node === 'string') return;
+    for (const one of [node].flat()) {
+      all.push(String(one.props.testID ?? one.props.accessibilityLabel ?? ''));
+      one.children?.forEach(walk);
+    }
+  };
+  walk(screen.toJSON());
+  // It lay below the panel's ground once, and showed only when that was gone: a hole in the dock for 130 ms.
+  expect(all.indexOf('dock.drop')).toBeGreaterThan(-1);
+  expect(all.lastIndexOf('Araçlar')).toBeGreaterThan(all.lastIndexOf('dock.drop'));
 });
 
 test('a picture ends when the user goes to another screen, and when its window is closed on the PC', async () => {

@@ -17,6 +17,9 @@ export function createPhoneTextField(doc, onText) {
   holder.style.cssText = LOOK;
   const area = doc.createElement('textarea');
   area.tabIndex = -1;
+  // Windows would call it a text box right under every click, and the phone app brings its keyboard for a click into one
+  // (opendex_remote/caret.py). The canvas is no text box: whether the phone's own screen has one there, nobody here knows.
+  area.setAttribute('role', 'group');
   area.spellcheck = false;
   area.autocomplete = 'off';
   area.setAttribute('autocorrect', 'off');

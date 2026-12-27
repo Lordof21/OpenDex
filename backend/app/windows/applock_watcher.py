@@ -1,14 +1,18 @@
-"""Uygulama kilidi, pencere AÇIKKEN de — olay güdümlü, yoklamasız.
+"""Uygulama kilidi, pencere AÇIKKEN de — kilidin gelişi olaydan, gidişi ayrıca ekranın kendisinden öğrenilir.
 
 Saha hatası (2026-10-26 19:31): pencere açıkken boyut/yoğunluk değişince Chrome kendini yeniden kurdu ve Xiaomi AppLock kilidi YENİDEN
 sordu (sanal ekran 218'de `AppLockActivity`). Kilit katmanını yalnızca AÇILIŞ bekleyicisi (`wait_for_app_lock_unlock`) gösteriyordu ve o,
 açılıştan sonra biter: pencere ~12 sn katmansız siyah kaldı.
 
-Burada hiçbir şey yoklanmaz: daemon'un zaten ittiği `device_task_focused` olayı (display_id + paket + etkinlik) dinlenir. Bir pencerenin
+Kilidin gelişi yoklanmaz: daemon'un zaten ittiği `device_task_focused` olayı (display_id + paket + etkinlik) dinlenir. Bir pencerenin
 sanal ekranında kilit etkinliği odağa gelirse `app_lock_pending`, aynı ekranda uygulama geri gelirse `app_lock_resolved`, başka bir şey
 (ana ekran…) gelirse `app_lock_cancelled` yayınlanır — arayüzdeki katman aynı olaylarla çalışır (`dynamic: true` = uygulama zaten
 pencerede, aktarılacak bir şey yok). Bir bekleyici (açılış, bildirim, "Tekrar dene") çalışıyorsa o sahiptir; bu izleyici karışmaz.
 Bekleyici, kilit pencerede hâlâ dururken süresini doldurursa devri buraya bırakır: kilidin durumu oturumdadır (`applock`).
+
+Kilidin GİDİŞİ için olay yetmez (saha 2026-12-27 12:26, 12:28): kilit etkinliği uygulamanın kendi görevinde açılıp kapanır, Android aynı
+görev içindeki değişikliği haber vermez, daemon'un 6 sn'lik emniyet okuması da yalnız ODAKTAKİ ekranı görür. Uygulama dönmüşken katman 3 sn,
+odak telefonun ekranındaysa süresiz kalıyordu. Bu yüzden yalnız bir kilit beklenirken o ekranın en üstteki etkinliği sorulur (`_follow`).
 
 Ayrıca: hangi pencerenin uygulaması telefonda uygulama kilidinin ARKASINDA? Telefonun ekran kilidi gelince yalnız onlar yeniden sorar;
 kilitsiz uygulamanın penceresi çalışmaya devam eder, "telefonun kilitli" kartı ona gösterilmez. Liste telefondan okunur (`app_locks`)
@@ -16,15 +20,19 @@ ve yalnız gerektiğinde: ekran kilitlenince ve kilitliyken yeni pencere açıl�
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Any
 from collections.abc import Callable
 
 from ..device import android_shell
-from ..events import Coalescer
+from ..events import Coalescer, spawn_background
 
 log = logging.getLogger(__name__)
 
+LOOK_S = 0.4                 # while a lock is being answered: one Binder read in the daemon
+LOOK_SLOWLY_S = 2.0          # the phone itself is locked, or nobody has answered for a while
+ANSWERED_WITHIN_S = 60.0
 
 
 class AppLockWatcher:
@@ -33,6 +41,7 @@ class AppLockWatcher:
         self._sessions = sessions
         self._daemon = daemon_getter or (lambda: None)
         self._phone_locked = False
+        self._following: asyncio.Task | None = None
         self._refresh = Coalescer(self.refresh_enabled, "app-lock-list")
 
     def start(self) -> Callable[[], None]:
@@ -40,6 +49,7 @@ class AppLockWatcher:
         offs = [
             self._events.on("device_task_focused", self.on_task_focused),
             self._events.on("device_states_update", self.on_states),
+            self._events.on("app_lock_pending", self.on_lock_pending),
         ]
 
         def stop() -> None:
@@ -73,6 +83,38 @@ class AppLockWatcher:
                 continue
             st.app_lock_enabled = enabled
             await self._events.emit("window_app_lock", window_id=st.window_id, package=st.package, enabled=enabled)
+
+    async def on_lock_pending(self, **_: Any) -> None:
+        """Whoever announced it (this watcher or a waiter): from now on the layer has to go when the lock does."""
+        if self._following is None or self._following.done():
+            self._following = spawn_background(self._follow(), name="app-lock-follow")
+
+    def _waiting(self) -> list[Any]:
+        return [s for s in list(self._sessions.values()) if getattr(s, "applock", None) == "waiting"]
+
+    async def _follow(self) -> None:
+        clock = asyncio.get_running_loop().time
+        began = clock()
+        while self._waiting():
+            slow = self._phone_locked or clock() - began > ANSWERED_WITHIN_S
+            await asyncio.sleep(LOOK_SLOWLY_S if slow else LOOK_S)
+            await self.look_at_locks()
+
+    async def look_at_locks(self) -> None:
+        """Only the app's return is concluded here; a home screen that passes by for a moment is no cancelled lock."""
+        waiting = self._waiting()
+        read = getattr(self._daemon(), "top_activities", None)
+        if not waiting or read is None:
+            return
+        top: dict[str, str] = {}                # display → its topmost visible activity (root tasks come top to bottom)
+        for task in await read() or ():
+            if task.get("visible") and task.get("top"):
+                top.setdefault(str(task.get("display")), task["top"])
+        for session in waiting:
+            display = str(getattr(session.state, "display_id", "") or "")
+            package, _, activity = top.get(display, "").partition("/")
+            if package == session.state.package:
+                await self.on_task_focused(display_id=display, package=package, activity=activity)
 
     def _session_on(self, display: str) -> Any | None:
         for session in list(self._sessions.values()):

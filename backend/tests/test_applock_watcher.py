@@ -1,10 +1,12 @@
 """Pencere açıkken yeniden sorulan uygulama kilidi (saha: 2026-10-26 19:31, Chrome yeniden kurulunca AppLockActivity sanal ekranda)."""
 from __future__ import annotations
 
+import asyncio
 from types import SimpleNamespace
 
 import pytest
 
+from app.windows import applock_watcher
 from app.windows.applock_watcher import AppLockWatcher
 
 LOCK = dict(package="com.miui.securitycenter", activity="com.miui.applicationlock.AppLockActivity")
@@ -38,10 +40,11 @@ async def _focus(w, display, package, activity="x.Main"):
 
 
 @pytest.mark.asyncio
-async def test_registers_on_the_pushed_focus_event_only():
+async def test_registers_on_pushed_events_only():
     w, events, _ = _watcher(_session())
     w.start()
-    assert list(events.handlers) == ["device_task_focused", "device_states_update"]   # olay güdümlü: yoklama / zamanlayıcı yok
+    assert list(events.handlers) == ["device_task_focused", "device_states_update", "app_lock_pending"]
+    assert w._following is None                                    # kilit yokken yoklama / zamanlayıcı yok
 
 
 @pytest.mark.asyncio
@@ -157,3 +160,76 @@ async def test_the_phones_lock_list_is_read_when_the_phone_locks_and_only_then()
     w.on_sessions_changed()                                        # a window opened while locked: asked again, nothing new to tell
     await w._refresh.task
     assert len(asked) == 2 and len(events.emitted) == 2
+
+
+# --- the lock goes without any event (device 2026-12-27 12:26 and 12:28): its activity lies in the app's own task
+
+LOCK_TOP = "com.miui.securitycenter/com.miui.applicationlock.AppLockActivity"
+CHROME_TOP = "com.android.chrome/com.google.android.apps.chrome.Main"
+
+
+class _Phone:
+    """What stands on each display, topmost first, as the daemon reads it."""
+
+    def __init__(self, *tasks):
+        self.tasks = [dict(task=i, display=d, visible=v, top=t) for i, (d, v, t) in enumerate(tasks)]
+        self.asked = 0
+
+    async def top_activities(self):
+        self.asked += 1
+        return self.tasks
+
+
+def _locked(phone, waiters=0):
+    session = _session()
+    session.applock, session.applock_waiters = "waiting", waiters
+    events = _Events()
+    return AppLockWatcher(events, {"w1": session}, lambda: phone), events, session
+
+
+@pytest.mark.asyncio
+async def test_the_layer_goes_though_the_phones_own_screen_has_the_focus():
+    w, events, session = _locked(_Phone((0, True, "com.opendex.phone/.MainActivity"), (218, True, CHROME_TOP)))
+    await w.look_at_locks()
+    assert [t for t, _ in events.emitted] == ["app_lock_resolved"] and session.applock is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("tasks", [
+    [(218, True, LOCK_TOP)],                                       # the lock is still asked
+    [(218, True, LOCK_TOP), (218, True, CHROME_TOP)],              # in a task of its own, the app under it
+    [(218, False, CHROME_TOP)],                                    # nothing visible yet
+    [(218, True, "com.miui.home/.Launcher")],                      # passing by: only a real focus change cancels
+    [(219, True, CHROME_TOP)],                                     # another window's display
+    [(218, True, None)],
+    [],                                                            # the phone could not be read
+])
+async def test_the_layer_stays_while_the_app_is_not_back(tasks):
+    w, events, session = _locked(_Phone(*tasks))
+    await w.look_at_locks()
+    assert events.emitted == [] and session.applock == "waiting"
+
+
+@pytest.mark.asyncio
+async def test_a_waiter_that_owns_the_lock_is_not_overtaken():
+    w, events, session = _locked(_Phone((218, True, CHROME_TOP)), waiters=1)
+    await w.look_at_locks()
+    assert events.emitted == [] and session.applock == "waiting"
+
+
+@pytest.mark.asyncio
+async def test_the_phone_is_asked_until_the_lock_is_gone_and_not_after(monkeypatch):
+    monkeypatch.setattr(applock_watcher, "LOOK_S", 0.001)
+    phone = _Phone((218, True, LOCK_TOP))
+    w, events, _ = _locked(phone)
+    await w.on_lock_pending()
+    following = w._following
+    await w.on_lock_pending()
+    assert w._following is following, "one look at a time"
+    while phone.asked < 3:
+        await asyncio.sleep(0.001)
+    phone.tasks[0]["top"] = CHROME_TOP
+    await asyncio.wait_for(following, 2)
+    asked = phone.asked
+    await asyncio.sleep(0.01)
+    assert phone.asked == asked and [t for t, _ in events.emitted] == ["app_lock_resolved"]

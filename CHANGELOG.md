@@ -67,6 +67,11 @@ is in `git log` (mostly in Turkish).
 - `ANDROID_ADB_SERVER_PORT` is followed everywhere.
 - Settings survive a change of the database's shape: the file is brought up to date, after a copy, instead of being set aside.
 - Cancelling a request in the instant in which adb was being started could leave it waiting for ever.
+- In the phone app, the buttons over the PC's picture flow back into their capsule: round corners all the way, a neck that thickens, and the sign returns while it moves. There was an empty hole for 130 ms.
+- The line that those buttons leave at the edge can be pulled in. Android's back gesture works everywhere else on the edge.
+- Two fingers that move slowly on the phone's touchpad scroll after 0.6 mm. They had to go 1.5 mm first, so a slow or small movement did nothing.
+- The "app is locked" card goes as soon as the lock is answered. It could stay over a video that was already playing, because Android says nothing when the lock closes inside the app's own task.
+- A tap in a phone window on the PC no longer brings the phone's own keyboard: the invisible field that takes composed text counted as a text box under every tap.
 - The phone app's list of sounds is no longer empty in the packaged app: a part of Windows' media interface was not packed. The build checks for it now, and the levels are shown even when the players cannot be read.
 - Scrolling with two fingers on the touchpad throws an OpenDeX window's page as far as the fingers did. The phone measured the speed from when the movements arrived over the network, so the same gesture stopped at once or shot away.
 - Scrolling an OpenDeX window from the phone's touchpad no longer sticks. Each new stroke first waited 60 ms for the finger that ends the last glide, the throw was drawn in four coarse steps, and movements that the network held back made the page jump. That finger now goes on with the stroke, and the page follows evenly.
