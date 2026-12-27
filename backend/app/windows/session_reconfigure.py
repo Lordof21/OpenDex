@@ -56,7 +56,13 @@ from .scrcpy_launcher import (
     serialize_start_app,
 )
 from .task_movement import move_task_to_display
-from .spawn_profile import bring_up_server, flex_display_enabled, resolution_aware_bitrate, spawn_window_server
+from .spawn_profile import (
+    bring_up_server,
+    flex_display_enabled,
+    resolution_aware_bitrate,
+    spawn_window_server,
+    strike_encoder,
+)
 
 if TYPE_CHECKING:
     from .window_manager import WindowSession
@@ -194,6 +200,7 @@ class SessionReconfigurer:
             on_purpose = s is None or s.state.frozen or getattr(s.state, "handoff_to_phone", False)
             return None if on_purpose else broadcaster.frames_total
 
+        frames_before = broadcaster.frames_total
         self._first_frame.expect(window_id, _frames)
 
         async def _on_chunk(meta: FrameMeta, chunk: bytes) -> None:
@@ -256,7 +263,9 @@ class SessionReconfigurer:
                 self._abort_pending_ack(window_id, "video pump ended")
                 s = self._sessions.get(window_id)
                 if s is not None and not await self._died_with_link(s):
-                    if s.state.workspace_id == ANCHOR_MARKER:
+                    if broadcaster.frames_total == frames_before and await self._replace_dead_encoder(s):
+                        pass
+                    elif s.state.workspace_id == ANCHOR_MARKER:
                         # Pompa (okuma döngüsü) normal koşullarda da sık sık
                         # biter — resize/reconfigure her seferinde YENİ bir
                         # pompa görevi kurar (break-before-make), o yüzden
@@ -296,6 +305,19 @@ class SessionReconfigurer:
             return False                             # (the Workspace's display carries several apps: never rebuilt from here)
         note_silent_encoder(session.stream_w, session.stream_h)
         await self.rebuild_window(window_id)
+        return True
+
+    async def _replace_dead_encoder(self, session: "WindowSession") -> bool:
+        """The server got past the handshake, and its encoder took the process down before the first picture (encoder_rescue.py): the
+        window's server and display anew with the next encoder. False: it ended in another way, or there is no other encoder."""
+        server, state = session.server, session.state
+        encoder = getattr(server, "encoder", None)
+        if encoder is None or not await server.crashed_natively() or not await strike_encoder(server, *encoder):
+            return False
+        if self.rebuild_window is None or state.workspace_id == ANCHOR_MARKER or state.frozen:
+            return False                             # the Workspace is set up again by its own manager, and takes the next encoder there
+        # Not here: this is the end of the pump that the rebuild stops and waits for.
+        spawn_background(self.rebuild_window(state.window_id), name=f"next-encoder-{state.window_id}")
         return True
 
     async def _died_with_link(self, session: "WindowSession") -> bool:

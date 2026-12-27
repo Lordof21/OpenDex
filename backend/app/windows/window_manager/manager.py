@@ -22,7 +22,7 @@ from ...storage import settings_db
 from ...streams.app_audio import AudioWindow
 from ...streams.broadcaster import BroadcasterRegistry
 from ...streams.audio_stream import SessionAudio
-from .. import codec_choice
+from .. import codec_choice, encoder_rescue
 from ..budget_reallocator import BudgetReallocator
 from ..density_reconciler import DensityReconciler
 from ..display_limits import forget_encoder
@@ -245,6 +245,7 @@ class WindowManager(
     async def bind_device(self, serial: str, android_id: str) -> DeviceProfile:
         if android_id != self._android_id:
             forget_encoder()
+            encoder_rescue.forget()
         self._serial = serial
         self._android_id = android_id
         self._profile = await self._probe.get_or_probe(serial, android_id)

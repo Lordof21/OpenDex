@@ -120,7 +120,7 @@ TRACE_CATEGORIES: dict[str, tuple[str, ...]] = {
     "workspace": ("app.windows.eco_workspace", "app.windows.workspace_slots", "app.device.freeform_caption", "app.device.three_fingers"),
     "windows": (
         "app.windows.window_manager", "app.windows.session_reconfigure", "app.windows.budget_reallocator",
-        "app.windows.transition_gate", "app.windows.first_frame",
+        "app.windows.transition_gate", "app.windows.first_frame", "app.windows.encoder_rescue",
         "app.windows.session_table", "app.windows.encoder_stress_test", "app.windows.display_ids",
         "app.windows.display_limits", "app.windows.codec_choice",
     ),

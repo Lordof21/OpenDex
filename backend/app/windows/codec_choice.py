@@ -28,6 +28,10 @@ def set_decodable(codecs: Sequence[str]) -> bool:
     return before != {c: resolve(c) for c in ("auto", *CODECS)}
 
 
+def decodable(codec: str) -> bool:
+    return codec in _decodable
+
+
 def set_encoders(encoders: dict[str, str] | None) -> bool:
     """What the bound phone encodes, and how (None or empty: unknown). True when a stream would now be asked for another codec."""
     global _encoders

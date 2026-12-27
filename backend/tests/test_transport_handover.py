@@ -227,6 +227,7 @@ async def test_a_dedicated_windows_pump_end_is_reported_to_the_handoff_layer():
     )
     server = MagicMock()
     server.sockets.video = (MagicMock(), MagicMock())
+    server.crashed_natively = AsyncMock(return_value=False)
     session = WindowSession(state=WindowState(window_id="win-p", package="com.x", width=100, height=100), server=server)
     sessions["win-p"] = session
     with patch("app.windows.session_reconfigure.read_video_socket", AsyncMock()):

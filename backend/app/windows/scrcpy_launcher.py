@@ -36,7 +36,7 @@ from ..config import Settings
 from ..device import android_shell
 from ..device.adb import Adb
 from ..streams import video_stream
-from . import codec_choice
+from . import codec_choice, encoder_rescue
 from .display_ids import display_event_log, is_virtual_display_id
 from .display_limits import cap_display_size, cap_display_spec, encoder_align
 
@@ -264,16 +264,24 @@ def device_copy(path: str, tag: str) -> str:
     return f"{stem}-{tag}{dot}{suffix}" if dot else f"{path}-{tag}"
 
 
+async def list_video_encoders(adb: Adb, settings: Settings, serial: str) -> str:
+    """scrcpy's list of the phone's encoders (encoder_rescue.parse)."""
+    server = device_copy(settings.SCRCPY_DEVICE_SERVER_PATH, f"list{secrets.randbits(31):08x}")   # it deletes its file at once
+    await adb.push(str(settings.SCRCPY_SERVER_PATH), server, serial=serial)
+    return await adb.shell(
+        f"CLASSPATH={server} app_process / com.genymobile.scrcpy.Server {settings.SCRCPY_CLIENT_VERSION} "
+        "list_encoders=true log_level=info 2>&1", serial=serial, timeout_s=15.0,
+    )
+
+
 class ScrcpyServer:
     def __init__(self, adb: Adb, settings: Settings, serial: str, daemon: Any = None) -> None:
         self._adb = adb
         self._settings = settings
         self._serial = serial
         self.daemon = daemon
-        # scid MUST fit in 31 bits: the server parses it with Integer.parseInt
-        # (signed) and dies instantly on high-bit values (field bug).
-        self.scid = f"{secrets.randbits(31):08x}"
-        self.device_path = device_copy(settings.SCRCPY_DEVICE_SERVER_PATH, self.scid)
+        self.encoder: tuple[str, str | None] | None = None      # the codec and the encoder's name this server was asked for
+        self.renew()
         self._own_copy = False                # device_path may be there and no server has run that would delete it
         self.local_port: int | None = None
         self.display_id: str | None = None
@@ -313,6 +321,25 @@ class ScrcpyServer:
     @property
     def socket_name(self) -> str:
         return f"scrcpy_{self.scid}"
+
+    def renew(self) -> None:
+        """A new start of a stopped server: its own socket and its own file (bring_up_server tries again with another encoder)."""
+        # scid MUST fit in 31 bits: the server parses it with Integer.parseInt
+        # (signed) and dies instantly on high-bit values (field bug).
+        self.scid = f"{secrets.randbits(31):08x}"
+        self.device_path = device_copy(self._settings.SCRCPY_DEVICE_SERVER_PATH, self.scid)
+
+    async def crashed_natively(self) -> bool:
+        """Its process was ended by a signal: not by us, not by the link, and not by an exception that scrcpy could have handled."""
+        process = self._process
+        if process is None:
+            return False
+        with contextlib.suppress(asyncio.TimeoutError):
+            await asyncio.wait_for(process.wait(), timeout=2.0)              # the sockets close a moment before the shell reports
+        return process.returncode in encoder_rescue.NATIVE_CRASH
+
+    async def list_video_encoders(self) -> str:
+        return await list_video_encoders(self._adb, self._settings, self._serial)
 
     async def push_server(self) -> None:
         self._own_copy = True
@@ -356,12 +383,15 @@ class ScrcpyServer:
             "cleanup=true",
         ]
         if video:
-            effective_codec = codec_choice.resolve(video_codec or self._settings.DEFAULT_VIDEO_CODEC)
+            effective_codec, encoder = encoder_rescue.pick(codec_choice.resolve(video_codec or self._settings.DEFAULT_VIDEO_CODEC))
+            self.encoder = (effective_codec, encoder)
             opts += [
                 f"video_codec={effective_codec}",
                 f"video_bit_rate={video_bit_rate}",
                 f"max_fps={max_fps}",
             ]
+            if encoder:
+                opts.append(f"video_encoder={encoder}")
             if max_size and max_size > 0:
                 opts.append(f"max_size={max_size}")
             if encoder_align() > 1:
@@ -631,10 +661,16 @@ class ScrcpyServer:
 
         if video and result.video is not None:
             vr = result.video[0]
-            codec_raw = await vr.readexactly(4)
+            try:
+                codec_raw = await vr.readexactly(4)
+                session_header = await vr.readexactly(video_stream.HEADER_SIZE)
+            except (asyncio.IncompleteReadError, OSError):
+                # It got as far as its encoder (nothing else happens between the device's name and this packet).
+                if self.encoder is not None and await self.crashed_natively():
+                    raise encoder_rescue.EncoderDied(*self.encoder) from None
+                raise
             # v4.x: codec id is followed by a 12-byte SESSION packet (NOT the
             # pre-v4.x 8-byte width/height pair) — see video_stream.py docstring.
-            session_header = await vr.readexactly(video_stream.HEADER_SIZE)
             if not video_stream.is_session_header(session_header):
                 raise ConnectionError(
                     "expected a v4.x session header right after the codec id "

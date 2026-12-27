@@ -10,6 +10,7 @@ from typing import Any, Awaitable, Callable
 
 from ..config import Settings
 from ..storage import settings_db
+from . import encoder_rescue
 from .mirror_packages import is_mirror_package
 from .scrcpy_launcher import ScrcpySockets, serialize_start_app
 
@@ -100,7 +101,25 @@ async def bring_up_server(
     """push -> forward -> `spawn()` -> video+control sockets -> START_APP(`start_app`): the one bring-up sequence of
     every scrcpy server (open, unfreeze, transport migration, popout, the shared Workspace display). Any failure
     stops the half-started server before re-raising — it would otherwise hold a hardware encoder slot until the
-    orphan reaper noticed it."""
+    orphan reaper noticed it. An encoder that ended the server's process is not asked again: the next one is (encoder_rescue)."""
+    while True:
+        try:
+            return await _bring_up(server, spawn, start_app)
+        except encoder_rescue.EncoderDied as exc:
+            if not await strike_encoder(server, exc.codec, exc.name):
+                raise
+            server.renew()
+
+
+async def strike_encoder(server: Any, codec: str, name: str | None) -> bool:
+    """This encoder ended ``server``'s process. True when the phone has another one to try."""
+    if not encoder_rescue.known():
+        with contextlib.suppress(Exception):
+            encoder_rescue.set_known(encoder_rescue.parse(await server.list_video_encoders()))
+    return encoder_rescue.strike(codec, name)
+
+
+async def _bring_up(server: Any, spawn: Callable[[], Awaitable[None]], start_app: str | None) -> ScrcpySockets:
     try:
         await server.push_server()
         await server.start_forward()

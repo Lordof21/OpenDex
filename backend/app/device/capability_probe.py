@@ -16,13 +16,12 @@ from __future__ import annotations
 
 import logging
 import re
-import secrets
 
 from ..config import Settings
 from ..schemas import DeviceProfile
 from ..storage import settings_db
-from ..windows import display_limits
-from ..windows.scrcpy_launcher import device_copy
+from ..windows import display_limits, encoder_rescue
+from ..windows.scrcpy_launcher import list_video_encoders
 from . import android_shell
 from .adb import Adb, AdbError
 from .device_manager import DeviceManager
@@ -57,17 +56,13 @@ def parse_concurrent_instances(xml_text: str, mime: str = "video/avc") -> int | 
     return best
 
 
-# scrcpy's list, one per line:  --video-codec=h265 --video-encoder=c2.mtk.hevc.encoder   (hw) [vendor] (alias for …)
-# Android 9 and older name no kind: Google's own encoders are the software ones there.
-_ENCODER_LINE = re.compile(r"--video-codec=(\S+)\s+--video-encoder=(\S+)(?:\s+\((hw|sw|hybrid)\))?")
 _KIND_ORDER = {"hw": 0, "hybrid": 1, "sw": 2}
 
 
 def parse_video_encoders(listing: str) -> dict[str, str]:
     """codec → the best kind of encoder the phone has for it."""
     best: dict[str, str] = {}
-    for codec, name, kind in _ENCODER_LINE.findall(listing):
-        kind = kind or ("sw" if name.lower().startswith(("omx.google.", "c2.android.")) else "hw")
+    for codec, _name, kind in encoder_rescue.parse(listing):
         if codec not in best or _KIND_ORDER[kind] < _KIND_ORDER[best[codec]]:
             best[codec] = kind
     return best
@@ -105,12 +100,7 @@ class CapabilityProbe:
         if profile.video_encoders is not None:
             return profile.video_encoders
         try:
-            server = device_copy(self._settings.SCRCPY_DEVICE_SERVER_PATH, f"list{secrets.randbits(31):08x}")   # it deletes its file at once
-            await self._adb.push(str(self._settings.SCRCPY_SERVER_PATH), server, serial=serial)
-            listing = await self._adb.shell(
-                f"CLASSPATH={server} app_process / com.genymobile.scrcpy.Server {self._settings.SCRCPY_CLIENT_VERSION} "
-                "list_encoders=true log_level=info 2>&1", serial=serial, timeout_s=15.0,
-            )
+            listing = await list_video_encoders(self._adb, self._settings, serial)
         except Exception as exc:  # noqa: BLE001 — a missing answer changes nothing
             log.info("video encoders not listed: %s", exc)
             return None
