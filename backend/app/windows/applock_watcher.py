@@ -17,13 +17,17 @@ odak telefonun ekranındaysa süresiz kalıyordu. Bu yüzden yalnız bir kilit b
 Ayrıca: hangi pencerenin uygulaması telefonda uygulama kilidinin ARKASINDA? Telefonun ekran kilidi gelince yalnız onlar yeniden sorar;
 kilitsiz uygulamanın penceresi çalışmaya devam eder, "telefonun kilitli" kartı ona gösterilmez. Liste telefondan okunur (`app_locks`)
 ve yalnız gerektiğinde: ekran kilitlenince ve kilitliyken yeni pencere açılınca (kullanıcı listeyi arada değiştirmiş olabilir).
+
+Son iş: penceresi giden kilit. Kilit sayfası çoğu zaman KENDİ görevidir; sanal ekran kapanınca Android onu telefonun ekranına bırakır.
+Orada pencerenin küçük yoğunluğunda çizilmiş kalır (yazı 25 px, cihaz 2026-12-27) ve kullanıcının telefonda açmadığı bir uygulamayı sorar.
+Kapatılır (`_close_left_behind`): hiçbir şeyin kilidi açılmaz, uygulama telefonda açılınca kilit baştan ve doğru boyda sorulur.
 """
 from __future__ import annotations
 
 import asyncio
 import logging
 from typing import Any
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 
 from ..device import android_shell
 from ..events import Coalescer, spawn_background
@@ -33,15 +37,19 @@ log = logging.getLogger(__name__)
 LOOK_S = 0.4                 # while a lock is being answered: one Binder read in the daemon
 LOOK_SLOWLY_S = 2.0          # the phone itself is locked, or nobody has answered for a while
 ANSWERED_WITHIN_S = 60.0
+LEFT_BEHIND_LOOKS = 12       # × LOOK_S: how long a lock that reached the phone waits for its window to be gone
 
 
 class AppLockWatcher:
-    def __init__(self, events: Any, sessions: Any, daemon_getter: Callable[[], Any] | None = None) -> None:
+    def __init__(self, events: Any, sessions: Any, daemon_getter: Callable[[], Any] | None = None,
+                 close_task: Callable[[int], Awaitable[Any]] | None = None) -> None:
         self._events = events
         self._sessions = sessions
         self._daemon = daemon_getter or (lambda: None)
         self._phone_locked = False
         self._following: asyncio.Task | None = None
+        self._close_task = close_task
+        self._window_locks: dict[int, tuple[str, str]] = {}   # lock page's task → (the window's display, the page's package)
         self._refresh = Coalescer(self.refresh_enabled, "app-lock-list")
 
     def start(self) -> Callable[[], None]:
@@ -50,6 +58,7 @@ class AppLockWatcher:
             self._events.on("device_task_focused", self.on_task_focused),
             self._events.on("device_states_update", self.on_states),
             self._events.on("app_lock_pending", self.on_lock_pending),
+            self._events.on("device_tasks_update", self.on_tasks),
         ]
 
         def stop() -> None:
@@ -89,6 +98,29 @@ class AppLockWatcher:
         if self._following is None or self._following.done():
             self._following = spawn_background(self._follow(), name="app-lock-follow")
 
+    async def on_tasks(self, tasks: Any = None, **_: Any) -> None:
+        if not self._window_locks or not isinstance(tasks, list):
+            return
+        for task in tasks:
+            seen = self._window_locks.get(task.get("id")) if isinstance(task, dict) else None
+            # The page's package on the task itself: a lock standing INSIDE the app's own task goes with the app, and is not closed.
+            if seen is None or str(task.get("display")) != "0" or task.get("package") != seen[1]:
+                continue
+            del self._window_locks[task["id"]]
+            spawn_background(self._close_left_behind(task["id"], seen[0]), name=f"app-lock-left-{task['id']}")
+
+    async def _close_left_behind(self, task_id: int, display: str) -> None:
+        """While the window is still there the lock may have been brought to the phone to be answered: it is left alone."""
+        for _ in range(LEFT_BEHIND_LOOKS):
+            if self._session_on(display) is None:
+                break
+            await asyncio.sleep(LOOK_S)
+        else:
+            return
+        if self._close_task is not None:
+            log.info("🧹 [KİLİT: GERİDE KALAN] display %s kapandı, kilit sayfası (task=%s) telefonda kaldı — kapatılıyor", display, task_id)
+            await self._close_task(task_id)
+
     def _waiting(self) -> list[Any]:
         return [s for s in list(self._sessions.values()) if getattr(s, "applock", None) == "waiting"]
 
@@ -123,13 +155,16 @@ class AppLockWatcher:
                 return session
         return None
 
-    async def on_task_focused(self, display_id: Any = None, package: Any = None, activity: Any = None, **_: Any) -> None:
+    async def on_task_focused(self, display_id: Any = None, package: Any = None, activity: Any = None,
+                              task_id: Any = None, **_: Any) -> None:
         display = str(display_id) if display_id is not None else ""
         if not display or display == "0":
             return
         session = self._session_on(display)
         if session is None:
             return
+        if isinstance(task_id, int) and android_shell.is_app_lock(f"{package}/{activity}"):
+            self._window_locks[task_id] = (display, str(package))
         wid = session.state.window_id
         pkg = session.state.package
         if getattr(session, "applock_waiters", 0):

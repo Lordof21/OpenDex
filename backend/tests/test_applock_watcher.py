@@ -43,7 +43,7 @@ async def _focus(w, display, package, activity="x.Main"):
 async def test_registers_on_pushed_events_only():
     w, events, _ = _watcher(_session())
     w.start()
-    assert list(events.handlers) == ["device_task_focused", "device_states_update", "app_lock_pending"]
+    assert list(events.handlers) == ["device_task_focused", "device_states_update", "app_lock_pending", "device_tasks_update"]
     assert w._following is None                                    # kilit yokken yoklama / zamanlayıcı yok
 
 
@@ -233,3 +233,39 @@ async def test_the_phone_is_asked_until_the_lock_is_gone_and_not_after(monkeypat
     asked = phone.asked
     await asyncio.sleep(0.01)
     assert phone.asked == asked and [t for t, _ in events.emitted] == ["app_lock_resolved"]
+
+
+# ---------------------------------------------------------------- the lock page of a window that is gone (device 2026-12-27)
+
+async def _lock_reaches_the_phone(monkeypatch, *, package=LOCK["package"], window_gone=True):
+    monkeypatch.setattr(applock_watcher, "LOOK_S", 0)
+    session = _session(display="608")
+    table = {"w1": session}
+    closed: list[int] = []
+
+    async def close(task_id):
+        closed.append(task_id)
+
+    w = AppLockWatcher(_Events(), table, close_task=close)
+    await w.on_task_focused(display_id=608, task_id=6332, **LOCK)
+    if window_gone:
+        table.clear()
+    for _ in range(2):                                             # the snapshot is pushed again and again
+        await w.on_tasks(tasks=[{"id": 6332, "display": 0, "visible": True, "package": package}, {"id": 7, "display": 0, "package": "a.b"}])
+    await asyncio.sleep(0.05)
+    return closed
+
+
+@pytest.mark.asyncio
+async def test_a_lock_page_left_on_the_phone_by_a_closed_window_is_closed_once(monkeypatch):
+    assert await _lock_reaches_the_phone(monkeypatch) == [6332]
+
+
+@pytest.mark.asyncio
+async def test_a_lock_page_is_left_alone_while_its_window_lives(monkeypatch):
+    assert await _lock_reaches_the_phone(monkeypatch, window_gone=False) == []
+
+
+@pytest.mark.asyncio
+async def test_a_lock_inside_the_apps_own_task_is_never_closed(monkeypatch):
+    assert await _lock_reaches_the_phone(monkeypatch, package="com.miui.notes") == []
