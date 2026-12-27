@@ -387,53 +387,7 @@ describe('Grip — Smart Resolution Buckets wiring', () => {
     expect(after.pendingResizeTransition?.isAwaitingFirstFrame).not.toBe(true);
   });
 
-  it('crossing a bucket boundary mid-drag commits the BUCKET size, not the raw dragged pixels', async () => {
-    mockSettingsAndResize('dynamic');
-    setLastResizeBucket(WINDOW_ID, 3, 1); // Desktop-Wide / Medium (2000x1120)
-    const win = makeWindow({ w: 1200, h: 675, deviceW: 2000, deviceH: 1120 });
-    seedStore({ w: 1200, h: 675, deviceW: 2000, deviceH: 1120 }, { flexSupported: true });
-    const grip = renderSeGrip(win);
-
-    firePointer('pointerdown', grip, { clientX: 0, clientY: 0 });
-    await flush();
-    // Push max(w,h) from 1200 past the padded Medium->Large threshold (1560),
-    // while holding the aspect ratio inside Desktop-Wide throughout.
-    firePointer('pointermove', grip, { clientX: 500, clientY: 281 }); // -> 1700x956, ratio 1.78
-    await flush();
-
-    const calls = resizePostCalls();
-    expect(calls.length).toBeGreaterThanOrEqual(1);
-    const [, body] = calls[0];
-    // Desktop-Wide / Large bucket, NOT the literal dragged 1700x956.
-    expect(body.w).toBe(2560);
-    expect(body.h).toBe(1440);
-
-    firePointer('pointerup', grip, { clientX: 500, clientY: 281 });
-    await flush();
-  });
-
-  it('without confirmed flex support, no mid-drag requests fire, but release still commits once', async () => {
-    mockSettingsAndResize('dynamic');
-    setLastResizeBucket(WINDOW_ID, 3, 1); // Desktop-Wide / Medium (2000x1120)
-    const win = makeWindow({ w: 1200, h: 675, deviceW: 2000, deviceH: 1120 });
-    seedStore({ w: 1200, h: 675, deviceW: 2000, deviceH: 1120 }, { flexSupported: false });
-    const grip = renderSeGrip(win);
-
-    firePointer('pointerdown', grip, { clientX: 0, clientY: 0 });
-    await flush();
-    firePointer('pointermove', grip, { clientX: 500, clientY: 281 }); // would cross into Large if live-fired
-    await flush();
-    expect(resizePostCalls()).toHaveLength(0); // no flex confirmation yet -> no mid-drag call
-
-    firePointer('pointerup', grip, { clientX: 500, clientY: 281 });
-    await flush();
-
-    const calls = resizePostCalls();
-    expect(calls).toHaveLength(1);
-    expect(calls[0][1]).toMatchObject({ w: 2560, h: 1440 }); // authoritative commit still bucket-snapped
-  });
-
-  it('release is authoritative: dragging on to a further bucket before release commits the FINAL bucket, not the intermediate one', async () => {
+  it('a drag asks for nothing until it ends, and then for the BUCKET size of where it ended, not the raw pixels', async () => {
     mockSettingsAndResize('dynamic');
     setLastResizeBucket(WINDOW_ID, 3, 0); // Desktop-Wide / Small (1200x680)
     const win = makeWindow({ w: 800, h: 450, deviceW: 1200, deviceH: 680 });
@@ -442,25 +396,23 @@ describe('Grip — Smart Resolution Buckets wiring', () => {
 
     firePointer('pointerdown', grip, { clientX: 0, clientY: 0 });
     await flush();
-    firePointer('pointermove', grip, { clientX: 400, clientY: 225 }); // -> 1200x675: Desktop-Wide/Medium
+    firePointer('pointermove', grip, { clientX: 400, clientY: 225 }); // through Medium
     await flush();
-    expect(resizePostCalls().at(-1)[1]).toMatchObject({ w: 2000, h: 1120 });
+    firePointer('pointermove', grip, { clientX: 900, clientY: 506 }); // -> 1700x956: Large
+    await flush();
+    expect(resizePostCalls()).toHaveLength(0);
 
-    // Drag continues on to Large (2560x1440) before release — release must
-    // reflect THIS final bucket, not the Medium one a live call already sent.
-    firePointer('pointermove', grip, { clientX: 900, clientY: 506 }); // -> 1700x956: Desktop-Wide/Large
     firePointer('pointerup', grip, { clientX: 900, clientY: 506 });
     await flush();
-
-    const finalCall = resizePostCalls().at(-1);
-    expect(finalCall[1]).toMatchObject({ w: 2560, h: 1440 });
+    const calls = resizePostCalls();
+    expect(calls).toHaveLength(1);
+    expect(calls[0][1]).toMatchObject({ w: 2560, h: 1440 });
   });
 
   // resolution_mode 'dynamic_fit': the target stops being one of 12 bucket
   // cells and becomes the window's actual video-box aspect ratio, aligned to
-  // the encoder grid. The bucket table's job — "don't reconfigure on every
-  // pixel" — moves to a commit epsilon, and the density is frozen for the
-  // gesture so every mid-drag commit stays on scrcpy's in-place flex path.
+  // the encoder grid. The density is held through the gesture so that the
+  // release stays on scrcpy's in-place flex path.
   describe('dynamic_fit (Dinamik-Fix)', () => {
     // No canvasW/canvasH on these fixtures, so chromeFor falls back to the
     // frame constants — the same path a window takes before its first
@@ -500,12 +452,12 @@ describe('Grip — Smart Resolution Buckets wiring', () => {
 
       firePointer('pointerdown', grip, { clientX: 0, clientY: 0 });
       await flush();
-      firePointer('pointermove', grip, { clientX: 400, clientY: 225 }); // -> 1600x900
+      firePointer('pointerup', grip, { clientX: 400, clientY: 225 }); // -> 1600x900
       await flush();
 
       const calls = resizePostCalls();
-      expect(calls.length).toBeGreaterThanOrEqual(1);
-      const body = calls.at(-1)[1];
+      expect(calls).toHaveLength(1);
+      const body = calls[0][1];
       expect({ w: body.w, h: body.h }).toEqual(
         expect.objectContaining(fitFor(1600, 900)
           ? { w: fitFor(1600, 900).w, h: fitFor(1600, 900).h }
@@ -518,9 +470,6 @@ describe('Grip — Smart Resolution Buckets wiring', () => {
         [1200, 860], [2000, 1420], [2240, 1600], [1200, 680], [2000, 1120], [2560, 1440],
       ];
       expect(bucketCells.some(([bw, bh]) => bw === body.w && bh === body.h)).toBe(false);
-
-      firePointer('pointerup', grip, { clientX: 400, clientY: 225 });
-      await flush();
     });
 
     // The committed aspect ratio is the whole point: it is what makes
@@ -545,7 +494,6 @@ describe('Grip — Smart Resolution Buckets wiring', () => {
     // Regression guard for the mode's most expensive failure: RESIZE_DISPLAY
     // has no dpi field, so window_manager falls back to freeze -> respawn ->
     // START_APP the instant the requested density differs from the session's.
-    // A density recomputed per pointermove would put EVERY step on that path.
     //
     // Deliberately a MODEST drag: calculateDynamicFitDpi scales density with
     // box size, so a large enough resize legitimately drifts past
@@ -555,46 +503,39 @@ describe('Grip — Smart Resolution Buckets wiring', () => {
     // enough that density genuinely does NOT need correcting stays on the
     // flex path for its ENTIRE gesture, release included — zero legacy
     // reconfigures, not just fewer of them.
-    it('holds one density for the whole gesture so every commit stays on the flex path', async () => {
+    it('keeps the density over a modest drag, so that the release stays on the flex path', async () => {
       mockSettingsAndResize('dynamic_fit');
       const win = seedFit({ deviceW: 800, deviceH: 450 }, { flexSupported: true });
       const grip = renderSeGrip(win);
 
       firePointer('pointerdown', grip, { clientX: 0, clientY: 0 });
       await flush();
-      firePointer('pointermove', grip, { clientX: 60, clientY: 34 }); // live commit
-      await flush();
-      // Release reads the geometry the LAST pointermove committed to the
-      // store, so the drag has to actually move there before letting go —
-      // exactly what a real pointer does.
       firePointer('pointermove', grip, { clientX: 120, clientY: 67 });
       firePointer('pointerup', grip, { clientX: 120, clientY: 67 });
       await flush();
 
       const calls = resizePostCalls();
-      expect(calls.length).toBeGreaterThanOrEqual(2);
-      for (const [, body] of calls) expect(body.dpi).toBe(HELD_DPI);
+      expect(calls).toHaveLength(1);
+      expect(calls[0][1].dpi).toBe(HELD_DPI);
     });
 
-    // These two exercise the epsilon, so the fixture must be a window that is
+    // The fixture must be a window that is
     // ALREADY settled: its stream sits exactly on its own fit, at the density
     // that fit naturally resolves to. Seeding an arbitrary density instead
     // would make release's reconciliation fire and drown out what is measured.
     const SETTLED = fitFor(1200, 675);
     const SETTLED_DPI = calculateDynamicFitDpi(SETTLED.w, SETTLED.h, 0, 1200);
-    // Small enough to stay inside FIT_COMMIT_EPSILON_PX (32) on both axes, big
-    // enough that the aligned target genuinely moves — otherwise "release
-    // still commits" would be proving nothing.
+    // Small, but big enough that the aligned target genuinely moves.
     const NUDGE = { dx: 12, dy: 7 };
     const NUDGED = fitFor(1200 + NUDGE.dx, 675 + NUDGE.dy);
 
-    it('the nudge fixture really is a sub-epsilon but non-zero change', () => {
+    it('the nudge fixture really is a small but non-zero change', () => {
       expect({ w: NUDGED.w, h: NUDGED.h }).not.toEqual({ w: SETTLED.w, h: SETTLED.h });
       expect(Math.abs(NUDGED.w - SETTLED.w)).toBeLessThan(32);
       expect(Math.abs(NUDGED.h - SETTLED.h)).toBeLessThan(32);
     });
 
-    it('small drags inside the epsilon send zero backend requests', async () => {
+    it('a very small drag still ends on the exact fit', async () => {
       mockSettingsAndResize('dynamic_fit');
       const geom = { deviceW: SETTLED.w, deviceH: SETTLED.h, dpi: SETTLED_DPI };
       const win = seedFit(geom, { flexSupported: true });
@@ -602,32 +543,13 @@ describe('Grip — Smart Resolution Buckets wiring', () => {
 
       firePointer('pointerdown', grip, { clientX: 0, clientY: 0 });
       await flush();
-      firePointer('pointermove', grip, { clientX: 6, clientY: 3 });
       firePointer('pointermove', grip, { clientX: NUDGE.dx, clientY: NUDGE.dy });
       await flush();
-
       expect(resizePostCalls()).toHaveLength(0);
 
       firePointer('pointerup', grip, { clientX: NUDGE.dx, clientY: NUDGE.dy });
       await flush();
-    });
 
-    it('release is authoritative: a sub-epsilon drag still commits the exact final fit', async () => {
-      mockSettingsAndResize('dynamic_fit');
-      const geom = { deviceW: SETTLED.w, deviceH: SETTLED.h, dpi: SETTLED_DPI };
-      const win = seedFit(geom, { flexSupported: true });
-      const grip = renderSeGrip(win);
-
-      firePointer('pointerdown', grip, { clientX: 0, clientY: 0 });
-      await flush();
-      firePointer('pointermove', grip, { clientX: NUDGE.dx, clientY: NUDGE.dy });
-      await flush();
-      expect(resizePostCalls()).toHaveLength(0); // suppressed mid-drag...
-
-      firePointer('pointerup', grip, { clientX: NUDGE.dx, clientY: NUDGE.dy });
-      await flush();
-
-      // ...but the panel still ends pixel-exact on release.
       const calls = resizePostCalls();
       expect(calls).toHaveLength(1);
       expect(calls[0][1]).toMatchObject({ w: NUDGED.w, h: NUDGED.h, dpi: SETTLED_DPI });
@@ -753,7 +675,7 @@ describe('Grip — Smart Resolution Buckets wiring', () => {
       expect(resizePostCalls()).toHaveLength(0);
     });
 
-    it('without confirmed flex support, nothing fires mid-drag but release still commits once', async () => {
+    it('without confirmed flex support too, the release commits once', async () => {
       mockSettingsAndResize('dynamic_fit');
       const win = seedFit({ deviceW: 800, deviceH: 450 }, { flexSupported: false });
       const grip = renderSeGrip(win);

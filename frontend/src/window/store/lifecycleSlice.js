@@ -41,6 +41,7 @@ import { isMirrorPackage } from '../mirrorPackage.js';
 import { appTitleFor, resolveAppDisplayName } from '../../desktop/appRegistry.js';
 import { clearWindowThumbnail } from '../../state/windowThumbnailCache.js';
 import { logger } from '../../lib/logger.js';
+import { createPendingEdits } from '../../lib/pendingEdits.js';
 import { applyVisibleOrder } from '../../taskbar/taskbarModel.js';
 import { useLauncherStore } from '../../taskbar/launcher/launcherStore.js';
 import { t as tt } from '../../i18n/index.js';
@@ -71,6 +72,22 @@ const openingInFlight = new Map();
 
 /** Kapatma isteğinin en çok bekleyeceği süre (arka uç 4 sn'de yanıtlar; ötesi "meşgul" demektir → yeniden denenir). */
 const CLOSE_REQUEST_TIMEOUT_MS = 10_000;
+
+/** Minimise / restore on their way to the backend. */
+const visibilityEdits = createPendingEdits();
+
+/** The window leaves the UI: what it still has running ends with it. */
+function letGo(win) {
+  if (win.pendingResizeTransition?.timeoutId) clearTimeout(win.pendingResizeTransition.timeoutId);
+  clearResizeBucket(win.id);
+  clearWindowThumbnail(win.id);
+}
+
+/** Kaplanmış/snap'li/tam ekran pencerenin kutusu ekran boyutudur; kalıcı geometri her zaman NORMAL kutudur. */
+function rememberPlace(win) {
+  const normalBox = modeOf(win) === 'normal' ? { x: win.x, y: win.y, w: win.w, h: win.h } : restoreBoxOf(win);
+  saveAppGeometry(win.package, { ...normalBox, maximized: win.maximized ?? false });
+}
 
 export function createLifecycleSlice(set, get) {
   return {
@@ -338,7 +355,8 @@ export function createLifecycleSlice(set, get) {
       try {
         // Windows the UI had BEFORE asking: only those can be "gone from the backend". One opened while the request is in
         // flight is not in this set and is never dropped by a listing that predates it.
-        const askedAbout = new Set(get().windows.map((w) => w.id));
+        const askedAbout = new Set(get().windows.flatMap((w) => [w.id, ...(w.tasks || []).map((task) => task.windowId)]));
+        const askedAt = visibilityEdits.now();
         // GET /api/windows responds with a bare JSON array (FastAPI
         // response_model=list[WindowState]) — api.get() already returns the
         // parsed body itself (frontend/src/lib/api.js does `res.json()`
@@ -395,11 +413,7 @@ export function createLifecycleSlice(set, get) {
           );
           if (gone.length) {
             logger.info('sync', 'backend_gone_windows_dropped', { windowIds: gone.map((w) => w.id) });
-            for (const w of gone) {
-              if (w.pendingResizeTransition?.timeoutId) clearTimeout(w.pendingResizeTransition.timeoutId);
-              clearResizeBucket(w.id);
-              clearWindowThumbnail(w.id);
-            }
+            gone.forEach(letGo);
           }
           const goneIds = new Set(gone.map((w) => w.id));
           const appLockEnabled = { ...s.appLockEnabled };
@@ -418,7 +432,7 @@ export function createLifecycleSlice(set, get) {
                 ...w,
                 ...departed(w, bw.handoff_to_phone ?? w.handoffToPhone),
                 frozen: bw.frozen ?? w.frozen,
-                minimized: bw.minimized ?? w.minimized,
+                minimized: visibilityEdits.holds(w.id, askedAt) ? w.minimized : bw.minimized ?? w.minimized,
                 handoffToPhone: bw.handoff_to_phone ?? w.handoffToPhone,
                 seamlessHandoff: bw.seamless_handoff ?? w.seamlessHandoff ?? null,
                 fps: bw.fps ?? w.fps,
@@ -434,7 +448,7 @@ export function createLifecycleSlice(set, get) {
             ? {
                 ...container,
                 tasks: container.tasks
-                  .filter((t) => backendWindows.some((bw) => bw.window_id === t.windowId))
+                  .filter((t) => !askedAbout.has(t.windowId) || backendWindows.some((bw) => bw.window_id === t.windowId))
                   .map((t) => {
                     const bw = backendWindows.find((bw) => bw.window_id === t.windowId);
                     if (!bw) return t;
@@ -493,9 +507,16 @@ export function createLifecycleSlice(set, get) {
           // closed elsewhere and nothing new replaced them — drop it, same
           // as _removeWorkspaceTaskLocally's empty-container cleanup.
           if (finalContainer && finalContainer.tasks.length === 0) finalContainer = null;
+          // The container has no session of its own: it is frozen when all its members are. A lost link froze it, and nothing else
+          // would ever take that back.
+          if (finalContainer) {
+            const members = finalContainer.tasks.map((task) => backendWindows.find((bw) => bw.window_id === task.windowId)).filter(Boolean);
+            finalContainer = { ...finalContainer, frozen: members.length > 0 && members.every((bw) => bw.frozen === true) };
+          }
 
           if (missingIndependent.length === 0) {
             return {
+              appLockEnabled,
               windows: finalContainer ? [...updated, finalContainer] : updated,
               nextZ: Math.max(s.nextZ, ...backendWindows.map((b) => b.z_index || 0)) + 1,
             };
@@ -564,26 +585,24 @@ export function createLifecycleSlice(set, get) {
       }
     },
 
+    /** The phone's session is over: its windows go. OpenDeX's own ones (Files, Updates) have nothing to do with it and stay. */
     closeAllWindows() {
+      const stays = (w) => isFilesWindow(w) || isUpdatesWindow(w);
       for (const w of get().windows) {
-        if (w.pendingResizeTransition?.timeoutId) clearTimeout(w.pendingResizeTransition.timeoutId);
-        clearResizeBucket(w.id);
-        clearWindowThumbnail(w.id);
+        if (stays(w)) continue;
+        if (!w.isEcoWorkspace) rememberPlace(w);
+        letGo(w);
       }
-      set({ windows: [], appLockMap: {}, handoffMap: {} });
+      set((s) => ({ windows: s.windows.filter(stays), appLockMap: {}, handoffMap: {} }));
     },
 
     /** Drops a window from the UI only (geometry remembered). Used when the BACKEND already closed it. */
     forgetWindow(id) {
       const win = get().windows.find((w) => w.id === id);
       if (win) {
-        if (win.pendingResizeTransition?.timeoutId) clearTimeout(win.pendingResizeTransition.timeoutId);
-        // Kaplanmış/snap'li/tam ekran pencerenin kutusu ekran boyutudur; kalıcı geometri her zaman NORMAL kutudur.
-        const normalBox = modeOf(win) === 'normal' ? { x: win.x, y: win.y, w: win.w, h: win.h } : restoreBoxOf(win);
-        saveAppGeometry(win.package, { ...normalBox, maximized: win.maximized ?? false });
+        rememberPlace(win);
+        letGo(win);
       }
-      clearResizeBucket(id);
-      clearWindowThumbnail(id);
       set((s) => ({ windows: s.windows.filter((w) => w.id !== id) }));
       return win;
     },
@@ -610,22 +629,23 @@ export function createLifecycleSlice(set, get) {
       await closeTracker.begin(id, () => api.post('/api/windows/close', { window_id: id }, { timeoutMs: CLOSE_REQUEST_TIMEOUT_MS }));
     },
 
+    // Neither of the two moves the app: one that is on the phone stays there, and its window keeps saying so.
     async minimizeWindow(id) {
       const win = get().windows.find((w) => w.id === id);
       set((s) => ({
         windows: s.windows.map((w) =>
-          w.id === id ? { ...w, minimized: true, focused: false, handoffToPhone: false } : w,
+          w.id === id ? { ...w, minimized: true, focused: false } : w,
         ),
       }));
       if (isFrontendOnlyWindow(win)) return; // arka uçta oturumu yok
-      await api.post('/api/windows/visibility', { window_id: id, state: 'minimized' });
+      await visibilityEdits.run(id, () => api.post('/api/windows/visibility', { window_id: id, state: 'minimized' }));
     },
 
     async restoreWindow(id) {
       const win = get().windows.find((w) => w.id === id);
-      get()._bumpFocus(id, { minimized: false, handoffToPhone: false });
+      get()._bumpFocus(id, { minimized: false });
       if (isFrontendOnlyWindow(win)) return;
-      await api.post('/api/windows/visibility', { window_id: id, state: 'visible' });
+      await visibilityEdits.run(id, () => api.post('/api/windows/visibility', { window_id: id, state: 'visible' }));
     },
 
     // Hub → "Uygulamayı yeniden başlat" (see appRestart.js). Resolves with {ok, action}; a refusal rejects with the
@@ -665,6 +685,12 @@ export function createLifecycleSlice(set, get) {
       // Each window runs on its own isolated virtual display — focus NEVER
       // recalculates or equalizes DPI/resolution with other windows.
       api.post('/api/windows/focus', { window_id: id }).catch(() => {});
+    },
+
+    /** The desktop itself was clicked: no window has the keyboard any more, as in Windows. */
+    leaveWindows() {
+      if (!get().windows.some((w) => w.focused)) return;
+      set((s) => ({ windows: s.windows.map((w) => (w.focused ? { ...w, focused: false } : w)) }));
     },
 
     /** A place at the front of the shared focus order for something that is not in `windows` (the Settings window). */
@@ -748,7 +774,7 @@ export function createLifecycleSlice(set, get) {
       } else if (type === 'device_lost') {
         // Windows are NOT closed (ConnectionSupervisor contract) — freeze all.
         set((s) => ({
-          windows: s.windows.map((w) => ({ ...w, frozen: true, freezeReason: 'link' })),
+          windows: s.windows.map((w) => (isFrontendOnlyWindow(w) ? w : { ...w, frozen: true, freezeReason: 'link' })),
         }));
       }
     },

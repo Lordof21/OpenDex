@@ -12,6 +12,7 @@ import {
   closeWorkspaceTaskPip,
   useWorkspaceTaskPipOpen,
 } from './workspacePip/workspacePipHost.js';
+import { followPointer } from './followPointer.js';
 import { logger } from '../lib/logger.js';
 import WorkspaceTaskHeader from './workspaceTask/WorkspaceTaskHeader.jsx';
 import WorkspaceTaskHub from './workspaceTask/WorkspaceTaskHub.jsx';
@@ -207,6 +208,15 @@ export default function WorkspaceTaskFrame({
     }
   };
 
+  // A press on the header that moved nothing (a click, both halves of a double click) asks the phone for nothing.
+  const stopFollowRef = useRef(null);
+  useEffect(() => () => stopFollowRef.current?.(), []);
+  const commitIfMoved = (start, from) => {
+    const current = useWindowStore.getState().windows.find((w) => w.isEcoWorkspace)?.tasks.find((t) => t.windowId === task.windowId);
+    if (current && current.bounds.some((v, i) => v !== start[i])) commitBounds(current.bounds, from);
+  };
+  const putBack = (start) => useWindowStore.getState().setWorkspaceTaskBounds(task.windowId, start);
+
   // 2. Header Dragging (Move task position)
   const onHeaderPointerDown = (e) => {
     if (e.button !== 0) return;
@@ -222,6 +232,7 @@ export default function WorkspaceTaskFrame({
     );
     dragRef.current = { startX: e.clientX, startY: e.clientY, l0, t0, r0, b0 };
 
+    const start = [l0, t0, r0, b0];
     const onMove = (ev) => {
       const d = dragRef.current;
       if (!d) return;
@@ -237,20 +248,17 @@ export default function WorkspaceTaskFrame({
       useWindowStore.getState().setWorkspaceTaskBounds(task.windowId, nextBounds);
     };
 
-    const onUp = () => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
+    const finish = () => {
+      stopFollowRef.current = null;
       dragRef.current = null;
       setIsDragging(false);
-      const current = useWindowStore
-        .getState()
-        .windows.find((w) => w.isEcoWorkspace)
-        ?.tasks.find((t) => t.windowId === task.windowId);
-      if (current) commitBounds(current.bounds);
     };
-
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
+    stopFollowRef.current?.();
+    stopFollowRef.current = followPointer(window, {
+      onMove,
+      onEnd: () => { finish(); commitIfMoved(start); },
+      onCancel: () => { finish(); putBack(start); },
+    });
   };
 
   // 3. 8-Directional Resizing
@@ -269,6 +277,7 @@ export default function WorkspaceTaskFrame({
     );
     resizeRef.current = { startX: e.clientX, startY: e.clientY, l0, t0, r0, b0, direction };
 
+    const start = [l0, t0, r0, b0];
     const onMove = (ev) => {
       const r = resizeRef.current;
       if (!r) return;
@@ -297,20 +306,17 @@ export default function WorkspaceTaskFrame({
       useWindowStore.getState().setWorkspaceTaskBounds(task.windowId, nextBounds);
     };
 
-    const onUp = () => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
+    const finish = () => {
+      stopFollowRef.current = null;
       resizeRef.current = null;
       setIsResizing(false);
-      const current = useWindowStore
-        .getState()
-        .windows.find((w) => w.isEcoWorkspace)
-        ?.tasks.find((t) => t.windowId === task.windowId);
-      if (current) commitBounds(current.bounds, [l0, t0, r0, b0]);
     };
-
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
+    stopFollowRef.current?.();
+    stopFollowRef.current = followPointer(window, {
+      onMove,
+      onEnd: () => { finish(); commitIfMoved(start, start); },
+      onCancel: () => { finish(); putBack(start); },
+    });
   };
 
   // 4. Snap / Maximize Inside Workspace Toggle

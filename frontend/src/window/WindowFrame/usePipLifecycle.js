@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { markPipClosed, markPipOpen } from '../pip/pipRegistry.js';
 import { adoptReturnedStream } from '../pip/adoptStream.js';
 import { dpiPolicyOf, settingsForWindow, policyArgs, targetDisplaySizeForMode, useWindowStore } from '../windowStore.js';
@@ -13,6 +13,16 @@ export function usePipLifecycle({ win, settings, pipWindow, setPipWindow, pipLea
     markPipOpen(win.id);
     return () => markPipClosed(win.id);
   }, [pipWindow, win.id]);
+
+  // The window left the desktop's list — closed from the taskbar or the tray, its phone gone, moved into the Workspace. This frame goes
+  // with it, and so does the OS window it had: nobody else knows that one, it would stay with its last picture.
+  const pipRef = useRef(null);
+  pipRef.current = pipWindow;
+  useEffect(() => () => {
+    try {
+      Promise.resolve(pipRef.current?.close?.()).catch(() => {});
+    } catch { /* already closed */ }
+  }, []);
 
   // PiP lifecycle
   useEffect(() => {

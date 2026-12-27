@@ -232,6 +232,7 @@ export default function TitleBar({
             label={t('window.pc_ye_geri_al')}
             className="text-warning hover:text-warning"
             data-testid="titlebar-take-back"
+            disabled={Boolean(win.movingToPhone)}
             onClick={() => useWindowStore.getState().reclaimWindow(win.sourceTaskId || win.id)}
           >
             <PcReturnIcon className="size-4" />

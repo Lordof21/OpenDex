@@ -40,16 +40,14 @@ describe('applyPipCommand', () => {
     expect(onLeaving).toHaveBeenCalled();
   });
 
-  it('"send-to-workspace": Workspace\'e taşır ve sonucu bildirir; hata da bildirilir', async () => {
+  it('"send-to-workspace": Workspace\'e taşır ve bildirir; reddedilince "aktarıldı" demez', async () => {
     await applyPipCommand({ winId: 'w1', name: 'send-to-workspace' }, WIN, {});
     expect(dock).toHaveBeenCalledWith('w1');
     expect(useSystemStore.getState().pushToast).toHaveBeenCalledTimes(1);
 
-    dock.mockRejectedValueOnce(new Error('x'));
-    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    dock.mockResolvedValueOnce(false);   // the store has told why
     await applyPipCommand({ winId: 'w1', name: 'send-to-workspace' }, WIN, {});
-    expect(useSystemStore.getState().pushToast).toHaveBeenCalledTimes(2);
-    spy.mockRestore();
+    expect(useSystemStore.getState().pushToast).toHaveBeenCalledTimes(1);
   });
 
   it('"state": yalnız izin verilen alanlar ana pencereye işlenir', async () => {

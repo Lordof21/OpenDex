@@ -73,7 +73,8 @@ describe('the list of shortcuts', () => {
     expect(matchWmShortcut(eventOf(keys), { layout: true })).toBe(action);
   });
   it('names every action there is', () => {
-    expect(new Set(SHORTCUTS.map((s) => s.action).filter(Boolean))).toEqual(new Set(Object.values(WM_ACTIONS)));
+    expect(new Set(SHORTCUTS.map((s) => s.action).filter(Boolean))).toEqual(
+      new Set(Object.values(WM_ACTIONS).filter((action) => action !== WM_ACTIONS.leaveFullscreen)));   // Esc: known to everyone
   });
   it('F1 opens and closes it', () => {
     render(<ShortcutsDialog />);

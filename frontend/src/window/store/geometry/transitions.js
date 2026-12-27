@@ -5,7 +5,7 @@ import { settingsForWindow, targetDisplaySizeForWindow } from '../../windowModel
 import { isFrontendOnlyWindow } from '../../frontendOnly.js';
 import { maybeWarnSmallAppWindow } from '../helpers.js';
 import { logger } from '../../../lib/logger.js';
-import { bookkeepingOf, frameGeo, settingsOrNull } from './common.js';
+import { bookkeepingOf, endSettle, frameGeo, nextSettle, settingsOrNull } from './common.js';
 
 /**
  * Applying a mode plan (maximize / fullscreen / snap / back to normal) to a window. One instance per store: the per-window
@@ -29,6 +29,7 @@ export function createTransitions(set, get) {
   const applyPlanNow = (id, plan, fromGeo, toGeo) => {
     const existingTimeoutId = get().windows.find((w) => w.id === id)?.pendingResizeTransition?.timeoutId;
     if (existingTimeoutId) clearTimeout(existingTimeoutId);
+    const settleId = nextSettle();
     set((s) => ({
       windows: s.windows.map((w) =>
         w.id === id
@@ -42,6 +43,7 @@ export function createTransitions(set, get) {
                 isAwaitingFirstFrame: false,
                 isStabilizing: false,
                 isAnimating: true,
+                settleId,
               },
             }
           : w,
@@ -49,9 +51,7 @@ export function createTransitions(set, get) {
     }));
     setTimeout(() => {
       set((s) => ({
-        windows: s.windows.map((w) =>
-          w.id === id ? { ...w, isSnapSettling: false, pendingResizeTransition: null } : w,
-        ),
+        windows: s.windows.map((w) => (w.id === id ? endSettle(w, settleId) : w)),
       }));
     }, 550);
   };

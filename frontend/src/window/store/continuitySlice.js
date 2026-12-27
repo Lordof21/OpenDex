@@ -183,7 +183,7 @@ export function createContinuitySlice(set, get) {
       try {
         await api.post('/api/windows/focus', { window_id: windowId });
       } catch (err) {
-        useSystemStore.getState().pushToast?.(tt('window.uygulama_yeniden_acilamadi_value', { value: err?.message || 'bilinmeyen hata' }));
+        useSystemStore.getState().pushToast?.(tt('window.uygulama_yeniden_acilamadi_value', { value: err?.message || tt('common.bilinmeyen_hata') }));
       }
     },
 
@@ -203,8 +203,9 @@ export function createContinuitySlice(set, get) {
       const started = Date.now();
       try {
         L.info('handoff', 'to_phone_clicked', { windowId, windowing: windowing || 'default' });
-        // Optimistic update so UI immediately responds
+        // Optimistic update so UI immediately responds. "Take it back" stands where "send" was: it waits until the app has arrived.
         get().setHandoff(windowId, true, tt('window.uygulama_telefonunuza_aktariliyor'));
+        set((s) => ({ windows: patchWindowOrTask(s.windows, windowId, { movingToPhone: true }) }));
         // /api/windows/handoff responds with a bare {ok} object — api.post()
         // already returns the parsed body itself, never {data: ...}.
         const body = { window_id: windowId };
@@ -222,14 +223,17 @@ export function createContinuitySlice(set, get) {
       } catch (err) {
         L.error('handoff', 'to_phone_failed', { windowId, error: err?.message || String(err) });
         get().setHandoff(windowId, false);
-        useSystemStore.getState().pushToast?.(tt('window.telefona_aktarilamadi_value', { value: err?.message || 'bilinmeyen hata' }));
+        useSystemStore.getState().pushToast?.(tt('window.telefona_aktarilamadi_value', { value: err?.message || tt('common.bilinmeyen_hata') }));
+      } finally {
+        set((s) => ({ windows: patchWindowOrTask(s.windows, windowId, { movingToPhone: false }) }));
       }
     },
 
     async reclaimWindow(windowId) {
       const op = newOpId();
       const L = logger.withOp(op);
-      if (reclaimingWindows.has(windowId)) {
+      const moving = get().windows.some((w) => (w.id === windowId && w.movingToPhone) || w.tasks?.some((task) => task.windowId === windowId && task.movingToPhone));
+      if (moving || reclaimingWindows.has(windowId)) {
         L.warn('reclaim', 'duplicate_skipped', { windowId });
         return;
       }
@@ -254,7 +258,7 @@ export function createContinuitySlice(set, get) {
         get().setHandoff(windowId, false);
       } catch (err) {
         L.error('reclaim', 'failed', { windowId, error: err?.message || String(err) });
-        useSystemStore.getState().pushToast?.(tt('window.geri_alinamadi_value', { value: err?.message || 'bilinmeyen hata' }));
+        useSystemStore.getState().pushToast?.(tt('window.geri_alinamadi_value', { value: err?.message || tt('common.bilinmeyen_hata') }));
       } finally {
         reclaimingWindows.delete(windowId);
       }

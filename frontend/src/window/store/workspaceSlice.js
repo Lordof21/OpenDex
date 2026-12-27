@@ -12,7 +12,11 @@ import { closeTracker } from './closeTracker.js';
 import { resolveAppDisplayName } from '../../desktop/appRegistry.js';
 import { useSystemStore } from '../../state/systemStore.js';
 import { logger } from '../../lib/logger.js';
-import { appViewportBox, cascadePosition, devicePixelRatioSafe, resolveTaskDensity } from '../windowMath/index.js';
+import {
+  DEFAULT_WINDOWED, appViewportBox, cascadePosition, devicePixelRatioSafe, getSavedAppGeometry, reachablePosition, resolveTaskDensity,
+} from '../windowMath/index.js';
+import { initialRestorePatch, normalizeDpiPolicy, normalizeHeaderMode, normalizeWindowOverrides } from '../windowModel.js';
+import { normalizeFitMode } from '../fitModes.js';
 import { buildCropWindow, cropWindowId, isCropWindow } from '../cropWindow.js';
 import { frameForBounds, pixelScale, planCropResize } from '../workspacePip/cropMath.js';
 import { getLiveSettings } from '../../settings/liveSettings.js';
@@ -24,6 +28,13 @@ export const VERIFY_MIN_INTERVAL_MS = 1000;
 const verifyState = new Map(); // taskWindowId -> { at, inflight }
 let lastVerifiedTaskId = null;
 const openingWorkspaceInFlight = new Map(); // packageName -> Promise<windowId>
+
+/** The container without that task; a task that is gone is not the one in front either. */
+const withoutTask = (container, taskWindowId) => ({
+  ...container,
+  tasks: container.tasks.filter((t) => t.windowId !== taskWindowId),
+  focusedTaskId: container.focusedTaskId === taskWindowId ? null : container.focusedTaskId,
+});
 
 export function createWorkspaceSlice(set, get) {
   return {
@@ -88,7 +99,7 @@ export function createWorkspaceSlice(set, get) {
         return get()._insertWorkspaceTask(handle, packageName, resolveAppDisplayName(packageName, packageName));
       } catch (err) {
         logger.error('workspace', 'adoptPhoneApp başarısız', err);
-        useSystemStore.getState().pushToast?.(tt('window.workspace_e_alinamadi_value', { value: err?.message || 'bilinmeyen hata' }));
+        useSystemStore.getState().pushToast?.(tt('window.workspace_e_alinamadi_value', { value: err?.message || tt('common.bilinmeyen_hata') }));
         return null;
       }
     },
@@ -104,10 +115,13 @@ export function createWorkspaceSlice(set, get) {
         densityMode: handle.task_density_mode || 'auto',
       };
       set((s) => {
-        const existing = s.windows.find((w) => w.isEcoWorkspace);
-        if (existing) {
+        // An app that had a window of its own keeps its id when it moves in: that window is gone from the desktop.
+        const others = s.windows.filter((w) => w.id !== newTask.windowId);
+        const z = s.nextZ + 1;
+        if (others.some((w) => w.isEcoWorkspace)) {
           return {
-            windows: s.windows.map((w) =>
+            nextZ: z,
+            windows: others.map((w) =>
               w.isEcoWorkspace
                 ? {
                     ...w,
@@ -116,19 +130,21 @@ export function createWorkspaceSlice(set, get) {
                       : [...w.tasks, newTask],
                     focused: true,
                     minimized: false,
+                    zIndex: z,
+                    focusedTaskId: newTask.windowId,
                   }
                 : { ...w, focused: false },
             ),
           };
         }
-        const z = s.nextZ + 1;
         return {
           nextZ: z,
           windows: [
-            ...s.windows.map((w) => ({ ...w, focused: false })),
+            ...others.map((w) => ({ ...w, focused: false })),
             createEcoWorkspaceContainer({
               zIndex: z,
               focused: true,
+              focusedTaskId: newTask.windowId,
               wsUrl: handle.ws_url,
               vdW: handle.display_w,
               vdH: handle.display_h,
@@ -162,17 +178,22 @@ export function createWorkspaceSlice(set, get) {
       return id;
     },
 
+    /** Resolves false when the phone refused; the reason has been told. */
     async popOutToDesktop(taskWindowId) {
       logger.trace(`[OpenDeX:WORKSPACE 🌸] ${taskWindowId} tomurcuklanıyor (bağımsız ekrana taşınıyor)...`);
       try {
         const handle = await api.post('/api/windows/popout', { window_id: taskWindowId });
         logger.trace(`[OpenDeX:WORKSPACE 🌸] ${taskWindowId} bağımsız ekranda (wsUrl=${handle.ws_url}, ${handle.display_w}x${handle.display_h})`);
         get()._applyPopoutResult(taskWindowId, handle.ws_url, handle.display_w, handle.display_h);
+        return true;
       } catch (err) {
         logger.error('workspace', 'popout başarısız', err);
+        useSystemStore.getState().pushToast?.(tt('window.calisma_alanindan_cikarilamadi', { value: err?.message || tt('common.bilinmeyen_hata') }));
+        return false;
       }
     },
 
+    /** Resolves false when the phone refused; that has been told. */
     async dockToWorkspace(windowId) {
       logger.trace(`[OpenDeX:WORKSPACE 🏠] ${windowId} çalışma alanına geri gönderiliyor...`);
       try {
@@ -181,8 +202,11 @@ export function createWorkspaceSlice(set, get) {
         // eventStream.js -> applyWorkspaceEvent bunu store'a yazacak, bu
         // yüzden burada BAŞARI logu yok — event geldiğinde loglanıyor
         // (applyWorkspaceEvent), tek doğruluk kaynağı orası.
+        return true;
       } catch (err) {
         logger.error('workspace', 'dock başarısız', err);
+        useSystemStore.getState().pushToast?.(tt('window.calisma_alanina_aktarma_basarisiz'));
+        return false;
       }
     },
 
@@ -406,7 +430,7 @@ export function createWorkspaceSlice(set, get) {
       verifyState.delete(taskWindowId);
       set((s) => ({
         windows: s.windows
-          .map((w) => (w.isEcoWorkspace ? { ...w, tasks: w.tasks.filter((t) => t.windowId !== taskWindowId) } : w))
+          .map((w) => (w.isEcoWorkspace ? withoutTask(w, taskWindowId) : w))
           .filter((w) => !(w.isEcoWorkspace && w.tasks.length === 0))
           // görevin DeX-içi kırpma penceresi de kalkar (kaynağı yok)
           .filter((w) => !(isCropWindow(w) && w.sourceTaskId === taskWindowId)),
@@ -415,32 +439,48 @@ export function createWorkspaceSlice(set, get) {
 
     _applyPopoutResult(taskWindowId, wsUrl, deviceW = 0, deviceH = 0) {
       verifyState.delete(taskWindowId);
+      if (!get().windows.some((w) => w.isEcoWorkspace && w.tasks.some((t) => t.windowId === taskWindowId))) return;   // the answer and the event tell the same
       set((s) => {
         const container = s.windows.find((w) => w.isEcoWorkspace);
         const task = container?.tasks.find((t) => t.windowId === taskWindowId);
         if (!task) return {};
         const z = s.nextZ + 1;
-        const withoutTask = s.windows
-          .map((w) => (w.isEcoWorkspace ? { ...w, tasks: w.tasks.filter((t) => t.windowId !== taskWindowId) } : w))
+        const saved = getSavedAppGeometry(task.package);
+        const cascade = cascadePosition(s.windows.length);
+        const w = saved?.w ?? DEFAULT_WINDOWED.w;
+        const box = { ...reachablePosition({ x: saved?.x ?? cascade.x, y: saved?.y ?? cascade.y, w }, appViewportBox()), w, h: saved?.h ?? DEFAULT_WINDOWED.h };
+        const rest = s.windows
+          .map((w) => (w.isEcoWorkspace ? withoutTask(w, taskWindowId) : w))
           .filter((w) => !(w.isEcoWorkspace && w.tasks.length === 0))
           .filter((w) => !(isCropWindow(w) && w.sourceTaskId === taskWindowId));
         return {
           nextZ: z,
           windows: [
-            ...withoutTask.map((w) => ({ ...w, focused: false })),
+            ...rest.map((w) => ({ ...w, focused: false })),
             {
               id: taskWindowId,
               package: task.package,
               title: task.title,
-              x: 120, y: 90, w: 800, h: 600, zIndex: z,
+              ...box, zIndex: z,
               minimized: false, maximized: false, focused: true,
               fps: 0, frozen: false,
               wsUrl, deviceW, deviceH,
-              dpi: null, resolutionLocked: false, pinned: false, videoFitMode: 'auto',
+              dpi: null,
+              pinned: false,
+              // What the user chose for this app's window counts wherever the window comes from.
+              dpiPolicy: saved?.dpiPolicy ? normalizeDpiPolicy(saved.dpiPolicy) : undefined,
+              headerMode: normalizeHeaderMode(saved?.headerMode),
+              overrides: normalizeWindowOverrides(saved?.overrides),
+              resolutionLocked: Boolean(saved?.resolutionLocked),
+              videoFitMode: normalizeFitMode(saved?.videoFitMode),
+              modeStack: [],
+              ...initialRestorePatch(box),
             },
           ],
         };
       });
+      // The display came up at a size of its own: one look whether the picture fills this box.
+      get().applyDynamicResolutionToOpenWindows?.({ onlyId: taskWindowId })?.catch?.(() => {});
     },
 
     applyWorkspaceEvent(event) {

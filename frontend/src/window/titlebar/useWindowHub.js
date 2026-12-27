@@ -145,9 +145,11 @@ export function useWindowHub({
     setWorkspaceSent(true);
     logger.trace(`[OpenDeX:HUB 🏠] handleSendToWorkspace tetiklendi -> winId=${win.id} pkg=${win.package}`);
     try {
+      // The PiP hands it to the main window, which tells how it went.
       if (onSend) await onSend();
-      else await useWindowStore.getState().dockToWorkspace(win.id);
-      useSystemStore.getState().pushToast?.(t('window.pencere_calisma_alanina_aktarildi'));
+      else if (await useWindowStore.getState().dockToWorkspace(win.id) !== false) {
+        useSystemStore.getState().pushToast?.(t('window.pencere_calisma_alanina_aktarildi'));
+      }
     } catch (err) {
       console.error('[OpenDeX:HUB ❌] dockToWorkspace başarısız:', err);
       useSystemStore.getState().pushToast?.(t('window.calisma_alanina_aktarma_basarisiz'));

@@ -42,7 +42,6 @@ import {
   targetDisplaySizeForWindow,
   useWindowStore,
 } from './windowStore.js';
-import { useSystemStore } from '../state/systemStore.js';
 import { getSettings } from '../settings/settingsApi.js';
 import { getLiveSettings } from '../settings/liveSettings.js';
 import { isMirrorPackage } from './mirrorPackage.js';
@@ -53,17 +52,6 @@ import { t } from '../i18n/index.js';
 const MIN_W = 240;
 const MIN_H = 320;
 
-// --- Dinamik-Fix drag tuning -------------------------------------------
-//
-// The bucket table's only job was "don't reconfigure on every pixel" — it
-// bought that by quantising the TARGET into 12 cells, which is also why it
-// can be up to 8% off a window's real aspect ratio. dynamic_fit keeps the
-// target continuous and exact, and instead quantises how OFTEN a target is
-// committed. Same protection, none of the aspect error.
-const FIT_COMMIT_EPSILON_PX = 32; // ignore drags that move the target less than this
-// Floor between two live commits — the backend's per-window resize gate (resize_gate.py, RESIZE_MIN_INTERVAL_S)
-// and the patched scrcpy debouncer allow one real resize per 300 ms; anything sent faster would be dropped there.
-const FIT_COMMIT_MIN_INTERVAL_MS = 300;
 // Release decides between the density the gesture held and the ideal one for the final size with
 // windowMath.shouldReevaluateDpi (drift tolerance + layout class): holding avoids a needless app reload on every
 // release, but never at the price of leaving the app in the wrong phone/tablet layout.
@@ -208,27 +196,20 @@ export function computeResizedGeometry(edgeId, start, dx, dy, lockedAspectRatio 
 function Grip({ id, className, win, isHeaderOpen = false, onHoverChange, onResizeStart, onResizeMove, onResizeEnd }) {
   const { commitResize, focusWindow } = useWindowStore(useShallow((s) => ({ commitResize: s.commitResize, focusWindow: s.focusWindow })));
   const dragRef = useRef(null);
-  const liveRef = useRef({ pending: false, latest: null, lastSentBucket: null, lastCommitted: null, lastSentAt: 0, timer: null });
+  const committedRef = useRef(null);             // what the stream is, or has been asked to become
   const rafMoveRef = useRef(null);
 
   // Pencerenin güncel DPI politikası (store'dan taze okunur: DeX Ayarları sürükleme sırasında değişmiş olabilir).
   const policyFor = (settings) =>
     dpiPolicyOf(useWindowStore.getState().windows.find((w) => w.id === win.id) || win, settings);
 
-  const clearLiveTimer = () => {
-    if (rafMoveRef.current) {
-      cancelAnimationFrame(rafMoveRef.current);
-      rafMoveRef.current = null;
-    }
-    const live = liveRef.current;
-    if (live?.timer) {
-      clearTimeout(live.timer);
-      live.timer = null;
-    }
+  const cancelMove = () => {
+    if (rafMoveRef.current) cancelAnimationFrame(rafMoveRef.current);
+    rafMoveRef.current = null;
   };
 
   useEffect(() => {
-    return () => clearLiveTimer();
+    return () => cancelMove();
   }, []);
 
   const onPointerDown = (e) => {
@@ -240,7 +221,7 @@ function Grip({ id, className, win, isHeaderOpen = false, onHoverChange, onResiz
     // anlamıyor"). Call it explicitly instead of relying on bubbling.
     focusWindow(win.id);
     e.currentTarget.setPointerCapture(e.pointerId);
-    clearLiveTimer();
+    cancelMove();
     document.body.style.userSelect = 'none';
     dragRef.current = {
       x0: e.clientX,
@@ -255,21 +236,10 @@ function Grip({ id, className, win, isHeaderOpen = false, onHoverChange, onResiz
       dpiHeld: null,
     };
     onResizeStart?.({ ...dragRef.current.start, edgeId: id, dpi: Number(win.dpi) || 0 });
-    liveRef.current = {
-      pending: false,
-      latest: null,
-      lastSentBucket: null,
-      // Seeded from where the stream ALREADY is, so the epsilon measures
-      // against reality from the very first move. Left null when the density
-      // is unknown — then the first move commits once to establish it, rather
-      // than silently deduping against a density we cannot vouch for.
-      lastCommitted:
-        win.deviceW > 0 && win.deviceH > 0 && Number(win.dpi) > 0
-          ? { w: win.deviceW, h: win.deviceH, dpi: Number(win.dpi) }
-          : null,
-      lastSentAt: 0,
-      timer: null,
-    };
+    // Unknown when the density is: then the release asks once rather than trusting a density nobody can vouch for.
+    committedRef.current = win.deviceW > 0 && win.deviceH > 0 && Number(win.dpi) > 0
+      ? { w: win.deviceW, h: win.deviceH, dpi: Number(win.dpi) }
+      : null;
     // Fetched once per drag gesture (not once per pointermove) — mirrors how
     // openWindow/toggleMaximize already fetch settings once per operation.
     // `settingsPromise` lets the async onPointerUp await it directly even if
@@ -364,32 +334,6 @@ function Grip({ id, className, win, isHeaderOpen = false, onHoverChange, onResiz
     }
   };
 
-  // Fires real reconfigure calls WHILE the user is still dragging — only
-  // safe once this device has already proven flex resize works (see
-  // systemStore's deviceProfile docstring): the pre-flex/unsupported
-  // fallback is a full freeze+respawn, which firing on every bucket crossing
-  // would make dramatically worse than the plain resize-on-release this
-  // replaces for those devices.
-  const sendLiveResize = (candidate, dpi, settings) => {
-    const live = liveRef.current;
-    const last = live.lastSentBucket;
-    if (last && last.aspectClassIdx === candidate.aspectClassIdx && last.sizeTierIdx === candidate.sizeTierIdx) return;
-    if (live.pending) {
-      live.latest = { candidate, dpi, settings };
-      return;
-    }
-    live.pending = true;
-    live.lastSentBucket = { aspectClassIdx: candidate.aspectClassIdx, sizeTierIdx: candidate.sizeTierIdx };
-    commitBucket(candidate, dpi, settings).finally(() => {
-      live.pending = false;
-      if (live.latest) {
-        const next = live.latest;
-        live.latest = null;
-        sendLiveResize(next.candidate, next.dpi, next.settings);
-      }
-    });
-  };
-
   // --- Dinamik-Fix commit path -----------------------------------------
   //
   // Deliberately NOT routed through commitBucket: that dedupes on the bucket
@@ -399,8 +343,7 @@ function Grip({ id, className, win, isHeaderOpen = false, onHoverChange, onResiz
   // entire drag would commit nothing.
 
   const commitFit = async (target, dpi, settings) => {
-    const live = liveRef.current;
-    const last = live.lastCommitted;
+    const last = committedRef.current;
     if (last && last.w === target.w && last.h === target.h && last.dpi === dpi) {
       // Same no-op-timeout hazard as commitBucket above: onPointerUp already
       // armed a 5s timeout before knowing whether anything needed to change.
@@ -413,13 +356,13 @@ function Grip({ id, className, win, isHeaderOpen = false, onHoverChange, onResiz
       current.deviceW === target.w && current.deviceH === target.h &&
       (current.dpi == null || current.dpi === dpi)
     ) {
-      live.lastCommitted = { w: target.w, h: target.h, dpi };
+      committedRef.current = { w: target.w, h: target.h, dpi };
       useWindowStore.getState().onNewResolutionFrameArrived(win.id, { width: target.w, height: target.h, force: true });
       return;
     }
     // Recorded BEFORE awaiting so a move that lands mid-flight measures its
     // epsilon against the target we are actually heading to, not the stale one.
-    live.lastCommitted = { w: target.w, h: target.h, dpi };
+    committedRef.current = { w: target.w, h: target.h, dpi };
     try {
       const smallestDp = dpi > 0 ? ((Math.min(target.w, target.h) * 160) / dpi).toFixed(1) : '?';
       logger.trace(`[OpenDeX FitCommit] win=${win.id} frame=${current?.w}x${current?.h} -> exactFit=${target.w}x${target.h} dpi=${dpi} (smallestWidthDp=${smallestDp}dp)`);
@@ -428,51 +371,8 @@ function Grip({ id, className, win, isHeaderOpen = false, onHoverChange, onResiz
       // commitResize already paused the window and surfaced a toast. Drop the
       // optimistic record so a later move — or the release commit — is free to
       // retry this exact target instead of deduping itself out.
-      live.lastCommitted = null;
+      committedRef.current = null;
     }
-  };
-
-  const sendLiveFit = (target, dpi, settings) => {
-    const live = liveRef.current;
-    const last = live.lastCommitted;
-    if (
-      last && last.dpi === dpi &&
-      Math.abs(target.w - last.w) < FIT_COMMIT_EPSILON_PX &&
-      Math.abs(target.h - last.h) < FIT_COMMIT_EPSILON_PX
-    ) {
-      return; // inside the epsilon — a pure local CSS resize, zero backend cost
-    }
-    if (live.pending) {
-      live.latest = { target, dpi, settings };
-      return;
-    }
-    const now = Date.now();
-    const since = now - live.lastSentAt;
-    if (since < FIT_COMMIT_MIN_INTERVAL_MS) {
-      // Trailing edge rather than a plain drop: holding the newest target and
-      // firing it when the window opens means pausing mid-drag can never
-      // strand an uncommitted size.
-      live.latest = { target, dpi, settings };
-      if (!live.timer) {
-        live.timer = setTimeout(() => {
-          live.timer = null;
-          const next = live.latest;
-          live.latest = null;
-          if (next && liveRef.current === live) sendLiveFit(next.target, next.dpi, next.settings);
-        }, FIT_COMMIT_MIN_INTERVAL_MS - since);
-      }
-      return;
-    }
-    live.pending = true;
-    live.lastSentAt = now;
-    commitFit(target, dpi, settings).finally(() => {
-      live.pending = false;
-      if (live.latest) {
-        const next = live.latest;
-        live.latest = null;
-        sendLiveFit(next.target, next.dpi, next.settings);
-      }
-    });
   };
 
   /** The phone's stream size when this window is in "Telefon ölçeği"; null otherwise. */
@@ -500,56 +400,22 @@ function Grip({ id, className, win, isHeaderOpen = false, onHoverChange, onResiz
       cur.currentGeometry = next;
       onResizeMove?.({ ...next, edgeId: id, dpi: cur.dpiHeld || Number(win.dpi) || 0 });
     });
+  };
 
-    // User requirement: "ayrıca ben pencereyi bıraktıktan sonra yeniden boyut istesin"
-    // Interactive drags perform zero mid-drag backend requests (resize-on-release); backend resize fires purely onPointerUp.
-    // Automated tests (process.env.NODE_ENV === 'test') or explicit opt-in window.__OPENDEX_LIVE_RESIZE__ can exercise live commits.
-    const isTestEnv = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
-    const allowLiveDrag = isTestEnv || Boolean(typeof window !== 'undefined' && window.__OPENDEX_LIVE_RESIZE__);
-    if (!allowLiveDrag) return;
-
-    const settings = d.settings;
-    if (!settings || phoneOf(settings)) return; // "Telefon ölçeği": the stream never changes with the window
-
-    const next = computeResizedGeometry(id, d.start, e.clientX - d.x0, e.clientY - d.y0, null, appViewportBox().h);
-
-    if (isFixedMode(settings.resolution_mode)) {
-      return; // Fixed resolution mode: stream size is fixed on device, zero mid-drag backend requests
-    }
-
-    if (isDynamicFitMode(settings.resolution_mode)) {
-      if (useSystemStore.getState().deviceProfile?.flex_display_supported !== true) return;
-      // The VIDEO box, not the window box — the title bar and borders are the
-      // difference between "tam oturuyor" and a permanent black bar.
-      const isPixelPerfect = settings?.pixel_perfect_dpr ?? true;
-      const target = exactFitDisplaySize(
-        next.w - d.chrome.dw, next.h - d.chrome.dh,
-        { pixelRatio: devicePixelRatioSafe(isPixelPerfect) },
-      );
-      if (!target) return;
-      // Latch on first use if pointerdown's settings hadn't resolved yet, so
-      // the density is frozen from the first commit onward either way.
-      if (d.dpiHeld == null) d.dpiHeld = resolveHeldDpi(settings, d);
-      sendLiveFit(target, d.dpiHeld, settings);
-      return;
-    }
-
-    if (useSystemStore.getState().deviceProfile?.flex_display_supported !== true) return;
-
-    const anchor = getLastResizeBucket(win.id);
-    const candidate = classifyResizeBucket(anchor, next.w, next.h);
-    const dpi = resolveDpi(policyFor(settings), settings.resolution_mode, candidate.w, candidate.h, next.w);
-    if (anchor && anchor.aspectClassIdx === candidate.aspectClassIdx && anchor.sizeTierIdx === candidate.sizeTierIdx && anchor.dpi === dpi) {
-      return; // still inside the same bucket & dpi
-    }
-    sendLiveResize(candidate, dpi, settings);
+  // Taken away (a touch the system claimed): the window keeps its size, and the dashed box goes.
+  const onPointerCancel = () => {
+    document.body.style.userSelect = '';
+    const d = dragRef.current;
+    dragRef.current = null;
+    cancelMove();
+    if (d) onResizeEnd?.(d.start);
   };
 
   const onPointerUp = async (e) => {
     document.body.style.userSelect = '';
     const d = dragRef.current;
     dragRef.current = null;
-    clearLiveTimer();
+    cancelMove();
     if (!d) return;
     try {
       e.currentTarget.releasePointerCapture(e.pointerId);
@@ -699,6 +565,7 @@ function Grip({ id, className, win, isHeaderOpen = false, onHoverChange, onResiz
       onPointerDown={isTopEdgeDisabled ? undefined : onPointerDown}
       onPointerMove={isTopEdgeDisabled ? undefined : onPointerMove}
       onPointerUp={isTopEdgeDisabled ? undefined : onPointerUp}
+      onPointerCancel={onPointerCancel}
       onPointerEnter={() => !isTopEdgeDisabled && onHoverChange?.(true)}
       onPointerLeave={() => !isTopEdgeDisabled && onHoverChange?.(false)}
     />

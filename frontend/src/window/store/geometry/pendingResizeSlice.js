@@ -2,6 +2,7 @@ import { useSystemStore } from '../../../state/systemStore.js';
 import { FRAME_BORDER_PX, FRAME_CHROME_H_PX, resizeMorph } from '../../windowMath/index.js';
 import { logger } from '../../../lib/logger.js';
 import { t } from '../../../i18n/index.js';
+import { endSettle, nextSettle } from './common.js';
 
 /** A resize waiting for the first frame of its new size: held, settled by that frame, or timed out. */
 export function createPendingResizeSlice(set, get) {
@@ -141,6 +142,7 @@ export function createPendingResizeSlice(set, get) {
       // In the exact same state update, dismiss ghost (isAwaitingFirstFrame: false)
       // and trigger the smooth spring animation to target geometry.
       // Zero 100ms limbo wait, zero aspect-ratio squish in old container!
+      const settleId = nextSettle();
       set((s) => ({
         windows: s.windows.map((w) =>
           w.id === id
@@ -159,6 +161,7 @@ export function createPendingResizeSlice(set, get) {
                   isAwaitingFirstFrame: false,
                   isStabilizing: false,
                   isAnimating: true,
+                  settleId,
                   timeoutId: null,
                   // How the picture stretches while the window springs to its new size (VideoCanvas). A forced settle passes the WINDOW box
                   // as width/height, so the stream's own size is read from the window then.
@@ -172,11 +175,7 @@ export function createPendingResizeSlice(set, get) {
       // Cleanup spring settling state after animation completes
       setTimeout(() => {
         set((s) => ({
-          windows: s.windows.map((w) =>
-            w.id === id && (w.pendingResizeTransition?.isAnimating || w.isSnapSettling)
-              ? { ...w, isSnapSettling: false, pendingResizeTransition: null }
-              : w,
-          ),
+          windows: s.windows.map((w) => (w.id === id ? endSettle(w, settleId) : w)),
         }));
       }, 550);
     },

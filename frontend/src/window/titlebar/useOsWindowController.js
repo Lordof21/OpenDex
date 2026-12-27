@@ -10,6 +10,8 @@ import { toggleMaximizeOf } from '../pip/usePipOsWindow.js';
 import { useWindowStore, isHeaderHidden, pipInnerSizeFor } from '../windowStore.js';
 import { devicePixelRatioSafe, mirrorCanvasSize } from '../windowMath/index.js';
 import { getSettings } from '../../settings/settingsApi.js';
+import { useSystemStore } from '../../state/systemStore.js';
+import { t } from '../../i18n/index.js';
 import { logger } from '../../lib/logger.js';
 import { identifyAppWindow } from '../../links/appLinks.js';
 import { isFilesWindow } from '../filesWindow.js';
@@ -98,6 +100,12 @@ export function useOsWindowController({ win, pipWindow, setPipWindow }) {
           newPip.once('tauri://created', () => identifyAppWindow(win.id, win.package, win.title));
           newPip.once('tauri://destroyed', () => {
             setPipWindow(null);
+          });
+          // It was not made: the desktop's window must not stay hidden behind one that does not exist.
+          newPip.once('tauri://error', (event) => {
+            logger.error('oswindow', 'Tauri penceresi oluşturulamadı', event?.payload);
+            setPipWindow(null);
+            useSystemStore.getState().pushToast?.(t('desktop.pencere_acilamadi'), { tone: 'error', title: win.title });
           });
           newPip.document = null;
         } catch (e) {

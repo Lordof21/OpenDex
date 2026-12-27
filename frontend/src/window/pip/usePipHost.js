@@ -27,12 +27,8 @@ export async function applyPipCommand(command, win, { onLeaving } = {}) {
     }
     case 'send-to-workspace': {
       onLeaving?.();
-      try {
-        await store.dockToWorkspace(win.id);
+      if (await store.dockToWorkspace(win.id) !== false) {
         useSystemStore.getState().pushToast?.(t('window.pencere_calisma_alanina_aktarildi'));
-      } catch (err) {
-        console.error('[OpenDeX:PIP ❌] dockToWorkspace başarısız:', err);
-        useSystemStore.getState().pushToast?.(t('window.calisma_alanina_aktarma_basarisiz'));
       }
       return;
     }

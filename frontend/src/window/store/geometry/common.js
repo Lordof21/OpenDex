@@ -32,5 +32,15 @@ export function bookkeepingOf(patch) {
   return rest;
 }
 
+let settles = 0;
+/** One settling animation. Its clean-up ends only itself: a second placement within that time has a transition of its own. */
+export const nextSettle = () => { settles += 1; return settles; };
+export const endSettle = (win, settleId) => {
+  const now = win.pendingResizeTransition;
+  if (now?.isAnimating && now.settleId !== settleId) return win;
+  if (now?.isAwaitingFirstFrame) return win.isSnapSettling ? { ...win, isSnapSettling: false } : win;
+  return now || win.isSnapSettling ? { ...win, isSnapSettling: false, pendingResizeTransition: null } : win;
+};
+
 // Windows whose last resize was already reported as over the phone's pixel ceiling: one message per episode, not one per drag step.
 export const cappedNotified = new Set();

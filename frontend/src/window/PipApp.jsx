@@ -41,6 +41,7 @@ const RELEASE_POLL_MS = 100;        // düğme hâlâ basılıysa bu aralıkla y
 const RELEASE_GIVE_UP_MS = 15_000;  // düğme bu kadar basılı görünürse (takılı durum) yine de uygulanır
 const GONE_LOOKS = 3;                // the window is not in the backend's list: this many more looks (GONE_LOOK_MS apart), then the PiP closes itself
 const GONE_LOOK_MS = 1500;
+const GONE_CLOSE_MS = 3000;
 const RETURN_LOOK_DELAY_MS = 800;   // telefondan dönüşte backend sanal ekranı yerine koyar; bu kadar sonra boyuta bakılır
 
 export default function PipApp({ winId }) {
@@ -266,6 +267,17 @@ export default function PipApp({ winId }) {
     if (!backendHealthy) return undefined;
     return servePipThumbnails(winId, () => document.querySelector(`canvas[data-window-id="${CSS.escape(winId)}"]`));
   }, [backendHealthy, winId]);
+
+  // The other half of usePipLifecycle: this window's app is no longer among the windows (and does not come back at once) — then the
+  // picture here is of nothing. The main window closes this one; this is for when it could not.
+  const hadWindow = useRef(false);
+  const gone = hadWindow.current && !win;
+  useEffect(() => { if (win) hadWindow.current = true; }, [win]);
+  useEffect(() => {
+    if (!gone) return undefined;
+    const timer = setTimeout(() => closeThisTauriWindow(), GONE_CLOSE_MS);
+    return () => clearTimeout(timer);
+  }, [gone]);
 
   const dropOver = useAppDrop(backendHealthy, winId);   // a file dragged onto this window goes to its app
 
