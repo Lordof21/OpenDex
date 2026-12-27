@@ -109,7 +109,7 @@ The bound phone: connection state, battery and its diagnostics, volumes, quick t
 | `GET` | `/device/display-power` | Real physical screen state: `on` is true/false, or null when it cannot be read (never guessed). | token | yes |
 | `POST` | `/device/display-power` | Sets the physical screen on/off (idempotent, verified). `on` in the reply is the REAL resulting state. | token | yes |
 | `GET` | `/device/wifi` | {status: {enabled, connected, ssid, rssi, bars, tx/rx_mbps, band, frequency, standard, security, ip, gatewa… | token | yes |
-| `GET` | `/device/hotspot-link` | {over_hotspot, band}: whether this session runs over the phone's own hotspot, and the band it transmits on… | token | yes |
+| `GET` | `/device/hotspot-link` | {over_hotspot, band, over_wifi}: whether this session runs over the phone's own hotspot, and the band it tr… | token | yes |
 | `POST` | `/device/hotspot-settings` | Opens the hotspot settings on the phone's own screen. `ok` is false when the phone has no such screen. | token | yes |
 | `GET` | `/device/wifi/networks` | Results of the LAST scan — instant, shown while a fresh scan runs. | token | yes |
 | `POST` | `/device/wifi/scan` | Starts a scan and returns its results (~3 s). | token | yes |
@@ -447,8 +447,8 @@ mac, mac_randomized, network_id, …}, saved: [{network_id, ssid, security, kind
 
 ### `GET /device/hotspot-link`
 
-{over_hotspot, band}: whether this session runs over the phone's own hotspot, and the band it transmits on
-("2.4" | "5" | "6" | null). Over USB nothing is asked of the phone. A phone that cannot be read is `over_hotspot: false`.
+{over_hotspot, band, over_wifi}: whether this session runs over the phone's own hotspot, and the band it transmits on
+("2.4" | "5" | "6" | null); or over the Wi-Fi network the phone is on. Over USB nothing is asked of the phone. A phone that cannot be read is `over_hotspot: false`.
 
 *token required; needs a bound device (`409` otherwise)*
 

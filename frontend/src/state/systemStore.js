@@ -2,6 +2,8 @@
 // settings panel visibility, and the MASTER audio level/mute of the PC output. Per-window levels live in
 // audioMixerStore (Android 13+ per-app capture).
 
+import { useRadioGuard } from '../devices/radioGuardStore.js';
+import { isWirelessLink } from '../wireless/connectionStatus.js';
 import { create } from 'zustand';
 import { api } from '../lib/api.js';
 import { logger } from '../lib/logger.js';
@@ -157,6 +159,8 @@ export const useSystemStore = create((set, get) => ({
   toggleHardwareState: async (key) => {
     const current = !!get().hardwareStates[key];
     const nextVal = !current;
+    // The phone's Wi-Fi may be what carries this session (its hotspot, or the network both are on): ask before cutting it.
+    if (key === 'wifi' && isWirelessLink(get().devices) && !(await useRadioGuard.getState().mayTurnWifi(nextVal))) return;
     // Optimistic update
     set((s) => ({
       hardwareStates: { ...s.hardwareStates, [key]: nextVal },

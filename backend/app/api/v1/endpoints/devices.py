@@ -399,8 +399,8 @@ async def get_wifi(ctx: AppContextDep, serial: ActiveSerialDep):
 
 @router.get("/device/hotspot-link")
 async def get_hotspot_link(ctx: AppContextDep, serial: ActiveSerialDep):
-    """{over_hotspot, band}: whether this session runs over the phone's own hotspot, and the band it transmits on
-    ("2.4" | "5" | "6" | null). Over USB nothing is asked of the phone. A phone that cannot be read is `over_hotspot: false`."""
+    """{over_hotspot, band, over_wifi}: whether this session runs over the phone's own hotspot, and the band it transmits on
+    ("2.4" | "5" | "6" | null); or over the Wi-Fi network the phone is on. Over USB nothing is asked of the phone. A phone that cannot be read is `over_hotspot: false`."""
     try:
         return await hotspot_link.hotspot_link(ctx.adb, serial)
     except Exception as exc:  # noqa: BLE001 — a suggestion, never an error the user has to see

@@ -235,7 +235,7 @@ rules; a refusal closes the socket with `4401` / `4403` *before* it opens. Other
 | `/ws/video/{window_id}` | server → client (binary); client → server `keyframe` | One window's H.264 video: scrcpy's 12-byte packet headers followed by NAL units, forwarded as the encoder wrote them (the frontend parses the same layout). A client that joins mid-stream is first sent the text `{"replay": N}`: the next N frames are cached ones. The client may send the text `keyframe` when its decoder needs a key frame. |
 | `/ws/audio` | server → client (binary) | The phone's session-wide audio: raw PCM (s16le, stereo, 48 kHz), each chunk behind a 12-byte header. Exactly ONE consumer at a time — a new connection replaces the older one, so a second tab or a hot-reloaded page never plays twice. |
 | `/ws/audio/{window_id}` | server → client (binary) | One window's own audio (per-app capture, Android 13+): the same PCM framing as /ws/audio. One consumer per window — the newest connection wins, same rule as /ws/audio. |
-| `/ws/input/{window_id}` | client → server (JSON) | Touch, scroll and clipboard injection for one window — one persistent connection per window, JSON messages. |
+| `/ws/input/{window_id}` | client → server (JSON) | Touch, scroll, clipboard and game controller of one window — one persistent connection per window, JSON messages. The only answer: `{"pad": "ready" \| "denied" \| "old_android"}`, once, to the first state of a controller. |
 | `/ws/pad` |  | The phone app's touchpad on the window under the mouse pointer. Server → client `{"aimed": bool}`: whether there is one. Client → server `scroll` (`g`, `x`, `y`), `zoom` (`g`, `log`), `stop`, `end` (after a scroll `vx`, `vy`: mm/s), `act` (`act`: `smaller`, `larger`) and `own` (`phones`: the android ids of the phones whose pad is in front, for device/three_fingers.py). |
 | `/ws/events` | server → client (JSON); client → server (JSON commands) | Backend → client state events (events.py), JSON text frames `{type, payload}`. Also a duplex command channel for the hot paths (media, volume, quick toggles, ping) so a UI needs no HTTP round trip for them. |
 <!-- END GENERATED: ws-routes -->
@@ -400,10 +400,12 @@ frame** (`0 … width`, `0 … height` of the stream — the same space as the p
 | `aim_off` | — | The pointer has left the picture, or belongs to a key layout. |
 | `pinch` | `g` (number of the pinch), `x`, `y`, `s`, `log` | Two fingers around the point. `log` is the natural logarithm of the whole enlargement since the pinch began; the backend holds the fingers and takes hold anew when the screen ends. |
 | `pinch_end` | — | They let go. |
+| `pad` | `b`, `x`, `y`, `rx`, `ry`, `lt`, `rt` | The whole state of a game controller: bit n of `b` is button n of the browser's standard layout, sticks −1..1, triggers 0..1. The first one makes an Xbox pad on the phone, on this window's display. Answered once: `{"pad": "ready"}`, or why there is none: `"denied"` (the phone does not allow it), `"old_android"` (before Android 15). |
+| `pad_off` | — | Takes the controller away. Losing the focus does not: `release_all` only lets go of its buttons. |
 | `release_all` | — | Lifts whatever this connection still holds down. Send it when your page loses focus or closes. |
 
 Accepted types: <!-- BEGIN GENERATED: ws-input-types -->
-`aim`, `aim_off`, `clipboard`, `down`, `hover`, `move`, `pinch`, `pinch_end`, `release_all`, `scroll`, `up`
+`aim`, `aim_off`, `clipboard`, `down`, `hover`, `move`, `pad`, `pad_off`, `pinch`, `pinch_end`, `release_all`, `scroll`, `up`
 <!-- END GENERATED: ws-input-types -->.
 
 **A finger never stays stuck.** Android keeps a pointer pressed until told otherwise. The backend records what each input socket

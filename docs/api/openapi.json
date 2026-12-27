@@ -1225,7 +1225,7 @@
           "devices"
         ],
         "summary": "Get Hotspot Link",
-        "description": "{over_hotspot, band}: whether this session runs over the phone's own hotspot, and the band it transmits on\n(\"2.4\" | \"5\" | \"6\" | null). Over USB nothing is asked of the phone. A phone that cannot be read is `over_hotspot: false`.",
+        "description": "{over_hotspot, band, over_wifi}: whether this session runs over the phone's own hotspot, and the band it transmits on\n(\"2.4\" | \"5\" | \"6\" | null); or over the Wi-Fi network the phone is on. Over USB nothing is asked of the phone. A phone that cannot be read is `over_hotspot: false`.",
         "operationId": "get_hotspot_link_api_v1_device_hotspot_link_get",
         "responses": {
           "200": {

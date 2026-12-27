@@ -6,6 +6,7 @@ import { AlertCircle, Check, Info, Loader2, LockKeyhole, LockKeyholeOpen, Pencil
 import { cn } from '../lib/utils.js';
 import { pushEscapeHandler } from '../lib/escapeStack.js';
 import { LINK_USB, LINK_WIFI, WAY_PLAIN, savedWay } from './deviceModel.js';
+import { InkFill, TILE } from '../ui/Bento.jsx';
 import { REASON_TEXT, SAVED_WAY_TEXT, TONE_DOT, WAY_TEXT, linkLabel, statusLine } from './deviceText.js';
 import { DEFAULT_TCP_PORT } from './deviceHubStore.js';
 import { t } from '../i18n/index.js';
@@ -81,7 +82,7 @@ export function SavedWayChip({ group }) {
 }
 
 /**
- * USB | Wi-Fi seçici. Seçili hat kayan bir zeminle gösterilir; hedef seçenek tıklanınca `onPick(link)`. Kullanılamayan seçenek
+ * USB | Wi-Fi seçici: iki karo. Seçili hat mürekkep; altında ne durumda olduğu yazar. Hedef seçenek tıklanınca `onPick(link)`. Kullanılamayan seçenek
  * odaklanabilir kalır (aria-disabled) ve nedeni ipucunda yazar — devre dışı düğmeye fare ipucu gösterilemezdi.
  */
 export function LinkSwitcher({ choices, pending, onPick, className }) {
@@ -101,7 +102,7 @@ export function LinkSwitcher({ choices, pending, onPick, className }) {
         event.preventDefault();
         radios[(at + (event.key === 'ArrowRight' ? 1 : -1) + radios.length) % radios.length]?.focus();
       }}
-      className={cn('relative grid grid-cols-2 gap-0.5 rounded-full bg-foreground/[0.055] p-0.5', className)}
+      className={cn('relative grid grid-cols-2 gap-2', className)}
     >
       {[LINK_USB, LINK_WIFI].map((link) => {
         const selected = choices.current === link;
@@ -123,21 +124,29 @@ export function LinkSwitcher({ choices, pending, onPick, className }) {
               if (!selected && available && !pending) onPick(link);
             }}
             className={cn(
-              'relative flex h-8 items-center justify-center gap-1.5 rounded-full text-[11px] font-semibold outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring',
-              selected ? 'text-foreground' : available ? 'cursor-pointer text-muted-foreground hover:bg-background/60 hover:text-foreground' : 'cursor-not-allowed text-muted-foreground/55',
+              TILE,
+              'relative flex h-[60px] min-w-0 items-center gap-2.5 px-3 text-left outline-none transition-[color,transform] duration-150 focus-visible:ring-2 focus-visible:ring-ring',
+              selected ? 'z-10 border-transparent text-primary-foreground' : available ? 'cursor-pointer hover:bg-accent/50 active:scale-[0.97]' : 'cursor-not-allowed text-muted-foreground',
             )}
           >
+            {/* The ink travels from the line that was in use to the new one. */}
             {selected && (
               <motion.span
                 layoutId={pillId}
-                transition={reduce ? { duration: 0 } : { type: 'spring', stiffness: 520, damping: 38 }}
-                className="absolute inset-0 rounded-full bg-background shadow-xs ring-1 ring-border/60"
+                aria-hidden="true"
+                transition={reduce ? { duration: 0 } : { type: 'spring', stiffness: 420, damping: 40, mass: 0.8 }}
+                style={{ borderRadius: 18 }}
+                className="absolute -inset-px bg-primary"
               />
             )}
-            <span className="relative flex items-center gap-1.5">
-              {going ? <Loader2 className="size-3.5 animate-spin" /> : <Icon className="size-3.5" strokeWidth={2} />}
-              {linkLabel(link)}
-              {selected && <Check className="size-3 text-status-active" strokeWidth={3} aria-hidden="true" />}
+            <span className={cn('relative grid size-9 shrink-0 place-items-center rounded-full transition-colors duration-200', selected ? 'bg-primary-foreground text-primary' : 'bg-muted')}>
+              {going ? <Loader2 className="size-[18px] animate-spin" /> : <Icon className="size-[18px]" strokeWidth={2} />}
+            </span>
+            <span className="relative min-w-0 flex-1">
+              <span className="block truncate text-[13px] font-semibold leading-[17px]">{linkLabel(link)}</span>
+              <span className={cn('block truncate text-[11px] leading-[14px]', selected ? 'text-primary-foreground/70' : 'text-muted-foreground')}>
+                {selected ? t('common.bagli') : !available && reason ? REASON_TEXT[reason]?.() : t('common.baglan')}
+              </span>
             </span>
           </button>
         );
@@ -147,10 +156,10 @@ export function LinkSwitcher({ choices, pending, onPick, className }) {
 }
 
 /** The ways over Wi-Fi, one row each: which one carries the phone now, whether it is encrypted, one press to change. */
-export function WayList({ ways, pending, onPick, className }) {
+export function WayList({ ways, pending, onPick, className, rowClass }) {
   if (!ways.length) return null;
   return (
-    <div role="radiogroup" aria-label={t('devices.way_title')} className={cn('flex flex-col gap-0.5', className)}>
+    <div role="radiogroup" aria-label={t('devices.way_title')} className={cn('flex flex-col gap-2', className)}>
       {ways.map(({ way, active, available }) => {
         const [name, meaning] = WAY_TEXT[way]();
         const Icon = way === WAY_PLAIN ? LockKeyholeOpen : LockKeyhole;
@@ -164,16 +173,18 @@ export function WayList({ ways, pending, onPick, className }) {
             data-tooltip={!active && !available && way === WAY_PLAIN ? t('devices.reason_needs_cable') : undefined}
             onClick={() => { if (!active && available && !pending) onPick(way); }}
             className={cn(
-              'flex min-h-10 items-center gap-2.5 rounded-2xl px-2.5 py-1.5 text-left outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring',
-              active ? 'bg-foreground/[0.055]' : available ? 'cursor-pointer hover:bg-foreground/[0.035]' : 'cursor-not-allowed opacity-55',
+              TILE, rowClass, 'relative flex items-center gap-3 px-3.5 py-3 text-left outline-none transition-transform duration-150 focus-visible:ring-2 focus-visible:ring-ring',
+              active ? 'text-primary-foreground' : available ? 'cursor-pointer hover:bg-accent/50 active:scale-[0.98]' : 'cursor-not-allowed opacity-55',
             )}
           >
-            <Icon className={cn('size-4 shrink-0', way === WAY_PLAIN ? 'text-warning' : 'text-status-active')} strokeWidth={1.9} aria-hidden="true" />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-[11.5px] font-semibold leading-4 text-foreground">{name}</span>
-              <span className="block truncate text-[11px] leading-[14px] text-muted-foreground">{meaning}</span>
+            <InkFill on={active} />
+            {/* An open lock is the one that warns. */}
+            <Icon className={cn('relative size-5 shrink-0', way === WAY_PLAIN && !active && 'text-warning')} strokeWidth={1.8} aria-hidden="true" />
+            <span className="relative min-w-0 flex-1">
+              <span className="block text-[13px] font-semibold leading-[18px]">{name}</span>
+              <span className={cn('mt-0.5 block text-[11.5px] leading-[15px]', active ? 'text-primary-foreground/70' : 'text-muted-foreground')}>{meaning}</span>
             </span>
-            {pending === way ? <Loader2 className="size-3.5 shrink-0 animate-spin text-muted-foreground" /> : active && <Check className="size-3.5 shrink-0 text-status-active" strokeWidth={3} aria-hidden="true" />}
+            {pending === way ? <Loader2 className="relative size-4 shrink-0 animate-spin" /> : active && <Check className="relative size-4 shrink-0" strokeWidth={3} aria-hidden="true" />}
           </button>
         );
       })}
