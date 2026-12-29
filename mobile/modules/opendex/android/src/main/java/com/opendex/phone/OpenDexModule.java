@@ -58,7 +58,7 @@ final class OpenDexModule extends NativeOpenDexSpec implements LifecycleEventLis
 
     /** What a screen may ask. The rest of the requests belong to the native side. */
     private static final Set<String> ASKS = Set.of(
-        "seek", "media", "arrows", "win.close", "view.open", "devret.move", "go", "power", "opendex.start", "file.show",
+        "seek", "media", "arrows", "win.close", "view.open", "devret.move", "go", "power", "opendex.start", "opendex.repair", "file.show",
         "update.ask");
 
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -121,7 +121,7 @@ final class OpenDexModule extends NativeOpenDexSpec implements LifecycleEventLis
                 .put("app", new JSONObject()
                     .put("version", link.version()).put("sdk", Build.VERSION.SDK_INT).put("brand", Build.BRAND)
                     .put("model", Build.MODEL).put("off_home", HomeShortcut.isMissing(getReactApplicationContext()))
-                    .put("waits", TunnelService.mayWait(getReactApplicationContext())))
+                    .put("waits", TunnelService.isWaitChosen(getReactApplicationContext())))
                 .toString();
         } catch (JSONException impossible) {   // constant names, finite numbers
             throw new IllegalStateException(impossible);
@@ -168,10 +168,18 @@ final class OpenDexModule extends NativeOpenDexSpec implements LifecycleEventLis
     }
 
     @Override
-    public void disconnect() {
-        link.disconnect();
-        LiveNotice.disconnect(getReactApplicationContext());
+    public void disconnect(String what) {
+        ReactApplicationContext context = getReactApplicationContext();
+        if (!what.equals("apps")) link.disconnect();
+        if (what.equals("control")) return;    // the phone's windows on the PC have a line of their own
+        LiveNotice.disconnect(context);
         TunnelService.endSoon();
+        if (!what.equals("quit")) return;
+        TunnelService.setClosed(context, true);
+        ui.post(() -> {
+            Activity activity = context.getCurrentActivity();
+            if (activity != null) activity.finishAndRemoveTask();
+        });
     }
 
     @Override
@@ -330,6 +338,7 @@ final class OpenDexModule extends NativeOpenDexSpec implements LifecycleEventLis
             listen(activity.getWindow());
             modes.resume(activity);
         }
+        TunnelService.setClosed(getReactApplicationContext(), false);
         link.setForeground(true);
         files.resume();
     }

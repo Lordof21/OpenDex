@@ -3,6 +3,7 @@ import { Dimensions, StyleSheet, View } from 'react-native';
 import { initialWindowMetrics } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { fireGestureHandler, getByGestureTestId } from 'react-native-gesture-handler/jest-utils';
+import { useDrift } from '../src/lib/drift';
 import type { DevretItem, LinkInfo, PcState, PcWindow, Source } from '../src/protocol';
 
 const mockStored = new Map<string, string>();
@@ -86,7 +87,7 @@ jest.mock('../src/native/NativeOpenDex', () => ({
   default: {
     send: (type: string, json: string) => mockNative.send(type, JSON.parse(json)),
     usePc: (id: string) => mockNative.usePc(id),
-    disconnect: () => mockNative.disconnect(),
+    disconnect: (what: string) => mockNative.disconnect(what),
     openSettings: (page: string) => mockNative.openSettings(page),
     leavePairing: () => mockNative.leavePairing(),
     setLanguage: (tag: string) => mockNative.setLanguage(tag),
@@ -158,7 +159,7 @@ beforeEach(async () => {
   jest.useFakeTimers({ doNotFake: ['queueMicrotask'] });      // worklets reach React by it
   mockStored.clear();
   jest.clearAllMocks();
-  useLink.setState({ link: 'IDLE', reason: null, line: null, rtt: null, pc: PC, pcs: [KNOWN], state: null, caret: null, countdown: null });
+  useLink.setState({ link: 'IDLE', reason: null, line: null, rtt: null, pc: PC, pcs: [KNOWN], state: null, caret: null, countdown: null, isEnded: false });
   useTips.setState({ done: ['move', 'scroll', 'keyboard', 'adjust', 'tab_slide'], shortcut: 'unseen', hasAskedTile: true });
   useSettings.setState(START);
   closeQuick();
@@ -268,6 +269,9 @@ test('the sheet explains, and names the line and the delay', async () => {
   await fireEvent.press(screen.getByText('PC kilitli'));
   expect(screen.getByText(/Kilidi PC'de aç/)).toBeTruthy();
   expect(screen.getByText('Yerel ağ · Gecikme 7 ms')).toBeTruthy();
+  // The pad works without OpenDeX, and "connected" alone was taken for all of it.
+  await connect({ line: 'wifi', rtt: 7 }, { ...STATE, opendex: 'off' });
+  expect(screen.getByText('Yerel ağ · Gecikme 7 ms · OpenDeX kapalı')).toBeTruthy();
   await press('Kapat');
   expect(screen.queryByText(/Yerel ağ/)).toBeNull();
 });
@@ -332,9 +336,135 @@ test('the sheet ends the connection, and only one that is there', async () => {
   await fireEvent.press(screen.getByText('Desk'));
   await press('Bağlantıyı kes');
   expect(mockNative.disconnect).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText('Bilgisayarlar')).toBeNull();   // it would lie over the screen that says so
   await connect({ link: 'IDLE' }, null);
   expect(screen.queryByRole('button', { name: 'Bağlantıyı kes' })).toBeNull();
+  expect(screen.getByText('Bağlantı kesildi')).toBeTruthy();
   expect(screen.getAllByRole('button', { name: 'Bağlan' }).length).toBeGreaterThan(0);
+});
+
+const toggle = (name: string) => fireEvent.press(screen.getByRole('switch', { name }));
+
+test('the touchpad can go and leave the apps on the PC', async () => {
+  await connect({}, { ...STATE, opendex: 'running', phone: 'ready' });
+  await fireEvent.press(screen.getByText('Desk'));
+  await toggle("PC'yi yönet");
+  expect(mockNative.disconnect).toHaveBeenLastCalledWith('control');
+  await connect({ link: 'IDLE' }, null);
+  expect(screen.getByText('PC kontrolü kapalı')).toBeTruthy();
+  await press('Uygulamaları da kes');
+  expect(mockNative.disconnect).toHaveBeenLastCalledWith('apps');
+  expect(screen.getByText('Bağlantı kesildi')).toBeTruthy();
+});
+
+test('the apps can go and leave the touchpad, and come back', async () => {
+  await connect({}, { ...STATE, opendex: 'running', phone: 'ready' });
+  await fireEvent.press(screen.getByText('Desk'));
+  await toggle("Uygulamalarım PC'de");
+  expect(mockNative.disconnect).toHaveBeenLastCalledWith('apps');
+  expect(screen.queryByTestId('outage')).toBeNull();
+  await connect({}, { ...STATE, opendex: 'running', phone: 'none' });
+  await act(() => jest.advanceTimersByTime(10));
+  await toggle("Uygulamalarım PC'de");
+  expect(mockNative.request).toHaveBeenLastCalledWith('opendex.repair', expect.anything());
+});
+
+test('quitting asks once', async () => {
+  await connect({});
+  await fireEvent.press(screen.getByText('Desk'));
+  await press("OpenDeX'i kapat");
+  expect(mockNative.disconnect).not.toHaveBeenCalled();
+  await press("OpenDeX'i kapat");
+  expect(mockNative.disconnect).toHaveBeenLastCalledWith('quit');
+});
+
+test('a tab without the PC leads back to what is wrong', async () => {
+  await connect({});
+  await connect({ link: 'WAITING', reason: 'pc_off' });
+  await press('Kapat');
+  expect(screen.queryByTestId('outage')).toBeNull();
+  await fireEvent.press(screen.getAllByText('Bağlantı ekranını aç')[0]!);
+  expect(screen.queryByTestId('outage')).not.toBeNull();
+});
+
+// --- the PC cannot be reached ---
+
+const tick = (ms: number) => act(() => jest.advanceTimersByTime(ms));
+const isOut = () => screen.queryByTestId('outage') !== null;
+
+test('a line that is gone gets the whole screen after half a minute, however often it is tried', async () => {
+  await connect({});
+  await connect({ link: 'GRACE' });
+  await tick(3_000);
+  for (let at = 0; at < 5; at++) {
+    await connect({ link: 'CONNECTING' });
+    await tick(1_000);
+    await connect({ link: 'WAITING', reason: 'no_answer' });
+    await tick(4_000);
+  }
+  expect(isOut()).toBe(false);                               // 28 seconds
+  await tick(2_000);
+  expect(isOut()).toBe(true);
+  expect(screen.getByLabelText("Telefonun ağı: Çalışıyor")).toBeTruthy();
+  expect(screen.getByLabelText("PC'ye giden yol: Sorun burada")).toBeTruthy();
+  expect(screen.getByLabelText("PC'deki OpenDeX: Bilinmiyor")).toBeTruthy();
+  expect(screen.queryByText('Uygulama pencereleri')).toBeNull();
+  await tick(5 * 60_000);
+  expect(screen.getByText('Hâlâ bağlanamadı')).toBeTruthy();
+  await connect({});
+  await tick(1_000);
+  await connect({ link: 'GRACE' });                          // it was there for a second only
+  await tick(5_000);
+  expect(isOut()).toBe(true);
+  await connect({});
+  await tick(3_100);
+  expect(isOut()).toBe(false);
+});
+
+test('what is certain is said at once, and one that is back in time never covers anything', async () => {
+  await connect({});
+  await connect({ link: 'GRACE' });
+  await tick(29_000);
+  await connect({});
+  await tick(10_000);
+  expect(isOut()).toBe(false);
+  await connect({ link: 'WAITING', reason: 'no_network' }, null);
+  expect(isOut()).toBe(true);
+  expect(screen.getByLabelText('Telefonun ağı: Sorun burada')).toBeTruthy();
+  await connect({ link: 'CONNECTING' }, null);
+  expect(screen.getByText('Wi-Fi kapalı')).toBeTruthy();     // it does not flicker while it is tried
+  await press('Kapat');
+  expect(isOut()).toBe(false);
+});
+
+test('coming back to the app begins the count anew', async () => {
+  await connect({ link: 'WAITING', reason: 'no_answer' }, null);
+  await connect({ link: 'IDLE' }, null);
+  await tick(3_600_000);
+  expect(isOut()).toBe(false);
+  await connect({ link: 'CONNECTING' }, null);
+  await tick(5_000);
+  expect(isOut()).toBe(false);
+});
+
+test('what does not work between OpenDeX and the phone stands where it is missed', async () => {
+  await act(() => setTab('devret'));
+  await act(() => usePcStore.setState({ devret: { phone: 'this', items: [] } }));
+  const now = (state: Partial<PcState>) => connect({}, { ...STATE, phone: 'ready', helper: 'ok', stuck: 0, ...state });
+  await now({ phone: 'waiting_permission' });
+  expect(screen.getByText('Bu telefonda çıkan USB sorusuna izin ver')).toBeTruthy();
+  await act(() => usePcStore.setState({ devret: { phone: 'this', items: [{ id: 'win-1', package: 'com.example.notes', name: 'Notes', where: 'pc', front: false, locked: false, icon: 'icon:n' }] } }));
+  await now({ opendex: 'reconnecting', phone: 'lost' });
+  expect(screen.queryByText('Onar')).toBeNull();
+  await tick(30_000);
+  expect(screen.getByText('Uygulama pencereleri bağlanamıyor')).toBeTruthy();
+  await press('Onar');
+  expect(mockNative.request).toHaveBeenLastCalledWith('opendex.repair', '{}');
+  await now({ helper: 'down' });
+  expect(screen.getByText('Bildirim ve medya durdu')).toBeTruthy();
+  await now({ stuck: 2 });
+  expect(screen.getByText('Açılamayan pencere: 2')).toBeTruthy();
+  expect(isOut()).toBe(false);
 });
 
 // --- adding a PC ---
@@ -501,15 +631,15 @@ test('a text box of an earlier click does not bring the keyboard to a screen tha
   expect(field().props.active).toBe(false);
 });
 
-test('whoever closes the keyboard is left alone for a while', async () => {
+test('a click into the same text box brings a closed keyboard back, a late answer does not', async () => {
   await connect({});
   await caret(true);
   await act(() => mockNative.keyboardHides());
   expect(field().props.active).toBe(false);
-  await act(() => jest.advanceTimersByTime(9_000));
+  await act(() => jest.advanceTimersByTime(300));
   await caret(true);
   expect(field().props.active).toBe(false);
-  await act(() => jest.advanceTimersByTime(2_000));
+  await act(() => jest.advanceTimersByTime(700));
   await caret(true);
   expect(field().props.active).toBe(true);
 });
@@ -590,6 +720,7 @@ test('the pad feels its buttons, and a left hand finds them on its side', async 
 });
 
 test('nothing stands still for ever on a black screen', async () => {
+  useDrift.setState({ x: 0, y: 0 });
   await connect({});
   jest.spyOn(Math, 'random').mockReturnValue(1);
   const before = areas()[0]!;

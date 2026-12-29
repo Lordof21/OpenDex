@@ -32,6 +32,7 @@ public final class TunnelService extends Service {
     private static final int NOTICE = 4;
     private static final long GOODBYE_MS = 6_000;
     private static final String WAITS = "waits";
+    private static final String CLOSED = "closed";
 
     /** Android lets nobody start a service from the background, but this one may be there already. UI thread. */
     @Nullable private static TunnelService running;
@@ -97,13 +98,29 @@ public final class TunnelService extends Service {
     }
 
     /** The user's choice; at first yes. */
-    public static boolean mayWait(Context context) {
+    public static boolean isWaitChosen(Context context) {
         return stored(context).getBoolean(WAITS, true);
+    }
+
+    /** Not after "Quit" either, until the user opens the app: also not when the phone starts anew. */
+    static boolean mayWait(Context context) {
+        return isWaitChosen(context) && !stored(context).getBoolean(CLOSED, false);
+    }
+
+    /** The user has quit the app, or opens it again. A line that is still saying goodbye may finish. Any thread. */
+    public static void setClosed(Context context, boolean on) {
+        if (stored(context).getBoolean(CLOSED, false) == on) return;
+        stored(context).edit().putBoolean(CLOSED, on).apply();
+        reconsider(context);
     }
 
     public static void setMayWait(Context context, boolean on) {
         stored(context).edit().putBoolean(WAITS, on).apply();
-        if (on) LinkCore.get(context).keepWaiting();
+        reconsider(context);
+    }
+
+    private static void reconsider(Context context) {
+        if (mayWait(context)) LinkCore.get(context).keepWaiting();
         else ui.post(() -> {
             if (running != null) running.settle();
         });

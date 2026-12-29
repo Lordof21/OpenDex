@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import type { Message, PcWindow } from '../protocol';
 
-type Devret = Omit<Extract<Message, { t: 'devret' }>, 't'>;
+export type Devret = Omit<Extract<Message, { t: 'devret' }>, 't'>;
 
 type Pc = {
   /** What is open on the PC, the whole screen first. Null until the PC has said so for the first time. */

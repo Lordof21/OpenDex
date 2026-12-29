@@ -6,18 +6,20 @@ import Moon from 'lucide-react-native/icons/moon';
 import Plus from 'lucide-react-native/icons/plus';
 import Sliders from 'lucide-react-native/icons/sliders-horizontal';
 import Wifi from 'lucide-react-native/icons/wifi';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { disconnect, forgetPc, request, usePc } from '../bridge';
-import { useAction } from '../components/actions';
+import { connectApps, disconnect, forgetPc, request, send, usePc } from '../bridge';
+import { useAction, useWork } from '../components/actions';
 import { t, type Key } from '../i18n';
+import { appsOf, isOnPc } from '../lib/apps';
 import { reasonText } from '../lib/statusModel';
 import { reasonOf, type LinkInfo } from '../protocol';
 import { useLink } from '../state/link';
+import { usePcStore } from '../state/pc';
 import { useStatus } from '../state/status';
 import { size, useTheme } from '../theme';
 import { Button, type Icon } from '../ui/Button';
-import { Group, Heading, Row } from '../ui/parts';
+import { Card, Group, Heading, Row, Toggle } from '../ui/parts';
 import { Sheet } from '../ui/Sheet';
 import { Txt } from '../ui/Txt';
 
@@ -32,13 +34,14 @@ type Props = {
 export function StatusSheet({ open, onClose, onPair, onOpen }: Props) {
   return (
     <Sheet open={open} onClose={onClose} title={t('sheet.title')} head={<Head />}>
-      <Now onPair={onPair} />
+      <Now onPair={onPair} onClose={onClose} />
       <View style={styles.tiles}>
         <Power />
         <Tile icon={Hand} label={t('sheet.gestures')} onPress={() => onOpen('gestures')} />
         <Tile icon={Sliders} label={t('sheet.settings')} onPress={() => onOpen('settings')} />
       </View>
       <Computers onPair={onPair} />
+      <Quit />
     </Sheet>
   );
 }
@@ -50,7 +53,10 @@ function Head() {
   const line = useLink((link) => link.line);
   const rtt = useLink((link) => link.rtt);
   const colour = { ok: theme.connected, busy: theme.muted, warn: theme.warning, error: theme.error, off: theme.muted }[tone];
-  const way = line && [t(line === 'usb' ? 'sheet.usb' : 'sheet.wifi'), rtt !== null && t('sheet.delay', { ms: rtt })]
+  // The PC can be there without it: then the pad works, and the phone's windows do not.
+  const isOff = useLink(({ link, state }) => link === 'CONNECTED' && state?.opendex === 'off');
+  const way = line && [
+    t(line === 'usb' ? 'sheet.usb' : 'sheet.wifi'), rtt !== null && t('sheet.delay', { ms: rtt }), isOff && t('reason.opendex_off')]
     .filter(Boolean).join(' · ');
   const Way = line === 'usb' ? Cable : Wifi;
   return (
@@ -72,7 +78,7 @@ function Head() {
   );
 }
 
-function Now({ onPair }: { onPair: () => void }) {
+function Now({ onPair, onClose }: { onPair: () => void; onClose: () => void }) {
   const { status } = useStatus();
   // What "explain" would open is on the screen already.
   const { run, busy, said } = useAction({ onExplain: () => undefined, onPair });
@@ -84,7 +90,8 @@ function Now({ onPair }: { onPair: () => void }) {
     <>
       {words && <Txt tone="muted" accessibilityLiveRegion="polite" style={styles.detail}>{words}</Txt>}
       {canAct && <Button kind="primary" label={action.label} busy={busy} onPress={() => run(action.name)} />}
-      {!canAct && isConnected && <Button label={t('action.disconnect')} onPress={disconnect} />}
+      {isConnected && <Parts onClose={onClose} />}
+      {!canAct && isConnected && <Button label={t('action.disconnect')} onPress={() => { disconnect('all'); onClose(); }} />}
       {hasUpdate && (
         <Group>
           <Row title={t('sheet.update_ready')}>
@@ -93,6 +100,74 @@ function Now({ onPair }: { onPair: () => void }) {
         </Group>
       )}
     </>
+  );
+}
+
+/** Longer than the PC takes to end a session, and to begin one. */
+const SWITCH_MS = 15_000;
+
+/** The two things that go over the line, each with its own switch. */
+function Parts({ onClose }: { onClose: () => void }) {
+  const state = useLink((link) => link.state);
+  const devret = usePcStore((pc) => pc.devret);
+  const apps = appsOf(state, devret);
+  const count = devret?.items.filter((app) => app.where === 'pc').length ?? 0;
+  const [wish, setWish] = useState<boolean | null>(null);
+  const { run, said } = useWork();
+  useEffect(() => send({ t: 'devret.list' }), []);
+  // The PC has done it, or it will not any more: the switch shows what is.
+  const isSettled = wish !== null && apps === (wish ? 'on' : 'off');
+  useEffect(() => {
+    if (wish === null) return undefined;
+    const timer = setTimeout(() => setWish(null), isSettled ? 0 : SWITCH_MS);
+    return () => clearTimeout(timer);
+  }, [wish, isSettled]);
+
+  // An older PC cannot be asked to take the phone back.
+  const canReturn = apps === 'closed' || state?.phone !== undefined;
+  const isOn = wish ?? isOnPc(apps);
+  const isOff = apps === 'other' || apps === 'unknown' || (apps === 'off' && !canReturn);
+  const change = (on: boolean) => {
+    setWish(on);
+    if (!on) disconnect('apps');
+    else {
+      void run(() => (apps === 'closed' ? request({ t: 'opendex.start' }) : connectApps())).then((problem) => {
+        if (problem !== null) setWish(null);
+      });
+    }
+  };
+  const under = said ?? (wish !== null ? t(wish ? 'part.connecting' : 'part.ending') : {
+    on: count > 0 ? t('part.windows', { count }) : t('part.no_windows'),
+    connecting: t('part.connecting'),
+    off: t(canReturn ? 'part.off' : 'part.from_pc'),
+    closed: reasonText('opendex_off'),
+    other: reasonText('other_phone'),
+    unknown: undefined,
+  }[apps]);
+  const cutControl = () => {
+    disconnect('control');
+    onClose();
+  };
+  return (
+    <Group>
+      <Toggle title={t('part.control')} under={t('part.control_how')} on onChange={cutControl} />
+      <Toggle title={t('part.apps')} under={under} on={isOn} disabled={isOff || wish !== null} onChange={change} />
+    </Group>
+  );
+}
+
+/** Asked once, because nothing on the PC brings the app back. */
+function Quit() {
+  const [isAsking, setAsking] = useState(false);
+  if (!isAsking) return <Button kind="ghost" label={t('action.quit')} onPress={() => setAsking(true)} />;
+  return (
+    <Card>
+      <Txt accessibilityLiveRegion="polite">{t('quit.ask')}</Txt>
+      <View style={styles.answers}>
+        <Button small kind="ghost" label={t('action.cancel')} onPress={() => setAsking(false)} />
+        <Button small kind="destructive" label={t('action.quit')} onPress={() => disconnect('quit')} />
+      </View>
+    </Card>
   );
 }
 

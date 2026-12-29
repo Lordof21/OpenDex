@@ -10,6 +10,7 @@ import { SourceSheet } from './components/SourceSheet';
 import { StatusPill } from './components/StatusPill';
 import { CORNER, TabBar, type TabItem } from './components/TabBar';
 import { VolumeNote, VolumeTarget } from './components/VolumeNote';
+import { ConnectionScreen } from './screens/ConnectionScreen';
 import { DevretScreen } from './screens/DevretScreen';
 import { PadScreen, type ScreenProps } from './screens/PadScreen';
 import { PcScreen } from './screens/PcScreen';
@@ -20,6 +21,7 @@ import { SettingsSheet } from './sheets/SettingsSheet';
 import { StatusSheet } from './sheets/StatusSheet';
 import { WindowSheet } from './sheets/WindowSheet';
 import { useDrifting } from './lib/drift';
+import { useOutage } from './lib/outage';
 import { ScaleProvider, useScaleNow } from './lib/scale';
 import { covered, page, useShaded } from './lib/shade';
 import { noteWindow } from './lib/window';
@@ -33,6 +35,7 @@ import { hydrateSettings, useSettings } from './state/settings';
 import { hydrateTab, onPadUrl, setTab, shownTab, useBack, useTab, type Tab } from './state/tab';
 import { askNoticesOnce, askTileOnce, hydrateTips, noteOpened, saveCounts } from './state/tips';
 import { OnPad, pill, settle } from './theme';
+import { useShallow } from 'zustand/react/shallow';
 import { closeView, hydrateViews, isLooking, useView } from './state/view';
 import { Exchange, Monitor, Touchpad } from './ui/moving';
 
@@ -104,13 +107,26 @@ function Shell({ isAdding, setAdding }: { isAdding: boolean; setAdding: (is: boo
   const isAdjusting = useMedia((media) => media.quick !== null);
   const isPicking = useMedia((media) => media.isListOpen);
   const hasPicked = usePcStore((pc) => pc.picked !== null);
-  const isCovered = sheet !== null || isPicking || hasPicked;
   const tab = useTab(shownTab);
   const isReady = useLink(canControl);
   const isWelcome = hasNoPc || isPairing || isAdding;
   const isOnPad = tab === 'pad' && !isWelcome;
   const isLive = useView(isLooking);
-  const isWhole = isOnPad || isLive;
+  const outage = useOutage(useLink(useShallow(({ link, reason, isEnded }) => ({ link, reason, isEnded }))));
+  // Put away by the user, to look at what is still there: until the PC has been back.
+  const [isPutAway, setPutAway] = useState(false);
+  const isOut = outage !== null && !isPutAway && !isWelcome;
+  useEffect(() => {
+    if (outage === null) setPutAway(false);
+  }, [outage]);
+  useEffect(() => {
+    if (isOut) void KeyboardController.dismiss();
+  }, [isOut]);
+  const isCovered = sheet !== null || isPicking || hasPicked || isOut;
+  const putAway = useCallback(() => setPutAway(true), []);
+  const showOutage = useCallback(() => setPutAway(false), []);
+  const onWhy = outage !== null && isPutAway ? showOutage : null;
+  const isWhole = (isOnPad || isLive) && !isOut;
   const scheme = useColorScheme();
 
   const isLearning = useTab((state) => state.isLearning);
@@ -146,13 +162,16 @@ function Shell({ isAdding, setAdding }: { isAdding: boolean; setAdding: (is: boo
       <StatusBar hidden={isStill} barStyle={isStill || scheme === 'dark' ? 'light-content' : 'dark-content'} />
       <VolumeTarget />
       <View importantForAccessibility={isCovered ? 'no-hide-descendants' : 'auto'} style={styles.whole}>
-        <Screens tab={tab} isCovered={isCovered} isLive={isLive} openSheet={openSheet} />
+        <Screens tab={tab} isCovered={isCovered} isLive={isLive} onWhy={onWhy} openSheet={openSheet} />
         <VolumeNote />
         {/* Its place is the readout's on a phone that lies on its side, and that closes when the line is lost. */}
-        {!isAdjusting && (
+        {!isAdjusting && !isOut && (
           <StatusPill onPad={isWhole} quiet={isLive} onOpen={() => openSheet('status')} onPair={add} />
         )}
       </View>
+      {isOut && (
+        <ConnectionScreen key={outage.kind} outage={outage} onLeave={putAway} onPair={add} onOther={() => openSheet('status')} />
+      )}
       <OnPad.Provider value={isWhole}>
       <StatusSheet open={sheet === 'status'} onClose={closeSheet} onPair={add} onOpen={openSheet} />
       <SettingsSheet open={sheet === 'settings'} onClose={closeSheet} onLanguage={() => openSheet('language')} />
@@ -216,8 +235,8 @@ function useSurface(name: Tab | 'view' | 'none') {
 }
 
 /** All of them stay in memory side by side, and one is in front. */
-function Screens({ tab, isCovered, isLive, openSheet }: {
-  tab: Tab; isCovered: boolean; isLive: boolean; openSheet: (name: 'settings' | 'gestures') => void;
+function Screens({ tab, isCovered, isLive, onWhy, openSheet }: {
+  tab: Tab; isCovered: boolean; isLive: boolean; onWhy: (() => void) | null; openSheet: (name: 'settings' | 'gestures') => void;
 }) {
   useBack();
   useDrifting();
@@ -259,7 +278,7 @@ function Screens({ tab, isCovered, isLive, openSheet }: {
         style={[styles.whole, behind]}>
         {SCREENS.map(({ tab: name, Screen }, index) => (
           <Side key={name} index={index} isFront={index === active}>
-            <Screen isActive={index === active} isCovered={isCovered || isBehind}
+            <Screen isActive={index === active} isCovered={isCovered || isBehind} onWhy={onWhy}
               reserved={hasBar && name !== 'devret' ? CORNER : 0} />
           </Side>
         ))}

@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { send } from '../bridge';
 import { useWork } from '../components/actions';
 import { AppIcon } from '../components/AppIcon';
+import { Away } from '../components/Away';
 import { GUTTER } from '../components/ContextStrip';
 import { Poster } from '../components/Poster';
 import { PILL } from '../components/StatusPill';
@@ -37,7 +38,7 @@ const STILL_MS = 450;
 const MOST_PIXELS = 480;           // what the PC agrees to
 
 /** The windows of the PC, and over them the one that the user has opened. */
-export function PcScreen({ isActive, reserved }: ScreenProps) {
+export function PcScreen({ isActive, reserved, onWhy }: ScreenProps) {
   const isLive = useView(isLooking);
   const { top, bottom, left, right } = useSafeAreaInsets();
   const { width, height } = useWindowSize();
@@ -45,7 +46,7 @@ export function PcScreen({ isActive, reserved }: ScreenProps) {
   return (
     <View style={styles.screen}>
       <View importantForAccessibility={isLive ? 'no-hide-descendants' : 'auto'} style={styles.screen}>
-        <WindowList isActive={isActive && !isLive} />
+        <WindowList isActive={isActive && !isLive} onWhy={onWhy} />
       </View>
       <LiveScreen isLive={isLive} isActive={isActive} reserved={reserved} area={area} />
       <Poster area={area} />
@@ -64,7 +65,7 @@ function usePictureArea(glass: Place): Place {
 }
 
 /** Pictures that stand still. Nothing is captured or encoded for them. */
-function WindowList({ isActive }: { isActive: boolean }) {
+function WindowList({ isActive, onWhy }: { isActive: boolean; onWhy: ScreenProps['onWhy'] }) {
   const theme = useTheme();
   const { top, bottom } = useSafeAreaInsets();
   const { width, height } = useWindowSize();
@@ -112,6 +113,7 @@ function WindowList({ isActive }: { isActive: boolean }) {
       onAccessibilityAction={refresh}
     >
       {said && <Txt role="second" tone="muted" accessibilityLiveRegion="polite" style={styles.said}>{said}</Txt>}
+      {onWhy && <View style={styles.away}><Away text="away.pc" onWhy={onWhy} /></View>}
       {isHidden && isThere && <Txt role="second" tone="muted" accessibilityLiveRegion="polite" style={styles.said}>{t('pc.needs_screen')}</Txt>}
       <View pointerEvents={isThere ? 'auto' : 'none'} style={[isWide && styles.beside, !isThere && styles.old]}>
         {windows?.filter(isWhole).map((window) => <WholeScreen key={window.id} window={window} width={hero} />)}
@@ -220,6 +222,7 @@ function Still({ path, onRatio }: { path: string; onRatio: (ratio: number) => vo
 }
 
 const styles = StyleSheet.create({
+  away: { paddingBottom: GAP },
   screen: { flex: 1 },
   said: { marginBottom: size.space[2], textAlign: 'center' },
   beside: { flexDirection: 'row', gap: GAP, alignItems: 'flex-start' },

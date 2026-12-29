@@ -8,6 +8,10 @@ type LinkStore = LinkInfo & {
   caret: { editable: boolean; password: boolean } | null;
   /** What the PC is about to do, and in how many seconds. */
   countdown: { act: 'lock' | 'sleep'; left: number } | null;
+  /** The user has pressed "Disconnect" here, and nothing has been tried since. */
+  isEnded: boolean;
+  /** Then the phone's windows on the PC have been left as they are. */
+  keepsApps: boolean;
 };
 
 const UNKNOWN: LinkStore = {
@@ -20,6 +24,8 @@ const UNKNOWN: LinkStore = {
   state: null,
   caret: null,
   countdown: null,
+  isEnded: false,
+  keepsApps: false,
 };
 
 export const useLink = create<LinkStore>(() => UNKNOWN);
@@ -29,6 +35,7 @@ export function applyLink(info: LinkInfo): void {
   const sameName = info.pc?.id === useLink.getState().pc?.id;
   useLink.setState({
     ...info,
+    ...(info.link === 'IDLE' || info.link === 'CONNECTED' ? null : { isEnded: false }),
     ...(sameName ? null : { state: null }),
     ...(info.link === 'CONNECTED' && sameName ? null : { caret: null, countdown: null }),
   });

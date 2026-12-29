@@ -11,7 +11,8 @@ export interface Spec extends TurboModule {
   /** Rejects with one of the names in REASONS. */
   request(type: string, json: string): Promise<string>;
   usePc(id: string): void;
-  disconnect(): void;
+  /** `control` ends what the phone does on the PC, `apps` the phone's windows there, `all` both; `quit` closes the app as well. */
+  disconnect(what: string): void;
   wake(): Promise<void>;
   forgetPc(id: string): Promise<void>;
   /** `url`: what the QR code on the PC says. A message `digits` follows, and it resolves once the person there has agreed. */

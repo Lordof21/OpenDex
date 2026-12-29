@@ -17,8 +17,11 @@ import { size, useTheme } from '../theme';
 import type { Icon } from '../ui/Button';
 import { Txt } from '../ui/Txt';
 
-/** Who has just closed the keyboard does not want it back with the next click. */
-const STAY_CLOSED_MS = 10_000;
+/**
+ * The answer to a click from before the keyboard was closed does not bring it back. A click after that does, also one into the text
+ * box that has had the focus all along: the PC only tells of a click that went into the box.
+ */
+const STAY_CLOSED_MS = 500;
 const FADE_MS = 5_000;
 const PANEL = 96;
 /** A keyboard that is set free to float takes nothing, or no more than Android's lower bar, from the bottom of the screen. */

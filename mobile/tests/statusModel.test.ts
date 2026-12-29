@@ -36,7 +36,7 @@ test.each<[Reason, string, string | null]>([
   ['other_network', 'Aynı ağda değilsiniz', 'Ağ ayarı'],
   ['no_network', 'Wi-Fi kapalı', 'Ağ ayarı'],
   ['no_answer', 'PC cevap vermiyor', 'Yeniden dene'],
-  ['firewall', 'PC\'nin güvenlik duvarı engelliyor', 'Nasıl açılır'],
+  ['firewall', 'PC açık ama cevap vermiyor', 'Nasıl açılır'],
   ['cut', 'PC bağlantıyı kesti', 'Bağlan'],
   ['updating', 'Güncelleniyor', null],
 ])('waiting because of %s', (reason, text, button) => {

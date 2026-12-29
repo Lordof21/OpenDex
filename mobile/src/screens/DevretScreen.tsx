@@ -2,13 +2,16 @@ import Play from 'lucide-react-native/icons/play';
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { cancelFile, request, retryFile, send } from '../bridge';
+import { cancelFile, connectApps, request, retryFile, send } from '../bridge';
 import { useWork } from '../components/actions';
 import { AppIcon } from '../components/AppIcon';
+import { Away } from '../components/Away';
 import { PILL } from '../components/StatusPill';
 import { CORNER } from '../components/TabBar';
 import { COLUMN } from '../lib/fit';
 import { t } from '../i18n';
+import { useLasts } from '../lib/lasts';
+import { LONG_MS } from '../lib/outage';
 import { reasonText } from '../lib/statusModel';
 import type { DevretItem, Reason } from '../protocol';
 import { hasNews, lookedAtFiles, useFiles, type Sent } from '../state/files';
@@ -24,7 +27,7 @@ import type { ScreenProps } from './PadScreen';
 const MOST_FILES = 10;
 
 /** Apps that go from the PC to the phone and back, and what was shared with the PC. */
-export function DevretScreen({ isActive }: ScreenProps) {
+export function DevretScreen({ isActive, onWhy }: ScreenProps) {
   const { top, bottom } = useSafeAreaInsets();
   const mayAsk = useLink(({ link, state }) => link === 'CONNECTED' && state?.control === 'on') && isActive;
   useEffect(() => {
@@ -34,6 +37,8 @@ export function DevretScreen({ isActive }: ScreenProps) {
     <ScrollView
       contentContainerStyle={[styles.page, { paddingTop: top + PILL, paddingBottom: bottom + CORNER + size.space[4] }]}
     >
+      {onWhy && <Away text="away.devret" onWhy={onWhy} />}
+      <Trouble />
       <Apps />
       <Files isActive={isActive} />
       <SlideTip />
@@ -45,7 +50,17 @@ function Apps() {
   const isThere = useLink(({ link, state }) => link === 'CONNECTED' && state?.control === 'on');
   const opendex = useLink((link) => link.state?.opendex);
   const devret = usePcStore((pc) => pc.devret);
-  if (isThere && opendex === 'off') return <Closed />;
+  const [askedAt, setAskedAt] = useState<number | null>(null);
+  const place = useLink((link) => link.state?.phone);
+  const isUp = opendex === 'running' && place !== 'connecting' && place !== 'none';
+  useEffect(() => {
+    if (isUp) setAskedAt(null);
+  }, [isUp]);
+  if (isThere && opendex === 'off') return <Closed askedAt={askedAt} onAsked={() => setAskedAt(Date.now())} />;
+  if (isThere && (place === 'connecting' || place === 'waiting_permission')) {
+    return <Card><Txt accessibilityLiveRegion="polite">{t(place === 'connecting' ? 'devret.connecting' : 'devret.permission')}</Txt></Card>;
+  }
+  if (isThere && place === 'none') return <NotOnPc />;
   if (devret === null) return null;          // the status says what is in the way
   if (devret.phone !== 'this') {
     return <Card><Txt>{devret.phone === 'other' ? reasonText('other_phone') : t('devret.no_phone')}</Txt></Card>;
@@ -58,9 +73,6 @@ function Apps() {
   const there = devret.items.filter((app) => app.where === 'phone');
   return (
     <>
-      {opendex === 'reconnecting' && (
-        <Txt tone="muted" accessibilityLiveRegion="polite">{reasonText('phone_reconnecting')}</Txt>
-      )}
       {front && <TakeAndGo app={front} canMove={canMove} />}
       {here.length > 0 && <Heading>{t('devret.on_pc')}</Heading>}
       {here.length > 0 && <Group>{here.map((app) => <AppRow key={app.id} app={app} canMove={canMove} />)}</Group>}
@@ -70,17 +82,66 @@ function Apps() {
   );
 }
 
-function Closed() {
+/** The user has ended it, or the PC has not taken this phone yet. */
+function NotOnPc() {
   const { run, busy, said } = useWork();
-  const start = async () => {
-    await request({ t: 'opendex.start' });
-    return t('devret.starting');
+  return (
+    <Card>
+      <Txt accessibilityLiveRegion="polite">{t('devret.not_on_pc')}</Txt>
+      <Txt role="second" tone="muted" accessibilityLiveRegion="polite">{said ?? t('devret.pad_works')}</Txt>
+      <Button kind="primary" label={t('devret.connect')} busy={busy} onPress={() => run(connectApps)} />
+    </Card>
+  );
+}
+
+/** What does not work between OpenDeX and this phone, the worst first, and that the rest does. */
+function Trouble() {
+  const isUp = useLink(({ link, state }) => link === 'CONNECTED' && state?.control === 'on' && state.opendex !== 'off'
+    && state.phone !== 'none' && state.phone !== 'other');
+  const isLost = useLink(({ state }) => state?.opendex === 'reconnecting') && isUp;
+  const helper = useLink((link) => link.state?.helper);
+  const stuck = useLink((link) => link.state?.stuck ?? 0);
+  const canRepair = useLink((link) => link.state?.phone !== undefined);
+  const isLong = useLasts(isLost, LONG_MS);
+  const { run, busy, said } = useWork();
+  if (!isUp) return null;
+  if (isLost && !(isLong && canRepair)) {
+    return <Txt tone="muted" accessibilityLiveRegion="polite">{reasonText('phone_reconnecting')}</Txt>;
+  }
+  const [title, under] = isLost ? [t('devret.lost'), t('devret.pad_works')]
+    : stuck > 0 ? [t('devret.stuck', { count: stuck }), undefined]
+      : helper === 'down' ? [t('devret.helper'), t('devret.helper_rest')] : [null, undefined];
+  if (title === null) return null;
+  const repair = async () => {
+    await request({ t: 'opendex.repair' });
+    return t('devret.repairing');
   };
   return (
     <Card>
-      <Txt>{reasonText('opendex_off')}</Txt>
+      <Row title={title} under={said ?? under}>
+        <Button small label={t('devret.repair')} busy={busy} onPress={() => run(repair)} />
+      </Row>
+    </Card>
+  );
+}
+
+/** Long enough for a PC that has just been switched on. */
+const START_MS = 60_000;
+
+function Closed({ askedAt, onAsked }: { askedAt: number | null; onAsked: () => void }) {
+  const { run, busy, said } = useWork();
+  const isLate = useLasts(askedAt !== null, START_MS);
+  const isStarting = askedAt !== null && !isLate;
+  const start = async () => {
+    await request({ t: 'opendex.start' });
+    onAsked();
+  };
+  return (
+    <Card>
+      <Txt accessibilityLiveRegion="polite">{t(isLate ? 'devret.not_started' : isStarting ? 'devret.starting' : 'reason.opendex_off')}</Txt>
+      <Txt role="second" tone="muted">{t('devret.pad_works')}</Txt>
       {said && <Txt role="second" tone="muted" accessibilityLiveRegion="polite">{said}</Txt>}
-      <Button kind="primary" icon={Play} label={t('devret.start')} busy={busy} onPress={() => run(start)} />
+      <Button kind="primary" icon={Play} label={t('devret.start')} busy={busy || isStarting} onPress={() => run(start)} />
     </Card>
   );
 }

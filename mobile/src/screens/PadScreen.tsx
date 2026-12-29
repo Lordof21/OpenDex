@@ -3,12 +3,14 @@ import { StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import { setMode } from '../bridge';
+import { Away } from '../components/Away';
 import { Dock, useDock } from '../components/Dock';
 import { KeyboardPanel, useKeyboard } from '../components/KeyboardPanel';
 import { Lens, useLensGesture } from '../components/Lens';
 import { PadChrome } from '../components/PadChrome';
 import { MirrorNote, useMirrorNote } from '../components/MirrorNote';
 import { AdjustPanel, QuickAdjust, useQuickAdjust } from '../components/QuickAdjust';
+import { COLUMN } from '../lib/fit';
 import PadView from '../native/PadViewNativeComponent';
 import { reasonOf } from '../protocol';
 import { canControl, useLink } from '../state/link';
@@ -16,6 +18,7 @@ import { usePadProps } from '../state/settings';
 import { foldBar } from '../state/tab';
 import { currentTip, noteGesture, noteShortcut, useTips } from '../state/tips';
 import { useLens } from '../state/view';
+import { OnPad, size } from '../theme';
 import { Keyboard, Sliders } from '../ui/moving';
 
 // Behind a condition and not an import: the release bundle then has neither the bar nor what it needs. In a development build it is
@@ -33,10 +36,12 @@ export type ScreenProps = {
   isCovered: boolean;
   /** What the tab button takes of the lower corner, in dp. */
   reserved: number;
+  /** The PC is not there and the user has put that screen away: the way back to it. */
+  onWhy: (() => void) | null;
 };
 
 /** The whole screen is the touchpad, on the ground that App.tsx draws under all screens. Fingers never reach JavaScript; only settings go down and events come up. */
-export function PadScreen({ isActive, isCovered, reserved }: ScreenProps) {
+export function PadScreen({ isActive, isCovered, reserved, onWhy }: ScreenProps) {
   const isThere = useLink(canControl);
   const enabled = isThere && isActive;
   const pad = usePadProps();
@@ -103,6 +108,7 @@ export function PadScreen({ isActive, isCovered, reserved }: ScreenProps) {
             ]} />
         </Animated.View>
       )}
+      {onWhy && <OnPad.Provider value><View style={styles.away}><Away text="away.pad" onWhy={onWhy} /></View></OnPad.Provider>}
       <QuickAdjust quick={quick} />
       <Lens />
       {mirror.isShown && <MirrorNote />}
@@ -130,4 +136,7 @@ function useIdle(isIdle: boolean) {
   }, [isIdle]);
 }
 
-const styles = StyleSheet.create({ screen: { flex: 1 } });
+const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  away: { ...StyleSheet.absoluteFill, justifyContent: 'center', alignSelf: 'center', width: '100%', maxWidth: COLUMN + 2 * size.space[3], padding: size.space[3] },
+});

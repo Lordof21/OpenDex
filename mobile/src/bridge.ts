@@ -1,11 +1,13 @@
 import { PermissionsAndroid } from 'react-native';
 import NativeOpenDex from './native/NativeOpenDex';
 import { parseLink, parseMessage, type LinkInfo, type Outgoing, type Request } from './protocol';
+import { appsOf, isOnPc } from './lib/apps';
 import { applyFiles } from './state/files';
 import { applyCaret, applyLink, applyPower, applyState, useLink } from './state/link';
 import { applyKey, applySources } from './state/media';
 import { applyDigits } from './state/pairing';
 import { applyDevret, applyPictures, applyWindows, forgetWindows } from './state/pc';
+import { usePcStore } from './state/pc';
 import { useSettings } from './state/settings';
 import { applyLock } from './state/tab';
 import { count } from './state/tips';
@@ -132,6 +134,9 @@ export async function request({ t, ...fields }: Request): Promise<void> {
   await NativeOpenDex.request(t, JSON.stringify(fields));
 }
 
+/** OpenDeX on the PC takes this phone again. Only for a PC that says `phone` in its state. */
+export const connectApps = (): Promise<void> => request({ t: 'opendex.repair' });
+
 /** Asks for a live picture and resolves with its number. The native side adds what the phone can decode. */
 export async function openPicture({ t, ...fields }: Extract<Request, { t: 'view.open' }>): Promise<number> {
   const result = JSON.parse(await NativeOpenDex.request(t, JSON.stringify(fields))) as { data: { view: number } };
@@ -143,8 +148,16 @@ export function usePc(id: string): void {
   count('connect_by_hand');
   NativeOpenDex.usePc(id);
 }
-/** Ends the connection, and with it the phone's windows on the PC, until the user connects again. */
-export const disconnect = (): void => NativeOpenDex.disconnect();
+/**
+ * Until the user connects again. `control`: the touchpad and the PC's screen; `apps`: the phone's windows on the PC; `all`: both;
+ * `quit`: both, and the PC cannot call the app until it is opened by hand.
+ */
+export function disconnect(what: 'all' | 'control' | 'apps' | 'quit'): void {
+  const { state } = useLink.getState();
+  if (what === 'apps') useLink.setState({ keepsApps: false });
+  else useLink.setState({ isEnded: true, keepsApps: what === 'control' && isOnPc(appsOf(state, usePcStore.getState().devret)) });
+  NativeOpenDex.disconnect(what);
+}
 /** Resolves when the packets are out; whether the PC wakes up shows by itself. */
 export const wake = (): Promise<void> => NativeOpenDex.wake();
 export const forgetPc = (id: string): Promise<void> => NativeOpenDex.forgetPc(id);
