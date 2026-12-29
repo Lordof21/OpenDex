@@ -2,14 +2,14 @@
 
 # API reference
 
-All 179 operations of the public OpenAPI document ([`openapi.json`](openapi.json), OpenAPI 3.1.0), grouped by tag. Conventions that apply to every operation — authentication, the Origin/Host guard, limits, error shapes — are in [API.md](../API.md); the WebSocket channels and the event types are there too.
+All 180 operations of the public OpenAPI document ([`openapi.json`](openapi.json), OpenAPI 3.1.0), grouped by tag. Conventions that apply to every operation — authentication, the Origin/Host guard, limits, error shapes — are in [API.md](../API.md); the WebSocket channels and the event types are there too.
 
 Paths are relative to `http://127.0.0.1:8710/api/v1` (every operation is also served under `/api`, unversioned). **Auth** `token` = needs the API token; **Device** = answers `409` while no phone is bound.
 
 | Group | Operations |
 |---|---|
 | [general](#general) | 3 |
-| [devices](#devices) | 38 |
+| [devices](#devices) | 39 |
 | [adb](#adb) | 5 |
 | [pairing](#pairing) | 5 |
 | [apps](#apps) | 5 |
@@ -88,6 +88,7 @@ The bound phone: connection state, battery and its diagnostics, volumes, quick t
 | `POST` | `/device/encoder-stress-test` | Opt-in, manually-triggered empirical measurement of how many concurrent virtual-display/encoder sessions th… | token |  |
 | `POST` | `/device/unlock` | Wakes the phone panel (through the display-power controller) and dismisses the keyguard. | token | yes |
 | `POST` | `/device/disconnect` | Ends the session (its windows close) and keeps it ended: automatic connecting pauses until the user picks a… | token |  |
+| `POST` | `/device/repair` | Tries at once whatever is missing: the link, windows that were given up, the phone's daemon. Returns before… | token |  |
 | `POST` | `/device/auto-connect/pause` | "Stop" next to "looking for <phone>": nothing is connected by itself until the user picks a phone (the same… | token |  |
 | `GET` | `/device/tcpip/exit-question` | Asked before "Bağlantıyı kes" and before quitting: must the user decide about the open 5555 port? | token |  |
 | `POST` | `/device/tcpip/exit-choice` | The user's answer for the disconnect or quit that follows; `remember` makes it the setting. | token |  |
@@ -179,6 +180,15 @@ Ends the session (its windows close) and keeps it ended: automatic connecting pa
 (`auto_connect_paused` in the device state) — a plugged-in cable no longer brings the session straight back. The phone app's
 own line goes with it: a phone that is "not connected" does not control this PC any more. Only the
 session's own Wi-Fi link is released from adb; a USB link stays listed, ready to be picked again.
+
+*token required*
+
+**Responses:** `200` Successful Response · `401` token missing/wrong · `403` foreign Origin/Host · `411` chunked body · `413` body too large
+
+### `POST /device/repair`
+
+Tries at once whatever is missing: the link, windows that were given up, the phone's daemon. Returns before it is done;
+`devices_changed` tells the rest.
 
 *token required*
 

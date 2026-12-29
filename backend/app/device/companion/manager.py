@@ -53,6 +53,7 @@ class Companion(LineMixin, InstallMixin, RequestsMixin):
         self._facts: dict[str, Any] | None = None
         self._state: str | None = None
         self._session = 0                      # when it began, in seconds; 0: there is none
+        self._session_told = 0.0               # when the app last heard of it
         self._session_task: asyncio.Task | None = None
         self._answers: dict[str, Any] = {}
         self._job: Job | None = None
@@ -177,7 +178,8 @@ class Companion(LineMixin, InstallMixin, RequestsMixin):
         await self.tell_place(android_id)
         await self._resume(serial, android_id)
         await self._stop_telling()
-        self._session = int(time.time())
+        self._session_told = time.time()
+        self._session = int(self._session_told)
         await self.tell_app()
         self._session_task = spawn_background(self._keep_telling(), "companion-session")
 

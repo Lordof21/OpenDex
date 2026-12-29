@@ -143,6 +143,17 @@ class HealingMixin:
                 self._handoff.release("link_drop")
             return dead
 
+    async def tell_stuck(self) -> None:
+        """The supervisor has stopped trying: these windows wait for the user, and must not go on saying that they come back by themselves."""
+        for session in list(self._sessions.values()):
+            if self._needs_heal(session):
+                self._stuck.add(session.state.window_id)
+                await self._events.emit("window_frozen", window_id=session.state.window_id, reason="stuck")
+
+    def stuck_windows(self) -> int:
+        self._stuck = {wid for wid in self._stuck if (session := self._sessions.get(wid)) is not None and self._needs_heal(session)}
+        return len(self._stuck)
+
     async def _heal_window(self, session: WindowSession) -> None:
         """Rebuilds one window in place, as its own task: closing the window aborts it (``session.heal_task``) and a rebuild
         that never finishes is abandoned after HEAL_WINDOW_TIMEOUT_S — the lock is not held hostage by a dead link."""

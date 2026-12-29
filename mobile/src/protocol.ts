@@ -87,6 +87,10 @@ const STATE = {
   front: one('normal', 'admin'),
   control: one('on', 'off'),
   opendex: one('running', 'reconnecting', 'off'),
+  // From a PC that can say it: what works between OpenDeX and this phone.
+  phone: maybe(one('ready', 'weak', 'lost', 'connecting', 'waiting_permission', 'other', 'none')),
+  helper: maybe(one('ok', 'repairing', 'down')),
+  stuck: maybe(COUNT),
   own_window: flag,
   scroll_natural: flag,
   app: one('ok', 'update', 'app_old', 'pc_old'),
@@ -252,6 +256,7 @@ export type Request =
   | { t: 'go' }
   | { t: 'power'; act: 'lock' | 'sleep' | 'cancel' }
   | { t: 'opendex.start' }
+  | { t: 'opendex.repair' }
   | { t: 'file.show'; file: string }
   | { t: 'update.ask' };
 

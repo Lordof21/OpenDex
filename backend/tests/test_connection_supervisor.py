@@ -210,6 +210,7 @@ class _HealWindowManager:
     def __init__(self, *results: int):
         self.results = list(results)
         self.calls = 0
+        self.stuck = 0
         self.packets: int | None = None  # the link's pulse (WindowManager.video_packets)
 
     def video_packets(self):
@@ -218,6 +219,9 @@ class _HealWindowManager:
     async def heal_links(self):
         self.calls += 1
         return self.results.pop(0) if self.results else 0
+
+    async def tell_stuck(self):
+        self.stuck += 1
 
 
 def _link(transport_id, state=DeviceState.DEVICE):
@@ -416,3 +420,15 @@ async def test_without_a_daemon_the_silent_stream_question_falls_back_to_adb(mon
     await asyncio.sleep(0.5)
     await sup.stop()
     assert dev_mgr.get_android_id_calls
+
+
+@pytest.mark.asyncio
+async def test_windows_that_nobody_repairs_any_more_say_so(monkeypatch):
+    """They went on saying "continues on its own" for as long as they stood there."""
+    monkeypatch.setattr("app.device.connection_supervisor.SLOW_HEAL_EVERY_S", 0.0)
+    wm = _HealWindowManager(*(1,) * 40)
+    sup, dev_mgr, _ = await _running(wm)
+    dev_mgr.devices = _link(2)
+    await asyncio.sleep(2.5)
+    assert not sup._heal_pending and wm.stuck == 1
+    await sup.stop()

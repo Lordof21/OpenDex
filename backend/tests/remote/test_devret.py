@@ -308,3 +308,38 @@ async def test_androids_own_buttons_reach_the_app_that_is_seen(
 def test_the_app_in_front(windows: list[dict[str, Any]], front: str) -> None:
     found = devret._front(windows)
     assert found is not None and found["window_id"] == front
+
+
+# --- what works between OpenDeX and the phone ---
+
+async def test_the_state_says_what_works_and_what_does_not(pc: Pc, phone: PhoneEnd, opendex: Desktop) -> None:
+    told = pc.remote.devret
+
+    def now() -> tuple[Any, ...]:
+        about = told.about(ANDROID)
+        return about["phone"], about["helper"], about["stuck"]
+
+    here = {"active_android_id": ANDROID, "session": "ready", "helper": "ok", "stuck": 0, "devices": []}
+    assert now() == ("ready", "ok", 0), "an OpenDeX that says nothing of it has nothing to complain about"
+    told.heard("devices_changed", {**here, "helper": "down", "stuck": 2})
+    assert now() == ("ready", "down", 2)
+    told.heard("link_quality", {"weak": True})
+    assert now()[0] == "weak"
+    told.heard("device_lost", {"reason": "transport"})
+    assert now()[0] == "lost"
+    told.heard("device_reconnected", {"android_id": ANDROID})
+    told.heard("devices_changed", here)
+    assert now() == ("ready", "ok", 0)
+    assert told.about("another")["phone"] == "other"
+    told.heard("devices_changed", {**here, "active_android_id": None, "session": None, "devices": [{"state": "unauthorized"}]})
+    assert now()[0] == "waiting_permission"
+    told.heard("devices_changed", {**here, "session": "binding"})
+    assert now()[0] == "connecting"
+    told.left()
+    pc.remote.backend._token = None
+    assert told.about(ANDROID) == {}, "OpenDeX is closed: `opendex` says so"
+
+
+async def test_the_phone_may_have_it_repaired(phone: PhoneEnd, opendex: Desktop) -> None:
+    assert (await ask(phone, "opendex.repair"))["ok"]
+    assert opendex.asked[-1][0].endswith("/device/repair")

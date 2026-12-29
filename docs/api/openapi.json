@@ -314,6 +314,38 @@
         }
       }
     },
+    "/api/v1/device/repair": {
+      "post": {
+        "tags": [
+          "devices"
+        ],
+        "summary": "Repair",
+        "description": "Tries at once whatever is missing: the link, windows that were given up, the phone's daemon. Returns before it is done;\n`devices_changed` tells the rest.",
+        "operationId": "repair_api_v1_device_repair_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForeignOrigin"
+          },
+          "411": {
+            "$ref": "#/components/responses/LengthRequired"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          }
+        }
+      }
+    },
     "/api/v1/device/auto-connect/pause": {
       "post": {
         "tags": [

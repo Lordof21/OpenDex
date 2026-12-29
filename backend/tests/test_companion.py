@@ -739,6 +739,34 @@ async def test_the_app_shows_the_session_and_may_end_it(pc, phone, monkeypatch):
     assert phone.sessions == told, "its end is said once, and nothing after it"
 
 
+async def test_the_notice_does_not_count_the_time_asleep(pc, phone, monkeypatch):
+    """REGRESSION (2026-12-28): four hours after the laptop had gone to sleep the phone said "connected" for five."""
+    phone.app = (20, 5, OURS)
+    await pc.run("install")
+    monkeypatch.setattr(module.rules, "TELL_EVERY_S", 0.01)
+    now = [1_000_000.0]
+    monkeypatch.setattr("time.time", lambda: now[0])
+    await pc.companion.on_ready("CABLE")
+    assert phone.sessions[-1] == 1_000_000
+    pc.companion._asleep = True
+    await pc.companion._sleeps(True)
+    told = list(phone.sessions)
+    assert told[-1] == 0
+    await asyncio.sleep(0.05)
+    assert phone.sessions == told, "a PC in modern standby runs now and then, and says nothing"
+    now[0] += 4 * 3600
+    pc.companion._asleep = False
+    await pc.companion._sleeps(False)
+    assert phone.sessions[-1] == 1_000_000 + 4 * 3600
+    now[0] += 40
+    await pc.companion.tell_app()
+    assert phone.sessions[-1] == 1_000_000 + 4 * 3600, "the same one while the notice stands"
+    now[0] += 3600                                      # asleep without a word, or the line was gone
+    await pc.companion.tell_app()
+    assert phone.sessions[-1] == int(now[0])
+    await pc.companion.end_session()
+
+
 async def test_a_development_build_is_never_replaced_by_the_release(pc):
     pc.companion._app = APP + ".dev"
     assert await pc.companion.bundled() is None
@@ -921,11 +949,12 @@ async def test_an_app_that_was_ended_is_started_again_over_the_cable(pc, phone):
 async def test_the_notice_goes_when_this_pc_sleeps_and_comes_back_with_it(pc, phone, monkeypatch):
     told = []
 
-    async def ask(method, **fields):
-        told.append(fields["session"])
-        return {}
+    async def call(method, data):
+        told.append(data["session"])
+        return {"ok": True}
 
-    pc.companion._ask_app, pc.companion._session = ask, 1234
+    monkeypatch.setattr(phone, "companion_call", call)
+    pc.companion._session, pc.companion._session_told = 1234, time.time()
     pc.remote.pairs = {"a1": PHONE}
     now = {"phones": [], "asleep": True}
     monkeypatch.setattr(Remote, "status", property(lambda _self: now))
@@ -933,11 +962,11 @@ async def test_the_notice_goes_when_this_pc_sleeps_and_comes_back_with_it(pc, ph
         pc.companion._remote_status_changed()
         for _ in range(100):               # a busy computer takes its time
             await asyncio.sleep(0.02)
-            if told == ([0] if now is None or now["asleep"] else [0, 1234]):
+            if len(told) == (1 if now is None or now["asleep"] else 2):
                 break
         if now is None:
             assert told == [0], "a control process that has ended takes nothing back"
-    assert told == [0, 1234]
+    assert told[0] == 0 and told[1] > 1234, "and its time begins anew: nothing was connected meanwhile"
 
 
 async def test_an_added_phone_goes_by_its_number_until_adb_has_named_it(pc, phone, monkeypatch):

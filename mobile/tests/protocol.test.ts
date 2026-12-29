@@ -23,7 +23,7 @@ test.each(said)('$name', ({ json, expect: clean, error }) => {
 const good = said.filter((example) => !example.error && !NATIVE.includes(example.json!.t as string));
 
 test.each(good)('$name: no field may be missing or of another type', ({ json }) => {
-  const optional = (path: string) => path === 'file.state.code' || /\.(browser|prev|next)$/.test(path);
+  const optional = (path: string) => path === 'file.state.code' || /\.(browser|prev|next|phone|helper|stuck)$/.test(path);
   const spoil = (value: Record<string, unknown>, path: string, whole: () => unknown) => {
     for (const [name, field] of Object.entries(value)) {
       if (name === 't' || ['limits', 'wol', 'addrs'].includes(name)) continue;

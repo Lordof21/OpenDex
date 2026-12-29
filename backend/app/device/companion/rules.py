@@ -31,7 +31,8 @@ WAIT_LIMIT_S = 600.0           # for the user to unlock the phone, or for a file
 LATER_S = 24 * 3600
 CHUNK = 256 * 1024
 APP_COMES_S = 12.0             # an app in the background hears the call at once; a sleeping phone takes its time
-TELL_EVERY_S = 40.0            # the app takes its notice about the session away after 100 s without a word
+TELL_EVERY_S = 40.0            # the app takes its notice about the session away after 100 s without a word (LiveNotice.java)
+NOTICE_LASTS_S = 100.0
 # These refuse an installation from a PC until a switch in the developer options is on, and then ask on their own screen,
 # which they cannot do while it is locked.
 ASKS_ON_ITS_SCREEN = frozenset({"xiaomi", "redmi", "poco"})

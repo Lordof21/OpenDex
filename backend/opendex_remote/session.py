@@ -48,7 +48,7 @@ GATED = frozenset((
 # These start something that does no harm behind a lock.
 FORBIDDEN = GATED | {
     "volume", "seek", "media", "power", "devret.list", "devret.move", "go", "file.offer",
-    "opendex.start", "update.ask", "view.resize", "view.set",
+    "opendex.start", "opendex.repair", "update.ask", "view.resize", "view.set",
 }
 
 # After these the phone sends the same file once more, now or later.
@@ -152,6 +152,7 @@ class Session:
             "go": self._on_go,
             "file.show": self._on_show,
             "opendex.start": self._start_opendex,
+            "opendex.repair": self._repair_opendex,
             "update.ask": self._ask_update,
         }
         self._working: set[asyncio.Task[None]] = set()
@@ -594,6 +595,9 @@ class Session:
     async def _start_opendex(self, _message: dict[str, Any]) -> None:
         self._remote.open_opendex()
 
+    async def _repair_opendex(self, _message: dict[str, Any]) -> None:
+        await self._remote.backend.repair()
+
     async def _ask_update(self, _message: dict[str, Any]) -> None:
         await self._remote.backend.ask_update(self.phone.id)
 
@@ -616,7 +620,7 @@ class Session:
         if self.proto != protocol.PROTO:
             app = "app_old" if self.proto < protocol.PROTO else "pc_old"
         control = "on" if self.phone.control else "off"
-        return {**self._remote.state(), "control": control, "app": app}
+        return {**self._remote.state(), **self._remote.devret.about(self.phone.android_id), "control": control, "app": app}
 
     async def _watch(self) -> None:
         """A cut cable is not announced: the clocks notice a silent phone and a lost finger."""

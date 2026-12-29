@@ -192,6 +192,7 @@ All of them are JSON on `control`. ↑ phone to PC, ↓ PC to phone. The name is
 | `go` | `rid` | Take the front app and lock the PC |
 | `power` | `rid` · `act`: `lock`, `sleep`, `cancel` | Status sheet |
 | `opendex.start` | `rid` | Start OpenDeX |
+| `opendex.repair` | `rid` | OpenDeX tries at once whatever is missing between it and the phone, also after the user has disconnected it. Only for a PC that sends `phone` in its state |
 | `file.offer` | `file` 16 hex · `name` 1 to 200 characters · `size` 0 to 2^53 · `mime` up to 100 · `kind`: `file`, `text`, `link` · optional `pick` 16 hex | A file's turn has come |
 | `file.cancel` | `file` | The user gave up |
 | `file.show` | `rid` · `file` | A finished file is tapped |
@@ -251,6 +252,9 @@ All fields come together every time. The phone finds the difference itself.
 | `front` | `normal`, `admin` (a window with higher rights is in front) |
 | `control` | `on`, `off` (permission to control this PC) |
 | `opendex` | `running`, `reconnecting` (OpenDeX is open and reconnecting to the phone), `off` |
+| `phone` | optional: how OpenDeX and this phone stand: `ready`, `weak` (it does not answer), `lost`, `connecting`, `waiting_permission`, `other`, `none`. Missing while OpenDeX is closed |
+| `helper` | optional: the phone's daemon: `ok`, `repairing`, `down`. Windows go on without it; notifications and media do not |
+| `stuck` | optional: how many windows could not be brought back |
 | `own_window` | bool: the pointer is over an OpenDeX window |
 | `scroll_natural` | bool: the touchpad direction set in Windows |
 | `app` | `ok`, `update`, `app_old`, `pc_old` |

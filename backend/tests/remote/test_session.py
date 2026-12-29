@@ -171,7 +171,7 @@ SAID = {
 ALWAYS = {"ping", "surface", "file.cancel", "pick.done", "prefs", "view.close", "view.key"}
 WITH_PERMISSION = {
     "volume", "seek", "media", "power", "devret.list", "devret.move", "go", "file.offer",
-    "opendex.start", "update.ask", "view.resize", "view.set",
+    "opendex.start", "opendex.repair", "update.ask", "view.resize", "view.set",
 }
 ON_AN_OPEN_PC = {
     "press", "end", "swipe", "switcher", "launcher", "key", "text", "arrows", "win.list",

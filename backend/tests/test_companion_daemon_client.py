@@ -81,6 +81,6 @@ async def test_after_each_greeting_the_daemon_hears_whether_its_line_goes_throug
 
     context = SimpleNamespace(
         serial=serial, daemon_client=SimpleNamespace(companion_awake=AsyncMock()),
-        companion=SimpleNamespace(check=AsyncMock(), keyboard_in_use=False))
+        companion=SimpleNamespace(check=AsyncMock(), keyboard_in_use=False), device_state_changed=lambda: None)
     await AppContext._on_daemon_there(context)
     context.daemon_client.companion_awake.assert_awaited_once_with(on)

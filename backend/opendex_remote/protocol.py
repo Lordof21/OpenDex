@@ -390,6 +390,7 @@ _FIELDS: dict[str, dict[str, Field]] = {
     "go": _RID,
     "power": {**_RID, "act": Field(_one("lock", "sleep", "cancel"))},
     "opendex.start": _RID,
+    "opendex.repair": _RID,
     "file.offer": {
         **_FILE,
         "name": Field(_text(1, 200)),

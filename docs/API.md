@@ -271,7 +271,7 @@ refused with `bad_request`. Unknown commands are ignored.
 |---|---|
 | **Windows, device link, notifications, app hand-off** | |
 | `fps_changed` | {window_id, fps} |
-| `window_frozen` | {window_id, reason: "minimized"\|"occluded"\|"budget"} |
+| `window_frozen` | {window_id, reason: "minimized"\|"occluded"\|"budget"\|"link"\|"stuck" (nobody tries any more)} |
 | `window_unfrozen` | {window_id} |
 | `pad_shortcut` | {window_id, act: "smaller"\|"larger"} — the phone app's pad, over the window under the pointer |
 | `thermal_throttle` | {level} |

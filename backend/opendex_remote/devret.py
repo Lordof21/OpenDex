@@ -47,6 +47,8 @@ class Devret:
         self._tell = tell
         self._phone = ""                       # the ANDROID_ID of the one that OpenDeX works with
         self._lost = False                     # it is being connected again, which takes a while
+        self._weak = False                     # it is there and does not answer
+        self._devices: dict[str, Any] = {}     # what OpenDeX last said about its phones
         self._asking: set[str] = set()         # windows whose app waits behind its own lock
         self._settling: asyncio.TimerHandle | None = None
         backend.listeners.append(self)
@@ -61,23 +63,50 @@ class Devret:
         """Whether OpenDeX is connected with this one of the two phones that may be here."""
         return bool(phone) and self._phone == phone
 
+    def about(self, phone: str) -> dict[str, Any]:
+        """What works between OpenDeX and this phone, for its `state`. Nothing while OpenDeX is closed."""
+        if self._backend.state != "running":
+            return {}
+        return {
+            "phone": self._place_of(phone), "helper": self._devices.get("helper") or "ok",
+            "stuck": self._devices.get("stuck") or 0,
+        }
+
+    def _place_of(self, phone: str) -> str:
+        if self._phone and self._phone != phone:
+            return "other"
+        if self._lost:
+            return "lost"
+        if self._devices.get("session") == "binding":
+            return "connecting"
+        if not self._phone:
+            waits = any(one.get("state") == "unauthorized" for one in self._devices.get("devices", ()))
+            return "waiting_permission" if waits else "none"
+        return "weak" if self._weak else "ready"
+
     # --- what the backend tells ---
 
     async def joined(self) -> None:
         """A repair that is going on just now cannot be seen here: a move then says `ok: false`."""
         state = await self._backend.read("/devices/state")
         self._phone = state["active_android_id"] or ""
+        self._devices, self._weak = state, False
+        self._lost = state.get("session") == "lost"
         self._settle()
 
     def heard(self, name: str, about: dict[str, Any]) -> None:
         if name == "device_lost":
-            self._lost = about["reason"] == "transport"
+            self._lost, self._weak = about["reason"] == "transport", False
             if not self._lost:
                 self._phone = ""
         elif name in ("device_connected", "device_reconnected"):
             self._lost = False
             self._phone = about["android_id"] or ""
+        elif name == "link_quality":
+            self._weak = about["weak"] is True
+            return
         elif name == "devices_changed":
+            self._devices = about
             if self._phone == (about["active_android_id"] or ""):
                 return                         # some other phone came or went
             self._lost = False
@@ -92,7 +121,8 @@ class Devret:
 
     def left(self) -> None:
         self._phone = ""
-        self._lost = False
+        self._lost = self._weak = False
+        self._devices = {}
         self._asking.clear()
         self._settle()
 

@@ -105,6 +105,14 @@ async def disconnect_device(ctx: AppContextDep):
     return {"ok": True, "tcpip_closed": bool(ctx.tcpip_closed_on_unbind)}
 
 
+@router.post("/device/repair")
+async def repair(ctx: AppContextDep):
+    """Tries at once whatever is missing: the link, windows that were given up, the phone's daemon. Returns before it is done;
+    `devices_changed` tells the rest."""
+    ctx.repair()
+    return {"ok": True}
+
+
 @router.post("/device/auto-connect/pause")
 async def pause_auto_connect(ctx: AppContextDep):
     """"Stop" next to "looking for <phone>": nothing is connected by itself until the user picks a phone (the same pause a

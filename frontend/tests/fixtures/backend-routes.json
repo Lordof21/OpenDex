@@ -91,6 +91,7 @@
   "POST /api/device/display-power",
   "POST /api/device/encoder-stress-test",
   "POST /api/device/hotspot-settings",
+  "POST /api/device/repair",
   "POST /api/device/states",
   "POST /api/device/tcpip",
   "POST /api/device/tcpip/exit-choice",

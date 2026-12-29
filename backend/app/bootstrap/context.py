@@ -66,6 +66,8 @@ from .session import SessionMixin
 from .transport import TransportMixin
 
 log = logging.getLogger("app.main")  # one logger for the whole composition root (logging_config keys on this name)
+HELPER_QUIET_S = 15.0       # the phone's daemon comes back by itself: most of the time before anybody misses it
+HELPER_DOWN_S = 60.0
 UNPLUGGED_S = 3.0          # shorter, and the phone never left: its adbd restarted
 
 
@@ -128,6 +130,13 @@ class AppContext(SessionMixin, TransportMixin):
         self.device_manager.on_change(self._on_device_list_changed)
         for lifecycle in ("device_connected", "device_lost", "device_reconnected"):
             self.event_bus.on(lifecycle, self._on_session_event)
+        for changed in ("window_frozen", "window_unfrozen"):
+            self.event_bus.on(changed, self._on_session_event)       # `stuck` in the device state
+        self._helper_gone_at: float | None = None      # since when the phone's daemon is missing
+        self._helper_task: asyncio.Task | None = None
+        self._repairing: asyncio.Task | None = None
+        for back in ("device_connected", "device_reconnected"):
+            self.event_bus.on(back, self._count_helper_anew)        # it could not be there without the link
         self._device_list_changed = asyncio.Event()  # wakes the bootstrap the moment a phone appears
         self._device_state_dirty = False
         self._device_state_task: asyncio.Task | None = None
@@ -296,6 +305,7 @@ class AppContext(SessionMixin, TransportMixin):
         # profile ("Telefon ölçeği", the frontend's phone metrics) follows at once instead of at the next reconnect.
         self.daemon_client.subscribe("display_update", self._on_phone_display_changed)
         self.daemon_client.subscribe("notification_posted", self._on_phone_notice)
+        self.daemon_client.subscribe("daemon_lost", self._on_helper_gone)
         # The daemon may have restored the panel by itself while we were away (its screen fail-safe).
         self.event_bus.on("device_daemon_connected", self.display_power.resync)
         # Second source for a window's virtual display id.
@@ -410,9 +420,61 @@ class AppContext(SessionMixin, TransportMixin):
             "switching": self._transport_switching,
             # The paired phone OpenDeX is waiting for on the network (wireless/auto_connect.py), or None.
             "looking_for": self.auto_wireless.looking_for,
+            # The phone's daemon (notifications, media, moving an app): "ok", "repairing", "down"; None while the link is what is missing.
+            "helper": self.helper_state(),
+            # Windows that could not be brought back and that nobody tries any more.
+            "stuck": self.window_manager.stuck_windows(),
             # Numbered when computed: the UI's read on (re)connect can arrive after a newer event — it must not undo it.
             "seq": self._device_state_seq,
         }
+
+    def helper_state(self) -> str | None:
+        if self.session_phase() != "ready":
+            return None
+        if self.daemon_client.is_connected or self._helper_gone_at is None:
+            return "ok"
+        gone = time.monotonic() - self._helper_gone_at
+        return "ok" if gone < HELPER_QUIET_S else "repairing" if gone < HELPER_DOWN_S else "down"
+
+    def _on_helper_gone(self, _data: dict | None = None) -> None:
+        """Said again by every attempt that fails; the first one's time counts."""
+        if self._helper_gone_at is None:
+            self._helper_gone_at = time.monotonic()
+            self._helper_task = spawn_background(self._follow_helper(self._helper_gone_at), "helper-watch")
+
+    async def _follow_helper(self, gone_at: float) -> None:
+        for after in (HELPER_QUIET_S, HELPER_DOWN_S):
+            await asyncio.sleep(max(0.0, gone_at + after - time.monotonic()) + 0.05)
+            if self._helper_gone_at != gone_at:
+                return
+            self.device_state_changed()
+
+    def _count_helper_anew(self, **_payload) -> None:
+        self._helper_gone_at = None
+        if self.serial and not self.daemon_client.is_connected:
+            self._on_helper_gone()
+        self.device_state_changed()
+
+    def repair(self) -> None:
+        """"Repair", pressed here or on the phone: whatever is missing is tried at once, also what had been given up. The device
+        state says what came of it."""
+        if self._repairing is None or self._repairing.done():
+            self._repairing = spawn_background(self._repair(), "repair")
+
+    async def _repair(self) -> None:
+        log.info("repair: session=%s helper=%s", self.session_phase(), self.helper_state())
+        self.adb.clear_device_gone()
+        self.auto_connect_paused = False                                  # whoever presses it wants the phone here
+        self._device_list_changed.set()
+        self.auto_wireless.wake()
+        self.supervisor.try_now()
+        async with self._session_lock:
+            serial = self.serial
+            if serial is None or not self.supervisor.connected or self.daemon_client.is_connected:
+                return
+            self._daemon_deployed_android_ids.discard(self.android_id)     # the file on the phone may be what is wrong
+            await self.daemon_client.stop(kill_remote=True)
+            await self._ensure_tools_jar_and_daemon(serial)
 
     def session_phase(self) -> str | None:
         """None: no phone bound · "binding": being brought up · "ready" · "lost": bound, link down (the supervisor is
@@ -472,6 +534,8 @@ class AppContext(SessionMixin, TransportMixin):
             self._device_list_changed.set()
 
     async def _on_daemon_there(self, **_payload) -> None:
+        self._helper_gone_at = None
+        self.device_state_changed()
         if self.serial:
             await self.daemon_client.companion_awake(is_through_app(self.serial))
             await self.companion.check()

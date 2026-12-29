@@ -194,3 +194,40 @@ async def test_disconnect_on_the_pc_ends_the_apps_touchpad_too(ctx, connected):
     await ctx.companion.cut_line("another")
     await ctx.companion.cut_line(None)
     assert ctx.remote_client.call.await_args_list == ([(("cut",), {"phone": PHONE, "reason": "cut"})] if connected else [])
+
+
+# ---------------------------------------------------------------- the phone's daemon is missing
+
+
+async def test_a_missing_daemon_is_said_only_when_it_stays_away(ctx, monkeypatch):
+    now = [100.0]
+    monkeypatch.setattr("app.bootstrap.context.time.monotonic", lambda: now[0])
+    monkeypatch.setattr(ctx, "session_phase", lambda: "ready")
+    assert ctx.helper_state() == "ok"
+    ctx._on_helper_gone()
+    now[0] += 10
+    ctx._on_helper_gone()                      # the next attempt that failed does not begin the count anew
+    assert ctx.helper_state() == "ok"
+    now[0] += 10
+    assert ctx.helper_state() == "repairing"
+    now[0] += 45
+    assert ctx.helper_state() == "down" and ctx.device_state()["helper"] == "down"
+    await ctx._on_daemon_there()
+    assert ctx.helper_state() == "ok"
+    monkeypatch.setattr(ctx, "session_phase", lambda: "lost")
+    assert ctx.helper_state() is None, "the link is what is missing"
+    ctx._helper_task.cancel()
+
+
+async def test_repair_starts_the_daemon_anew_only_when_it_is_missing(ctx, monkeypatch):
+    ctx._ensure_tools_jar_and_daemon, ctx.daemon_client.stop = AsyncMock(), AsyncMock()
+    monkeypatch.setattr(ctx.supervisor, "_connected", True)
+    ctx.serial, ctx.auto_connect_paused = USB, True
+    for there in (True, False):
+        monkeypatch.setattr(type(ctx.daemon_client), "is_connected", property(lambda _self, there=there: there))
+        ctx.repair()
+        ctx.repair()                           # pressed twice
+        await ctx._repairing
+    ctx.daemon_client.stop.assert_awaited_once_with(kill_remote=True)
+    ctx._ensure_tools_jar_and_daemon.assert_awaited_once_with(USB)
+    assert not ctx.auto_connect_paused, "the user wants the phone back"

@@ -207,6 +207,10 @@ class Backend:
 
     # --- what a phone wants of OpenDeX ---
 
+    async def repair(self) -> None:
+        """OpenDeX tries at once whatever is missing between it and the phone."""
+        await self.change("/device/repair", {}, otherwise="timeout")
+
     async def ask_update(self, phone: str) -> None:
         """OpenDeX installs the app's new version, as if "Update" had been pressed there."""
         await self.change("/companion/update-asked", {"phone": phone}, otherwise="timeout")

@@ -31,16 +31,27 @@ class RequestsMixin:
 
     async def tell_app(self, *, over: bool = False) -> None:
         """Whether its touchpad may open over the lock screen, and the session that its notice is about. The app keeps the first
-        answer, so another phone and a new installation hear it too."""
+        answer, so another phone and a new installation hear it too. Once its notice has run out, the time in it begins anew: after a
+        night asleep it said "connected" for all of it."""
         _, android_id = self._phone()
         if android_id in self._remote.paired():
             settings = await settings_db.get_project_settings()
-            await self._ask_app("setting", lock_screen=settings.phone_over_lock, session=0 if over else self._session, pc=socket.gethostname())
+            now = time.time()
+            if self._session and not over and not 0 <= now - self._session_told < rules.NOTICE_LASTS_S:
+                self._session = int(now)
+            session = 0 if over else self._session
+            answer = await self._daemon().companion_call(
+                "setting", {"lock_screen": settings.phone_over_lock, "session": session, "pc": socket.gethostname()})
+            if over:
+                self._session_told = 0.0
+            elif answer.get("ok"):
+                self._session_told = now
 
     async def _keep_telling(self) -> None:
         while True:
             await asyncio.sleep(rules.TELL_EVERY_S)
-            await self.tell_app()
+            if not self._asleep:           # a PC in modern standby still runs now and then
+                await self.tell_app()
 
     async def _stop_telling(self) -> None:
         self._session = 0

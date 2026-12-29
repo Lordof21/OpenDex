@@ -144,6 +144,16 @@ class ConnectionSupervisor:
         if self._task is not None:
             self._wake.set()
 
+    def try_now(self) -> None:
+        """The user has pressed "Repair": every count begins anew, also where nobody was trying any more."""
+        if self._task is None:
+            return
+        if self._connected:
+            self._arm_heal()               # leaves healthy windows alone
+        else:
+            self._repairs, self._redial_at = 0, 0.0
+        self._wake.set()
+
     async def link_dropped(self) -> bool:
         """Did the adb link to the phone drop (and not yet get healed)? Asked when a window's server died: the apps the
         phone leaves behind must not be mistaken for the user opening them there, and a Workspace must keep its
@@ -365,6 +375,8 @@ class ConnectionSupervisor:
                 "[SUPERVISOR] %d denemeden sonra pencereler kurulamadı — son karelerle donuk kalıyor (görev çubuğundan geri yüklenir)",
                 self._heal_attempts,
             )
+            if self._window_manager is not None:
+                await self._window_manager.tell_stuck()
         else:
             backoff = self._settings.RECONNECT_BACKOFF_MS
             self._next_heal_at = now + backoff[min(self._heal_attempts - 1, len(backoff) - 1)] / 1000

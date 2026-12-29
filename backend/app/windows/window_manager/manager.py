@@ -102,6 +102,7 @@ class WindowManager(
         # none found) for standalone windows, and the Workspace members parked alongside.
         self._switch_windows: dict[str, str | None] | None = None
         self._switch_workspace: list[str] = []
+        self._stuck: set[str] = set()        # windows that the supervisor has stopped repairing
         self._heal_members: list[str] = []   # Workspace members a link heal still owes a return (healing.py)
         # async () -> bool (ConnectionSupervisor.link_dropped), set by set_link_probe; None: nothing watches the link.
         self._link_probe: Callable[[], Awaitable[bool]] | None = None
