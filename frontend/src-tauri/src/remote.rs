@@ -60,14 +60,25 @@ fn has_phones(pairs: &[u8]) -> bool {
         .is_ok_and(|pairs| pairs["phones"].as_array().is_some_and(|phones| !phones.is_empty()))
 }
 
+/// 1 is `taskkill /F`; backend/opendex_remote/__main__.py has another number for its own mistakes.
+#[cfg(any(windows, test))]
+fn has_crashed(code: i32) -> bool {
+    !matches!(code, 0 | 1)
+}
+
 #[cfg(windows)]
 mod win {
     use std::os::windows::process::CommandExt;
     use std::path::{Path, PathBuf};
     use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
 
     use tauri::Manager;
     use windows::Win32::System::Threading::CREATE_NO_WINDOW;
+
+    const STABLE: Duration = Duration::from_secs(300);
+    const SOON: Duration = Duration::from_secs(3);
+    const LATER: Duration = Duration::from_secs(60);
 
     pub const ENTRY: crate::run_key::Entry = crate::run_key::Entry(windows::core::w!("OpenDeX Remote"));
 
@@ -89,10 +100,30 @@ mod win {
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn();
-        if let Err(err) = &started {
-            log::warn!("[remote] could not start: {err}");
+        match started {
+            Ok(child) => {
+                let exe = exe.to_path_buf();
+                std::thread::spawn(move || watch(&exe, child));
+                true
+            }
+            Err(err) => {
+                log::warn!("[remote] could not start: {err}");
+                false
+            }
         }
-        started.is_ok()
+    }
+
+    /// One that has crashed is started again. Not one that has ended by itself, that found another copy at work, or that the
+    /// installer has ended: it needs the files.
+    fn watch(exe: &Path, mut child: std::process::Child) {
+        let started = Instant::now();
+        let Some(code) = child.wait().ok().and_then(|status| status.code()) else { return };
+        if !super::has_crashed(code) {
+            return;
+        }
+        log::warn!("[remote] crashed with code {code:#x}, starting again");
+        std::thread::sleep(if started.elapsed() > STABLE { SOON } else { LATER });
+        start(exe);
     }
 }
 

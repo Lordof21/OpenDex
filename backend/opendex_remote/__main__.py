@@ -17,6 +17,7 @@ from .store import Store
 
 log = logging.getLogger(__name__)
 
+CRASHED = 3
 LOG_FILE = Path.home() / ".opendex" / "logs" / "remote.log"
 NO_PORT = 3
 
@@ -106,5 +107,14 @@ def setup_logging() -> None:
     )
 
 
+def run() -> int:
+    """`CRASHED` is what OpenDeX starts it again for (src-tauri/remote.rs); 1 is also what the installer's `taskkill` leaves."""
+    try:
+        return main()
+    except Exception:
+        log.exception("the remote control process has crashed")
+        return CRASHED
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(run())

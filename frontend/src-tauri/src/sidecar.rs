@@ -1,7 +1,7 @@
 // Python backend as a Tauri sidecar.
 //
 // spawn_backend: starts the bundled FastAPI process, captures stdout/stderr
-// into the app log; if the sidecar dies unexpectedly it is restarted once.
+// into the app log; if the sidecar dies unexpectedly it is restarted, each time after a longer pause.
 // shutdown_backend: asks the backend to end itself (POST /api/system/shutdown)
 // so its lifespan cleanup runs (windows close, the phone's scrcpy servers and
 // virtual displays stop) and kills it only when it does not end in time — a
@@ -11,7 +11,7 @@
 
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -27,6 +27,11 @@ static SHUTTING_DOWN: AtomicBool = AtomicBool::new(false);
 static EXITED: AtomicBool = AtomicBool::new(false);
 // Started because the last phone turned up (arrival.rs): the backend may then try the way it came last.
 static FOR_PHONE: AtomicBool = AtomicBool::new(false);
+// Counts the starts that the user asked for: a restart that still waits from before belongs to none of them.
+static RUN: AtomicU64 = AtomicU64::new(0);
+// Pauses before the restarts in a row, in seconds; the last one stays. One that has run for STABLE begins the row anew.
+const PAUSES_S: [u64; 5] = [0, 2, 5, 15, 60];
+const STABLE: Duration = Duration::from_secs(300);
 // Long enough for the backend's own cleanup (closing windows, stopping the phone's servers); then it is killed.
 const GRACEFUL_EXIT: Duration = Duration::from_secs(20);
 // Where the backend listens (backend/app/config.py HTTP_PORT, frontend/src/lib/apiToken.js).
@@ -39,6 +44,7 @@ pub fn init(app: &AppHandle) {
 /// Starting again after a shutdown that did not end the app (standby.rs).
 pub fn rearm(for_phone: bool) {
     FOR_PHONE.store(for_phone, Ordering::SeqCst);
+    RUN.fetch_add(1, Ordering::SeqCst);
     SHUTTING_DOWN.store(false, Ordering::SeqCst);
 }
 
@@ -65,7 +71,26 @@ pub fn spawn_backend(app: AppHandle) {
         return;
     }
 
-    spawn_backend_attempt(app, false);
+    spawn_backend_attempt(app, 0);
+}
+
+fn pause_before(restart: usize) -> Duration {
+    Duration::from_secs(PAUSES_S[restart.min(PAUSES_S.len() - 1)])
+}
+
+/// On a thread of its own, because it waits. While another program holds the port nothing is started, but it is not the end either.
+fn restart_later(app: AppHandle, restarts: usize) {
+    let run = RUN.load(Ordering::SeqCst);
+    std::thread::spawn(move || loop {
+        std::thread::sleep(pause_before(restarts));
+        if SHUTTING_DOWN.load(Ordering::SeqCst) || RUN.load(Ordering::SeqCst) != run {
+            return;
+        }
+        if !is_backend_alive() {
+            return spawn_backend_attempt(app, restarts + 1);
+        }
+        std::thread::sleep(Duration::from_secs(5));
+    });
 }
 
 /// Where the backend writes its logs: beside its own program on Windows (backend/app/logging_config.py), the system's place for
@@ -78,13 +103,14 @@ pub fn log_folder(app: &AppHandle) -> Option<std::path::PathBuf> {
     }
 }
 
-fn spawn_backend_attempt(app: AppHandle, is_retry: bool) {
+/// `restarts`: how many there have been in a row.
+fn spawn_backend_attempt(app: AppHandle, restarts: usize) {
     if is_backend_alive() {
         log::info!("[sidecar] Port 8710 zaten aktif. Sidecar calistirilmiyor.");
         return;
     }
 
-    let start_msg = format!("[sidecar] Attempting to spawn backend sidecar (retry={is_retry})");
+    let start_msg = format!("[sidecar] Attempting to spawn backend sidecar (restarts={restarts})");
     log::info!("{start_msg}");
     let _ = app.emit("backend-log", &start_msg);
 
@@ -132,6 +158,7 @@ fn spawn_backend_attempt(app: AppHandle, is_retry: bool) {
     EXITED.store(false, Ordering::SeqCst);
 
     let handle = app.clone();
+    let started = Instant::now();
     tauri::async_runtime::spawn(async move {
         while let Some(event) = rx.recv().await {
             match event {
@@ -153,11 +180,7 @@ fn spawn_backend_attempt(app: AppHandle, is_retry: bool) {
                     log::warn!("{term_msg}");
                     let _ = handle.emit("backend-error", &term_msg);
 
-                    if is_retry || is_backend_alive() {
-                        log::info!("[sidecar] Giving up restart (already retried or backend active on port 8710)");
-                    } else {
-                        spawn_backend_attempt(handle.clone(), true);
-                    }
+                    restart_later(handle.clone(), if started.elapsed() >= STABLE { 0 } else { restarts });
                     break;
                 }
                 _ => {}
@@ -237,5 +260,16 @@ pub fn api_token(app: AppHandle) -> Option<String> {
         None
     } else {
         Some(token.to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_pauses_grow_and_the_last_one_stays() {
+        let pauses: Vec<u64> = (0..7).map(|restart| pause_before(restart).as_secs()).collect();
+        assert_eq!(pauses, [0, 2, 5, 15, 60, 60, 60]);
     }
 }
