@@ -67,6 +67,9 @@ class X11Shell:
             for popup, place in x.popups())
         return Glance(rect, x.atom("_NET_WM_STATE_HIDDEN") in states, covers)
 
+    def slide_show(self, window: Window) -> Window | None:
+        return None                              # Keynote's and Impress's are not told apart here yet
+
     def still(self, window: Window | None, width: int) -> bytes | None:
         from ..pictures import of_pixels
 

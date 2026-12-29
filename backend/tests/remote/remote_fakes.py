@@ -328,6 +328,7 @@ class FakeShell:
         self.has_popup = False
         self.is_behind = False
         self.windows: list[Window] = []
+        self.slides: Window | None = None
         self.black: set[int] = set()           # give no picture
         self.asked: list[tuple[Any, ...]] = []
 
@@ -340,6 +341,9 @@ class FakeShell:
         if rect is None:
             return None
         return Glance(rect, rect == DOWN, self.has_popup, self.is_behind)
+
+    def slide_show(self, window: Window) -> Window | None:
+        return self.slides
 
     def still(self, window: Window | None, width: int) -> bytes | None:
         self.asked.append(("still", window and window.handle, width))

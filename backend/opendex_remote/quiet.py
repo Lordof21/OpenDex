@@ -27,6 +27,9 @@ class NoShell:
     def glance(self, window: Window) -> Glance | None:
         return None
 
+    def slide_show(self, window: Window) -> Window | None:
+        return None
+
     def still(self, window: Window | None, width: int) -> bytes | None:
         return None
 

@@ -36,6 +36,8 @@ _STYLE, _EX_STYLE, _TOOL_WINDOW, _TRANSPARENT = -16, -20, 0x0080, 0x0020
 _TOOLTIPS = frozenset(("tooltips_class32", "SysShadow", "MozillaDropShadowWindowClass"))
 _CLOAKED, _FRAME_BOUNDS = 14, 9        # DWMWA_…
 _CLOSE = 0x0010
+_SLIDE_SHOW = "screenClass"             # of PowerPoint, whatever language it speaks
+_NEAREST_MONITOR = 2
 _DESKTOP = frozenset(("Progman", "WorkerW"))
 # Menus and flyouts that Windows itself calls "PopupHost": they are gone before anybody taps them.
 _POPUPS = frozenset(("Xaml_WindowedPopupClass", "Microsoft.UI.Content.PopupWindowSiteBridge"))
@@ -103,6 +105,8 @@ class Shell(Protocol):
 
     def glance(self, window: Window) -> Glance | None: ...
 
+    def slide_show(self, window: Window) -> Window | None: ...
+
     def still(self, window: Window | None, width: int) -> bytes | None: ...
 
     def icon(self, window: Window) -> bytes | None: ...
@@ -144,6 +148,11 @@ class Windows:
             raise Problem("window_gone")
         return glance
 
+    async def slide_show(self, window: Window) -> Window | None:
+        """The slides that this program shows on a whole screen, in a window beside the one where they are made."""
+        loop = asyncio.get_running_loop()
+        return await loop.run_in_executor(self._asking, self._shell.slide_show, window)
+
     async def still(self, window: Window | None, width: int) -> bytes | None:
         """A JPEG of the window, or of the whole screen."""
         loop = asyncio.get_running_loop()
@@ -160,6 +169,12 @@ class Windows:
     def stop(self) -> None:
         for thread in (self._asking, self._drawing):
             thread.shutdown(wait=False, cancel_futures=True)
+
+
+class _MonitorInfo(ctypes.Structure):
+    """MONITORINFO"""
+
+    _fields_ = [("size", wintypes.DWORD), ("whole", wintypes.RECT), ("work", wintypes.RECT), ("flags", wintypes.DWORD)]
 
 
 class WindowsShell:
@@ -184,6 +199,9 @@ class WindowsShell:
             (user32.GetWindowThreadProcessId, wintypes.DWORD, (window, number)),
             (user32.GetWindowDisplayAffinity, wintypes.BOOL, (window, number)),
             (user32.FindWindowExW, window, (window, window, wintypes.LPCWSTR, wintypes.LPCWSTR)),
+            (user32.MonitorFromWindow, wintypes.HMONITOR, (window, wintypes.DWORD)),
+            (user32.GetMonitorInfoW, wintypes.BOOL,
+             (wintypes.HMONITOR, ctypes.POINTER(_MonitorInfo))),
             (user32.PostMessageW, wintypes.BOOL,
              (window, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)),
             (self._dwmapi.DwmGetWindowAttribute, ctypes.c_long,
@@ -211,6 +229,26 @@ class WindowsShell:
         rect = self.frame(window.handle)
         return Glance(rect, bool(self._user32.IsIconic(window.handle)),
                       *self._above(window.handle, thread, pid.value, rect))
+
+    def slide_show(self, window: Window) -> Window | None:
+        """By its program and not by its process: a protected file is open in a process of its own. PowerPoint's own is
+        preferred to any other window on a whole screen, which may be the speaker's notes."""
+        if self._kind(window.handle) == _SLIDE_SHOW:
+            return None
+        found = [other for other in self.all()
+                 if other.stem == window.stem and other.handle != window.handle and not other.is_minimized
+                 and (self._kind(other.handle) == _SLIDE_SHOW or self._fills_screen(other))]
+        found.sort(key=lambda other: self._kind(other.handle) != _SLIDE_SHOW)
+        return found[0] if found else None
+
+    def _fills_screen(self, window: Window) -> bool:
+        """The taskbar's place too, which a maximized window leaves free, and without edges to drag."""
+        info = _MonitorInfo(size=ctypes.sizeof(_MonitorInfo))
+        self._user32.GetMonitorInfoW(
+            self._user32.MonitorFromWindow(window.handle, _NEAREST_MONITOR), ctypes.byref(info))
+        whole = info.whole
+        return not window.is_resizable and (
+            self.frame(window.handle) == (whole.left, whole.top, whole.right, whole.bottom))
 
     def _above(self, handle: int, thread: int, pid: int, rect: Rect) -> tuple[bool, bool]:
         """What lies over it: a window of the same thread, which a capture of the window alone would not have; and another

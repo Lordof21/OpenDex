@@ -32,7 +32,8 @@ log = logging.getLogger(__name__)
 ATTACH_S = 5.0                         # for the phone's channel to come, or to come again
 GLANCE_S = 0.1
 SETTLED = 2                            # glances that find the same size: nobody drags the edge
-TOO_SOON_S = 2.0                       # a chain that ends earlier would only end again
+TOO_SOON_S = 2.0                       # a picture that ends earlier would only end again
+SLIDES_S = 0.5                         # between two looks for a slide show
 KEEP_SHAPE_S = 60.0                    # a phone whose line broke comes back to the same window
 MOST_RECTS = 120
 BIGGEST = 16_384                       # pixels: more than any screen has
@@ -95,6 +96,8 @@ class View:
         self._chain: Chain | None = None
         self._again = False                    # the chain was ended to start another one
         self._over: str | None = None          # or for good, and why
+        self._slides: Window | None = None     # the slide show, which is a window beside the one that was asked for
+        self._looked = 0.0                     # for a slide show, the last time
         self._fits = False                     # the window has the shape that the phone wants
         self._popup = False                    # a menu lies over the window
         self._shape: Rect | None = None        # of the window in the present picture
@@ -107,8 +110,13 @@ class View:
         self.task = asyncio.create_task(self._run())
 
     @property
+    def window(self) -> Window | None:
+        """What is shown, and where a key goes: a slide show for as long as it runs."""
+        return self._slides or self.ask.window
+
+    @property
     def is_mobile(self) -> bool:
-        window = self.ask.window
+        window = self.window
         return (self.ask.mobile and window is not None and window.is_resizable
                 and ARRANGE in self._live.ground.can)
 
@@ -185,10 +193,11 @@ class View:
                 await asyncio.sleep(GLANCE_S)  # the lock screen, or a question for whoever is there
             self._again = False
             source, wish = await self._place(), self._wish()
-            began = clock()
+            since: float | None = None         # there was a picture
             chain = await self._live.chain()
             try:
                 opened = await chain.open(source, wish, self._live.family)
+                since = clock()
                 self._live.family = opened.family
                 self._is_place = opened.is_place
                 self._chain = chain
@@ -200,13 +209,14 @@ class View:
                 if self._over is not None:
                     raise Problem(self._over) from None
                 if not self._again:
-                    await self._may_go_on(problem, clock() - began)
+                    await self._may_go_on(problem, 0.0 if since is None else clock() - since)
             finally:
                 self._chain = None
                 await chain.close()
 
     async def _may_go_on(self, problem: Problem, lived: float) -> None:
-        """Another resolution, or the lock screen: Windows has taken the screen for a moment."""
+        """Another resolution, or the lock screen: Windows has taken the screen for a moment. `lived` counts from the first
+        frame: the time that nothing came in is no sign that the next try would do better, and the phone waits for a word."""
         if problem.code != "view_failed":
             raise problem
         await asyncio.sleep(2 * GLANCE_S)      # the lock is noticed a moment later
@@ -216,7 +226,7 @@ class View:
     def _say_opened(self, opened: Opened) -> None:
         if self.opened.done():
             return
-        window = self.ask.window
+        window = self.window
         self.use("touch" if self.is_mobile else "mouse")
         self._control.tell(
             "view.opened", view=self.number, w=opened.width, h=opened.height,
@@ -262,7 +272,7 @@ class View:
     async def _shows_window(self) -> bool:
         """A place on the screen may hold what lies behind a window that is being dragged, or another program's window over
         it. This look comes after the frame, so the one before has to agree: it may have changed in between."""
-        window = self.ask.window
+        window = self.window
         if window is None or not self._is_place:
             return True
         is_clean = self._is_clean(await self._live.windows.glance(window))
@@ -295,7 +305,10 @@ class View:
     # --- where it comes from ---
 
     async def _place(self) -> Source:
-        live, window = self._live, self.ask.window
+        live = self._live
+        if not self._fits:
+            await self._turns_to_slides()      # one that runs already is not covered first
+        window = self.window
         if not self._fits:
             await live.input.do(live.win.lend_foreground)      # so that Windows lets us bring it
             if window is not None and self.is_mobile:
@@ -328,14 +341,17 @@ class View:
 
     async def _look_after(self) -> None:
         """What happens to the window at the PC while it is shown."""
-        window = self.ask.window
         before, same = None, 0
         was_behind, was_clean = False, True
-        while window is not None and self._over is None:
+        while self.window is not None and self._over is None:
             await asyncio.sleep(GLANCE_S)
             chain = self._chain
             if chain is None or self._shape is None:
                 continue
+            if await self._follow_slides():
+                before, same = None, 0
+                continue
+            window = self.window
             try:
                 glance = await self._live.windows.glance(window)
                 if glance.is_minimized:
@@ -362,6 +378,31 @@ class View:
             if (not fits and same >= SETTLED) or glance.has_popup != self._popup:
                 self._popup = glance.has_popup
                 await self._start_over()
+
+
+    async def _follow_slides(self) -> bool:
+        """The picture goes to a slide show and back again."""
+        now = asyncio.get_running_loop().time()
+        if now - self._looked < SLIDES_S:
+            return False
+        self._looked = now
+        if not await self._turns_to_slides():
+            return False
+        self._fits = self._popup = False
+        self._tell_behind(False)
+        await self._start_over()
+        return True
+
+    async def _turns_to_slides(self) -> bool:
+        """Whether one has begun or is over."""
+        asked = self.ask.window
+        if self.ask.context != "slides" or asked is None:
+            return False
+        slides = await self._live.windows.slide_show(asked)
+        if (slides and slides.id) == (self._slides and self._slides.id):
+            return False
+        self._slides = slides
+        return True
 
 
 def _size(rect: Rect) -> tuple[int, int]:
@@ -404,7 +445,7 @@ class Live:
     async def front(self, phone: str) -> Window | None:
         """The window that this phone looks at, now in front of all others: a key goes to it."""
         view = self._view
-        window = view.ask.window if view and view.phone == phone else None
+        window = view.window if view and view.phone == phone else None
         if window is not None:
             await self.input.do(self.win.lend_foreground)
             await self.mobile.bring(window)

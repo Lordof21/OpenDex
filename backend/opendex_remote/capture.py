@@ -18,7 +18,7 @@ from .protocol import Problem, Rect
 
 log = logging.getLogger(__name__)
 
-FIRST_FRAME_S = 2.0
+FIRST_FRAME_S = 3.5                     # a PC that saves its battery is slow; the phone gives up after 5
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 ABOVE_NORMAL = getattr(subprocess, "ABOVE_NORMAL_PRIORITY_CLASS", 0)
 
@@ -60,6 +60,7 @@ class Chain:
 
     def __init__(self, process: Process) -> None:
         self._process = process
+        self._is_closed = False                # by us: its end is no news
 
     @classmethod
     async def start(cls) -> Self:
@@ -81,9 +82,11 @@ class Chain:
             async with asyncio.timeout(FIRST_FRAME_S):
                 kind, body = await self._read()
         except TimeoutError:
+            log.warning("no picture: no frame of a %s within %.1f s (encoder %s)",
+                        "window" if source.window else "screen", FIRST_FRAME_S, family or "not known yet")
             raise Problem("view_failed") from None
         if kind != OPENED:
-            raise _problem(body)
+            raise self._problem(body)
         about = json.loads(body)
         return Opened(about["codec"], about["w"], about["h"], bytes.fromhex(about["header"]),
                       about["family"], about["is_place"])
@@ -93,7 +96,7 @@ class Chain:
         while True:
             kind, body = await self._read()
             if kind != FRAME:
-                raise _problem(body)
+                raise self._problem(body)
             time_us, is_key, *rect = FRAME_HEAD.unpack_from(body)
             yield Frame(time_us, bool(is_key), (rect[0], rect[1], rect[2], rect[3]),
                         memoryview(body)[FRAME_HEAD.size:])
@@ -110,6 +113,7 @@ class Chain:
 
     async def close(self) -> None:
         """The driver takes the encoder and the source back when their process ends."""
+        self._is_closed = True
         if self._process.returncode is None:
             self._process.kill()
         await self._process.wait()
@@ -121,6 +125,12 @@ class Chain:
             return kind, await self._process.stdout.readexactly(size)
         except asyncio.IncompleteReadError:         # it was ended, or a driver took it down
             return FAILED, b'{"code": "view_failed", "why": "the process ended"}'
+
+    def _problem(self, body: bytes) -> Problem:
+        failure = json.loads(body)
+        if not self._is_closed:
+            log.warning("no picture: %s", failure["why"])
+        return Problem(failure["code"])
 
     def _say(self, message: dict[str, Any]) -> None:
         assert self._process.stdin is not None
@@ -137,9 +147,3 @@ def ourselves() -> list[str]:
 
 def is_packaged() -> bool:
     return "__compiled__" in globals()
-
-
-def _problem(body: bytes) -> Problem:
-    failure = json.loads(body)
-    log.warning("no picture: %s", failure["why"])
-    return Problem(failure["code"])

@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 from remote_fakes import FakeChain, FakeChains, Pc, PhoneEnd
 
-from opendex_remote import live, protocol
+from opendex_remote import capture, live, protocol
 from opendex_remote.cursor import OTHER, PointerNow, on_picture
 from opendex_remote.live import MOBILE_RATE, USB_RATE, Pace
 from opendex_remote.mobile_view import DOWN
@@ -464,3 +464,67 @@ async def test_only_a_tap_on_the_picture_can_mean_a_text_box(pc: Pc, viewer: Vie
         await asyncio.sleep(2 * SETTLE_S)
     left, top, right, bottom = pc.places.at[NOTES.handle]
     assert pc.desk.clicked_at == [((left + right) // 2, (top + bottom) // 2)]
+
+
+# --- a slide show --------------------------------------------------------------------------------
+
+EDITOR = Window(0x3C, 3, "Talk.pptx - Protected View - PowerPoint", "PowerPoint", "powerpnt.exe", False, False, True)
+SLIDES = Window(0x4D, 4, "PowerPoint Slide Show - Talk.pptx", "PowerPoint", "powerpnt.exe", False, False, False)
+WHOLE = (0, 0, 1920, 1080)
+
+
+@pytest.fixture
+async def talk(pc: Pc, viewer: Viewer, monkeypatch: pytest.MonkeyPatch) -> Viewer:
+    monkeypatch.setattr(live, "SLIDES_S", 0.005)
+    pc.shell.windows = [EDITOR]
+    pc.places.at = {EDITOR.handle: PLACE, SLIDES.handle: WHOLE}
+    viewer.phone.tell("win.list", thumbs=False, w=300)
+    await viewer.phone.hears("windows")
+    return viewer
+
+
+@pytest.mark.parametrize("mobile", [False, True])
+async def test_the_picture_and_the_buttons_go_to_the_slide_show_and_back(pc: Pc, talk: Viewer, mobile: bool) -> None:
+    await talk.open(id=EDITOR.id, mobile=mobile)
+    assert talk.chain.source is not None and talk.chain.source.window == EDITOR.handle
+    pc.shell.slides = SLIDES
+    shows = await talk.next_chain(2)
+    assert shows.source is not None and shows.source[0] == SLIDES.handle and shows.source[2] == WHOLE
+    pc.places.moves.clear()
+    pc.win.events.clear()
+    talk.phone.tell("strip", act="next")
+    await pc.until(lambda: any(event[0] == "key" for event in pc.win.events))
+    assert ("bring", SLIDES.handle) in pc.places.moves
+    assert ("bring", EDITOR.handle) not in pc.places.moves, "the audience would see the window where the slides are made"
+    pc.shell.slides = None
+    again = await talk.next_chain(3)
+    assert again.source is not None and again.source.window == EDITOR.handle
+
+
+async def test_a_slide_show_that_runs_already_is_not_covered(pc: Pc, talk: Viewer) -> None:
+    pc.shell.slides = SLIDES
+    await talk.open(id=EDITOR.id)
+    assert talk.chain.source is not None and talk.chain.source.window == SLIDES.handle
+    assert ("bring", EDITOR.handle) not in pc.places.moves
+
+
+async def test_a_picture_that_never_comes_is_said_and_not_tried_for_ever(
+    pc: Pc, viewer: Viewer, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """However long the first try took: the phone would only say that the PC did not answer."""
+    monkeypatch.setattr(live, "TOO_SOON_S", 0.02)
+
+    async def silent(chain: FakeChain, source: Any, wish: Any, family: str = "") -> Any:
+        chain.source = source
+        await asyncio.sleep(0.05)
+        raise protocol.Problem("view_failed")
+
+    monkeypatch.setattr(FakeChain, "open", silent)
+    assert (await viewer.open())["code"] == "view_failed"
+    await asyncio.sleep(0.1)
+    assert len(viewer.chains.opened) == 1
+
+
+def test_the_phone_is_answered_before_it_gives_up() -> None:
+    reply_s = 5.0                              # Wire.REPLY_MS
+    assert capture.FIRST_FRAME_S + 1.0 < reply_s

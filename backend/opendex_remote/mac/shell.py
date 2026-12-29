@@ -34,6 +34,9 @@ class MacShell:
         there = seen.one(window.handle)
         return Glance(there.rect, True, False) if there else None
 
+    def slide_show(self, window: Window) -> Window | None:
+        return None                              # Keynote's and Impress's are not told apart here yet
+
     def still(self, window: Window | None, width: int) -> bytes | None:
         from . import screen
 
