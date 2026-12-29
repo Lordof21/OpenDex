@@ -389,6 +389,9 @@ public final class PureClassesSelfTest {
         long started = System.nanoTime();
         isTrue(!com.opendex.tools.daemon.Exec.execCommandOk("sleep 20"), "a command that hangs is ended");
         isTrue(System.nanoTime() - started < 8_000_000_000L, "within its ceiling");
+        started = System.nanoTime();
+        isTrue(!com.opendex.tools.daemon.Exec.execCommandOk("sleep 20; true"), "a command whose own child hangs is given up");
+        isTrue(System.nanoTime() - started < 8_000_000_000L, "its child does not hold the caller");
         eq("a\nb", com.opendex.tools.daemon.Exec.execCommand("echo a; echo b"), "the output");
         isTrue(com.opendex.tools.daemon.Exec.execCommand("yes | head -c 900000").length() <= com.opendex.tools.daemon.Exec.EXEC_MAX_CHARS, "what is kept is capped");
     }
