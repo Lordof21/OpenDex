@@ -7,6 +7,8 @@ is in `git log` (mostly in Turkish).
 
 ### Added
 
+- **A broken connection says what is missing.** After 30 seconds without the PC the phone app shows a screen with the steps of the connection (the phone's network, the way to the PC, OpenDeX on the PC, the app windows) and where it stops; a cause that waiting would not change is shown at once. On the PC the windows say what to do (cable, app, same Wi-Fi) and when nobody is trying any more. *Repair*, on both, tries everything anew.
+- **In the phone app the apps and the PC control end separately.** Two switches in the status sheet, *My apps on the PC* and *Control the PC*, and *Quit OpenDeX* for everything.
 - **Game controllers.** Connect one to the PC and play in the window that is in front. By itself the phone sees a real Xbox controller (Android 15 and later), so games that support one need no set-up. For the others the controller presses the points of the key layout: the left stick walks as far as it is pushed, the right one turns the view with a speed. The way can be chosen for each app in the window's ⋯ menu.
 - **A controller on the screen** for those who have none, to use with the mouse. With a real one connected it shows what is pressed.
 - **Where the sound of the phone plays**, from the phone app: in the volume panel DeX, phone or both for the music or video that is playing. A player with other tracks also has *previous* and *next* there.
@@ -71,6 +73,10 @@ is in `git log` (mostly in Turkish).
 
 ### Fixed
 
+- **Three fingers on the pad took a screenshot after the connection had broken.** The phone got HyperOS' shortcuts back while the pad was still in front. They now rest until the pad is left.
+- **The background programs of OpenDeX come back after every crash**, not only after the first one, with a longer pause each time; the desktop says so meanwhile.
+- **The live picture on the phone follows a slide show**, which some programs show in a window of their own, and a PC that saves its battery gets longer for the first picture.
+- The phone's notice no longer counts the hours of a night asleep as connected time.
 - **A window of the PC that the phone looks at stays itself.** When another window came over it, the phone showed that one, and a finger reached it; while it was dragged, what lay behind it was seen. The phone now keeps the last picture of the window, says that it is behind another one, and the first touch brings it to the front.
 - **A notification's button does what it says.** OpenDeX only told Android that it had been pressed, removed the notification and said "done". Its own action is sent now, and when that does not work the notification stays and OpenDeX says so.
 - **The Workspace comes back after a break of the connection.** It could stay "frozen", never open again, or run empty after an app that did not start; changing the quality broke it, and each of its apps counted as a window of its own.
