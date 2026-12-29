@@ -6,7 +6,7 @@ import subprocess
 import pytest
 
 from app.device import three_fingers
-from app.device.three_fingers import HOLD_CMD, RESTORE_CMD, ThreeFingerLease
+from app.device.three_fingers import BACK_WORD, HOLD_CMD, RESTORE_CMD, ThreeFingerLease
 
 
 class Shell:
@@ -17,6 +17,10 @@ class Shell:
         self._over = asyncio.Event()
         self.stdin = self
         self.killed = False
+        self.told = b""
+
+    def write(self, text: bytes) -> None:
+        self.told += text
 
     def close(self) -> None:
         self.end()
@@ -75,6 +79,7 @@ async def test_held_for_the_connected_phone_and_given_back():
     assert len(rig.adb.held) == 1 and rig.lease.held
     await rig.claim()
     assert not rig.lease.held and not rig.adb.held[0][1].killed
+    assert rig.adb.held[0][1].told == BACK_WORD               # an input that only ends would be a broken line
 
 
 async def test_the_users_choice_and_another_maker_win():
@@ -117,13 +122,13 @@ settings() { f="$DIR/$2.$3"; case "$1" in
 
 
 @pytest.mark.skipif(shutil.which("sh") is None, reason="no POSIX shell here")
-@pytest.mark.parametrize("command", [HOLD_CMD, f"{HOLD_CMD.split('cat >/dev/null')[0]} {RESTORE_CMD}"])
+@pytest.mark.parametrize("command", [HOLD_CMD, f"{HOLD_CMD.split('read -r w')[0]} {RESTORE_CMD}"])
 def test_the_commands_themselves(tmp_path, command):
     for key, value in {"three_gesture_down": "screen_shot", "three_gesture_long_press": "partial_screen_shot", "three_gesture_up": "none"}.items():
         (tmp_path / f"system.{key}").write_text(value + "\n")
     before = {path.name: path.read_text() for path in tmp_path.iterdir()}
     # In place of the wait: what is set meanwhile, and that the user changes one of them.
-    seen = command.replace("cat >/dev/null", 'cp -r "$DIR" "$DIR.seen"; settings put system three_gesture_long_press mine')
+    seen = command.replace("read -r w", 'w=back; cp -r "$DIR" "$DIR.seen"; settings put system three_gesture_long_press mine')
     subprocess.run(["sh", "-c", SETTINGS + seen], check=True, env={"DIR": tmp_path.as_posix(), "PATH": __import__("os").environ["PATH"]}, timeout=20)
     after = {path.name: path.read_text() for path in tmp_path.iterdir()}
     if command == HOLD_CMD:
@@ -132,3 +137,22 @@ def test_the_commands_themselves(tmp_path, command):
         assert after.pop("system.three_gesture_long_press") == "mine\n"
         before.pop("system.three_gesture_long_press")
     assert after == before
+
+
+@pytest.mark.skipif(shutil.which("sh") is None, reason="no POSIX shell here")
+@pytest.mark.parametrize(("word", "seen"), [("back\n", 0), ("", 3)])
+def test_a_broken_line_keeps_them_off_until_the_app_is_left(tmp_path, word, seen):
+    """The app is in front for two looks. Told to give back, the shell does not look at all."""
+    down = tmp_path / "system.three_gesture_down"
+    down.write_text("screen_shot\n")
+    fakes = r'''
+sleep() { :; }
+dumpsys() { cat "$DIR/system.three_gesture_down" >> "$DIR/looks"
+  if [ "$(wc -l < "$DIR/looks")" -le 2 ]; then echo " topResumedActivity=ActivityRecord{1 u0 com.opendex.phone/.MainActivity t1}"
+  else echo " topResumedActivity=ActivityRecord{1 u0 com.opendex.phonebook/.Main t1}"; fi; }
+'''
+    env = {"DIR": tmp_path.as_posix(), "PATH": __import__("os").environ["PATH"]}
+    subprocess.run(["sh", "-c", SETTINGS + fakes + HOLD_CMD], input=word.encode(), check=True, env=env, timeout=30)
+    looks = tmp_path / "looks"
+    assert (looks.read_text().split() if looks.exists() else []) == ["none"] * seen
+    assert down.read_text() == "screen_shot\n"

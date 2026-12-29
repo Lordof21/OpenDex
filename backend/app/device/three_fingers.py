@@ -6,8 +6,9 @@ the shell may, and HyperOS follows at once (measured 2026-12-25: `dumpsys window
 
 They are the user's, for every app of the phone, so they must come back whatever happens: a cable that is pulled, a PC that falls
 asleep, a backend that dies. So nobody here promises to write them back. The change is made by a shell on the phone that then waits
-on its input (:data:`HOLD_CMD`): the input ends with the connection, however that ends, and the shell puts everything back
-itself. The user's values also lie on the phone (`opendex_three_fingers_original`); should that shell be killed, the next
+on its input (:data:`HOLD_CMD`). A line of text says that the pad is no longer in front, and the shell puts everything back. An
+input that just ends is a connection that broke: the pad is still under the fingers and nobody could switch the shortcuts off
+again, so the shell keeps them off until the user leaves the app, and puts them back then. The user's values also lie on the phone (`opendex_three_fingers_original`); should that shell be killed, the next
 connection finds them (:data:`RESTORE_CMD`).
 """
 from __future__ import annotations
@@ -28,6 +29,7 @@ ORIGINAL_KEY = "opendex_three_fingers_original"
 OFF = "none"
 GIVE_BACK_S = 3.0
 AGAIN_S = 2.0
+BACK_WORD = b"back\n"
 
 _KEYS = " ".join(KEYS)
 # "<who holds it>,<value>,<value>,…": of a second shell that still ends while a new one already holds, only the new one counts.
@@ -37,13 +39,15 @@ _PUT_BACK = (
     f'[ "$v" = null ] || [ "$v" = {OFF} ] || [ "$(settings get system $k)" != {OFF} ] || settings put system $k "$v"; done; '
     f'settings delete secure {ORIGINAL_KEY} >/dev/null'
 )
+# Nothing is resumed on a phone that is locked or asleep. About 30 ms, and asked only while the connection is down.
+_APP_IN_FRONT = "dumpsys activity activities | grep ResumedActivity | grep -qE ' com[.]opendex[.]phone([.]dev)?/'"
 RESTORE_CMD = f'b=$(settings get secure {ORIGINAL_KEY}); if [ "$b" != null ]; then {_PUT_BACK}; fi'
 HOLD_CMD = (
     f"trap '' HUP; b=$(settings get secure {ORIGINAL_KEY}); "
     f'if [ "$b" = null ]; then o=; for k in {_KEYS}; do o="$o$(settings get system $k),"; done; else o=${{b#*,}}; fi; '
     f'settings put secure {ORIGINAL_KEY} "$$,$o"; '
     f'for k in {_KEYS}; do v=$(settings get system $k); [ "$v" = null ] || [ "$v" = {OFF} ] || settings put system $k {OFF}; done; '
-    f'cat >/dev/null; '
+    f'read -r w; while [ -z "$w" ] && b=$(settings get secure {ORIGINAL_KEY}) && [ "${{b%%,*}}" = "$$" ] && {_APP_IN_FRONT}; do sleep 1; done; '
     f'b=$(settings get secure {ORIGINAL_KEY}); if [ "${{b%%,*}}" = "$$" ]; then {_PUT_BACK}; fi'
 )
 
@@ -130,6 +134,7 @@ class ThreeFingerLease:
             return
         with contextlib.suppress(OSError):
             if shell.stdin is not None:
+                shell.stdin.write(BACK_WORD)
                 shell.stdin.close()                      # what the shell on the phone waits for
         try:
             await asyncio.wait_for(shell.wait(), GIVE_BACK_S)
