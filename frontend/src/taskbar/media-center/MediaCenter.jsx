@@ -11,6 +11,7 @@
 // Hareket yalnız transform/opacity; "hareketi azalt" tercihinde kademeli giriş ve kaymalar kapanır.
 
 import React, { forwardRef, useCallback, useContext, useEffect, useMemo, useRef } from 'react';
+import HelperNote from '../../devices/HelperNote.jsx';
 import { motion, useReducedMotion } from 'framer-motion';
 import { ArrowUpRight, ExternalLink, Pause } from 'lucide-react';
 import { EmbeddedPanel, PanelShell } from '../PanelShell.jsx';
@@ -241,6 +242,7 @@ export const MediaCenter = forwardRef(function MediaCenter({
       {/* Panel kaymaz: içerik esnek kapakla ekrana sığar. Kapak en kısa hâlindeyken bile sığmayan çok kısa ekranda son
           çare olarak kayar, ama çubuk gösterilmez. Uzun liste yalnız "Diğer akışlar" içinde kayar. */}
       <div className={cn('no-scrollbar relative flex flex-col overflow-y-auto overscroll-contain', embedded ? 'h-full' : 'max-h-[calc(100vh-82px)]')} data-testid="media-center-body">
+        <HelperNote className="m-3 mb-0 shrink-0" />
         {active ? (
           <motion.div variants={stageVariants} initial={reduce ? false : 'hidden'} animate="show" className={cn('flex min-h-0 flex-col', embedded ? 'flex-1 pb-3' : 'pb-5')}>
             <NowPlaying

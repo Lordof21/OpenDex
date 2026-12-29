@@ -17,6 +17,7 @@ import { cn } from '../lib/utils.js';
 import { useNotificationStore } from '../state/notificationStore.js';
 import { useWindowStore } from '../window/windowStore.js';
 import { useNotificationWindowRouting } from '../window/useNotificationWindowRouting.js';
+import HelperNote from '../devices/HelperNote.jsx';
 import NotificationCenterList from '../notifications/NotificationCenterList.jsx';
 import NotificationToolbar from '../notifications/NotificationToolbar.jsx';
 import UndoSnack from '../notifications/UndoSnack.jsx';
@@ -236,6 +237,7 @@ export const ClockCalendar = forwardRef(function ClockCalendar({
             onApp={setAppFilter}
           />
         </header>
+        <HelperNote className="mx-3 mt-2" />
 
         {/* Geri al şeridi listenin son kartını örter: şerit açıkken alta pay ayrılır, kapanınca pay yumuşakça geri alınır */}
         <div className={cn('notification-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-2 pt-2.5 transition-[padding] duration-200', undoable.count > 0 ? 'pb-14' : 'pb-2')}>

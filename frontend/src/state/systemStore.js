@@ -22,6 +22,7 @@ export function registerEventSender(fn) {
 
 export const useSystemStore = create((set, get) => ({
   connectionState: 'checking', // checking | disconnected | connected | reconnecting
+  backendDown: null, // null | 'restarting' | 'stuck': the program behind the windows is gone (events/eventStream.js)
   linkWeak: false, // connected, but the phone stopped answering while the video is silent (stalled link)
   deviceIdentity: null, // { android_id, transport }
   deviceLabel: null,

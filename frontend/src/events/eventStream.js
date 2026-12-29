@@ -21,12 +21,39 @@ import { useCopiedLinkStore } from '../links/copiedLinks.js';
 import { logger } from '../lib/logger.js';
 import { isFlyoutWebview, isOwnAppWebview, isPipWebview, isSecondaryWebview } from '../lib/tauriShell.js';
 import { t } from '../i18n/index.js';
+import { countReturning } from '../devices/linkTrouble.js';
 import { useVideoCodecStore } from '../state/videoCodecStore.js';
 
 const RECONNECT_DELAYS_MS = [1000, 2000, 5000];
 
 let socket = null;
 let reconnectAttempt = 0;
+// The backend's end is the stream's end. The shell starts it again (src-tauri/sidecar.rs); a blip is not worth a word.
+const BACKEND_GONE_MS = 4000;
+const BACKEND_STUCK_MS = 60000;
+let wasOpen = false;
+let goneTimers = [];
+
+function noteBackendBack() {
+  goneTimers.forEach(clearTimeout);
+  goneTimers = [];
+  wasOpen = true;
+  useSystemStore.setState({ backendDown: null });
+}
+
+function noteBackendGone() {
+  if (!wasOpen || goneTimers.length) return;       // every failed attempt says it again: the first one's time counts
+  goneTimers = [
+    setTimeout(() => {
+      useSystemStore.setState({ backendDown: 'restarting' });
+      // Only a page that reads the device state when the stream opens gets the true value back.
+      if (!isPipWebview() && !isOwnAppWebview() && useSystemStore.getState().connectionState === 'connected') {
+        useSystemStore.getState().setConnectionState('reconnecting');
+      }
+    }, BACKEND_GONE_MS),
+    setTimeout(() => useSystemStore.setState({ backendDown: 'stuck' }), BACKEND_STUCK_MS),
+  ];
+}
 let stopped = false;
 
 // device_connected/device_reconnected'daki ilk fetchMediaStatus() çağrısı, telefon tam hazır olmadan (örn. ekran
@@ -105,6 +132,22 @@ const SESSION_ENDED_REASONS = new Set(['user_disconnect', 'switch_failed', 'devi
 // The tray panel only mirrors the main window's windows (flyout/desktopMirror.js): backend window events are for the page
 // that draws them, so there they do nothing.
 const MIRRORED_WINDOWS = new Proxy({ windows: [] }, { get: (target, key) => (key in target ? target[key] : () => {}) });
+
+// "The phone is back" is true for the user once the windows are. While they are on their way the island says how many (ui/Toasts.jsx).
+let stopWaiting = null;
+function announceReturn() {
+  stopWaiting?.();
+  const isDone = () => {
+    if (countReturning(useWindowStore.getState().windows) > 0) return false;
+    stopWaiting?.();
+    stopWaiting = null;
+    if (!useWindowStore.getState().windows.some((win) => win.freezeReason === 'stuck')) {
+      useSystemStore.getState().pushToast(t('events.cihaz_yeniden_baglandi'));
+    }
+    return true;
+  };
+  if (!isDone()) stopWaiting = useWindowStore.subscribe(isDone);
+}
 
 export function handleEvent(event) {
   notifyEventListeners(event);
@@ -225,6 +268,8 @@ export function handleEvent(event) {
       if (!isSecondaryWebview()) useCopiedLinkStore.getState().offer(event.payload || {});
       break;
     case 'device_lost':
+      stopWaiting?.();
+      stopWaiting = null;
       // Windows stay open (frozen frames) — supervisor contract.
       windowStore.applyBackendEvent(event);
       // A link drop is reconnected by the supervisor; a session that ENDED (the user's "disconnect", a failed transport
@@ -247,7 +292,7 @@ export function handleEvent(event) {
       windowStore.applyBackendEvent(event);
       windowStore.syncWindowsWithBackend();
       systemStore.setConnectionState('connected');
-      systemStore.pushToast(t('events.cihaz_yeniden_baglandi'));
+      announceReturn();
       systemStore.fetchBatteryInfo();
       systemStore.fetchHardwareStates();
       systemStore.fetchVolumeStreams();
@@ -427,6 +472,7 @@ export function connectEventStream() {
   socket.onerror = () => {};
   socket.onopen = () => {
     reconnectAttempt = 0;
+    noteBackendBack();
     notifyEventListeners({ type: '__stream_open', payload: {} });
     const secondary = isSecondaryWebview();
     if (!secondary) {
@@ -454,6 +500,7 @@ export function connectEventStream() {
 export function onStreamClosed() {
   // Frontend counterpart of the backend ConnectionSupervisor: backoff reconnect.
   if (stopped) return;
+  noteBackendGone();
   const delay =
     RECONNECT_DELAYS_MS[Math.min(reconnectAttempt, RECONNECT_DELAYS_MS.length - 1)];
   reconnectAttempt += 1;

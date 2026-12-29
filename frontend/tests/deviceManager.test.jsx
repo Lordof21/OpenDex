@@ -292,6 +292,6 @@ describe('Connect dialog', () => {
 it('the device state carries the session flags into the store', () => {
   pushState({ devices: [USB], paused: true, switching: false });
   expect(useSystemStore.getState().deviceSession).toEqual({
-    phase: null, activeSerial: null, activeAndroidId: null, autoConnectPaused: true, switching: false, lookingFor: null,
+    phase: null, activeSerial: null, activeAndroidId: null, autoConnectPaused: true, switching: false, helper: null, lookingFor: null,
   });
 });

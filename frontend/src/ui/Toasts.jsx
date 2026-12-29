@@ -7,6 +7,16 @@ import { TONES, classifyToast } from '../notifications/notificationVisuals.js';
 import { useSlowOpenings } from '../window/OpeningRing.jsx';
 import { islandChildVariants, islandVariants } from './motion.js';
 import { t as tt } from '../i18n/index.js';
+import { LONG_MS, countReturning, repair, whatToDo } from '../devices/linkTrouble.js';
+import { useWindowStore } from '../window/windowStore.js';
+import { isWirelessLink } from '../wireless/connectionStatus.js';
+import { useLasts } from './useLasts.js';
+import { invokeShell } from '../lib/tauriShell.js';
+
+// The backend is sure of a weak link after some seven seconds of silence; with these it is worth a word.
+const WEAK_MS = 3000;
+// A window that has not come back by then says so itself.
+const RETURN_MS = 60000;
 
 // AnimatePresence mode="popLayout" çıkan çocuğa ref bağlar: çocuk bir fonksiyon bileşeni olursa React uyarı verir (ref geçmez /
 // props.ref okunur). Bu yüzden Island BİLEŞEN değil, doğrudan <motion.div> döndüren bir çizim işlevidir; "reduced" kancası
@@ -62,6 +72,13 @@ export default function Toasts({ connection = true, place = 'top' }) {
   const toasts = useSystemStore((s) => s.toasts);
   const connectionState = useSystemStore((s) => s.connectionState);
   const linkWeak = useSystemStore((s) => s.linkWeak);
+  const backendDown = useSystemStore((s) => s.backendDown);
+  const devices = useSystemStore((s) => s.devices);
+  const isLongGone = useLasts(connectionState === 'reconnecting', LONG_MS);
+  const isLongWeak = useLasts(linkWeak, WEAK_MS);
+  const returning = useWindowStore((s) => countReturning(s.windows));
+  const isReturning = connectionState === 'connected' && returning > 0;
+  const isStale = useLasts(isReturning, RETURN_MS);
   const dismiss = useSystemStore((s) => s.dismissSystemToast);
   const reduced = useReducedMotion();
   const openings = useSlowOpenings();
@@ -69,19 +86,29 @@ export default function Toasts({ connection = true, place = 'top' }) {
   return (
     <div className={`pointer-events-none absolute inset-x-0 z-toast flex flex-col items-center gap-2 px-4 ${place === 'bottom' ? 'bottom-4' : 'top-4'}`}>
       <AnimatePresence mode="popLayout">
-        {connection && connectionState === 'reconnecting' && (
+        {connection && backendDown && renderIsland({
+          key: 'backend-down', tone: backendDown === 'stuck' ? 'error' : 'warning', title: tt('ui.opendex_durdu'),
+          text: tt(backendDown === 'stuck' ? 'ui.opendex_acilamiyor' : 'ui.opendex_yeniden_baslatiliyor'),
+          spinning: backendDown !== 'stuck', reduced,
+          ...(backendDown === 'stuck' && { action: tt('startup.open_log'), onClick: () => invokeShell('open_log_folder') }),
+        })}
+        {connection && !backendDown && connectionState === 'reconnecting' && (
           renderIsland({
             key: "reconnecting",
             tone: "warning",
-            title: tt('ui.baglanti_koptu'),
-            text: tt('ui.yeniden_deneniyor_pencereleriniz'),
-            spinning: true,
+            title: tt(isLongGone ? 'link.waiting' : 'ui.baglanti_koptu'),
+            text: tt(isLongGone ? whatToDo(devices) : 'ui.yeniden_deneniyor_pencereleriniz'),
+            spinning: !isLongGone,
             reduced,
+            ...(isLongGone && { action: tt('link.try'), onClick: repair }),
           })
         )}
-        {connection && linkWeak && connectionState === 'connected' && (
-          renderIsland({ key: "link-weak", tone: "warning", title: tt('ui.baglanti_zayif'), text: tt('ui.telefon_yanit_vermiyor_goruntu'), spinning: true, reduced })
+        {connection && !backendDown && isLongWeak && connectionState === 'connected' && (
+          renderIsland({ key: "link-weak", tone: "warning", title: tt('ui.baglanti_zayif'), text: tt(isWirelessLink(devices) ? 'link.weak_wifi' : 'ui.telefon_yanit_vermiyor_goruntu'), spinning: true, reduced })
         )}
+        {connection && !backendDown && isReturning && !isStale && renderIsland({
+          key: 'returning', tone: 'info', title: tt('link.is_back'), text: tt('link.returning', { count: returning }), spinning: true, reduced,
+        })}
         {connection && openings.map(({ pkg, name, long }) => renderIsland({
           key: `opening-${pkg}`, tone: 'info', title: long ? tt('open.opening', { name }) : undefined,
           text: long ? tt('open.maybe_locked') : tt('open.opening', { name }), spinning: true, reduced,

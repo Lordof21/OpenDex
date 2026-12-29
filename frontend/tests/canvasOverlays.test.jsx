@@ -177,6 +177,13 @@ describe('FrozenOverlay', () => {
     expect(onRestore).toHaveBeenCalledTimes(1);
   });
 
+  it('onarım bırakıldıysa "kendiliğinden" demez', () => {
+    render(<FrozenOverlay reason="stuck" onRestore={vi.fn()} />);
+    expect(screen.getByText('Pencere geri getirilemedi')).toBeTruthy();
+    expect(screen.queryByText('Kendiliğinden devam eder')).toBe(null);
+    expect(screen.getByRole('button', { name: 'Şimdi dene' })).toBeTruthy();
+  });
+
   it('duraklatma: pencerenin tamamı "devam et" düğmesidir', () => {
     const onRestore = vi.fn();
     render(<FrozenOverlay reason="minimize" onRestore={onRestore} />);
