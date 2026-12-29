@@ -82,6 +82,7 @@ Var olan anahtarın **Türkçe metni değiştiğinde** ekle; çeviri turunda o a
 | 2026-12-27 | 50 anahtar × 18 dil masaüstünde (`pad.*`: oyun kolu; `keymapper.*`: yeni düzenleyici), 1 anahtar × 18 dil telefonda (`live.controls`); yeni düzenleyiciyle kullanılmaz kalan `keymapper.*` anahtarları silindi; bekleyen kalmadı | Opus 5.6 (elle, dil dil; yer tutucular `i18n:apply` ile doğrulandı) |
 | 2026-12-27 | 29 anahtar × 18 dil masaüstünde (`panel.*`, `guard.*`, `devices.remote_*`, 3 `keymapper.*`), 5 anahtar × 18 dil telefonda (`quick.on_both/where`, `live.behind*`, `reason.route_failed`); bekleyen kalmadı | Opus 5.6 (elle, dil dil; yer tutucular betikle doğrulandı) |
 | 2026-12-27 | 21 anahtar × 18 dil masaüstünde (Dosyalar aktarım satırı, süre ve hız; kısa hata mesajları; bildirim düğmesi); bekleyen kalmadı | Opus 5.6 (elle, dil dil; yer tutucular `i18n:apply` ile doğrulandı) |
+| 2026-12-29 | 19 anahtar × 18 dil masaüstünde (kopma ve onarım: `ui.opendex_*`, `link.*`, `overlay.*`, `window.*`), 48 anahtar × 18 dil telefonda (ayrı kesme, bağlantı ekranı, Devret; metni değişen 3 `reason.firewall*` dahil); Windows ayar adları gerçek Windows'ta doğrulanmadı; bekleyen kalmadı | Haiku (yer tutucular `i18n:apply` ile doğrulandı) |
 
 ## Notlar
 
