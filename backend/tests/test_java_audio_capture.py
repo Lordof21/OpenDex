@@ -87,3 +87,9 @@ def test_a_phone_that_refuses_every_way_says_why_and_is_left_clean(capture):
 def test_one_bad_connection_does_not_end_the_audio_channel(capture, before):
     """The accept loop used to end with the first exception: no app was heard again until the daemon was started anew."""
     assert capture(*before, harness="AudioChannelHarness") == "RESULT heard=true"
+
+
+def test_notification_listener_uses_modern_sdk_without_mutating_system_context(capture):
+    assert capture("-Dfake.sdk=37", harness="NotificationContextHarness") == (
+        "RESULT target=37 system=0 package=android sdk=37"
+    )

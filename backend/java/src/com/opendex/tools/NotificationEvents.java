@@ -7,6 +7,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.HandlerThread;
@@ -61,6 +62,26 @@ final class NotificationEvents extends NotificationListenerService {
         return connected;
     }
 
+    static Context listenerContext(Context base, Looper looper) {
+        // app_process has no app manifest. The synthetic system context reports a legacy
+        // target SDK, so NotificationListenerService tries to rebuild pre-N RemoteViews
+        // in other apps' contexts. That requires an attached ActivityThread on Android 17.
+        // We consume the modern notification fields and never inflate those views.
+        ApplicationInfo info = new ApplicationInfo(base.getApplicationInfo());
+        info.targetSdkVersion = Build.VERSION.SDK_INT;
+        return new ContextWrapper(base) {
+            @Override
+            public ApplicationInfo getApplicationInfo() {
+                return info;
+            }
+
+            @Override
+            public Looper getMainLooper() {
+                return looper;
+            }
+        };
+    }
+
     static synchronized void start(ScheduledExecutorService scheduler) {
         if (instance != null) return;
         try {
@@ -70,12 +91,7 @@ final class NotificationEvents extends NotificationListenerService {
             thread.setDaemon(true);
             thread.start();
             final Looper looper = thread.getLooper();
-            Context ctx = new ContextWrapper(base) {
-                @Override
-                public Looper getMainLooper() {
-                    return looper;
-                }
-            };
+            Context ctx = listenerContext(base, looper);
             NotificationEvents listener = new NotificationEvents(scheduler);
             Method register = NotificationListenerService.class.getMethod(
                     "registerAsSystemService", Context.class, ComponentName.class, int.class);
