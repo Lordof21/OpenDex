@@ -256,4 +256,5 @@ Bedeli kare başına bir kopya (16 KB için mikrosaniyeler).
 * Test akışı sentetik (`testsrc2`, x264); gerçek uygulama içeriği ve telefonun H.265 çıkışı farklı olabilir.
 * §3 bir modeldir; RTT girdileri tek telefon/hotspot ölçümünden gelir.
 * §6'daki kodlar **çalıştırılmamış taslaklardır**.
+* `phone_split_probe.py` yalnız sahte bir akışta doğrulandı (kasıtlı bölünen 25/100 kareyi ve 7 ms gecikmeyi doğru buldu); telefonda çalıştırılmadı.
 * `scid` başlatma, ses hattı, Workspace kırpma ve küçültme (`sharpPresenter`) süreleri bu turda ölçülmedi.
